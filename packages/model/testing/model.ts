@@ -1,4 +1,4 @@
-import { Model } from '@repo/model/service/model';
+import * as ModelService from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest, ModelUsage } from '@repo/model/service/model';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
@@ -22,10 +22,10 @@ export type FakeModel = {
   /** Adds answers to the end of the script. */
   readonly answer: (...answers: ReadonlyArray<ScriptedAnswer>) => void;
   /** Each request for a structured answer that the model got, in order. */
-  readonly requests: Array<ModelRequest<unknown>>;
+  readonly requests: ModelRequest<unknown>[];
   /** Each talk that the model got, in order. */
-  readonly chats: Array<ModelChatRequest>;
-  readonly layer: Layer.Layer<Model>;
+  readonly chats: ModelChatRequest[];
+  readonly layer: Layer.Layer<ModelService.Model>;
 };
 
 const usage: ModelUsage = {
@@ -42,16 +42,16 @@ const piecesOf = (text: string) => text.match(/\S+\s*|\s+/gu) ?? [];
 
 /** A connected fake model, with an empty script. */
 export function fakeModel(): FakeModel {
-  const script: Array<ScriptedAnswer> = [];
-  const requests: Array<ModelRequest<unknown>> = [];
-  const chats: Array<ModelChatRequest> = [];
+  const script: ScriptedAnswer[] = [];
+  const requests: ModelRequest<unknown>[] = [];
+  const chats: ModelChatRequest[] = [];
   return {
     answer: (...answers) => {
       script.push(...answers);
     },
     requests,
     chats,
-    layer: Layer.succeed(Model)({
+    layer: Layer.succeed(ModelService.Model)({
       chat: (request) =>
         Stream.suspend(() => {
           chats.push(request);
@@ -110,7 +110,7 @@ export function fakeModel(): FakeModel {
 }
 
 /** The model with no key: not connected. Each call fails, and none is made. */
-export const ModelNotConnected = Layer.succeed(Model)({
+export const ModelNotConnected = Layer.succeed(ModelService.Model)({
   connected: false,
   chat: () => Stream.fail(scripted('not-connected', 'No key in this test.')),
   ask: () =>

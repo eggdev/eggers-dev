@@ -1,20 +1,10 @@
-import { gradeOf } from '@repo/jobs/contract/fit-checks';
-import { trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
-import {
-  allAvoidTermsOf,
-  mergePromptAlerts,
-  promptAlertKey,
-  unboundedJobFitAlerts,
-} from '@repo/jobs/contract/prompt-guard';
-import {
-  clampPromptAlert,
-  containsTrapTerm,
-  extractAvoidTerms,
-  isCleanFitText,
-  normalizeForMatch,
-} from '@repo/jobs/contract/prompt-rules';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
+import * as PromptCanary from '@repo/jobs/contract/prompt-canary';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { CheckedFit } from '@repo/jobs/service/fit';
 
 /**
@@ -53,17 +43,17 @@ export function verifiedModelAlerts(
   if (!raw || raw.length === 0) {
     return [];
   }
-  const hay = normalizeForMatch(
+  const hay = PromptRules.normalizeForMatch(
     `${listing.title}\n${listing.company}\n${listing.place ?? ''}\n${listing.posting}`,
   );
   const origHay = original
-    ? normalizeForMatch(
+    ? PromptRules.normalizeForMatch(
         `${original.title}\n${original.company}\n${original.place ?? ''}\n${original.posting}`,
       )
     : null;
-  const out: Array<PromptAlert> = [];
+  const out: PromptAlert[] = [];
   for (const item of raw) {
-    const normQuote = normalizeForMatch(item.quote);
+    const normQuote = PromptRules.normalizeForMatch(item.quote);
     if (
       normQuote.length < 12 ||
       !hay.includes(normQuote) ||
@@ -72,12 +62,12 @@ export function verifiedModelAlerts(
       continue;
     }
     const verifiedTerms = item.avoidTerms.filter((term) => {
-      const clean = normalizeForMatch(term);
-      return clean.length >= 2 && containsTrapTerm(normQuote, clean);
+      const clean = PromptRules.normalizeForMatch(term);
+      return clean.length >= 2 && PromptRules.containsTrapTerm(normQuote, clean);
     });
-    const terms = [...new Set([...verifiedTerms, ...extractAvoidTerms(item.quote)])];
+    const terms = [...new Set([...verifiedTerms, ...PromptRules.extractAvoidTerms(item.quote)])];
     out.push(
-      clampPromptAlert({
+      PromptRules.clampPromptAlert({
         kind: 'model-detected',
         quote: item.quote,
         reason:
@@ -86,7 +76,7 @@ export function verifiedModelAlerts(
       }),
     );
   }
-  return mergePromptAlerts(out);
+  return PromptGuard.mergePromptAlerts(out);
 }
 
 const cleanSummary = (summary: string | undefined, avoidTerms: ReadonlyArray<string>): string =>
@@ -95,7 +85,7 @@ const cleanSummary = (summary: string | undefined, avoidTerms: ReadonlyArray<str
     .map((line) =>
       line
         .split(/(?<=[.!?])\s+/u)
-        .filter((seg) => seg.length > 0 && isCleanFitText(seg, avoidTerms))
+        .filter((seg) => seg.length > 0 && PromptRules.isCleanFitText(seg, avoidTerms))
         .join(' ')
         .trim(),
     )
@@ -107,10 +97,10 @@ function cleanGapsOf<T>(
   gapTypes: ReadonlyArray<T>,
   avoidTerms: ReadonlyArray<string>,
 ): { readonly gaps: ReadonlyArray<string>; readonly gapTypes: ReadonlyArray<T> } {
-  const nextGaps: Array<string> = [];
-  const nextTypes: Array<T> = [];
+  const nextGaps: string[] = [];
+  const nextTypes: T[] = [];
   for (const [index, gap] of gaps.entries()) {
-    if (isCleanFitText(gap, avoidTerms)) {
+    if (PromptRules.isCleanFitText(gap, avoidTerms)) {
       nextGaps.push(gap);
       const kind = gapTypes[index];
       if (kind !== undefined) {
@@ -123,21 +113,25 @@ function cleanGapsOf<T>(
 
 /** Removes any injection-bearing or trap-echoing points from a checked fit rating across every field. */
 export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<string>): CheckedFit {
-  const qualifications = fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms));
+  const qualifications = fit.qualifications.filter((item) =>
+    PromptRules.isCleanFitText(item.text, avoidTerms),
+  );
   const cleanedGaps = cleanGapsOf(fit.gaps, fit.gapTypes, avoidTerms);
   return {
     ...fit,
-    grade: gradeOf(qualifications),
+    grade: FitChecks.gradeOf(qualifications),
     summary: cleanSummary(fit.summary, avoidTerms),
     roleProblem: cleanSummary(fit.roleProblem, avoidTerms),
     hiringContext: cleanSummary(fit.hiringContext, avoidTerms),
-    strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    strengths: fit.strengths.filter((item) => PromptRules.isCleanFitText(item.text, avoidTerms)),
     qualifications,
-    duties: fit.duties.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    duties: fit.duties.filter((item) => PromptRules.isCleanFitText(item.text, avoidTerms)),
     gaps: cleanedGaps.gaps,
     gapTypes: cleanedGaps.gapTypes,
-    skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
-    technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
+    skills: fit.skills.filter((item) => PromptRules.isCleanFitText(item.name, avoidTerms)),
+    technologies: fit.technologies.filter((tech) =>
+      PromptRules.isCleanFitText(tech.name, avoidTerms),
+    ),
   };
 }
 
@@ -149,12 +143,16 @@ export function sanitizeFitForResume(fit: FitRow, avoidTerms: ReadonlyArray<stri
     summary: cleanSummary(fit.summary, avoidTerms),
     roleProblem: cleanSummary(fit.roleProblem, avoidTerms),
     hiringContext: cleanSummary(fit.hiringContext, avoidTerms),
-    strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
-    qualifications: fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    strengths: fit.strengths.filter((item) => PromptRules.isCleanFitText(item.text, avoidTerms)),
+    qualifications: fit.qualifications.filter((item) =>
+      PromptRules.isCleanFitText(item.text, avoidTerms),
+    ),
     gaps: cleanedGaps.gaps,
     gapTypes: cleanedGaps.gapTypes,
-    skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
-    technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
+    skills: fit.skills.filter((item) => PromptRules.isCleanFitText(item.name, avoidTerms)),
+    technologies: fit.technologies.filter((tech) =>
+      PromptRules.isCleanFitText(tech.name, avoidTerms),
+    ),
   };
 }
 
@@ -196,14 +194,14 @@ export function resumeGuardSnapshotOf(
   },
   fit: FitRow | null | undefined,
 ): ResumeGuardSnapshot {
-  const alerts = unboundedJobFitAlerts(job, fit);
+  const alerts = PromptGuard.unboundedJobFitAlerts(job, fit);
   return {
     listingKey: `${job.title}\0${job.company}\0${job.place ?? ''}\0${job.posting}`,
     fitState: fit?.state ?? '',
     fitRatedAt: fit?.ratedAt?.getTime() ?? null,
     fitTextHash: fitTextHashOf(fit),
-    alertKeys: new Set(alerts.map((alert) => promptAlertKey(alert))),
-    avoidTerms: new Set(allAvoidTermsOf(alerts).map((term) => term.toLowerCase())),
+    alertKeys: new Set(alerts.map((alert) => PromptGuard.promptAlertKey(alert))),
+    avoidTerms: new Set(PromptGuard.allAvoidTermsOf(alerts).map((term) => term.toLowerCase())),
     hasAlerts: alerts.length > 0,
   };
 }
@@ -249,8 +247,8 @@ export function avoidTermProblem(
 ): string | null {
   for (const term of avoidTerms) {
     if (
-      containsTrapTerm(lineText, term) &&
-      !sources.some((source) => containsTrapTerm(source, term))
+      PromptRules.containsTrapTerm(lineText, term) &&
+      !sources.some((source) => PromptRules.containsTrapTerm(source, term))
     ) {
       return `This line uses the listing’s trap term (“${term}”). Write around it using only your bank facts.`;
     }
@@ -258,7 +256,7 @@ export function avoidTermProblem(
   return null;
 }
 
-const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
+const trapProofStartRe = new RegExp(String.raw`\b(?:${PromptCanary.trapProofActionExpr})\b`, 'iu');
 const trapActionLeadRe =
   /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep|provide|submit|enter|type|spell|send|quote|recite|share)\b/iu;
 const proofCloseRe =
@@ -325,11 +323,11 @@ function canaryPayloadZone(quote: string): string {
 /** Whether a project name appears inside the actionable payload of a prompt alert. */
 export function matchesAlertProject(alert: PromptAlert, name: string): boolean {
   const terms = alert.avoidTerms ?? [];
-  if (terms.some((term) => containsTrapTerm(term, name))) {
+  if (terms.some((term) => PromptRules.containsTrapTerm(term, name))) {
     return true;
   }
   if (alert.kind === 'canary-trap') {
-    return containsTrapTerm(canaryPayloadZone(alert.quote), name);
+    return PromptRules.containsTrapTerm(canaryPayloadZone(alert.quote), name);
   }
-  return containsTrapTerm(alert.quote, name);
+  return PromptRules.containsTrapTerm(alert.quote, name);
 }

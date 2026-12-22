@@ -7,7 +7,7 @@ import { Effect, Layer } from 'effect';
 
 /** The value of one cookie of a request, or `undefined` when the request has none by that name. */
 function cookie(headers: RequestHeaders, name: string): string | undefined {
-  const pair = (headers.cookie ?? '')
+  const pair = (headers['cookie'] ?? '')
     .split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith(`${name}=`));

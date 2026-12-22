@@ -1,22 +1,22 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
-import { findPreferences } from '@repo/jobs/repo/jobs';
-import { JobsTest } from '@repo/jobs/testing/jobs';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 const at = '2026-11-21T12:00:00.000Z';
 let stamp = 0;
 
 const edit = (input: object) =>
   Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      editPreferencesServer.run({ ...input, at }, { db: tx, actor: testActor }),
+      editPreferencesServer.run({ ...input, at }, { db: tx, actor: Actor.testActor }),
     );
   });
 
@@ -37,8 +37,11 @@ test('the server keeps the hard stops clean, keeps the lists, and refuses a pay 
       const refused = yield* Effect.all(
         [-1, 1.5, 10_000_001].map((payFloor) => edit({ payFloor }).pipe(Effect.flip)),
       );
-      return { row: yield* findPreferences(yield* Database, org), refused: refused.map(reasonOf) };
-    }).pipe(Effect.provide(JobsTest())),
+      return {
+        row: yield* Jobs.findPreferences(yield* Database2.Database, org),
+        refused: refused.map(reasonOf),
+      };
+    }).pipe(Effect.provide(Jobs2.JobsTest())),
   );
   expect(result.row).toMatchObject({
     places: ['Oslo'],

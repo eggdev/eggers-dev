@@ -1,21 +1,22 @@
 import { expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
-import { ActorsTest, testActor } from '@repo/identity/testing/actor';
-import { readBoardOpenings } from '@repo/jobs/contract/board-openings';
-import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
+import * as Actor from '@repo/identity/testing/actor';
+import * as BoardOpenings from '@repo/jobs/contract/board-openings';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as QueryRoutes from '@repo/jobs/contract/query-routes';
 import { jobsClient } from '@repo/jobs/runtime/client';
-import { JobBoardsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { createPool } from '@repo/sync/runtime/pool';
-import { engine } from '@repo/sync/runtime/transport';
-import { SyncRpcs } from '@repo/sync/types/protocol';
-import { Effect, Layer, Schedule } from 'effect';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as Transport from '@repo/sync/runtime/transport';
+import * as Protocol from '@repo/sync/types/protocol';
+import { Effect, Layer } from 'effect';
 import { RpcClient } from 'effect/rpc';
 
-import { socketClient, syncUrl, testServerWith } from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 test('the owner can read a current board before any watch or pull, with an empty board distinct from an unreadable one', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/fernwick';
   const link = `${board}/jobs/200`;
   const posting = {
@@ -40,14 +41,14 @@ test('the owner can read a current board before any watch or pull, with an empty
   const actors = Layer.succeed(Actors)({
     fromHeaders: (headers) =>
       headers['x-test-owner'] === 'owner'
-        ? Effect.succeed(testActor)
+        ? Effect.succeed(Actor.testActor)
         : Effect.die(new Error('Owner required')),
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const origin = (yield* syncUrl).replace('ws:', 'http:');
+      const origin = (yield* Socket.syncUrl).replace('ws:', 'http:');
       const get = (url: string, owner = true) => {
-        const target = new URL(readBoardOpenings.path, origin);
+        const target = new URL(BoardOpenings.readBoardOpenings.path, origin);
         target.searchParams.set('url', url);
         return fetch(target, { headers: owner ? { 'x-test-owner': 'owner' } : {} });
       };
@@ -96,13 +97,13 @@ test('the owner can read a current board before any watch or pull, with an empty
         expect(failed.status).toBe(502);
         expect(await failed.json()).toEqual({ reason: 'The job board did not answer.' });
       });
-    }).pipe(Effect.provide(testServerWith(actors, JobBoardsTest(boards)))),
+    }).pipe(Effect.provide(Socket.testServerWith(actors, Jobs.JobBoardsTest(boards)))),
   );
 });
 
-test('on-demand board reads persist and sync a BoardSummary record to connected clients', async () => {
-  const boards = fakeBoards();
-  const board = 'https://job-boards.greenhouse.io/fernwick';
+test('on-demand board reads persist a BoardSummary served via query routes without syncing it to org pool', async () => {
+  const boards = Jobs.fakeBoards();
+  const board = 'https://job-boards.greenhouse.io/adyen';
   boards.answer(board, {
     jobs: [
       {
@@ -126,30 +127,33 @@ test('on-demand board reads persist and sync a BoardSummary record to connected 
       },
     ],
   });
-  const pool = createPool(jobsClient.localChanges, jobsClient.contract);
-  const summary = await Effect.runPromise(
+  const pool = Pool.createPool(jobsClient.localChanges, jobsClient.contract);
+  const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const ws = yield* syncUrl;
+      const ws = yield* Socket.syncUrl;
       const origin = ws.replace('ws:', 'http:');
       return yield* Effect.gen(function* () {
-        const client = yield* RpcClient.make(SyncRpcs);
-        yield* Effect.forkScoped(engine(pool, client, 'digest', () => {}));
-        const target = new URL(readBoardOpenings.path, origin);
+        const client = yield* RpcClient.make(Protocol.SyncRpcs);
+        yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', () => {}));
+        const target = new URL(BoardOpenings.readBoardOpenings.path, origin);
         target.searchParams.set('url', board);
-        yield* Effect.promise(async () => {
+        const companiesBody = yield* Effect.promise(async () => {
           const response = await fetch(target);
           expect(response.status).toBe(200);
+          return (await fetch(new URL(`${QueryRoutes.queryCompanies.path}?q=adyen`, origin)).then(
+            (r) => r.json(),
+          )) as { companies: { summary: globalThis.Record<string, unknown> | null }[] };
         });
-        yield* Effect.sync(() => pool.get(boardSummaryRecord, 'greenhouse:fernwick')).pipe(
-          Effect.repeat({ until: Boolean, schedule: Schedule.spaced('20 millis') }),
-          Effect.timeout('10 seconds'),
-        );
-        return pool.get(boardSummaryRecord, 'greenhouse:fernwick');
-      }).pipe(Effect.scoped, Effect.provide(socketClient(ws)));
-    }).pipe(Effect.provide(testServerWith(ActorsTest(), JobBoardsTest(boards)))),
+        return {
+          summary: companiesBody.companies[0]?.summary ?? null,
+          syncedSummaryIds: pool.ids(BoardSummaries.boardSummaryRecord),
+        };
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(ws)));
+    }).pipe(Effect.provide(Socket.testServerWith(Actor.ActorsTest(), Jobs.JobBoardsTest(boards)))),
   );
-  expect(summary).toMatchObject({
-    id: 'greenhouse:fernwick',
+  expect(outcome.syncedSummaryIds).toEqual([]);
+  expect(outcome.summary).toMatchObject({
+    id: 'greenhouse:adyen',
     boardUrl: board,
     totalOpenings: 2,
     sweOpenings: 1,

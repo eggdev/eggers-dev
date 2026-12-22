@@ -1,24 +1,24 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
-import { createPool } from '@repo/sync/runtime/pool';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as ContractRecord from '@repo/sync/contract/record';
+import * as RuntimePool from '@repo/sync/runtime/pool';
 import type { Pool } from '@repo/sync/runtime/pool';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as ServiceEventLog from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database from '@repo/sync/testing/database';
 import type { Change, SyncMessage } from '@repo/sync/types/protocol';
 import { Effect, Layer, Queue, Stream } from 'effect';
 import type { Context } from 'effect';
 
 /** A card of the organization, so each change of `Card` fits a declared record. */
-const cardRecord = record('Card', {
+const cardRecord = ContractRecord.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 const upsert = (id: string, groups: ReadonlyArray<string>, title = id): Change => ({
   model: 'Card',
@@ -39,15 +39,19 @@ const remove = (id: string, groups: ReadonlyArray<string>): Change => ({
 /** Records per page in these tests, so a few records make several pages. */
 const pageSize = 1;
 
-function run<A, E>(program: Effect.Effect<A, E, EventLog>) {
+function run<A, E>(program: Effect.Effect<A, E, ServiceEventLog.EventLog>) {
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(eventLog([cards], { pageSize }).pipe(Layer.provide(DatabaseTest()))),
+      Effect.provide(
+        ServiceEventLog.eventLog([cards], { pageSize }).pipe(
+          Layer.provide(Database.DatabaseTest()),
+        ),
+      ),
     ),
   );
 }
 
-type Log = Context.Service.Shape<typeof EventLog>;
+type Log = Context.Service.Shape<typeof ServiceEventLog.EventLog>;
 
 /** Applies one message to the pool, as the transport does. */
 function apply(pool: Pool, message: SyncMessage) {
@@ -81,13 +85,13 @@ function open(
 const held = (pool: Pool) =>
   pool
     .snapshot()
-    .tables['Card']?.map((row) => `${row.id} ${String(row.title)}`)
+    .tables['Card']?.map((row) => `${row.id} ${String(row['title'])}`)
     .toSorted();
 
 test('a group load sends each live record once with its last change, whatever its history', async () => {
   const pages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       for (let edit = 1; edit <= 30; edit += 1) {
         yield* log.commit('org-a', `t-a-${edit}`, () =>
           Effect.succeed([upsert('a', ['space:x'], `a${edit}`)]),
@@ -110,7 +114,7 @@ test('a group load sends each live record once with its last change, whatever it
 test('a record in a group that the load reads before comes once', async () => {
   const deltas = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       yield* log.commit('org-a', 't-a', () => Effect.succeed([upsert('a', ['org:a', 'space:x'])]));
       yield* log.commit('org-a', 't-b', () => Effect.succeed([upsert('b', ['space:x'])]));
       const pages = yield* Stream.runCollect(log.snapshot('org-a', 'space:x', new Set(['org:a'])));
@@ -123,7 +127,7 @@ test('a record in a group that the load reads before comes once', async () => {
 test('a client at sync ID 0 gets the snapshot of its groups, then an empty delta at the head', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       yield* log.commit('org-a', 't-a', () => Effect.succeed([upsert('a', ['org:a'])]));
       yield* log.commit('org-a', 't-a2', () => Effect.succeed([upsert('a', ['org:a'], 'a2')]));
       yield* log.commit('org-a', 't-y', () => Effect.succeed([upsert('y', ['space:y'])]));
@@ -217,10 +221,10 @@ const pageRecords = (messages: ReadonlyArray<SyncMessage>) =>
   );
 
 test('a client at sync ID 0 ends right when records change, leave and enter between two pages', async () => {
-  const pool = createPool([], { records: [cardRecord], commands: [] });
+  const pool = RuntimePool.createPool([], { records: [cardRecord], commands: [] });
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const steps = changesBetweenPages(log);
       yield* steps.before;
       const requests = yield* Queue.unbounded<LoadRequest>();
@@ -244,10 +248,10 @@ test('a client at sync ID 0 ends right when records change, leave and enter betw
 });
 
 test('a client that loads a group ends right when records change, leave and enter between two pages', async () => {
-  const pool = createPool([], { records: [cardRecord], commands: [] });
+  const pool = RuntimePool.createPool([], { records: [cardRecord], commands: [] });
   await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const steps = changesBetweenPages(log);
       yield* steps.before;
       const requests = yield* Queue.unbounded<LoadRequest>();

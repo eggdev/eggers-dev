@@ -1,77 +1,30 @@
-import {
-  addContact,
-  applicationFields,
-  contactRecord,
-  editApplication,
-  editContact,
-  postingFields,
-  removeContact,
-  stages,
-} from '@repo/jobs/contract/applications';
-import {
-  checkApplyGuideJob,
-  checkCompanyApply,
-  companyApplyGuideRecord,
-} from '@repo/jobs/contract/apply-guide';
-import {
-  boardIndexRecord,
-  indexDirectory,
-  indexDirectoryBoardsJob,
-} from '@repo/jobs/contract/board-index';
-import {
-  pullBoardsJob,
-  pullNow,
-  pullRecord,
-  readBoardOpenings,
-} from '@repo/jobs/contract/board-openings';
-import { searchBoardOpenings } from '@repo/jobs/contract/board-search';
-import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
-import { careerDirectionFields } from '@repo/jobs/contract/career-direction';
-import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
-import {
-  checkModelJob,
-  fitStatusRecord,
-  rateJob,
-  rateJobJob,
-  rateNewJobsJob,
-} from '@repo/jobs/contract/fit-jobs';
-import { hardStopFields } from '@repo/jobs/contract/hard-stops';
-import {
-  interviewPrepRecord,
-  writeInterviewPrep,
-  writeInterviewPrepJob,
-} from '@repo/jobs/contract/interview-prep';
-import {
-  editLinkedIn,
-  linkedinRecord,
-  writeLinkedIn,
-  writeLinkedInJob,
-} from '@repo/jobs/contract/linkedin';
-import { fitProblems } from '@repo/jobs/contract/problems';
-import { promptAlertsField } from '@repo/jobs/contract/prompt-guard';
-import { readPublicResume } from '@repo/jobs/contract/public-resume';
-import {
-  editResume,
-  resumeRecord,
-  saveResumeSnapshot,
-  writeResume,
-  writeResumeJob,
-} from '@repo/jobs/contract/resume';
-import {
-  readCatalogJob,
-  readHackerNewsJob,
-  readXJob,
-  setSource,
-  sourceIds,
-  sourceRecord,
-} from '@repo/jobs/contract/sources';
-import { triageDigestRecord } from '@repo/jobs/contract/triage-digest';
-import { command } from '@repo/sync/contract/command';
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
+import * as BoardIndex from '@repo/jobs/contract/board-index';
+import * as BoardOpenings from '@repo/jobs/contract/board-openings';
+import * as BoardSearch from '@repo/jobs/contract/board-search';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as CareerDirection from '@repo/jobs/contract/career-direction';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
+import * as FitJobs from '@repo/jobs/contract/fit-jobs';
+import * as HardStops from '@repo/jobs/contract/hard-stops';
+import * as InterviewPrep from '@repo/jobs/contract/interview-prep';
+import * as Linkedin from '@repo/jobs/contract/linkedin';
+import * as Problems from '@repo/jobs/contract/problems';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as PublicResume from '@repo/jobs/contract/public-resume';
+import * as QueryRoutes from '@repo/jobs/contract/query-routes';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as ServerGroup from '@repo/jobs/contract/server-group';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as StudioPulse from '@repo/jobs/contract/studio-pulse';
+import * as TriageDigest from '@repo/jobs/contract/triage-digest';
+import * as Command from '@repo/sync/contract/command';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /**
@@ -107,14 +60,16 @@ export const jobsLimits = {
 export const readProblems = ['', 'no-answer', 'gone', 'unreadable'] as const;
 export type ReadProblem = (typeof readProblems)[number];
 
-const companyName = text({ max: jobsLimits.company });
-const link = text({ max: jobsLimits.link });
-const words = list(text({ max: jobsLimits.word }));
-const stage = oneOf(...stages);
-const problem = oneOf(...readProblems);
+export const { jobsServerGroup } = ServerGroup;
+
+const companyName = Fields.text({ max: jobsLimits.company });
+const link = Fields.text({ max: jobsLimits.link });
+const words = Fields.list(Fields.text({ max: jobsLimits.word }));
+const stage = Fields.oneOf(...Applications.stages);
+const problem = Fields.oneOf(...readProblems);
 
 /** A watched company: its board link (`boards.ts`) and last pull health/counts. */
-export const watchedCompanyRecord = record('WatchedCompany', {
+export const watchedCompanyRecord = Record.record('WatchedCompany', {
   fields: {
     id: 'string',
     name: companyName,
@@ -126,7 +81,7 @@ export const watchedCompanyRecord = record('WatchedCompany', {
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type WatchedCompany = RowOf<typeof watchedCompanyRecord>;
 
@@ -134,7 +89,7 @@ export type WatchedCompany = RowOf<typeof watchedCompanyRecord>;
 export const preferencesId = 'preferences';
 
 /** What the owner looks for: title filters, places, remote, excluded companies, and hard stops. */
-export const preferencesRecord = record('JobPreferences', {
+export const preferencesRecord = Record.record('JobPreferences', {
   fields: {
     id: 'string',
     titleWords: words,
@@ -142,11 +97,11 @@ export const preferencesRecord = record('JobPreferences', {
     places: words,
     remote: 'boolean',
     leftOut: words,
-    ...hardStopFields,
-    ...careerDirectionFields,
+    ...HardStops.hardStopFields,
+    ...CareerDirection.careerDirectionFields,
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Preferences = RowOf<typeof preferencesRecord>;
 
@@ -167,30 +122,30 @@ export type Preferences = RowOf<typeof preferencesRecord>;
  * and `failed` with a problem when it could not. The posting details and
  * the application are in `applications.ts`.
  */
-export const jobRecord = record('Job', {
+export const jobRecord = Record.record('Job', {
   fields: {
     id: 'string',
     company: companyName,
-    title: text({ max: jobsLimits.title }),
-    place: text({ max: jobsLimits.place }),
-    posting: text({ max: jobsLimits.posting }),
+    title: Fields.text({ max: jobsLimits.title }),
+    place: Fields.text({ max: jobsLimits.place }),
+    posting: Fields.text({ max: jobsLimits.posting }),
     url: link,
-    source: oneOf('pull', 'link', 'typed'),
-    foundBy: optional(oneOf('', ...sourceIds)),
+    source: Fields.oneOf('pull', 'link', 'typed'),
+    foundBy: Fields.optional(Fields.oneOf('', ...Sources.sourceIds)),
     postingKey: 'string',
     companyId: 'string',
     stage,
     listed: 'boolean',
-    repostCount: optional('integer'),
-    readState: oneOf('done', 'reading', 'failed'),
+    repostCount: Fields.optional('integer'),
+    readState: Fields.oneOf('done', 'reading', 'failed'),
     readProblem: problem,
     foundAt: 'string',
     updatedAt: 'string',
-    ...postingFields,
-    ...applicationFields,
-    ...promptAlertsField,
+    ...Applications.postingFields,
+    ...Applications.applicationFields,
+    ...PromptGuard.promptAlertsField,
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 export type Job = RowOf<typeof jobRecord>;
 
@@ -201,28 +156,35 @@ export const fitStates = ['rating', 'rated', 'failed'] as const;
 export const recommendations = ['Apply', 'Maybe', 'Skip'] as const;
 export type Recommendation = (typeof recommendations)[number];
 
-const fitLine = text({ max: jobsLimits.fitLine });
+const fitLine = Fields.text({ max: jobsLimits.fitLine });
 
 /** Fit rating of one job, written only by the server from the posting, bank, and preferences. */
-export const fitRecord = record('Fit', {
+export const fitRecord = Record.record('Fit', {
   fields: {
     id: 'string',
-    state: oneOf(...fitStates),
-    problem: oneOf(...fitProblems),
+    state: Fields.oneOf(...fitStates),
+    problem: Fields.oneOf(...Problems.fitProblems),
     score: 'integer',
-    recommendation: oneOf('', ...recommendations),
-    summary: text({ max: jobsLimits.fitSummary }),
-    strengths: list(shape({ text: fitLine, factIds: list('string') })),
-    gaps: list(fitLine),
-    technologies: optional(
-      list(shape({ key: 'string', name: 'string', count: 'integer', projectIds: list('string') })),
+    recommendation: Fields.oneOf('', ...recommendations),
+    summary: Fields.text({ max: jobsLimits.fitSummary }),
+    strengths: Fields.list(Fields.shape({ text: fitLine, factIds: Fields.list('string') })),
+    gaps: Fields.list(fitLine),
+    technologies: Fields.optional(
+      Fields.list(
+        Fields.shape({
+          key: 'string',
+          name: 'string',
+          count: 'integer',
+          projectIds: Fields.list('string'),
+        }),
+      ),
     ),
-    ...fitCheckFields,
+    ...FitChecks.fitCheckFields,
     bankVersion: 'string',
     requestedAt: 'string',
     ratedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 export type Fit = RowOf<typeof fitRecord>;
 
@@ -231,7 +193,7 @@ export type Fit = RowOf<typeof fitRecord>;
  * `boards.ts` writes it, and the server refuses a link on a board it cannot
  * read. The server then reads the new board at once.
  */
-export const addCompany = command('jobs/add-company', {
+export const addCompany = Command.command('jobs/add-company', {
   input: { id: 'new-id', name: companyName, boardUrl: link, at: 'now' },
   waits: 'local',
   access: 'organization',
@@ -239,15 +201,20 @@ export const addCompany = command('jobs/add-company', {
 });
 
 /** Changes the name or the board link of a watched company. A new link reads the board again. */
-export const editCompany = command('jobs/edit-company', {
-  input: { id: 'string', name: optional(companyName), boardUrl: optional(link), at: 'now' },
+export const editCompany = Command.command('jobs/edit-company', {
+  input: {
+    id: 'string',
+    name: Fields.optional(companyName),
+    boardUrl: Fields.optional(link),
+    at: 'now',
+  },
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
 /** Stops watching a company. The jobs it gave stay, since the owner may have applied. */
-export const removeCompany = command('jobs/remove-company', {
+export const removeCompany = Command.command('jobs/remove-company', {
   input: { id: 'string' },
   waits: 'local',
   access: 'organization',
@@ -258,15 +225,15 @@ export const removeCompany = command('jobs/remove-company', {
  * Changes the lists and the hard stops of the preferences that the input
  * names. A field left out keeps its value.
  */
-export const editPreferences = command('jobs/edit-preferences', {
+export const editPreferences = Command.command('jobs/edit-preferences', {
   input: {
-    titleWords: optional(words),
-    excludedWords: optional(words),
-    places: optional(words),
+    titleWords: Fields.optional(words),
+    excludedWords: Fields.optional(words),
+    places: Fields.optional(words),
     remote: 'boolean?',
-    leftOut: optional(words),
-    ...hardStopFields,
-    ...careerDirectionFields,
+    leftOut: Fields.optional(words),
+    ...HardStops.hardStopFields,
+    ...CareerDirection.careerDirectionFields,
     at: 'now',
   },
   waits: 'local',
@@ -276,120 +243,126 @@ export const editPreferences = command('jobs/edit-preferences', {
 
 /** Adds a job at Found. Jobs reads supported postings and otherwise keeps the typed fields.
  * The optional readUrl identifies the provider posting when url points to the employer. */
-export const addJob = command('jobs/add-job', {
+export const addJob = Command.command('jobs/add-job', {
   input: {
     id: 'new-id',
     url: link,
-    readUrl: optional(link),
-    matchByName: optional('boolean'),
-    screenedKey: optional(text({ max: 300 })),
+    readUrl: Fields.optional(link),
+    matchByName: Fields.optional('boolean'),
+    screenedKey: Fields.optional(Fields.text({ max: 300 })),
     read: 'boolean',
-    company: optional(companyName),
-    title: optional(text({ max: jobsLimits.title })),
-    place: optional(text({ max: jobsLimits.place })),
-    posting: optional(text({ max: jobsLimits.posting })),
+    company: Fields.optional(companyName),
+    title: Fields.optional(Fields.text({ max: jobsLimits.title })),
+    place: Fields.optional(Fields.text({ max: jobsLimits.place })),
+    posting: Fields.optional(Fields.text({ max: jobsLimits.posting })),
     at: 'now',
   },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
 /** Changes the fields of a job that the owner added. A pulled job takes its fields from its board. */
-export const editJob = command('jobs/edit-job', {
+export const editJob = Command.command('jobs/edit-job', {
   input: {
     id: 'string',
-    company: optional(companyName),
-    title: optional(text({ max: jobsLimits.title })),
-    place: optional(text({ max: jobsLimits.place })),
-    posting: optional(text({ max: jobsLimits.posting })),
-    url: optional(link),
+    company: Fields.optional(companyName),
+    title: Fields.optional(Fields.text({ max: jobsLimits.title })),
+    place: Fields.optional(Fields.text({ max: jobsLimits.place })),
+    posting: Fields.optional(Fields.text({ max: jobsLimits.posting })),
+    url: Fields.optional(link),
     at: 'now',
   },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
 /** Sets the stage of a job, and keeps it in its history. A later pull never changes it. */
-export const setStage = command('jobs/set-stage', {
+export const setStage = Command.command('jobs/set-stage', {
   input: { id: 'string', stage, at: 'now' },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: [],
 });
 
 /** Deletes a job. The server remembers its posting, so a later pull does not add it again. */
-export const deleteJob = command('jobs/delete-job', {
+export const deleteJob = Command.command('jobs/delete-job', {
   input: { id: 'string' },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: [],
 });
 
 /** Reads the one posting of a job that the owner added from a link. */
 export const readPostingJob = job('jobs/read-posting', {
-  payload: { jobId: 'string', readUrl: optional(link) },
+  payload: { jobId: 'string', readUrl: Fields.optional(link) },
 });
 
-export const jobsContract = defineContract('jobs', {
+export const jobsContract = Define.defineContract('jobs', {
   records: [
     watchedCompanyRecord,
     preferencesRecord,
     jobRecord,
-    pullRecord,
+    BoardOpenings.pullRecord,
     fitRecord,
-    fitStatusRecord,
-    resumeRecord,
-    linkedinRecord,
-    interviewPrepRecord,
-    contactRecord,
-    sourceRecord,
-    triageDigestRecord,
-    boardSummaryRecord,
-    companyApplyGuideRecord,
-    boardIndexRecord,
+    FitJobs.fitStatusRecord,
+    Resume.resumeRecord,
+    Linkedin.linkedinRecord,
+    InterviewPrep.interviewPrepRecord,
+    Applications.contactRecord,
+    Sources.sourceRecord,
+    TriageDigest.triageDigestRecord,
+    BoardSummaries.boardSummaryRecord,
+    ApplyGuide.companyApplyGuideRecord,
+    BoardIndex.boardIndexRecord,
+    StudioPulse.studioPulseRecord,
   ],
   commands: [
     addCompany,
     editCompany,
     removeCompany,
-    checkCompanyApply,
+    ApplyGuide.checkCompanyApply,
     editPreferences,
-    pullNow,
-    indexDirectory,
+    BoardOpenings.pullNow,
+    BoardIndex.indexDirectory,
     addJob,
     editJob,
     setStage,
     deleteJob,
-    rateJob,
-    writeResume,
-    editResume,
-    saveResumeSnapshot,
-    writeLinkedIn,
-    editLinkedIn,
-    writeInterviewPrep,
-    editApplication,
-    addContact,
-    editContact,
-    removeContact,
-    setSource,
+    FitJobs.rateJob,
+    Resume.writeResume,
+    Resume.editResume,
+    Resume.saveResumeSnapshot,
+    Linkedin.writeLinkedIn,
+    Linkedin.editLinkedIn,
+    InterviewPrep.writeInterviewPrep,
+    Applications.editApplication,
+    Applications.addContact,
+    Applications.editContact,
+    Applications.removeContact,
+    Sources.setSource,
   ],
   loads: [],
   jobs: [
-    pullBoardsJob,
-    indexDirectoryBoardsJob,
+    BoardOpenings.pullBoardsJob,
+    BoardIndex.indexDirectoryBoardsJob,
     readPostingJob,
-    checkApplyGuideJob,
-    rateJobJob,
-    rateNewJobsJob,
-    checkModelJob,
-    writeResumeJob,
-    writeLinkedInJob,
-    writeInterviewPrepJob,
-    readCatalogJob,
-    readHackerNewsJob,
-    readXJob,
+    ApplyGuide.checkApplyGuideJob,
+    FitJobs.rateJobJob,
+    FitJobs.rateNewJobsJob,
+    FitJobs.checkModelJob,
+    Resume.writeResumeJob,
+    Linkedin.writeLinkedInJob,
+    InterviewPrep.writeInterviewPrepJob,
+    Sources.readCatalogJob,
+    Sources.readHackerNewsJob,
+    Sources.readXJob,
   ],
-  routes: [readBoardOpenings, searchBoardOpenings, readPublicResume],
+  routes: [
+    BoardOpenings.readBoardOpenings,
+    BoardSearch.searchBoardOpenings,
+    PublicResume.readPublicResume,
+    ...QueryRoutes.queryRoutes,
+  ],
 });

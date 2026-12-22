@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { markFailure, measureOf } from '@repo/journeys/testing/measure';
+import * as Measure from '@repo/journeys/testing/measure';
 
 /**
  * The accessibility check of web journeys. A journey calls
@@ -29,7 +29,7 @@ function describe(violations: Violations) {
 /** Fails the journey when axe finds any violation on the page, and attaches its report. */
 export async function accessible(page: Page, where: string) {
   const result = await new AxeBuilder({ page }).analyze();
-  const measure = measureOf(page);
+  const measure = Measure.measureOf(page);
   measure?.axe.push({
     where,
     elapsedMs: Date.now() - measure.startedAt,
@@ -42,7 +42,7 @@ export async function accessible(page: Page, where: string) {
   const failing = result.violations;
   if (failing.length > 0) {
     if (measure) {
-      markFailure(
+      Measure.markFailure(
         measure,
         'axe',
         `axe found violations at "${where}": ${describe(failing).join('; ')}`,

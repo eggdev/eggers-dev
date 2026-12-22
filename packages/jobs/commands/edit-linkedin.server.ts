@@ -1,19 +1,14 @@
-import { editLinkedIn } from '@repo/jobs/contract/linkedin';
-import {
-  linkedInEditSources,
-  linkedInEditedVersion,
-  linkedInSourcesRemoved,
-  linkedInTextProblem,
-} from '@repo/jobs/contract/linkedin-sources';
-import { findLinkedIn, linkedinChange, saveLinkedIn } from '@repo/jobs/repo/linkedin';
+import * as Linkedin from '@repo/jobs/contract/linkedin';
+import * as LinkedinSources from '@repo/jobs/contract/linkedin-sources';
+import * as LinkedinModule from '@repo/jobs/repo/linkedin';
 import { linkedInRecordsOf } from '@repo/jobs/service/linkedin-records';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
-export const editLinkedInServer = serverChange(editLinkedIn, {
+export const editLinkedInServer = Publication.serverChange(Linkedin.editLinkedIn, {
   run: ({ section, roleId, text: value }, { db, actor: { organizationId }, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findLinkedIn(db, organizationId);
+      const current = yield* LinkedinModule.findLinkedIn(db, organizationId);
       if (!current?.bankVersion || current.state === 'writing') {
         return yield* refuse('invalid-value', 'Wait for LinkedIn copy before editing it.');
       }
@@ -27,25 +22,29 @@ export const editLinkedInServer = serverChange(editLinkedIn, {
       }
 
       const { bank, profile } = yield* linkedInRecordsOf(db, organizationId);
-      if (linkedInSourcesRemoved(bank, current.bankVersion)) {
+      if (LinkedinSources.linkedInSourcesRemoved(bank, current.bankVersion)) {
         return yield* refuse(
           'invalid-value',
           'Rewrite your LinkedIn copy after removing a source.',
         );
       }
-      const { sources, factIds, found } = linkedInEditSources(bank, profile, targetRole);
+      const { sources, factIds, found } = LinkedinSources.linkedInEditSources(
+        bank,
+        profile,
+        targetRole,
+      );
       if (!found) {
         return yield* refuse('invalid-value', 'This role is no longer in your public copy.');
       }
       const text = value.trim();
-      const problem = linkedInTextProblem(section, text, sources);
+      const problem = LinkedinSources.linkedInTextProblem(section, text, sources);
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
 
       return [
-        linkedinChange(
-          yield* saveLinkedIn(db, {
+        LinkedinModule.linkedinChange(
+          yield* LinkedinModule.saveLinkedIn(db, {
             ...current,
             ...(section === 'entry'
               ? {
@@ -54,7 +53,7 @@ export const editLinkedInServer = serverChange(editLinkedIn, {
                   ),
                 }
               : { [section]: text }),
-            bankVersion: linkedInEditedVersion(bank, current.bankVersion),
+            bankVersion: LinkedinSources.linkedInEditedVersion(bank, current.bankVersion),
             updatedAt: new Date(
               Math.max(yield* Clock.currentTimeMillis, current.updatedAt.getTime() + 1),
             ),

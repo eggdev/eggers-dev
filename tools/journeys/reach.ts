@@ -2,43 +2,44 @@ import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { nativeApps } from '@tools/apps';
-import { declaresAppId } from '@tools/native/build';
+import * as Apps from '@tools/apps';
+import * as Build from '@tools/native/build';
 
 /**
  * The reach rule: the platforms that a change reaches, so the journeys of
- * each one must pass on it. This is the one place that states it. CI reads it
- * to start the native jobs.
+ * each one must pass on it. This is the one place that states it. The
+ * `reach` job of CI writes it as outputs, and the merge judge (CL-441) reads
+ * it to know which platforms a PR must pass on.
  *
- * - Every change reaches web. The web check runs on every PR. Its internal
- *   selection is in tools/journeys/ci-selection.ts.
+ * - Every change reaches web. The web journeys run on every PR.
  * - A change reaches native when it touches a native app, a native journey
  *   (`*.maestro.yaml` or `*.journey.ts`), the native tooling in
  *   `tools/native/` or a shared runtime package. A shared runtime package is
  *   a `type:package` package under `packages/`, or a feature that a native
  *   app depends on.
- * - A sensitive path alone does not reach native, so it runs the web journeys
- *   only.
+ * - A sensitive path alone does not reach native. Its risk tier decides who
+ *   approves it, not which platforms its journeys run on. So a change to the
+ *   merge gate or to `.clutch/risk.yaml` runs the web journeys only.
  * - A push to the default branch reaches every platform.
  *
  * See docs/principles/proof-gates-code.md#proof-decides-the-rest.
  */
 
-export type Reach = { web: boolean; native: boolean; why: Array<string> };
+export type Reach = { web: boolean; native: boolean; why: string[] };
 
 function manifest(root: string, folder: string) {
   const file = path.join(root, folder, 'package.json');
   return existsSync(file)
     ? (JSON.parse(readFileSync(file, 'utf-8')) as {
         dependencies?: Record<string, string>;
-        nx?: { tags?: Array<string> };
+        nx?: { tags?: string[] };
       })
     : undefined;
 }
 
 /** The folders that a change to reaches native: native apps, shared runtime packages, and the features a native app uses. */
-export function nativeFolders(root: string): Array<string> {
-  const apps = nativeApps(root);
+function nativeFolders(root: string): string[] {
+  const apps = Apps.nativeApps(root);
   const packagesDir = path.join(root, 'packages');
   const packages = existsSync(packagesDir)
     ? readdirSync(packagesDir)
@@ -74,26 +75,48 @@ export function reachOf(root: string, files: ReadonlyArray<string>): Reach {
 export type Outputs = { native: boolean; ios: boolean; android: boolean };
 
 export function outputsOf(root: string, reach: Reach): Outputs {
-  const native = reach.native && nativeApps(root).length > 0;
+  const native = reach.native && Apps.nativeApps(root).length > 0;
   return {
     native,
-    ios: native && declaresAppId(root, 'ios'),
-    android: native && declaresAppId(root, 'android'),
+    ios: native && Build.declaresAppId(root, 'ios'),
+    android: native && Build.declaresAppId(root, 'android'),
   };
 }
 
-/** The files that differ between the merge base of `base` and `head`, and `head`. */
-async function changesOf(root: string, base: string, head: string): Promise<Array<string>> {
-  const proc = Bun.spawn(['git', 'diff', '--name-only', `${base}...${head}`], {
-    cwd: root,
-    stdout: 'pipe',
-    stderr: 'inherit',
-  });
+/** The changed files, from `clutch risk`. */
+async function changesOf(root: string, base: string, head: string): Promise<string[]> {
+  const proc = Bun.spawn(
+    [process.execPath, 'tools/clutch.ts', 'risk', '--base', base, '--head', head, '--json'],
+    { cwd: root, stdout: 'pipe', stderr: 'inherit' },
+  );
   const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
   if (code !== 0) {
-    throw new Error(`git diff failed (exit ${code}). Read its output above.`);
+    throw new Error(`clutch risk failed (exit ${code}). Read its output above.`);
   }
-  return out.split('\n').filter(Boolean);
+  return (JSON.parse(out) as { files: { path: string }[] }).files.map((file) => file.path);
+}
+
+/**
+ * The lines that say what a change reaches. No CI job runs a native journey
+ * yet, so a native reach names the platforms that a later job would run.
+ */
+export function summaryOf(reach: Reach, outputs: Outputs, hasApp: boolean): string[] {
+  const lines = ['Web: reached. Every PR runs the web journeys.'];
+  if (!reach.native) {
+    return [
+      ...lines,
+      'Native: not reached. No changed file is native code or shared runtime code.',
+    ];
+  }
+  if (!hasApp) {
+    return [...lines, 'Native: reached, but the repository has no native app, so nothing runs.'];
+  }
+  const platforms = [outputs.ios && 'iOS', outputs.android && 'Android'].filter(Boolean);
+  return [
+    ...lines,
+    `Native: reached, because ${reach.why.slice(0, 5).join('; ')}.`,
+    `Native platforms reached: ${platforms.join(' and ') || 'none, because the native app declares no app ID'}. No CI job runs a native journey yet: CL-596 adds one. Run the native journeys from a session on a device of the pool.`,
+  ];
 }
 
 /**
@@ -101,7 +124,7 @@ async function changesOf(root: string, base: string, head: string): Promise<Arra
  * push to the default branch. It prints the reach, and writes `native=true`
  * to `GITHUB_OUTPUT` when the change reaches native and a native app exists.
  */
-async function main(args: Array<string>, root = process.cwd()) {
+async function main(args: string[], root = process.cwd()) {
   const { values } = parseArgs({
     args,
     options: {
@@ -124,21 +147,10 @@ async function main(args: Array<string>, root = process.cwd()) {
     return 2;
   }
   const outputs = outputsOf(root, reach);
-  const hasApp = nativeApps(root).length > 0;
-  console.log(`Web: reached. The journeys job selects the web checks.`);
-  if (!reach.native) {
-    console.log('Native: not reached. No changed file is native code or shared runtime code.');
-  } else if (hasApp) {
-    console.log(`Native: reached, because ${reach.why.slice(0, 5).join('; ')}.`);
-    console.log(
-      `Native lanes: iOS ${outputs.ios ? 'runs' : 'does not run'}, Android ${outputs.android ? 'runs' : 'does not run'}. A lane runs when a native app declares its app ID.`,
-    );
-  } else {
-    console.log('Native: reached, but the repository has no native app, so nothing runs.');
-  }
-  if (process.env.GITHUB_OUTPUT) {
+  console.log(summaryOf(reach, outputs, Apps.nativeApps(root).length > 0).join('\n'));
+  if (process.env['GITHUB_OUTPUT']) {
     appendFileSync(
-      process.env.GITHUB_OUTPUT,
+      process.env['GITHUB_OUTPUT'],
       `native=${outputs.native}\nios=${outputs.ios}\nandroid=${outputs.android}\n`,
     );
   }

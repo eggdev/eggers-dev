@@ -1,5 +1,5 @@
-import { scanHtmlTags, stripDroppedElements } from '@repo/jobs/contract/html-scan';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
+import * as HtmlScan from '@repo/jobs/contract/html-scan';
+import * as Jobs from '@repo/jobs/contract/jobs';
 
 /**
  * Posting text comes from a third party, so the server never keeps it as
@@ -84,7 +84,7 @@ const blocks = new Set([
   'ul',
 ]);
 
-const named: Readonly<Record<string, string>> = {
+const named: Readonly<globalThis.Record<string, string>> = {
   amp: '&',
   lt: '<',
   gt: '>',
@@ -188,7 +188,7 @@ function tidy(text: string): string {
 }
 
 /** Cuts a text to the longest posting, at the end of a word, with an ellipsis. */
-function capped(text: string, max: number = jobsLimits.posting): string {
+function capped(text: string, max: number = Jobs.jobsLimits.posting): string {
   if (text.length <= max) {
     return text;
   }
@@ -198,7 +198,7 @@ function capped(text: string, max: number = jobsLimits.posting): string {
 }
 
 /** Plain text from a third party, made safe to keep: no control characters, tidy lines, capped. */
-export function plainText(text: string, max: number = jobsLimits.posting): string {
+export function plainText(text: string, max: number = Jobs.jobsLimits.posting): string {
   return capped(tidy(withoutControls(text)), max);
 }
 
@@ -217,11 +217,11 @@ function tagReplacement(closing: boolean, name: string): string {
  * contents, and every tag go; each block ends its line; a list item starts
  * with a bullet. An unclosed dropped element drops the rest of the text.
  */
-export function textOf(html: string, max: number = jobsLimits.posting): string {
+export function textOf(html: string, max: number = Jobs.jobsLimits.posting): string {
   const withoutComments = html.replaceAll(/<!--[\s\S]*?(?:-->|$)/gu, '');
-  const stripped = stripDroppedElements(withoutComments, dropped);
-  const tags = scanHtmlTags(stripped);
-  const parts: Array<string> = [];
+  const stripped = HtmlScan.stripDroppedElements(withoutComments, dropped);
+  const tags = HtmlScan.scanHtmlTags(stripped);
+  const parts: string[] = [];
   let cursor = 0;
   for (const tag of tags) {
     if (tag.start > cursor) {

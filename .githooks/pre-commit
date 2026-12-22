@@ -5,4 +5,5 @@ command -v mise >/dev/null 2>&1 || {
   echo "pre-commit: mise is not on PATH. Install it from https://mise.jdx.dev, then commit again." >&2
   exit 1
 }
+export NX_TUI=false
 exec mise exec -- bun run hooks:pre-commit

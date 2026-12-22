@@ -1,18 +1,18 @@
 import { expect, test } from 'bun:test';
 
-import { readImport } from '@repo/bank/contract/import';
-import { mineGithubRepo, mineGithubResultFields } from '@repo/bank/contract/import-route';
+import * as Import from '@repo/bank/contract/import';
+import * as ImportRoute from '@repo/bank/contract/import-route';
 import type { GithubEvidence } from '@repo/bank/service/github-source';
-import { fakeGithubSource } from '@repo/bank/testing/github';
-import { GithubUnread } from '@repo/bank/types/github-unread';
+import * as Github from '@repo/bank/testing/github';
+import * as GithubUnread2 from '@repo/bank/types/github-unread';
 import { Actors } from '@repo/identity/service/actors';
-import { ActorsTest } from '@repo/identity/testing/actor';
-import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
-import { matches } from '@repo/sync/contract/fields';
-import { SessionEnded } from '@repo/sync/types/session-ended';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Model from '@repo/model/testing/model';
+import * as Fields from '@repo/sync/contract/fields';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
 import { Effect, Layer } from 'effect';
 
-import { syncUrl, testServerWith } from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 const repoEvidence: GithubEvidence = {
   repo: { owner: 'eggdev', repo: 'eggers-dev' },
@@ -52,7 +52,7 @@ const repoEvidence: GithubEvidence = {
 
 function postMine(base: string, body: unknown) {
   return Effect.promise(async () => {
-    const response = await fetch(new URL(mineGithubRepo.path, base), {
+    const response = await fetch(new URL(ImportRoute.mineGithubRepo.path, base), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -66,13 +66,16 @@ function postMine(base: string, body: unknown) {
 }
 
 test('POST /studio/bank-mine returns a valid bank-import block for the signed-in owner', async () => {
-  const github = fakeGithubSource({
+  const github = Github.fakeGithubSource({
     'eggdev/eggers-dev': repoEvidence,
-    'eggdev/secret-repo': new GithubUnread({ problem: 'forbidden', detail: '403' }),
-    'eggdev/throttled': new GithubUnread({ problem: 'rate-limited', detail: '429' }),
-    'eggdev/other-repo': new GithubUnread({ problem: 'no-author-commits', detail: '0 matches' }),
+    'eggdev/secret-repo': new GithubUnread2.GithubUnread({ problem: 'forbidden', detail: '403' }),
+    'eggdev/throttled': new GithubUnread2.GithubUnread({ problem: 'rate-limited', detail: '429' }),
+    'eggdev/other-repo': new GithubUnread2.GithubUnread({
+      problem: 'no-author-commits',
+      detail: '0 matches',
+    }),
   });
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     {
       json: {
@@ -110,7 +113,7 @@ test('POST /studio/bank-mine returns a valid bank-import block for the signed-in
 
   const answers = await Effect.runPromise(
     Effect.gen(function* () {
-      const base = (yield* syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
+      const base = (yield* Socket.syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
       return {
         ok: yield* postMine(base, { repo: 'https://github.com/eggdev/eggers-dev' }),
         badRepo: yield* postMine(base, { repo: 'https://evil.example/a/b' }),
@@ -120,16 +123,18 @@ test('POST /studio/bank-mine returns a valid bank-import block for the signed-in
         noAuthor: yield* postMine(base, { repo: 'eggdev/other-repo', author: 'ghost' }),
       };
     }).pipe(
-      Effect.provide(testServerWith(ActorsTest(), undefined, model.layer, undefined, github.layer)),
+      Effect.provide(
+        Socket.testServerWith(Actor.ActorsTest(), undefined, model.layer, undefined, github.layer),
+      ),
     ),
   );
 
   expect(answers.ok.status).toBe(200);
   expect(answers.ok.cache).toBe('private, no-store');
-  expect(matches(mineGithubResultFields, answers.ok.body)).toBe(true);
-  if (matches(mineGithubResultFields, answers.ok.body)) {
+  expect(Fields.matches(ImportRoute.mineGithubResultFields, answers.ok.body)).toBe(true);
+  if (Fields.matches(ImportRoute.mineGithubResultFields, answers.ok.body)) {
     expect(answers.ok.body.repo).toBe('eggdev/eggers-dev');
-    expect(readImport(answers.ok.body.text).ok).toBe(true);
+    expect(Import.readImport(answers.ok.body.text).ok).toBe(true);
   }
   expect(answers.badRepo.status).toBe(400);
   expect(answers.forbidden.status).toBe(403);
@@ -140,28 +145,30 @@ test('POST /studio/bank-mine returns a valid bank-import block for the signed-in
 
 test('POST /studio/bank-mine refuses visitors and returns 503 when no model is connected', async () => {
   const noSession = Layer.succeed(Actors)({
-    fromHeaders: () => Effect.die(new SessionEnded({ code: 4401 })),
+    fromHeaders: () => Effect.die(new SessionEnded2.SessionEnded({ code: 4401 })),
   });
   const unauth = await Effect.runPromise(
     Effect.gen(function* () {
-      const base = (yield* syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
+      const base = (yield* Socket.syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
       const response = yield* Effect.promise(() =>
-        fetch(new URL(mineGithubRepo.path, base), {
+        fetch(new URL(ImportRoute.mineGithubRepo.path, base), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ repo: 'eggdev/eggers-dev' }),
         }),
       );
       return response.status;
-    }).pipe(Effect.provide(testServerWith(noSession))),
+    }).pipe(Effect.provide(Socket.testServerWith(noSession))),
   );
   expect(unauth).toBeGreaterThanOrEqual(400);
 
   const disconnected = await Effect.runPromise(
     Effect.gen(function* () {
-      const base = (yield* syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
+      const base = (yield* Socket.syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
       return yield* postMine(base, { repo: 'eggdev/eggers-dev' });
-    }).pipe(Effect.provide(testServerWith(ActorsTest(), undefined, ModelNotConnected))),
+    }).pipe(
+      Effect.provide(Socket.testServerWith(Actor.ActorsTest(), undefined, Model.ModelNotConnected)),
+    ),
   );
   expect(disconnected.status).toBe(503);
 });

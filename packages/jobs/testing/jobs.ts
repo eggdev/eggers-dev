@@ -1,35 +1,35 @@
-import { SyncGroupsFromAccess } from '@repo/access/service/access';
-import { accessTables } from '@repo/access/testing/access';
-import { bankContract } from '@repo/bank/contract/bank';
-import { bankTables } from '@repo/bank/testing/bank';
-import { OwnerTest } from '@repo/identity/testing/actor';
-import { boardOf } from '@repo/jobs/contract/boards';
+import * as Access from '@repo/access/service/access';
+import * as Access2 from '@repo/access/testing/access';
+import * as Bank from '@repo/bank/contract/bank';
+import * as Bank2 from '@repo/bank/testing/bank';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { jobsContract } from '@repo/jobs/contract/jobs';
-import { migrateJobs } from '@repo/jobs/runtime/server.server';
-import { CareersPages } from '@repo/jobs/service/apply-guide';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as ServerServer from '@repo/jobs/runtime/server.server';
+import * as ApplyGuide from '@repo/jobs/service/apply-guide';
 import type { CareersPageFetchError } from '@repo/jobs/service/apply-guide';
-import { Catalog } from '@repo/jobs/service/catalog';
+import * as Catalog2 from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
-import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
+import * as DirectoryBoards2 from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
-import { HackerNews } from '@repo/jobs/service/hacker-news';
+import * as HackerNews2 from '@repo/jobs/service/hacker-news';
 import type { HnThread } from '@repo/jobs/service/hacker-news';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
-import { XPosts } from '@repo/jobs/service/x-posts';
+import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Postings from '@repo/jobs/service/postings';
+import * as XPosts2 from '@repo/jobs/service/x-posts';
 import type { XPost } from '@repo/jobs/service/x-posts';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import type { DecisionModel } from '@repo/model/service/decision-model';
 import type { Model } from '@repo/model/service/model';
-import { DecisionModelNotConnected } from '@repo/model/testing/decision';
-import { ModelNotConnected } from '@repo/model/testing/model';
-import { profileContract } from '@repo/profile/contract/profile';
-import { profileTables } from '@repo/profile/testing/profile';
-import { eventLog } from '@repo/sync/service/event-log';
-import { OutboxLive } from '@repo/sync/service/jobs';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model2 from '@repo/model/testing/model';
+import * as Profile from '@repo/profile/contract/profile';
+import * as Profile2 from '@repo/profile/testing/profile';
+import * as EventLog from '@repo/sync/service/event-log';
+import * as Jobs2 from '@repo/sync/service/jobs';
+import * as Database from '@repo/sync/testing/database';
 import { Effect, Layer } from 'effect';
 import type { Duration } from 'effect';
 
@@ -52,7 +52,7 @@ export type FakeBoards = {
 const keyOf = (board: Board) => `${board.provider}:${board.eu ? 'eu:' : ''}${board.name}`;
 
 function boardKey(link: string) {
-  const board = boardOf(link);
+  const board = Boards.boardOf(link);
   if (!board) {
     throw new Error(`The link ${link} names no supported board.`);
   }
@@ -66,7 +66,7 @@ function boardKey(link: string) {
  */
 export function fakeBoards(
   latency?: Duration.Input,
-): FakeBoards & { readonly layer: Layer.Layer<JobBoards> } {
+): FakeBoards & { readonly layer: Layer.Layer<JobBoards2.JobBoards> } {
   const answers = new Map<string, { json: unknown } | { problem: BoardUnread['problem'] }>();
   const reads = new Map<string, number>();
   const peak = { atOnce: 0 };
@@ -109,11 +109,11 @@ export function fakeBoards(
     fail: (link, problem) => answers.set(boardKey(link), { problem }),
     reads,
     peak,
-    layer: Layer.succeed(JobBoards)({
+    layer: Layer.succeed(JobBoards2.JobBoards)({
       readBoard: (board, keep) =>
         jsonOf(board).pipe(
           Effect.flatMap((json) => {
-            const postings = postingsOf(board, json, keep);
+            const postings = Postings.postingsOf(board, json, keep);
             return postings ? Effect.succeed(postings) : Effect.fail(unreadable);
           }),
         ),
@@ -123,8 +123,10 @@ export function fakeBoards(
             // A fake board holds the whole board, so one posting is the one with its ID.
             const posting =
               board.provider === 'ashby'
-                ? onePostingOf(board, json)
-                : postingsOf(board, json)?.find((item) => item.postingId === board.postingId);
+                ? Postings.onePostingOf(board, json)
+                : Postings.postingsOf(board, json)?.find(
+                    (item) => item.postingId === board.postingId,
+                  );
             return posting ? Effect.succeed(posting) : Effect.fail(unreadable);
           }),
         ),
@@ -142,7 +144,7 @@ export type FakeHackerNews = {
   readonly setComments: (comments: ReadonlyArray<HnComment>) => void;
   readonly fail: (problem?: BoardUnread['problem']) => void;
   readonly requests: { count: number };
-  readonly layer: Layer.Layer<HackerNews>;
+  readonly layer: Layer.Layer<HackerNews2.HackerNews>;
 };
 
 export function fakeHackerNews(): FakeHackerNews {
@@ -168,7 +170,7 @@ export function fakeHackerNews(): FakeHackerNews {
       problem = next;
     },
     requests,
-    layer: Layer.succeed(HackerNews)({
+    layer: Layer.succeed(HackerNews2.HackerNews)({
       latestThread: read(() => thread),
       comments: (_thread, after) =>
         read(() =>
@@ -189,9 +191,9 @@ export type FakeX = {
   readonly setPosts: (posts: ReadonlyArray<XPost>) => void;
   /** Makes each search fail with this problem, as X does with a 429 or a 5xx, or answer again. */
   readonly fail: (problem?: BoardUnread['problem']) => void;
-  readonly searches: Array<{ query: string; maxResults: number; sinceId: string }>;
+  readonly searches: { query: string; maxResults: number; sinceId: string }[];
   readonly billed: { count: number };
-  readonly layer: Layer.Layer<XPosts>;
+  readonly layer: Layer.Layer<XPosts2.XPosts>;
 };
 
 /** Whether one post ID is newer than another: IDs grow with time, as numbers in text. */
@@ -211,7 +213,7 @@ export function fakeX(configured = true): FakeX {
     },
     searches,
     billed,
-    layer: Layer.succeed(XPosts)({
+    layer: Layer.succeed(XPosts2.XPosts)({
       configured,
       search: (query, maxResults, sinceId) =>
         Effect.suspend(() => {
@@ -249,8 +251,10 @@ const sourcesLayer = (sources: FakeSources) =>
   Layer.mergeAll(
     sources.hn.layer,
     sources.x.layer,
-    Layer.succeed(Catalog)(sources.catalog),
-    ...(sources.directory ? [Layer.succeed(DirectoryBoards)(sources.directory)] : []),
+    Layer.succeed(Catalog2.Catalog)(sources.catalog),
+    ...(sources.directory
+      ? [Layer.succeed(DirectoryBoards2.DirectoryBoards)(sources.directory)]
+      : []),
   );
 
 /** Fake company careers pages returning HTML by URL, or failing when absent. */
@@ -263,7 +267,7 @@ export function fakeCareersPages() {
     answer: (url: string, html: string) => {
       pages.set(url, html);
     },
-    layer: Layer.succeed(CareersPages)({
+    layer: Layer.succeed(ApplyGuide.CareersPages)({
       readHtml: (url) => {
         reads.set(url, (reads.get(url) ?? 0) + 1);
         const html = pages.get(url);
@@ -294,22 +298,27 @@ export const JobBoardsTest = (
  */
 export const JobsTest = (
   boards = fakeBoards(),
-  model: Layer.Layer<Model> = ModelNotConnected,
+  model: Layer.Layer<Model> = Model2.ModelNotConnected,
   sources = noSources(),
-  decision: Layer.Layer<DecisionModel> = DecisionModelNotConnected,
+  decision: Layer.Layer<DecisionModel> = Decision.DecisionModelNotConnected,
   careers = fakeCareersPages(),
 ) =>
   Layer.provideMerge(
     Layer.mergeAll(
-      eventLog([jobsContract, bankContract, profileContract]),
+      EventLog.eventLog([Jobs.jobsContract, Bank.bankContract, Profile.profileContract]),
       JobBoardsTest(boards, sources, careers),
-      OwnerTest(),
-      ...(sources.directory ? [] : [Layer.succeed(DirectoryBoards)([])]),
+      Actor.OwnerTest(),
+      ...(sources.directory ? [] : [Layer.succeed(DirectoryBoards2.DirectoryBoards)([])]),
       model,
       decision,
     ),
     Layer.provideMerge(
-      Layer.mergeAll(SyncGroupsFromAccess, OutboxLive),
-      DatabaseTest(accessTables, bankTables, profileTables, migrateJobs),
+      Layer.mergeAll(Access.SyncGroupsFromAccess, Jobs2.OutboxLive),
+      Database.DatabaseTest(
+        Access2.accessTables,
+        Bank2.bankTables,
+        Profile2.profileTables,
+        ServerServer.migrateJobs,
+      ),
     ),
   );

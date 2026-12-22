@@ -1,14 +1,8 @@
-/**
- * Where the gate navigates. The router of the app types its routes, so an app
- * with no `/<%= fileName %>` route does not compile.
- */
-export type <%= className %>Href = `/<%= fileName %>`;
+import * as Routes from '@repo/application/ui/routes';
+import { Effect } from 'effect';
+import { Command, Router } from 'effect/ui';
 
-/**
- * The one way into the <%= title %> feature. Settle what the feature needs
- * here, such as records or a permission, then navigate once.
- * See docs/principles/one-gate-per-feature.md.
- */
-export function open<%= className %>(navigate: (href: <%= className %>Href) => void) {
-  navigate('/<%= fileName %>');
+/** The one entry into the <%= title %> feature. Load required data here before navigating. */
+export class Open<%= className %> extends Command.Service<Open<%= className %>>()('<%= propertyName %>/Open<%= className %>', {}) {
+  static readonly layer = this.toLayer(Router.Router.pipe(Effect.map((router) => () => router.push(Routes.WebRoute.<%= className %>()))));
 }

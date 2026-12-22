@@ -1,36 +1,12 @@
-import { subjectStemsOf } from '@repo/chat/service/studio-metric-lex';
-import {
-  chatParenEmployerScopeOf,
-  isAllGenericChatAgentStems,
-  isChatParenAsideClause,
-} from '@repo/chat/service/studio-metric-paren';
-import {
-  chatActionVerbRe,
-  chatCoordScopeSepRe,
-  chatFiniteVerbRe,
-  chatFrontedBridgeSepRe,
-  chatFrontedPrepClauseRe,
-  chatScopeForNonQualPart,
-  chatUnitTagsOf,
-} from '@repo/chat/service/studio-metric-tails';
+import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
+import * as StudioMetricParen from '@repo/chat/service/studio-metric-paren';
+import * as StudioMetricTails from '@repo/chat/service/studio-metric-tails';
 import type {
   ChatParsedPart,
   ChatScopeState,
   ChatStemSet,
 } from '@repo/chat/service/studio-metric-tails';
-import {
-  chatEmptyDelimSepRe,
-  chatFrontedOpenSepRe,
-  chatFrontedSepRe,
-  chatParenBreakSepRe,
-  createChatSpanCache,
-  hasChatClauseActionVerb,
-  hasCompletedChatClauseVerb,
-  isBareChatFrontedScope,
-  isChatFrontedFollow,
-  isChatFrontedSepLink,
-  resetChatSpanCache,
-} from '@repo/chat/service/studio-metric-verbs';
+import * as StudioMetricVerbs from '@repo/chat/service/studio-metric-verbs';
 
 /** Creates an empty chat sentence scope state with a fresh `ChatClauseSpanCache`. */
 export const createChatScopeState = (): ChatScopeState => ({
@@ -52,7 +28,7 @@ export const createChatScopeState = (): ChatScopeState => ({
   chainUntil: [-1, -1],
   chainVal: [false, false],
   chainSawMetric: [false, false],
-  span: createChatSpanCache(),
+  span: StudioMetricVerbs.createChatSpanCache(),
 });
 
 /**
@@ -65,11 +41,12 @@ const chatContrastSepRe =
 
 const isChatInlineModifierPart = (part: ChatParsedPart): boolean =>
   (part.inParen && !part.parenHasMetric) ||
-  (((part.inParen && !chatParenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
-    !chatActionVerbRe.test(part.clause) &&
-    !chatFiniteVerbRe.test(part.clause));
+  (((part.inParen && !StudioMetricVerbs.chatParenBreakSepRe.test(part.sep)) ||
+    /^[([]/u.test(part.sep)) &&
+    !StudioMetricTails.chatActionVerbRe.test(part.clause) &&
+    !StudioMetricTails.chatFiniteVerbRe.test(part.clause));
 
-const chatActionGlobalRe = new RegExp(chatActionVerbRe.source, 'giu');
+const chatActionGlobalRe = new RegExp(StudioMetricTails.chatActionVerbRe.source, 'giu');
 
 const isChatFrontedScopeClause = (
   part: ChatParsedPart,
@@ -82,9 +59,11 @@ const isChatFrontedScopeClause = (
   part.occs.length === 0 &&
   part.stems.size > 0 &&
   !hasVerb &&
-  (chatFrontedPrepClauseRe.test(part.clause) ||
-    (part.inParen && !part.parenHasMetric && chatParenEmployerScopeOf(part.clause) !== undefined) ||
-    isBareChatFrontedScope(
+  (StudioMetricTails.chatFrontedPrepClauseRe.test(part.clause) ||
+    (part.inParen &&
+      !part.parenHasMetric &&
+      StudioMetricParen.chatParenEmployerScopeOf(part.clause) !== undefined) ||
+    StudioMetricVerbs.isBareChatFrontedScope(
       part.clause,
       part.stems.size,
       idx,
@@ -93,7 +72,7 @@ const isChatFrontedScopeClause = (
       nextSep,
       part.inParen,
       part.parenHasMetric,
-      isAllGenericChatAgentStems(part.stems),
+      StudioMetricParen.isAllGenericChatAgentStems(part.stems),
     )) &&
   nextFronted;
 
@@ -113,9 +92,9 @@ const isSkippedEmptyChatDelim = (
   state.prevHadOccs &&
   part.stems.size === 0 &&
   part.clause.trim() === '' &&
-  (chatEmptyDelimSepRe.test(part.sep) ||
-    chatCoordScopeSepRe.test(part.sep) ||
-    (part.inParen && !chatParenBreakSepRe.test(part.sep)) ||
+  (StudioMetricVerbs.chatEmptyDelimSepRe.test(part.sep) ||
+    StudioMetricTails.chatCoordScopeSepRe.test(part.sep) ||
+    (part.inParen && !StudioMetricVerbs.chatParenBreakSepRe.test(part.sep)) ||
     (/^[;.!?]+$/u.test(part.sep) && /^[;.!?)\]]+$/u.test(nextSep)));
 
 const canKeepChatFrontedGroup = (
@@ -126,12 +105,21 @@ const canKeepChatFrontedGroup = (
 ): boolean =>
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
-  (part.stems.size === 0 || isChatFrontedSepLink(nextSep, chatFrontedBridgeSepRe, true)) &&
+  (part.stems.size === 0 ||
+    StudioMetricVerbs.isChatFrontedSepLink(
+      nextSep,
+      StudioMetricTails.chatFrontedBridgeSepRe,
+      true,
+    )) &&
   (state.activeScope.size === 0 ||
-    chatScopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
-  !hasChatClauseActionVerb(part.clause, chatActionGlobalRe) &&
-  !hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe) &&
-  isChatFrontedSepLink(part.sep, chatFrontedBridgeSepRe, state.frontedSepSeen);
+    StudioMetricTails.chatScopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
+  !StudioMetricVerbs.hasChatClauseActionVerb(part.clause, chatActionGlobalRe) &&
+  !StudioMetricVerbs.hasCompletedChatClauseVerb(part.clause, StudioMetricTails.chatFiniteVerbRe) &&
+  StudioMetricVerbs.isChatFrontedSepLink(
+    part.sep,
+    StudioMetricTails.chatFrontedBridgeSepRe,
+    state.frontedSepSeen,
+  );
 
 const chatClauseBreakSepRe =
   /^(?:;|but|however|though|although|while|whilst|whereas|yet|and|or|nor|because|since|when|whenever|after|before|until|once|so|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|instead\s+of|rather\s+than)$/iu;
@@ -147,7 +135,7 @@ const tryChatTrailingScopePp = (
     return false;
   }
   const tail = chatTrailingScopePrepRe.exec(part.clause)?.[1];
-  const ppStems = tail ? subjectStemsOf(tail) : undefined;
+  const ppStems = tail ? StudioMetricLex.subjectStemsOf(tail) : undefined;
   if (!ppStems || ppStems.size === 0) {
     return false;
   }
@@ -171,14 +159,16 @@ const applyChatEmptyCarry = (
   nextSep: string,
   nextFronted: boolean,
 ): void => {
-  const allowPp = chatFrontedBridgeSepRe.test(nextSep) || (/^[([]+$/u.test(nextSep) && nextFronted);
+  const allowPp =
+    StudioMetricTails.chatFrontedBridgeSepRe.test(nextSep) ||
+    (/^[([]+$/u.test(nextSep) && nextFronted);
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
     state.carrySealed = false;
     addChatStems(state.carry, part.stems);
     state.sentenceSubjects = state.carry;
   }
-  state.carryIsPrep ||= chatFrontedPrepClauseRe.test(part.clause) && !f.verb;
+  state.carryIsPrep ||= StudioMetricTails.chatFrontedPrepClauseRe.test(part.clause) && !f.verb;
   if (f.fronted) {
     state.activeScope = f.chained ? state.activeScope : new Set();
     addChatStems(state.activeScope, part.stems);
@@ -206,7 +196,7 @@ export function applyChatEmptyScopePart(
   nextSep = '',
 ): void {
   if (isSkippedEmptyChatDelim(state, part, absorbed, nextSep)) {
-    if (state.frontedGroupId >= 0 && chatFrontedSepRe.test(part.sep)) {
+    if (state.frontedGroupId >= 0 && StudioMetricVerbs.chatFrontedSepRe.test(part.sep)) {
       state.frontedSepSeen = true;
     }
     return;
@@ -215,12 +205,18 @@ export function applyChatEmptyScopePart(
     state.carryHasVerb = false;
   }
   const hasVerb =
-    hasChatClauseActionVerb(part.clause, chatActionGlobalRe) ||
-    hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe);
-  const isPrep = chatFrontedPrepClauseRe.test(part.clause);
+    StudioMetricVerbs.hasChatClauseActionVerb(part.clause, chatActionGlobalRe) ||
+    StudioMetricVerbs.hasCompletedChatClauseVerb(part.clause, StudioMetricTails.chatFiniteVerbRe);
+  const isPrep = StudioMetricTails.chatFrontedPrepClauseRe.test(part.clause);
   if (
     !absorbed &&
-    isChatParenAsideClause(part, state, isPrep, hasVerb, chatParenBreakSepRe.test(part.sep))
+    StudioMetricParen.isChatParenAsideClause(
+      part,
+      state,
+      isPrep,
+      hasVerb,
+      StudioMetricVerbs.chatParenBreakSepRe.test(part.sep),
+    )
   ) {
     return;
   }
@@ -232,16 +228,20 @@ export function applyChatEmptyScopePart(
     !(state.carryHasVerb && part.inParen) &&
     isChatFrontedScopeClause(part, idx, nextFronted, state, nextSep, hasVerb);
   const chainedFronted =
-    isFronted && state.scopePending && (chatFrontedSepRe.test(part.sep) || part.inParen);
+    isFronted &&
+    state.scopePending &&
+    (StudioMetricVerbs.chatFrontedSepRe.test(part.sep) || part.inParen);
   const keepFronted = canKeepChatFrontedGroup(state, part, isFronted, nextSep);
   Object.assign(state, {
     prevClauseStart: -1,
     curGroupId: -1,
     frontedGroupId: chainedFronted || keepFronted ? state.frontedGroupId : -1,
-    frontedSepSeen: keepFronted && (state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep)),
+    frontedSepSeen:
+      keepFronted &&
+      (state.frontedSepSeen || StudioMetricVerbs.chatFrontedOpenSepRe.test(part.sep)),
     chainUntil: [-1, -1],
   });
-  resetChatSpanCache(state.span);
+  StudioMetricVerbs.resetChatSpanCache(state.span);
   const flags = { fronted: isFronted, chained: chainedFronted, keep: keepFronted, verb: hasVerb };
   applyChatEmptyCarry(state, part, flags, idx, nextSep, nextFronted);
 }
@@ -250,7 +250,10 @@ const advanceChatEmptyFollow = (
   part: ChatParsedPart,
   follow: { sawDelim: boolean; closedParen: boolean },
 ): void => {
-  if (chatFrontedSepRe.test(part.sep) || (follow.closedParen && /^[([]+$/u.test(part.sep))) {
+  if (
+    StudioMetricVerbs.chatFrontedSepRe.test(part.sep) ||
+    (follow.closedParen && /^[([]+$/u.test(part.sep))
+  ) {
     follow.sawDelim = true;
     follow.closedParen = false;
   } else if (/^[)\]]+$/u.test(part.sep)) {
@@ -269,7 +272,7 @@ const advanceChatEmptyFollow = (
 export function computeChatFrontedFollow(
   parsed: ReadonlyArray<ChatParsedPart>,
 ): ReadonlyArray<boolean> {
-  const out = Array.from<boolean>({ length: parsed.length }).fill(false);
+  const out = globalThis.Array.from<boolean>({ length: parsed.length }).fill(false);
   let nextNonEmpty: ChatParsedPart | undefined;
   let nextIdx = -1;
   const follow = { sawDelim: false, closedParen: false };
@@ -277,7 +280,7 @@ export function computeChatFrontedFollow(
     const part = parsed[i];
     if (nextNonEmpty !== undefined) {
       const inlineNext = isChatInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false);
-      out[i] = isChatFrontedFollow(
+      out[i] = StudioMetricVerbs.isChatFrontedFollow(
         part,
         nextNonEmpty.sep,
         follow.sawDelim,
@@ -308,9 +311,9 @@ const isFrontedChatOccScope = (
   state: ChatScopeState,
 ): boolean =>
   part.occs.some((o) => o.qualifier === undefined) &&
-  !chatActionVerbRe.test(part.clause) &&
-  !chatFiniteVerbRe.test(part.clause) &&
-  (chatFrontedPrepClauseRe.test(part.clause) ||
+  !StudioMetricTails.chatActionVerbRe.test(part.clause) &&
+  !StudioMetricTails.chatFiniteVerbRe.test(part.clause) &&
+  (StudioMetricTails.chatFrontedPrepClauseRe.test(part.clause) ||
     (idx === 0 && part.stems.size <= 3) ||
     state.carryIsPrep) &&
   nextFronted;
@@ -320,7 +323,7 @@ function frontedChatOccScopeStems(part: ChatParsedPart, carry: ChatStemSet): Set
   const unitStems = new Set(
     part.occs.flatMap((occ) => [
       ...occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean),
-      ...chatUnitTagsOf(occ),
+      ...StudioMetricTails.chatUnitTagsOf(occ),
     ]),
   );
   const out = new Set<string>(carry);
@@ -342,9 +345,9 @@ export function assignChatGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  const canInheritFronted = isChatFrontedSepLink(
+  const canInheritFronted = StudioMetricVerbs.isChatFrontedSepLink(
     partSep,
-    chatFrontedBridgeSepRe,
+    StudioMetricTails.chatFrontedBridgeSepRe,
     state.frontedSepSeen,
   );
   if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && canInheritFronted) {
@@ -393,7 +396,7 @@ export function updateChatOccScope(
     state.scopePending = false;
     state.activeScope = chatContrastSepRe.test(part.sep)
       ? new Set()
-      : chatScopeForNonQualPart(state.activeScope, part.stems);
+      : StudioMetricTails.chatScopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
 }

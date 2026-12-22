@@ -1,0 +1,238 @@
+import * as StudioGate from '@features/studio/gate';
+import * as Coverage from '@features/studio/model/resume-coverage';
+import * as Screen from '@features/studio/model/resume-workbench-screen';
+import { button } from '@repo/design-system/ui/web/button';
+import { text } from '@repo/design-system/ui/web/text';
+import * as Typography from '@repo/design-system/ui/web/typography';
+import type * as Resume from '@repo/jobs/contract/resume';
+import * as ResumeDocument from '@repo/jobs/contract/resume-document';
+import * as ResumeFormat from '@repo/jobs/contract/resume-format';
+import type * as Skills from '@repo/jobs/contract/resume-skills';
+import * as Snapshots from '@repo/jobs/contract/resume-snapshots';
+import type * as StudioQuery from '@repo/jobs/types/studio-query';
+import { Array } from 'effect';
+import type { Html } from 'effect/ui/html';
+
+const { Message, Operation, ChangeResume } = Screen;
+type Message = Screen.Message;
+const formatLabels: globalThis.Record<typeof Screen.exportFormat.Type, string> = {
+  text: 'Download text',
+  pdf: 'Download PDF',
+  docx: 'Download DOCX',
+  md: 'Download .md',
+  clipboard: 'Copy text',
+};
+const pointStates: globalThis.Record<Coverage.PointState, string> = {
+  checked: 'Checked',
+  open: 'No line yet',
+  adjacent: 'Adjacent',
+  unbacked: 'No fact backs this yet',
+};
+const pointKinds = { required: 'Required', preferred: 'Preferred', duty: 'Responsibility' };
+const snapshotReasons = { applied: 'Applied', manual: 'Saved', rewrite: 'Before rewrite' };
+
+export function downloads(
+  h: Html.H<Message>,
+  document: ResumeDocument.ResumeDocument,
+  company: string,
+) {
+  return h.div.class('flex flex-wrap gap-2').children(
+    Screen.exportFormat.literals.map((format) =>
+      button(h, {
+        variant: 'ghost',
+        size: 'sm',
+        onPress: Message.Export({ format, document, company }),
+      })
+        .key(format)
+        .children(formatLabels[format]),
+    ),
+  );
+}
+
+function addEvidence(
+  h: Html.H<Message>,
+  index: number,
+  offer: {
+    readonly factId: string;
+    readonly number: number;
+    readonly text: string;
+  },
+) {
+  return h.div.class('grid justify-items-start gap-1').children(
+    Typography.muted(h).children(`F${offer.number}: ${offer.text}`),
+    button(h, {
+      variant: 'ghost',
+      size: 'sm',
+      disabled: h.isRunning(ChangeResume),
+      onPress: Message.Perform({
+        operation: Operation.EditLine({
+          index,
+          text: offer.text,
+          factIds: [offer.factId],
+        }),
+      }),
+    }).children(`Add line from fact F${offer.number}`),
+  );
+}
+
+export function tailoredChecks(
+  h: Html.H<Message>,
+  resume: Resume.Resume,
+  fit: NonNullable<typeof StudioQuery.jobDetail.Type.fit>,
+  sources: ResumeDocument.ResumeSources,
+  sections: ResumeDocument.ResumeSections,
+  skills: ReturnType<typeof Skills.skillsOf>,
+  bankVersion: string,
+) {
+  const stale = fit.bankVersion !== bankVersion;
+  const points = Coverage.pointCoverageOf(fit, sections, sources.tree, stale);
+  const coverage = Coverage.coverageOf(fit, sections, skills, sources.tree);
+  return [
+    Array.isReadonlyArrayNonEmpty(points.items) &&
+      h.section.class('grid gap-3').children(
+        Typography.h3(h).children('Every point'),
+        text(h).children(Coverage.pointSummaryOf(points)),
+        stale &&
+          Typography.muted(h).children(
+            'Your bank changed since this rating. Rate again before relying on Every point.',
+          ),
+        h.div
+          .attrs({ role: 'list', 'aria-label': 'Points of the posting' })
+          .class('grid gap-3')
+          .children(
+            points.items.map((item) =>
+              h.div
+                .key(item.key)
+                .attrs({
+                  role: 'listitem',
+                  'aria-label': `${item.text}: ${pointStates[item.state]}`,
+                })
+                .class('grid gap-1 border-l-2 border-line pl-3')
+                .children(
+                  text(h).children(`${pointStates[item.state]}: ${item.text}`),
+                  Typography.muted(h).children(pointKinds[item.kind]),
+                  item.answers.map((answer) =>
+                    h.div.key(String(answer.index)).children(
+                      text(h).children(`“${answer.text}”`),
+                      answer.facts.map((fact) =>
+                        text(h).key(fact.factId).children(`F${fact.number}: ${fact.text}`),
+                      ),
+                    ),
+                  ),
+                  item.offer && addEvidence(h, resume.lines.length, item.offer),
+                  (item.state === 'adjacent' || item.state === 'unbacked') &&
+                    h.a
+                      .attr(
+                        'href',
+                        item.projectId
+                          ? StudioGate.studioPaths.project(item.projectId)
+                          : StudioGate.studioPaths.bank,
+                      )
+                      .class('text-label underline')
+                      .children('Add a fact in your bank'),
+                ),
+            ),
+          ),
+      ),
+    Array.isReadonlyArrayNonEmpty(coverage.items) &&
+      h.section.class('grid gap-2').children(
+        Typography.h3(h).children(`Keyword coverage: ${Math.round(coverage.score * 100)}%`),
+        Typography.muted(h).children(
+          'What the posting asks for, as the fit rating found it. Found counts 1, unclear counts half, and missing counts 0.',
+        ),
+        h.div
+          .attrs({ role: 'list', 'aria-label': 'Keywords of the posting' })
+          .class('grid gap-3')
+          .children(
+            coverage.items.map((item) =>
+              h.div
+                .key(item.key)
+                .attr('role', 'listitem')
+                .children(
+                  text(h).children(`${item.label}: ${item.status}`),
+                  item.offer && addEvidence(h, resume.lines.length, item.offer),
+                ),
+            ),
+          ),
+      ),
+  ];
+}
+
+export function documentCredentials(h: Html.H<Message>, document: ResumeDocument.ResumeDocument) {
+  return [
+    Array.isReadonlyArrayNonEmpty(document.education) &&
+      h.section.class('grid gap-2').children(
+        Typography.h3(h).children(ResumeFormat.resumeHeadings.education),
+        document.education.map((school, index) =>
+          h.div
+            .key(String(index))
+            .children(text(h).children(school.school), text(h).children(school.detail)),
+        ),
+      ),
+    Array.isReadonlyArrayNonEmpty(document.certifications) &&
+      h.section.class('grid gap-2').children(
+        Typography.h3(h).children(ResumeFormat.resumeHeadings.certifications),
+        document.certifications.map((item, index) => text(h).key(String(index)).children(item)),
+      ),
+    Array.isReadonlyArrayNonEmpty(document.skills) &&
+      h.section.class('grid gap-2').children(
+        Typography.h3(h).children(ResumeFormat.resumeHeadings.skills),
+        document.skills.map((group) =>
+          text(h).key(group.label).children(ResumeFormat.skillLine(group)),
+        ),
+      ),
+  ];
+}
+
+export function snapshots(
+  h: Html.H<Message>,
+  items: NonNullable<Resume.Resume['snapshots']>,
+  sources: ResumeDocument.ResumeSources,
+  postingKeys: ReadonlyArray<string>,
+  company: string,
+  open: boolean,
+  version: number | null,
+) {
+  return h.section.class('grid justify-items-start gap-2 border-t border-line pt-4').children(
+    button(h, { variant: 'ghost', size: 'sm', onPress: Message.ToggledVersions() })
+      .attr('aria-expanded', open ? 'true' : 'false')
+      .children(`${open ? 'Hide saved versions' : 'Saved versions'} (${items.length})`),
+    open &&
+      h.div
+        .attrs({ role: 'list', 'aria-label': 'Saved resume versions' })
+        .class('grid w-full gap-2')
+        .children(
+          items.toReversed().map((item) => {
+            const selected = version === item.version;
+            const document = selected
+              ? Snapshots.snapshotDocumentOf(item, sources, postingKeys)
+              : null;
+            return h.div
+              .key(String(item.version))
+              .attr('role', 'listitem')
+              .class('grid justify-items-start gap-2 rounded-control border border-line p-3')
+              .children(
+                text(h).children(
+                  `v${item.version} · ${snapshotReasons[item.reason]} · ${item.savedAt.slice(0, 10)}`,
+                ),
+                button(h, {
+                  variant: 'ghost',
+                  size: 'sm',
+                  onPress: Message.ToggledVersion({ version: item.version }),
+                })
+                  .attr('aria-expanded', selected ? 'true' : 'false')
+                  .children(selected ? 'Hide version' : 'View version'),
+                document &&
+                  h.div
+                    .class('grid gap-3')
+                    .children(
+                      h.pre
+                        .class('whitespace-pre-wrap font-sans')
+                        .children(ResumeDocument.resumeText(document)),
+                      downloads(h, document, company),
+                    ),
+              );
+          }),
+        ),
+  );
+}

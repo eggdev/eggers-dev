@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
-import { minedBlock } from '@repo/bank/testing/import';
+import * as Import from '@repo/bank/testing/import';
 import type { RequestHeaders } from '@repo/identity/service/actors';
 import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
@@ -9,8 +9,8 @@ import { Cause, ConfigProvider, Effect, Exit, Layer } from 'effect';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { JWK } from 'jose';
 
-import { ActorsAccess, ServiceTokensAccess, owner } from '@/access';
-import { syncUrl, testServerWith } from '@/test/socket';
+import * as Access from '@/access';
+import * as Socket from '@/test/socket';
 
 /*
  * The service token of the machine import, against a stand-in for
@@ -82,7 +82,7 @@ const config = (setUp: boolean) =>
   );
 
 const serviceTokens = (setUp = true) =>
-  ServiceTokensAccess.pipe(Layer.provide(config(setUp)), Layer.orDie);
+  Access.ServiceTokensAccess.pipe(Layer.provide(config(setUp)), Layer.orDie);
 
 /** What the machine callers answer for these headers and this scope: the actor, or the reason. */
 async function machineOf(headers: RequestHeaders, scope: ServiceTokenScope, setUp = true) {
@@ -99,8 +99,8 @@ async function machineOf(headers: RequestHeaders, scope: ServiceTokenScope, setU
 }
 
 test('only the import token, on its own application, passes for the bank import', async () => {
-  const cases: Array<[string, Promise<string> | string, ServiceTokenScope, unknown]> = [
-    ['the import token', importToken(), 'bank-import', owner],
+  const cases: [string, Promise<string> | string, ServiceTokenScope, unknown][] = [
+    ['the import token', importToken(), 'bank-import', Access.owner],
     [
       'another token on the import application',
       signed({ aud: importAudience, commonName: statsClientId }),
@@ -131,12 +131,12 @@ test('only the import token, on its own application, passes for the bank import'
 
 type Answer = {
   readonly status: number;
-  readonly body: Record<string, unknown>;
+  readonly body: globalThis.Record<string, unknown>;
 };
 
 /** Calls the import route of a whole API with these headers, and gives the status and the JSON. */
 function callerOf(base: string) {
-  return (headers: Record<string, string>, body: unknown) =>
+  return (headers: globalThis.Record<string, string>, body: unknown) =>
     Effect.promise(() =>
       fetch(new URL('/studio/bank-import', base), {
         method: 'POST',
@@ -144,18 +144,18 @@ function callerOf(base: string) {
         body: typeof body === 'string' ? body : JSON.stringify(body),
       }).then(async (response): Promise<Answer> => ({
         status: response.status,
-        body: (await response.json()) as Record<string, unknown>,
+        body: (await response.json()) as globalThis.Record<string, unknown>,
       })),
     );
 }
 
-const baseUrl = syncUrl.pipe(
+const baseUrl = Socket.syncUrl.pipe(
   Effect.map((url) => url.replace('ws', 'http').replace(/\/sync$/u, '')),
 );
 
 const fullApi = (setUp: boolean) =>
-  testServerWith(
-    Layer.orDie(ActorsAccess.pipe(Layer.provide(config(setUp)))),
+  Socket.testServerWith(
+    Layer.orDie(Access.ActorsAccess.pipe(Layer.provide(config(setUp)))),
     undefined,
     undefined,
     serviceTokens(setUp),
@@ -163,12 +163,12 @@ const fullApi = (setUp: boolean) =>
 
 /** Whether each item of an answer was added, or would be. */
 const added = (answer: Answer) =>
-  (answer.body.items as ReadonlyArray<Record<string, unknown>>).map(
-    (item) => item.added ?? item.wouldAdd,
+  (answer.body['items'] as ReadonlyArray<globalThis.Record<string, unknown>>).map(
+    (item) => item['added'] ?? item['wouldAdd'],
   );
 
 test('on the whole API, the import token imports a block once, and every other caller is refused', async () => {
-  const text = `\`\`\`bank-import\n${JSON.stringify(minedBlock)}\n\`\`\``;
+  const text = `\`\`\`bank-import\n${JSON.stringify(Import.minedBlock)}\n\`\`\``;
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const call = callerOf(yield* baseUrl);
@@ -208,7 +208,7 @@ test('on the whole API, the import token imports a block once, and every other c
   expect(result.second.status).toBe(200);
   expect(added(result.second).every((item) => item === false)).toBe(true);
   expect(result.unknownRole.status).toBe(404);
-  expect(result.unknownRole.body.reason).toBe('No role in the bank has the ID "r-gone".');
+  expect(result.unknownRole.body['reason']).toBe('No role in the bank has the ID "r-gone".');
   expect(result.roles.body).toMatchObject({
     problem: 'Paste a bank-import block first.',
     roles: [{ employer: 'Quillby', start: '2019-04', end: '2022-08', kind: 'job' }],

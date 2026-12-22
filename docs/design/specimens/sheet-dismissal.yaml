@@ -1,0 +1,25 @@
+id: sheet-dismissal
+title: Sheet dismissal with velocity handoff
+surfaces: [detail, sheet, collection]
+archetypes: [triage-stream, focus-surface]
+spring: sheet
+returnSpring: gestureReturn
+haptics:
+  threshold: threshold
+  dismiss: selection
+gesture:
+  interruptible: true
+  scrollOwner: inner-content-first
+  thresholds:
+    shortPullPx: 48
+    longPullPx: 120
+    dismissVelocityPxPerSec: 650
+invariants:
+  - Inner scrolling finishes at offset zero before downward drag starts dismissal.
+  - A short pull snaps back to rest using gestureReturn without clearing state.
+  - A long pull or fast flick dismisses with velocity handoff and respects unsaved drafts.
+  - Catching the sheet mid-flight reverses smoothly with no jump or snap.
+  - Reduced motion sets sheet and return transitions to instant settle.
+webReference: packages/design-system/ui/web/sheet.ts
+nativeReference: packages/design-system/ui/native/sheet.ts
+proof: packages/journeys/testing/motion.ts

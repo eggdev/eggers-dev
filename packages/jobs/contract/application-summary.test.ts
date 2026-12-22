@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { followUpDue, median, rateLabel, summaryOf } from '@repo/jobs/contract/application-summary';
+import * as ApplicationSummary from '@repo/jobs/contract/application-summary';
 import type { Job } from '@repo/jobs/contract/jobs';
 
 const base: Job = {
@@ -50,8 +50,15 @@ test('the summary counts the stages, the answers by how the owner applied, and t
     // A job from before the history, at Interviewing, with no time of its own.
     { ...base, id: 'd', stage: 'Interviewing' },
   ];
-  const summary = summaryOf(jobs);
-  expect(summary.byStage).toEqual({ Found: 1, Saved: 0, Applied: 2, Interviewing: 1, Closed: 1 });
+  const summary = ApplicationSummary.summaryOf(jobs);
+  expect(summary.byStage).toEqual({
+    Found: 1,
+    Saved: 0,
+    Applied: 2,
+    Interviewing: 1,
+    Offer: 0,
+    Closed: 1,
+  });
   expect(summary.total).toEqual({ applied: 4, responded: 2 });
   expect(summary.byWay).toEqual([
     { way: 'cold', responses: { applied: 2, responded: 0 } },
@@ -62,17 +69,27 @@ test('the summary counts the stages, the answers by how the owner applied, and t
   ]);
   expect(summary.daysToApply).toBe(2);
   expect(summary.timed).toBe(3);
-  expect(rateLabel(summary.total)).toBe('50%');
-  expect(rateLabel({ applied: 0, responded: 0 })).toBe('–');
+  expect(ApplicationSummary.rateLabel(summary.total)).toBe('50%');
+  expect(ApplicationSummary.rateLabel({ applied: 0, responded: 0 })).toBe('–');
 });
 
 test('a follow-up is due once its date passed while the job is still at Applied', () => {
   const now = Date.parse('2026-11-12T00:00:00.000Z');
-  expect(followUpDue(appliedJob('a', { followUpAt: '2026-11-10T00:00:00.000Z' }), now)).toBe(true);
-  expect(followUpDue(appliedJob('a', { followUpAt: '2026-11-13T00:00:00.000Z' }), now)).toBe(false);
-  expect(followUpDue(appliedJob('a', { followUpAt: '' }), now)).toBe(false);
   expect(
-    followUpDue(
+    ApplicationSummary.followUpDue(
+      appliedJob('a', { followUpAt: '2026-11-10T00:00:00.000Z' }),
+      now,
+    ),
+  ).toBe(true);
+  expect(
+    ApplicationSummary.followUpDue(
+      appliedJob('a', { followUpAt: '2026-11-13T00:00:00.000Z' }),
+      now,
+    ),
+  ).toBe(false);
+  expect(ApplicationSummary.followUpDue(appliedJob('a', { followUpAt: '' }), now)).toBe(false);
+  expect(
+    ApplicationSummary.followUpDue(
       appliedJob('a', { stage: 'Interviewing', followUpAt: '2026-11-10T00:00:00.000Z' }),
       now,
     ),
@@ -80,7 +97,7 @@ test('a follow-up is due once its date passed while the job is still at Applied'
 });
 
 test('the median takes the middle value, or the mean of the middle two', () => {
-  expect(median([])).toBeUndefined();
-  expect(median([5, 1, 3])).toBe(3);
-  expect(median([4, 1, 3, 2])).toBe(2.5);
+  expect(ApplicationSummary.median([])).toBeUndefined();
+  expect(ApplicationSummary.median([5, 1, 3])).toBe(3);
+  expect(ApplicationSummary.median([4, 1, 3, 2])).toBe(2.5);
 });

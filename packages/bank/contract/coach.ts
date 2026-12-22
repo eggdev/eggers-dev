@@ -1,6 +1,6 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { overlaps } from '@repo/bank/contract/import-duplicates';
-import { isSideRole } from '@repo/bank/contract/role-kind';
+import * as ImportDuplicates from '@repo/bank/contract/import-duplicates';
+import * as RoleKind from '@repo/bank/contract/role-kind';
 import type {
   SuggestionPart,
   SuggestionProblem,
@@ -94,14 +94,14 @@ const scopedOverlapTitle =
 const compareEmployer = (name: string) => name.toLowerCase().replaceAll(/\s+/gu, '');
 
 const isScopedOverlapRole = (role: Role) =>
-  isSideRole(role) ||
+  RoleKind.isSideRole(role) ||
   role.resumeRole === 'omit' ||
   role.resumeRole === 'concurrent' ||
   role.start === '' ||
   scopedOverlapTitle.test(`${role.title} ${role.standardTitle ?? ''}`);
 
 /** Other distinct job roles whose dates overlap this role without concurrent, omit, or contract/consulting scope. */
-export function overlappingRolesOf(role: Role, others: ReadonlyArray<Role>): Array<Role> {
+export function overlappingRolesOf(role: Role, others: ReadonlyArray<Role>): Role[] {
   if (isScopedOverlapRole(role)) {
     return [];
   }
@@ -111,7 +111,7 @@ export function overlappingRolesOf(role: Role, others: ReadonlyArray<Role>): Arr
       other.id !== role.id &&
       !isScopedOverlapRole(other) &&
       (role.employer.trim() === '' || compareEmployer(other.employer) !== employer) &&
-      overlaps(role, other),
+      ImportDuplicates.overlaps(role, other),
   );
 }
 
@@ -148,7 +148,7 @@ export function hasScope(project: Project): boolean {
 }
 
 /** The name of each text that a suggestion rewrites, as the studio says it. */
-export const partLabels: Record<SuggestionPart, string> = {
+export const partLabels: globalThis.Record<SuggestionPart, string> = {
   context: 'Context',
   action: 'Action',
   result: 'Result',
@@ -165,8 +165,8 @@ const defensiveFix =
 const adminFramingFix =
   'Frame org-wide AI rollouts around AI engineering, workflow enablement, and governance—such as enabling teams, setting guardrails, and building workflows—when your work included them.';
 
-function wordingChecks(text: string, label: string, keySuffix: string): Array<CoachCheck> {
-  const checks: Array<CoachCheck> = [];
+function wordingChecks(text: string, label: string, keySuffix: string): CoachCheck[] {
+  const checks: CoachCheck[] = [];
   const phrase = vaguePhraseOf(text);
   if (phrase) {
     checks.push({
@@ -195,8 +195,8 @@ function wordingChecks(text: string, label: string, keySuffix: string): Array<Co
 }
 
 /** The checks of one project and its facts, in the order of the parts. */
-export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Array<CoachCheck> {
-  const checks: Array<CoachCheck> = [];
+export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): CoachCheck[] {
+  const checks: CoachCheck[] = [];
   if (!hasMeasure(project.result)) {
     checks.push({
       key: 'result-measure',
@@ -238,9 +238,9 @@ export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Arr
  * The checks of one role. A side role has no standard title to match: its
  * title is the owner's part, and a resume lists it under Projects.
  */
-export function roleChecks(role: Role, others: ReadonlyArray<Role> = []): Array<CoachCheck> {
-  const checks: Array<CoachCheck> = [];
-  if (!isSideRole(role) && (role.standardTitle ?? '').trim() === '') {
+export function roleChecks(role: Role, others: ReadonlyArray<Role> = []): CoachCheck[] {
+  const checks: CoachCheck[] = [];
+  if (!RoleKind.isSideRole(role) && (role.standardTitle ?? '').trim() === '') {
     checks.push({
       key: 'standard-title',
       problem: 'No industry-standard title',
@@ -263,24 +263,19 @@ export function roleChecks(role: Role, others: ReadonlyArray<Role> = []): Array<
   return checks;
 }
 
+const unreadableSuggestion = 'The studio could not suggest wording this time. Try again.';
+const suggestionProblems: globalThis.Record<SuggestionProblem, string> = {
+  'not-connected': "The studio's model is not connected, so it cannot suggest wording.",
+  ungrounded:
+    'The suggestion added something your project does not say, so the studio left it out. Try again, or edit the text yourself.',
+  unchanged: 'The studio found no stronger wording from what this project says.',
+  unreadable: unreadableSuggestion,
+  '': unreadableSuggestion,
+};
+
 /** Why the studio shows no suggestion, as a sentence for the owner. */
-export function suggestionProblem(problem: SuggestionProblem): string {
-  switch (problem) {
-    case 'not-connected': {
-      return "The studio's model is not connected, so it cannot suggest wording.";
-    }
-    case 'ungrounded': {
-      return 'The suggestion added something your project does not say, so the studio left it out. Try again, or edit the text yourself.';
-    }
-    case 'unchanged': {
-      return 'The studio found no stronger wording from what this project says.';
-    }
-    case 'unreadable':
-    case '': {
-      return 'The studio could not suggest wording this time. Try again.';
-    }
-  }
-}
+export const suggestionProblem = (problem: SuggestionProblem): string =>
+  suggestionProblems[problem];
 
 /** How long a suggestion may stay `writing` before it counts as stopped and may start again. */
 export const suggestionStoppedAfterMs = 2 * 60 * 1000;

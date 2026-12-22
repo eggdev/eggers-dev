@@ -1,0 +1,148 @@
+import { expect, test } from 'bun:test';
+
+import { Actors } from '@repo/identity/service/actors';
+import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as Server from '@repo/jobs/runtime/server.server';
+import * as JobsModule from '@repo/jobs/testing/jobs';
+import * as Query from '@repo/jobs/types/studio-query';
+import { HttpRoutes } from '@repo/sync/runtime/http-routes.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
+import type { RouteServicesOf } from '@repo/sync/service/routes';
+import * as SessionEndedModule from '@repo/sync/types/session-ended';
+import { Effect, Layer, Schema, Stream } from 'effect';
+import { HttpRouter } from 'effect/http';
+
+const seed = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const db = yield* DatabaseModule.Database;
+    yield* db.unsafe(`INSERT INTO jobs_jobs
+    (organization_id, id, company, title, posting, source, stage, found_at, updated_at)
+    VALUES ('org-a', 'one', 'Fernwick', 'Engineer', 'Robotics control', 'typed', 'Offer', 1500, 1500),
+           ('org-a', 'two', 'Fernwick', 'Engineer', 'Robotics control', 'typed', 'Applied', 1500, 1500),
+           ('org-b', 'secret', 'Fernwick', 'Other engineer', 'Robotics control', 'typed', 'Offer', 1800, 1800)`);
+    yield* db.unsafe(`INSERT INTO jobs_contacts (organization_id, id, job_id, name, created_at, updated_at)
+    VALUES ('org-a', 'contact', 'one', 'Kai', 1000, 1000)`);
+  }),
+);
+
+const actors = Layer.succeed(Actors)({
+  fromHeaders: (headers) =>
+    headers['x-test-owner'] === 'allowed'
+      ? Effect.succeed({ userId: 'owner', organizationId: 'org-a' })
+      : Effect.die(new SessionEndedModule.SessionEnded({ code: 4401 })),
+});
+
+test('query routes match through the HTTP router, authenticate, paginate, and keep postings on detail reads', async () => {
+  const app = HttpRoutes<RouteServicesOf<typeof Server.jobsServer.routes>>(
+    Server.jobsServer.routes,
+    [Jobs.jobsContract],
+  ).pipe(
+    Layer.provide(actors),
+    Layer.provide(seed.pipe(Layer.provideMerge(JobsModule.JobsTest()))),
+  );
+  const web = HttpRouter.toWebHandler(app, { disableLogger: true });
+  const read = (path: string, allowed = true) =>
+    web.handler(
+      new Request(`http://studio.test${path}`, {
+        headers: allowed ? { 'x-test-owner': 'allowed' } : {},
+      }),
+    );
+  try {
+    const visitor = await read('/studio/query/jobs', false);
+    const otherOrganization = await read('/studio/query/jobs/secret');
+    expect(visitor.status).toBe(401);
+    expect(otherOrganization.status).toBe(404);
+    const first = await read('/studio/query/jobs?q=%22Robotics%22&limit=1');
+    expect(first.status).toBe(200);
+    expect(first.headers.get('cache-control')).toBe('private, no-store');
+    const page = Schema.decodeUnknownSync(Query.jobsPage)(await first.json());
+    expect(page.jobs.map((job) => job.id)).toEqual(['one']);
+    expect(page.jobs[0]).not.toHaveProperty('posting');
+    expect(page.total).toBe(2);
+    expect(page.stageCounts).toMatchObject({ Offer: 1, Applied: 1 });
+    const second = await read(
+      `/studio/query/jobs?q=Robotics&limit=1&cursor=${encodeURIComponent(page.nextCursor ?? '')}`,
+    );
+    expect(
+      Schema.decodeUnknownSync(Query.jobsPage)(await second.json()).jobs.map((job) => job.id),
+    ).toEqual(['two']);
+
+    const detail = await read('/studio/query/jobs/one?ignored=1');
+    const job = Schema.decodeUnknownSync(Query.jobDetail)(await detail.json());
+    expect(job.job.posting).toBe('Robotics control');
+    expect(job.companyContacts.map((contact) => contact.id)).toEqual(['contact']);
+    const apps = await read('/studio/query/applications?status=offer');
+    const applications = Schema.decodeUnknownSync(Query.applicationsPage)(await apps.json());
+    expect(applications.counts).toMatchObject({ active: 2, applied: 1, offer: 1 });
+    expect(applications.applications[0]?.contacts.map((contact) => contact.id)).toEqual([
+      'contact',
+    ]);
+
+    const companies = await read('/studio/query/companies?q=Fernwick');
+    const found = Schema.decodeUnknownSync(Query.companiesPage)(await companies.json());
+    expect(found.companies[0]).toMatchObject({ name: 'Fernwick', jobCount: 2 });
+    const company = await read(`/studio/query/companies/${found.companies[0]?.id}?limit=1`);
+    const companyDetail = Schema.decodeUnknownSync(Query.companyDetail)(await company.json());
+    expect(companyDetail.total).toBe(2);
+    expect(companyDetail.jobs).toHaveLength(1);
+    expect(companyDetail.contacts).toHaveLength(1);
+
+    const resume = await read('/studio/query/resume/general');
+    expect(Schema.decodeUnknownSync(Query.generalResume)(await resume.json())).toMatchObject({
+      resume: null,
+      bank: { roles: 0, facts: 0 },
+    });
+  } finally {
+    await web.dispose();
+  }
+});
+
+test('jobs commit a small org pulse, and fit status emits only when the connection changes', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const log = yield* EventLogModule.EventLog;
+      const actor = { userId: 'owner', organizationId: 'org-a' };
+      yield* log.commit('org-a', 'add', (db) =>
+        addJobServer.run(
+          {
+            id: 'job',
+            read: false,
+            url: '',
+            title: 'Engineer',
+            at: '2026-12-21T00:00:00Z',
+          },
+          { db, actor },
+        ),
+      );
+      const first = yield* JobAlerts.writeFitStatus('org-a', true, 'check-one');
+      const same = yield* JobAlerts.writeFitStatus('org-a', true, 'check-two');
+      const changed = yield* JobAlerts.writeFitStatus('org-a', false, 'check-three');
+      const org = yield* Stream.runCollect(log.backlog('org-a', 0, new Set(['org:org-a'])));
+      const privateJobs = yield* Stream.runCollect(
+        log.backlog('org-a', 0, new Set(['jobs-server:org-a'])),
+      );
+      return { first, same, changed, org, privateJobs };
+    }).pipe(Effect.provide(JobsModule.JobsTest())),
+  );
+
+  expect(result.same).toBe(result.first);
+  expect(result.changed).toBe(result.same + 1);
+  const changes = result.org.flatMap((page) => page.deltas).flatMap((delta) => delta.changes);
+  expect(changes.map((change) => change.model)).toEqual(['StudioPulse', 'FitStatus', 'FitStatus']);
+  expect(changes[0]?.data).toMatchObject({
+    id: 'pulse',
+    jobsRev: 1,
+    companiesRev: 1,
+    boardsRev: 0,
+    resumesRev: 0,
+  });
+  expect(
+    result.privateJobs
+      .flatMap((page) => page.deltas)
+      .flatMap((delta) => delta.changes)
+      .map((change) => change.model),
+  ).toEqual(['Job']);
+});

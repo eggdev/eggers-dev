@@ -1,20 +1,14 @@
-import { emailProblem } from '@repo/jobs/contract/applications';
-import {
-  applyGuideLimits,
-  clipGuideText,
-  extractApplyGuideFromText,
-  extractArtifacts,
-  isExternalApplyFormUrl,
-} from '@repo/jobs/contract/apply-guide';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
 import type { ApplyArtifact, ApplyChannel } from '@repo/jobs/contract/apply-guide';
-import { boardOf, isWebAddress } from '@repo/jobs/contract/boards';
-import { companiesOf } from '@repo/jobs/contract/companies';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Companies from '@repo/jobs/contract/companies';
 import type { Company } from '@repo/jobs/contract/companies';
 import companiesText from '@repo/jobs/contract/companies.txt';
-import { companyKeyOf } from '@repo/jobs/contract/company-rules';
-import { scanHtmlTags, stripDroppedElements } from '@repo/jobs/contract/html-scan';
-import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
-import { decodeEntities, textOf } from '@repo/jobs/service/html-text';
+import * as CompanyRules from '@repo/jobs/contract/company-rules';
+import * as HtmlScan from '@repo/jobs/contract/html-scan';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as HtmlText from '@repo/jobs/service/html-text';
 import { Context, Effect, Layer } from 'effect';
 import type { Duration } from 'effect';
 
@@ -52,7 +46,7 @@ export type ExtractedCareersGuide = {
 function hrefOf(attrs: string): string {
   const match = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu.exec(attrs);
   const raw = match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
-  return raw ? decodeEntities(raw).trim() : '';
+  return raw ? HtmlText.decodeEntities(raw).trim() : '';
 }
 
 function subjectParam(rawQuery: string): string {
@@ -63,7 +57,7 @@ function subjectParam(rawQuery: string): string {
   try {
     return decodeURIComponent(match[1].replaceAll('+', ' '))
       .trim()
-      .slice(0, applyGuideLimits.subjectHint);
+      .slice(0, ApplyGuide.applyGuideLimits.subjectHint);
   } catch {
     return '';
   }
@@ -76,7 +70,7 @@ function recordMailto(
 ) {
   const [addrRaw = '', query = ''] = href.slice('mailto:'.length).split('?');
   const addr = addrRaw.trim().toLowerCase();
-  if (emailProblem(addr) !== undefined) {
+  if (Applications.emailProblem(addr) !== undefined) {
     return;
   }
   mailtoCounts.set(addr, (mailtoCounts.get(addr) ?? 0) + 1);
@@ -92,8 +86,8 @@ function scanAnchorLinks(html: string) {
   const mailtoCounts = new Map<string, number>();
   const subjectsByEmail = new Map<string, Set<string>>();
   let externalUrl = '';
-  const cleaned = stripDroppedElements(html, droppedElements);
-  for (const tag of scanHtmlTags(cleaned)) {
+  const cleaned = HtmlScan.stripDroppedElements(html, droppedElements);
+  for (const tag of HtmlScan.scanHtmlTags(cleaned)) {
     if (tag.closing || tag.name !== 'a') {
       continue;
     }
@@ -103,7 +97,7 @@ function scanAnchorLinks(html: string) {
     }
     if (/^mailto:/iu.test(href)) {
       recordMailto(href, mailtoCounts, subjectsByEmail);
-    } else if (!externalUrl && isExternalApplyFormUrl(href)) {
+    } else if (!externalUrl && ApplyGuide.isExternalApplyFormUrl(href)) {
       externalUrl = href;
     }
   }
@@ -130,20 +124,20 @@ function channelOf(email: string, externalUrl: string): ApplyChannel {
  */
 export function extractApplyGuideFromHtml(html: string, sourceUrl: string): ExtractedCareersGuide {
   const anchors = scanAnchorLinks(html);
-  const visibleText = textOf(html, 40_000);
-  const fromText = extractApplyGuideFromText(visibleText, sourceUrl, 'careers-page');
+  const visibleText = HtmlText.textOf(html, 40_000);
+  const fromText = ApplyGuide.extractApplyGuideFromText(visibleText, sourceUrl, 'careers-page');
   const email = anchors.email || fromText.email;
   const externalUrl = anchors.externalUrl || fromText.externalUrl;
   const channel = channelOf(email, externalUrl);
   const rawSnippet = fromText.snippet;
   const safeSnippet =
-    rawSnippet && scanListingForInjections({ posting: rawSnippet }).allAlerts.length > 0
+    rawSnippet && PromptGuard.scanListingForInjections({ posting: rawSnippet }).allAlerts.length > 0
       ? ''
-      : clipGuideText(rawSnippet, applyGuideLimits.snippet);
+      : ApplyGuide.clipGuideText(rawSnippet, ApplyGuide.applyGuideLimits.snippet);
   const artifacts = [
     ...new Set([
       ...fromText.artifacts,
-      ...extractArtifacts(anchors.subjectHint),
+      ...ApplyGuide.extractArtifacts(anchors.subjectHint),
       ...(anchors.mailtoCount > 1 && anchors.subjectHint ? (['subject-line'] as const) : []),
     ]),
   ];
@@ -160,7 +154,7 @@ export function extractApplyGuideFromHtml(html: string, sourceUrl: string): Extr
 
 /** Public HTTPS check that blocks localhost, IP literals, and non-HTTP schemes to prevent SSRF. */
 export function isPublicCareersUrl(url: string): boolean {
-  if (!isWebAddress(url) || url.length > applyGuideLimits.url) {
+  if (!Boards.isWebAddress(url) || url.length > ApplyGuide.applyGuideLimits.url) {
     return false;
   }
   let parsed: URL;
@@ -184,7 +178,7 @@ export function isPublicCareersUrl(url: string): boolean {
   );
 }
 
-const bundledCompanies = companiesOf(companiesText);
+const bundledCompanies = Companies.companiesOf(companiesText);
 
 /**
  * Resolves the company's own site careers URL from the checked-in `companies.txt`
@@ -195,7 +189,7 @@ export function careersUrlOfCompany(
   jobOrBoardUrl = '',
   companies: ReadonlyArray<Company> = bundledCompanies,
 ): string {
-  const board = jobOrBoardUrl ? boardOf(jobOrBoardUrl) : undefined;
+  const board = jobOrBoardUrl ? Boards.boardOf(jobOrBoardUrl) : undefined;
   if (board) {
     const byBoard = companies.find(
       (entry) =>
@@ -207,11 +201,11 @@ export function careersUrlOfCompany(
       return byBoard.careers;
     }
   }
-  const key = companyKeyOf(companyName);
+  const key = CompanyRules.companyKeyOf(companyName);
   if (!key) {
     return '';
   }
-  const byName = companies.find((entry) => companyKeyOf(entry.name) === key);
+  const byName = companies.find((entry) => CompanyRules.companyKeyOf(entry.name) === key);
   return byName?.careers && isPublicCareersUrl(byName.careers) ? byName.careers : '';
 }
 

@@ -1,20 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import {
-  boardIndexCounts,
-  findBoardIndex,
-  replaceBoardOpenings,
-  saveBoardIndex,
-} from '@repo/jobs/repo/board-openings';
-import {
-  queryBoardCompanyMatches,
-  queryBoardOpenings,
-} from '@repo/jobs/repo/board-openings-search';
-import { boardSummaryToRow, saveBoardSummary } from '@repo/jobs/repo/board-summaries';
-import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
-import { JobsTest } from '@repo/jobs/testing/jobs';
-import { Database } from '@repo/sync/service/database';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 const orgA = 'org-alpha';
@@ -23,7 +15,7 @@ const now = Date.parse('2026-12-12T12:00:00.000Z');
 const hourMs = 3_600_000;
 const dayMs = 86_400_000;
 
-const sampleDirectory: ReadonlyArray<DirectoryBoard> = directoryBoardsOf(
+const sampleDirectory: ReadonlyArray<DirectoryBoard> = DirectoryBoards.directoryBoardsOf(
   [
     'alpha\talpha.example\tboard\tashby\talpha\thttps://jobs.ashbyhq.com/alpha',
     'beta\tbeta.example\tboard\tgreenhouse\tbeta\thttps://job-boards.greenhouse.io/beta',
@@ -38,8 +30,8 @@ const sampleDirectory: ReadonlyArray<DirectoryBoard> = directoryBoardsOf(
 test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, and pre-migration summary exclusion work accurately', async () => {
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* replaceBoardOpenings(db, {
+      const db = yield* Database2.Database;
+      yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgA,
         board: { provider: 'ashby', eu: false, name: 'alpha', postingId: '' },
         boardUrl: 'https://jobs.ashbyhq.com/alpha',
@@ -69,9 +61,9 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
         checkedAt: new Date(now),
         now,
       });
-      yield* saveBoardSummary(
+      yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(
+        BoardSummaries.boardSummaryToRow(
           {
             id: 'ashby:alpha',
             boardUrl: 'https://jobs.ashbyhq.com/alpha',
@@ -86,7 +78,7 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
           orgA,
         ),
       );
-      yield* replaceBoardOpenings(db, {
+      yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgA,
         board: { provider: 'ashby', eu: false, name: 'customco', postingId: '' },
         boardUrl: 'https://jobs.ashbyhq.com/customco',
@@ -116,9 +108,9 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
         checkedAt: new Date(now),
         now,
       });
-      yield* saveBoardSummary(
+      yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(
+        BoardSummaries.boardSummaryToRow(
           {
             id: 'ashby:customco',
             boardUrl: 'https://jobs.ashbyhq.com/customco',
@@ -134,9 +126,9 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
         ),
       );
       // Pre-migration summary with totalOpenings > 0 and NO rows in `jobs_board_openings`.
-      yield* saveBoardSummary(
+      yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(
+        BoardSummaries.boardSummaryToRow(
           {
             id: 'greenhouse:beta',
             boardUrl: 'https://job-boards.greenhouse.io/beta',
@@ -152,9 +144,9 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
         ),
       );
       // Indexed zero-opening summary MUST stay in `indexedBoardIds` and `indexedBoards`.
-      yield* saveBoardSummary(
+      yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(
+        BoardSummaries.boardSummaryToRow(
           {
             id: 'lever:gamma',
             boardUrl: 'https://jobs.lever.co/gamma',
@@ -170,49 +162,49 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
         ),
       );
 
-      const likeExact = yield* queryBoardOpenings(
+      const likeExact = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { q: '100%_Builder infrastructure' },
         sampleDirectory,
         now,
       );
-      const likeFalsePositive = yield* queryBoardOpenings(
+      const likeFalsePositive = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { q: '1000XBuilder' },
         sampleDirectory,
         now,
       );
-      const fresh14d = yield* queryBoardOpenings(
+      const fresh14d = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { posted: '14d', workplace: 'Remote' },
         sampleDirectory,
         now,
       );
-      const unknownSize = yield* queryBoardOpenings(
+      const unknownSize = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { size: 'unknown', hasPay: true },
         sampleDirectory,
         now,
       );
-      const paySorted = yield* queryBoardOpenings(
+      const paySorted = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { sort: 'pay', dir: 'desc', pageSize: 10 },
         sampleDirectory,
         now,
       );
-      const companyMatches = yield* queryBoardCompanyMatches(
+      const companyMatches = yield* BoardOpeningsSearch.queryBoardCompanyMatches(
         db,
         orgA,
         { mode: 'companies' },
         sampleDirectory,
         now,
       );
-      const counts = yield* boardIndexCounts(db, orgA, now);
+      const counts = yield* BoardOpenings.boardIndexCounts(db, orgA, now);
       return {
         likeExact,
         likeFalsePositive,
@@ -222,7 +214,7 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
         companyMatches,
         counts,
       };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
 
   expect(outcome.likeExact.openings.map((o) => o.id)).toEqual(['a-1']);
@@ -242,8 +234,8 @@ test('search filters, LIKE escaping, metadata search, unknown sizes, pay sort, a
 test('queryBoardCompanyMatches enforces single-opening conjunction, caps top-3 samples, and isolates tenants', async () => {
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* replaceBoardOpenings(db, {
+      const db = yield* Database2.Database;
+      yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgA,
         board: { provider: 'ashby', eu: false, name: 'alpha', postingId: '' },
         boardUrl: 'https://jobs.ashbyhq.com/alpha',
@@ -273,12 +265,12 @@ test('queryBoardCompanyMatches enforces single-opening conjunction, caps top-3 s
         checkedAt: new Date(now),
         now,
       });
-      yield* replaceBoardOpenings(db, {
+      yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgA,
         board: { provider: 'greenhouse', eu: false, name: 'beta', postingId: '' },
         boardUrl: 'https://job-boards.greenhouse.io/beta',
         companyName: 'Beta',
-        openings: Array.from({ length: 4 }, (_, i) => ({
+        openings: globalThis.Array.from({ length: 4 }, (_, i) => ({
           postingId: `b-${i}`,
           title: `Remote Software Engineer ${i}`,
           place: 'Remote',
@@ -291,7 +283,7 @@ test('queryBoardCompanyMatches enforces single-opening conjunction, caps top-3 s
         checkedAt: new Date(now),
         now,
       });
-      yield* replaceBoardOpenings(db, {
+      yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgB,
         board: { provider: 'lever', eu: false, name: 'gamma', postingId: '' },
         boardUrl: 'https://jobs.lever.co/gamma',
@@ -311,7 +303,7 @@ test('queryBoardCompanyMatches enforces single-opening conjunction, caps top-3 s
         checkedAt: new Date(now),
         now,
       });
-      yield* saveBoardIndex(db, {
+      yield* BoardOpenings.saveBoardIndex(db, {
         id: 'directory',
         organizationId: orgB,
         enabled: true,
@@ -328,24 +320,24 @@ test('queryBoardCompanyMatches enforces single-opening conjunction, caps top-3 s
         updatedAt: new Date(now),
       });
 
-      const matchesA = yield* queryBoardCompanyMatches(
+      const matchesA = yield* BoardOpeningsSearch.queryBoardCompanyMatches(
         db,
         orgA,
         { mode: 'companies', softwareOnly: true, workplace: 'Remote' },
         sampleDirectory,
         now,
       );
-      const searchA = yield* queryBoardOpenings(
+      const searchA = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { q: 'Gamma Secret' },
         sampleDirectory,
         now,
       );
-      const indexA = yield* findBoardIndex(db, orgA);
-      const indexB = yield* findBoardIndex(db, orgB);
+      const indexA = yield* BoardOpenings.findBoardIndex(db, orgA);
+      const indexB = yield* BoardOpenings.findBoardIndex(db, orgB);
       return { matchesA, searchA, indexA, indexB };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
 
   expect(outcome.matchesA.totalMatchingOpenings).toBe(4);

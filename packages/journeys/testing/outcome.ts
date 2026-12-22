@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { accessible } from '@repo/journeys/testing/a11y';
-import { checkClickBudget, flush, measureOf } from '@repo/journeys/testing/measure';
+import * as Measure from '@repo/journeys/testing/measure';
 
 /**
  * The outcome check of web journeys. A core journey asserts each outcome that
@@ -34,7 +34,7 @@ const namePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 
 /** Records an outcome that held, for the journey runner and for a later compare, then checks the click budget and runs axe. */
 async function record(page: Page, name: string, expected: Expected) {
-  const measure = measureOf(page);
+  const measure = Measure.measureOf(page);
   if (!measure) {
     throw new Error(
       "outcome() found no measures. Take `test` from '@repo/journeys/testing/test', not from '@playwright/test'.",
@@ -42,10 +42,10 @@ async function record(page: Page, name: string, expected: Expected) {
   }
   const info = test.info();
   info.annotations.push({ type: 'outcome', description: JSON.stringify({ name, expected }) });
-  await flush(page);
+  await Measure.flush(page);
   const { clicks, keys, steps, startedAt } = measure;
   measure.outcomes.push({ name, expected, elapsedMs: Date.now() - startedAt, clicks, keys, steps });
-  checkClickBudget(measure, name);
+  Measure.checkClickBudget(measure, name);
   await accessible(page, `outcome ${name}`);
 }
 

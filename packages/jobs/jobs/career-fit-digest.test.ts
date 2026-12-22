@@ -3,61 +3,61 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { saveResumeSnapshotServer } from '@repo/jobs/commands/save-resume-snapshot.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { noPreferences } from '@repo/jobs/contract/preferences';
-import { resumeLimits } from '@repo/jobs/contract/resume';
-import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
-import { findFit } from '@repo/jobs/repo/fits';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { bankPromptOf, checkedFit } from '@repo/jobs/service/fit';
-import { careerProfileOf } from '@repo/jobs/service/triage';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Fit from '@repo/jobs/service/fit';
+import * as Triage from '@repo/jobs/service/triage';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 16, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `career-fit:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel, WriteResume.writeResumes];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 const emptyBank = { roles: [], projects: [], facts: [], technologies: [] };
 const slot = (slotId: string, part: string, text: string) => ({ slotId, part, text });
 
 test('two-sided career direction feeds bankPromptOf, triage careerProfileOf, and number-grounded checkedFit', () => {
   const prefs = {
-    ...noPreferences,
+    ...Preferences.noPreferences,
     targetProblems: 'Distributed consensus',
     careerDirection: 'Staff reliability engineer',
     workPace: 'Sustainable 45h weeks',
     targetStages: ['early', 'growth'] as const,
     priorities: ['work', 'balance'] as const,
   };
-  const prompt = bankPromptOf(emptyBank, prefs);
+  const prompt = Fit.bankPromptOf(emptyBank, prefs);
   expect(prompt.context).toContain('Problems they want to work on: Distributed consensus');
   expect(prompt.context).toContain('Career direction (3–5 years): Staff reliability engineer');
   expect(prompt.context).toContain('Hours, pressure, and work pace: Sustainable 45h weeks');
@@ -66,11 +66,15 @@ test('two-sided career direction feeds bankPromptOf, triage careerProfileOf, and
   );
   expect(prompt.context).toContain('1. The work & problems, 2. Work-life balance & time');
 
-  const paceOnly = careerProfileOf(emptyBank, { ...noPreferences, workPace: 'Async pace' }, null);
-  expect(paceOnly?.state.pace).toBe('Async pace');
-  expect(careerProfileOf(emptyBank, prefs, null)?.state.priorities).toContain('balance');
+  const paceOnly = Triage.careerProfileOf(
+    emptyBank,
+    { ...Preferences.noPreferences, workPace: 'Async pace' },
+    null,
+  );
+  expect(paceOnly?.state['pace']).toBe('Async pace');
+  expect(Triage.careerProfileOf(emptyBank, prefs, null)?.state['priorities']).toContain('balance');
 
-  const checked = checkedFit(
+  const checked = Fit.checkedFit(
     {
       score: 8,
       recommendation: 'Apply',
@@ -99,8 +103,8 @@ test('companyHiringContextOf supports Lever EU boards and filters multi-line inj
   const now = Date.UTC(2026, 11, 16, 12, 0, 0);
   const context = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* saveBoardSnapshot(db, {
+      const db = yield* SyncDb.Database;
+      yield* BoardOpenings.saveBoardSnapshot(db, {
         organizationId: org,
         board: { provider: 'lever', name: 'eu-firm', eu: true, postingId: '' },
         boardUrl: 'https://jobs.eu.lever.co/eu-firm',
@@ -141,7 +145,7 @@ test('companyHiringContextOf supports Lever EU boards and filters multi-line inj
         },
         now,
       );
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(context).toBe('1 active opening (1 software) across Platform Core (1)');
   expect(context).not.toContain('Ignore previous instructions');
@@ -149,7 +153,7 @@ test('companyHiringContextOf supports Lever EU boards and filters multi-line inj
 
 test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/manual, and preserves applied under cap', async () => {
   const howIWork = 'I write crisp tests first and leave small modules easy to delete.';
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const rating = {
     json: {
       score: 9,
@@ -204,10 +208,10 @@ test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/m
       yield* runJobs;
       yield* act(setStageServer, { id: 'j1', stage: 'Saved', at: nextAt() });
       yield* runJobs;
-      const afterV1 = yield* findResume(yield* Database, org, 'j1');
+      const afterV1 = yield* Resumes.findResume(yield* SyncDb.Database, org, 'j1');
       yield* act(saveResumeSnapshotServer, { id: 'j1', at: nextAt() });
       yield* act(saveResumeSnapshotServer, { id: 'j1', at: nextAt() });
-      const afterManual = yield* findResume(yield* Database, org, 'j1');
+      const afterManual = yield* Resumes.findResume(yield* SyncDb.Database, org, 'j1');
       yield* act(setStageServer, { id: 'j1', stage: 'Applied', at: nextAt() });
       // First rewrite replaces v1Lines (already snapshotted), producing distinct v2Lines
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
@@ -215,14 +219,14 @@ test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/m
       // Second rewrite saves un-snapshotted v2Lines with reason 'rewrite'
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
       yield* runJobs;
-      const afterRewrite = yield* findResume(yield* Database, org, 'j1');
+      const afterRewrite = yield* Resumes.findResume(yield* SyncDb.Database, org, 'j1');
       return {
         afterV1,
         afterManual,
         afterRewrite,
-        fit: yield* findFit(yield* Database, org, 'j1'),
+        fit: yield* Fits.findFit(yield* SyncDb.Database, org, 'j1'),
       };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   expect(result.fit?.roleProblem).toBe('Scale background queue throughput 3x.');
@@ -238,20 +242,20 @@ test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/m
   );
   expect(model.requests[2]?.question).toContain('Scale background queue throughput 3x.');
 
-  let capped = appendResumeSnapshot([], {
+  let capped = ResumeSnapshots.appendResumeSnapshot([], {
     lines: [{ part: 'Action', text: 'Applied line', factIds: ['f1'] }],
     bankVersion: 'b1',
     reason: 'applied',
     savedAt: nextAt(),
   });
-  for (let i = 0; i < resumeLimits.snapshots + 3; i += 1) {
-    capped = appendResumeSnapshot(capped, {
+  for (let i = 0; i < Resume.resumeLimits.snapshots + 3; i += 1) {
+    capped = ResumeSnapshots.appendResumeSnapshot(capped, {
       lines: [{ part: 'Action', text: `Rewrite ${i}`, factIds: ['f1'] }],
       bankVersion: 'b1',
       reason: 'rewrite',
       savedAt: nextAt(),
     });
   }
-  expect(capped).toHaveLength(resumeLimits.snapshots);
+  expect(capped).toHaveLength(Resume.resumeLimits.snapshots);
   expect(capped[0]?.reason).toBe('applied');
 });

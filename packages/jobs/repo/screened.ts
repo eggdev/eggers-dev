@@ -1,8 +1,7 @@
-import { jobsScreened } from '@repo/jobs/repo/triage-schema';
-import type { ScreenedRow } from '@repo/jobs/repo/triage-schema';
-import { inChunks, inJson, rowsPerInsert } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq, sql } from 'drizzle-orm';
+import * as Rows from '@repo/jobs/repo/rows-boards';
+import type { ScreenedRow } from '@repo/jobs/repo/rows-boards';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /*
@@ -20,72 +19,54 @@ export function screenedRowOf(
 
 /** Looks up cached screening rows among `postingKeys` for one organization. */
 export function findScreenedAmong(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   postingKeys: ReadonlyArray<string>,
 ) {
-  if (postingKeys.length === 0) {
-    return Effect.succeed(new Map<string, ScreenedRow>() as ReadonlyMap<string, ScreenedRow>);
-  }
-  return db
-    .select()
-    .from(jobsScreened)
-    .where(
-      and(
-        eq(jobsScreened.organizationId, organizationId),
-        inJson(jobsScreened.postingKey, postingKeys),
-      ),
-    )
-    .pipe(
-      Effect.map(
-        (rows): ReadonlyMap<string, ScreenedRow> =>
-          new Map(rows.map((row) => [row.postingKey, row])),
-      ),
-    );
+  return Sql.rows(
+    db,
+    Rows.decodeScreenedRow,
+    `SELECT * FROM jobs_screened
+     WHERE organization_id = ? AND posting_key IN (SELECT value FROM json_each(?))`,
+    [organizationId, SyncDb.jsonListParam(postingKeys)],
+  ).pipe(
+    Effect.map(
+      (rows): ReadonlyMap<string, ScreenedRow> => new Map(rows.map((row) => [row.postingKey, row])),
+    ),
+  );
 }
 
 /** Inserts or updates rapid-triage cache entries in DO SQLite-safe chunks. */
 export function saveScreenedBatch(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   rows: ReadonlyArray<
     Omit<ScreenedRow, 'company' | 'title' | 'url'> &
       Partial<Pick<ScreenedRow, 'company' | 'title' | 'url'>>
   >,
 ) {
-  if (rows.length === 0) {
-    return Effect.void;
-  }
-  const normalized = rows.map(screenedRowOf);
-  return inChunks(normalized, rowsPerInsert(jobsScreened), (chunk) =>
-    db
-      .insert(jobsScreened)
-      .values([...chunk])
-      .onConflictDoUpdate({
-        target: [jobsScreened.organizationId, jobsScreened.postingKey],
-        set: {
-          contentHash: sql`excluded.content_hash`,
-          profileVersion: sql`excluded.profile_version`,
-          decision: sql`excluded.decision`,
-          score: sql`excluded.score`,
-          confidence: sql`excluded.confidence`,
-          company: sql`excluded.company`,
-          title: sql`excluded.title`,
-          url: sql`excluded.url`,
-          screenedAt: sql`excluded.screened_at`,
-        },
-        setWhere: sql`${jobsScreened.screenedAt} <= excluded.screened_at`,
-      }),
+  return Sql.insertBatch(
+    db,
+    'jobs_screened',
+    rows.map((row) => Rows.encodeScreenedRow(screenedRowOf(row))),
+    `ON CONFLICT (organization_id, posting_key) DO UPDATE SET
+       content_hash = excluded.content_hash, profile_version = excluded.profile_version,
+       decision = excluded.decision, score = excluded.score, confidence = excluded.confidence,
+       company = excluded.company, title = excluded.title, url = excluded.url, screened_at = excluded.screened_at
+     WHERE jobs_screened.screened_at <= excluded.screened_at`,
   );
 }
 
 /** Removes any cached rejection for `postingKey` when the owner adds the posting by hand. */
-export function unscreenPosting(db: DrizzleDatabase, organizationId: string, postingKey: string) {
+export function unscreenPosting(
+  db: SyncDb.SqlDatabase,
+  organizationId: string,
+  postingKey: string,
+) {
   return db
-    .delete(jobsScreened)
-    .where(
-      and(eq(jobsScreened.organizationId, organizationId), eq(jobsScreened.postingKey, postingKey)),
+    .unsafe(
+      'DELETE FROM jobs_screened WHERE organization_id = ? AND posting_key = ? RETURNING posting_key',
+      [organizationId, postingKey],
     )
-    .returning({ postingKey: jobsScreened.postingKey })
     .pipe(Effect.map((rows) => rows.length > 0));
 }
 
@@ -94,7 +75,7 @@ export function unscreenPosting(db: DrizzleDatabase, organizationId: string, pos
  * when multiple postings share a URL).
  */
 export function unscreenByUrl(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   url: string,
   meta?: { readonly company: string; readonly title: string },
@@ -104,14 +85,10 @@ export function unscreenByUrl(
     return Effect.succeed(false);
   }
   return Effect.gen(function* () {
-    const matches = yield* db
-      .select({
-        postingKey: jobsScreened.postingKey,
-        company: jobsScreened.company,
-        title: jobsScreened.title,
-      })
-      .from(jobsScreened)
-      .where(and(eq(jobsScreened.organizationId, organizationId), eq(jobsScreened.url, trimmed)));
+    const matches = yield* db.unsafe<{ postingKey: string; company: string; title: string }>(
+      'SELECT posting_key AS postingKey, company, title FROM jobs_screened WHERE organization_id = ? AND url = ?',
+      [organizationId, trimmed],
+    );
     if (matches.length === 0) {
       return false;
     }
@@ -136,6 +113,11 @@ export function unscreenByUrl(
 }
 
 /** Every screening cache row for an organization. Used by tests. */
-export function readScreened(db: DrizzleDatabase, organizationId: string) {
-  return db.select().from(jobsScreened).where(eq(jobsScreened.organizationId, organizationId));
+export function readScreened(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeScreenedRow,
+    'SELECT * FROM jobs_screened WHERE organization_id = ?',
+    [organizationId],
+  );
 }

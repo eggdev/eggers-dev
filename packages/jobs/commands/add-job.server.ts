@@ -1,21 +1,21 @@
-import { boardOf, isWebAddress, postingKeyOf, postingUrlOf } from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { jobIndexOf } from '@repo/jobs/contract/dedupe';
+import * as Dedupe from '@repo/jobs/contract/dedupe';
 import type { Keyed } from '@repo/jobs/contract/dedupe';
-import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
-import { mergePromptAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
-import { generalResumeId } from '@repo/jobs/contract/resume';
-import { rateJobs } from '@repo/jobs/jobs/rate-job';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { undismissPosting } from '@repo/jobs/repo/dismissed';
-import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { unscreenByUrl, unscreenPosting } from '@repo/jobs/repo/screened';
-import { jobKeysOf } from '@repo/jobs/repo/sources';
-import { refreshTriageDigest } from '@repo/jobs/repo/triage-digest';
-import { extractPastedHtml } from '@repo/jobs/service/html-stealth';
-import { serverChange } from '@repo/sync/commands/server-change.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as Dismissed from '@repo/jobs/repo/dismissed';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as Sources from '@repo/jobs/repo/sources';
+import * as TriageDigest from '@repo/jobs/repo/triage-digest';
+import * as HtmlStealth from '@repo/jobs/service/html-stealth';
+import * as Publication from '@repo/jobs/service/publication.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Jobs3 from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
 /** The fields the owner typed, trimmed, with '' for each one left out. */
@@ -34,27 +34,29 @@ function typedOf(input: {
 }
 
 function linkProblem(url: string, readUrl: string | undefined, board: Board | undefined) {
-  if (url && !isWebAddress(url)) {
+  if (url && !Boards.isWebAddress(url)) {
     return 'The link is not a web address. Paste the whole link, with https://.';
   }
-  if (readUrl && (!board?.postingId || readUrl !== postingUrlOf(board, board.postingId))) {
+  if (readUrl && (!board?.postingId || readUrl !== Boards.postingUrlOf(board, board.postingId))) {
     return 'Choose a posting on a supported company board.';
   }
   return null;
 }
 
 function holdsPosting(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   posting: Keyed,
   matchByName: boolean,
 ) {
   if (matchByName) {
-    return jobKeysOf(db, organizationId).pipe(
-      Effect.map((jobs) => jobIndexOf(jobs).holds(posting)),
+    return Sources.jobKeysOf(db, organizationId).pipe(
+      Effect.map((jobs) => Dedupe.jobIndexOf(jobs).holds(posting)),
     );
   }
-  return findJobByPosting(db, organizationId, posting.postingKey).pipe(Effect.map(Boolean));
+  return JobsModule.findJobByPosting(db, organizationId, posting.postingKey).pipe(
+    Effect.map(Boolean),
+  );
 }
 
 /** Extracts visible fields and stealth alerts for newly added typed/pasted job fields. */
@@ -64,19 +66,24 @@ function cleanedAddedFields(raw: {
   readonly place: string;
   readonly posting: string;
 }) {
-  const company = extractPastedHtml(raw.company, jobsLimits.company);
-  const title = extractPastedHtml(raw.title, jobsLimits.title);
-  const place = extractPastedHtml(raw.place, jobsLimits.place);
-  const posting = extractPastedHtml(raw.posting, jobsLimits.posting);
+  const company = HtmlStealth.extractPastedHtml(raw.company, Jobs.jobsLimits.company);
+  const title = HtmlStealth.extractPastedHtml(raw.title, Jobs.jobsLimits.title);
+  const place = HtmlStealth.extractPastedHtml(raw.place, Jobs.jobsLimits.place);
+  const posting = HtmlStealth.extractPastedHtml(raw.posting, Jobs.jobsLimits.posting);
   const typed = {
     company: company.text.replaceAll('\n', ' ').trim(),
     title: title.text.replaceAll('\n', ' ').trim(),
     place: place.text.replaceAll('\n', ' ').trim(),
     posting: posting.text,
   };
-  const stealth = mergePromptAlerts(company.alerts, title.alerts, place.alerts, posting.alerts);
+  const stealth = PromptGuard.mergePromptAlerts(
+    company.alerts,
+    title.alerts,
+    place.alerts,
+    posting.alerts,
+  );
   const promptAlerts = [
-    ...reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined),
+    ...PromptGuard.reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined),
   ];
   const shouldRate =
     typed.posting !== '' ||
@@ -85,7 +92,7 @@ function cleanedAddedFields(raw: {
 }
 
 function clearScreenedAndRefreshDigest(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   postingKey: string,
   screenedKey: string,
@@ -97,21 +104,21 @@ function clearScreenedAndRefreshDigest(
     const exactKey = screenedKey || postingKey;
     let unscreened = false;
     if (postingKey !== '' && postingKey !== exactKey) {
-      yield* undismissPosting(db, organizationId, postingKey);
+      yield* Dismissed.undismissPosting(db, organizationId, postingKey);
     }
     if (exactKey !== '') {
-      yield* undismissPosting(db, organizationId, exactKey);
-      unscreened = yield* unscreenPosting(db, organizationId, exactKey);
+      yield* Dismissed.undismissPosting(db, organizationId, exactKey);
+      unscreened = yield* Screened.unscreenPosting(db, organizationId, exactKey);
     } else if (url !== '') {
-      unscreened = yield* unscreenByUrl(db, organizationId, url, meta);
+      unscreened = yield* Screened.unscreenByUrl(db, organizationId, url, meta);
     }
-    return unscreened ? yield* refreshTriageDigest(db, organizationId, now) : [];
+    return unscreened ? yield* TriageDigest.refreshTriageDigest(db, organizationId, now) : [];
   });
 }
 
 function enqueueAddedFollowUp(
-  outbox: Outbox['Service'],
-  db: DrizzleDatabase,
+  outbox: Jobs3.Outbox['Service'],
+  db: SqlDatabase,
   organizationId: string,
   jobId: string,
   read: boolean,
@@ -123,7 +130,7 @@ function enqueueAddedFollowUp(
       // A job the owner types is rated by itself, when the model and the bank allow it.
       yield* outbox.enqueue(
         db,
-        rateJobs,
+        RateJob.rateJobs,
         { jobId, asked: false },
         { id: `jobs/rate:${organizationId}:${jobId}:added`, organizationId },
       );
@@ -132,7 +139,7 @@ function enqueueAddedFollowUp(
       yield* outbox.enqueue(
         db,
         readPosting,
-        { jobId, readUrl },
+        { jobId, ...(readUrl === undefined ? {} : { readUrl }) },
         { id: `jobs/read-posting:${organizationId}:${jobId}`, organizationId },
       );
     }
@@ -146,16 +153,16 @@ function enqueueAddedFollowUp(
  * is not a web address, a typed job with no title and no company, and a
  * posting that is in the list already.
  */
-export const addJobServer = serverChange(addJob, {
+export const addJobServer = Publication.serverChange(Jobs.addJob, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      if (input.id === generalResumeId) {
+      if (input.id === Resume.generalResumeId) {
         return yield* refuse('invalid-value', 'This ID is reserved for the general resume.');
       }
       const { organizationId } = actor;
       const readUrl = input.readUrl?.trim();
       const url = input.url.trim() || readUrl || '';
-      const board = boardOf(readUrl || url);
+      const board = Boards.boardOf(readUrl || url);
       const problem = linkProblem(url, readUrl, board);
       if (problem) {
         return yield* refuse('invalid-value', problem);
@@ -165,7 +172,7 @@ export const addJobServer = serverChange(addJob, {
       if (!read && typed.company === '' && typed.title === '') {
         return yield* refuse('invalid-value', 'Type the title or the company of the job.');
       }
-      const postingKey = read ? postingKeyOf(board, board.postingId) : '';
+      const postingKey = read ? Boards.postingKeyOf(board, board.postingId) : '';
       if (
         postingKey !== '' &&
         (yield* holdsPosting(
@@ -187,8 +194,8 @@ export const addJobServer = serverChange(addJob, {
         { company: typed.company, title: typed.title },
         now,
       );
-      const row = yield* saveJob(db, {
-        ...unappliedJob,
+      const row = yield* JobsModule.saveJob(db, {
+        ...JobsModule.unappliedJob,
         id: input.id,
         organizationId,
         ...typed,
@@ -205,7 +212,7 @@ export const addJobServer = serverChange(addJob, {
         updatedAt: now,
       });
       yield* enqueueAddedFollowUp(
-        yield* Outbox,
+        yield* Jobs3.Outbox,
         db,
         organizationId,
         input.id,
@@ -213,6 +220,6 @@ export const addJobServer = serverChange(addJob, {
         readUrl,
         shouldRate,
       );
-      return [jobChange(row), ...digestChanges];
+      return [JobsModule.jobChange(row), ...digestChanges];
     }),
 });

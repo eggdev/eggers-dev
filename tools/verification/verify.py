@@ -16,6 +16,10 @@ from evidence import artifact_snapshot, below, digest, revision
 from processes import command, identity, recover, spawn_owned, terminate, write_json
 
 
+def requires_device_driver(platform):
+    return platform in ('native', 'ios', 'android')
+
+
 def budget(config, key, default):
     value = config.get('limits', {}).get(key, default)
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:
@@ -54,11 +58,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', required=True)
     parser.add_argument('--root', default='.')
-    parser.add_argument('action', choices=['doctor', 'start', 'run', 'stop'])
+    parser.add_argument('action', choices=['list', 'doctor', 'start', 'run', 'stop'])
     parser.add_argument('flow', nargs='?')
     args = parser.parse_args()
     root = Path(args.root).resolve()
     config = json.loads(Path(args.config).read_text())
+    if args.action == 'list':
+        if args.flow is not None:
+            parser.error('list does not take a flow')
+        print(json.dumps([
+            {'name': name, 'platform': flow['platform'], 'paths': flow.get('paths', []),
+             'requiresDeviceDriver': requires_device_driver(flow['platform'])}
+            for name, flow in sorted(config.get('flows', {}).items())
+        ], indent=2))
+        return
     name = config['name']
     if not name or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789-_' for c in name):
         raise ValueError('Use a lowercase project slug')
@@ -138,7 +151,7 @@ def main():
             else:
                 if not flow:
                     raise ValueError('Unknown flow; select a configured flow')
-                if flow['platform'] in ['native', 'ios', 'android']:
+                if requires_device_driver(flow['platform']):
                     raise RuntimeError('Native flows require the shared driver-enforced lease; this fallback cannot grant it')
                 run.update({'platform': flow['platform'], 'role': flow.get('role', 'unspecified')})
                 baseline = artifact_snapshot(root, flow.get('artifactPaths', []))

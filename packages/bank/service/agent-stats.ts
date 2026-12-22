@@ -1,33 +1,14 @@
-import {
-  agentStatsId,
-  agentStatsProjectId,
-  agentStatsTechnologies,
-  agentTechnologies,
-  isStatsFact,
-  mergedAgentStats,
-} from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type { AgentKey, AgentStatsDocument } from '@repo/bank/contract/agent-stats';
-import { statsFactsOf } from '@repo/bank/contract/agent-stats-facts';
-import { technologyIdOf } from '@repo/bank/contract/bank';
-import { catalog } from '@repo/bank/contract/catalog';
-import { agentStatsChange, findAgentStats, saveAgentStats } from '@repo/bank/repo/agent-stats';
-import {
-  deleteFactRow,
-  factChange,
-  factRemoval,
-  findFact,
-  findProject,
-  projectChange,
-  saveFact,
-  saveProject,
-} from '@repo/bank/repo/bank';
-import type { AgentStatsRow, FactRow } from '@repo/bank/repo/schema';
-import {
-  saveTechnology,
-  technologiesOfProject,
-  technologyChange,
-} from '@repo/bank/repo/technologies';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as AgentStatsFacts from '@repo/bank/contract/agent-stats-facts';
+import * as Bank from '@repo/bank/contract/bank';
+import * as Catalog from '@repo/bank/contract/catalog';
+import * as AgentStatsRepo from '@repo/bank/repo/agent-stats';
+import type { AgentStatsRow } from '@repo/bank/repo/agent-stats';
+import * as BankRepo from '@repo/bank/repo/bank';
+import type { FactRow } from '@repo/bank/repo/bank';
+import * as TechnologyRepo from '@repo/bank/repo/technologies';
+import type * as SyncDb from '@repo/sync/service/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { Effect } from 'effect';
 
@@ -48,7 +29,7 @@ import { Effect } from 'effect';
  */
 
 /** The ID of the fact of one key. */
-export const statsFactIdOf = (key: string) => `${agentStatsProjectId}-${key}`;
+export const statsFactIdOf = (key: string) => `${AgentStats.agentStatsProjectId}-${key}`;
 
 /** The project as the server makes it, once. */
 const statsProjectWords = {
@@ -68,15 +49,15 @@ function measuredAgents(document: AgentStatsDocument): ReadonlySet<AgentKey> {
   );
 }
 
-function syncProject(db: DrizzleDatabase, organizationId: string, made: boolean, at: Date) {
+function syncProject(db: SyncDb.SqlDatabase, organizationId: string, made: boolean, at: Date) {
   return Effect.gen(function* () {
-    const found = yield* findProject(db, organizationId, agentStatsProjectId);
-    const none: Array<Change> = [];
+    const found = yield* BankRepo.findProject(db, organizationId, AgentStats.agentStatsProjectId);
+    const none: Change[] = [];
     if (found || made) {
       return { project: found, changes: none };
     }
-    const saved = yield* saveProject(db, {
-      id: agentStatsProjectId,
+    const saved = yield* BankRepo.saveProject(db, {
+      id: AgentStats.agentStatsProjectId,
       organizationId,
       roleId: '',
       ...statsProjectWords,
@@ -91,19 +72,19 @@ function syncProject(db: DrizzleDatabase, organizationId: string, made: boolean,
       createdAt: at,
       updatedAt: at,
     });
-    return { project: saved, changes: [projectChange(saved)] };
+    return { project: saved, changes: [BankRepo.projectChange(saved)] };
   });
 }
 
 function syncFacts(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   document: AgentStatsDocument,
   kept: AgentStatsRow | undefined,
   at: Date,
 ) {
   return Effect.gen(function* () {
-    const facts = statsFactsOf(document);
+    const facts = AgentStatsFacts.statsFactsOf(document);
     const hidden = new Set<string>(kept?.hidden);
     const privateKeys = new Set<string>(kept?.privateKeys);
     // Each row by its ID, in any project and of any source: a row with a
@@ -111,12 +92,12 @@ function syncFacts(
     // the key is off-limits from now on.
     const rows = new Map<string, FactRow>();
     for (const key of new Set([...facts.map((fact) => fact.key), ...(kept?.written ?? [])])) {
-      const row = yield* findFact(db, organizationId, statsFactIdOf(key));
+      const row = yield* BankRepo.findFact(db, organizationId, statsFactIdOf(key));
       if (!row) {
         if (kept?.written.includes(key)) {
           hidden.add(key);
         }
-      } else if (isStatsFact(row) && row.projectId === agentStatsProjectId) {
+      } else if (AgentStats.isStatsFact(row) && row.projectId === AgentStats.agentStatsProjectId) {
         rows.set(key, row);
         if (row.private) {
           privateKeys.add(key);
@@ -128,7 +109,7 @@ function syncFacts(
       }
     }
     const wanted = facts.filter((fact) => !hidden.has(fact.key));
-    const changes: Array<Change> = [];
+    const changes: Change[] = [];
     for (const { key, text } of wanted) {
       const current = rows.get(key);
       if (current?.text === text) {
@@ -139,7 +120,7 @@ function syncFacts(
         : {
             id: statsFactIdOf(key),
             organizationId,
-            projectId: agentStatsProjectId,
+            projectId: AgentStats.agentStatsProjectId,
             text,
             source: 'agent-stats',
             tier: '',
@@ -147,13 +128,13 @@ function syncFacts(
             createdAt: at,
             updatedAt: at,
           };
-      changes.push(factChange(yield* saveFact(db, row)));
+      changes.push(BankRepo.factChange(yield* BankRepo.saveFact(db, row)));
     }
     const keys = new Set(wanted.map((fact) => fact.key));
     for (const [key, row] of rows) {
       if (!keys.has(key)) {
-        const removed = yield* deleteFactRow(db, organizationId, row.id);
-        changes.push(...removed.map(factRemoval));
+        const removed = yield* BankRepo.deleteFactRow(db, organizationId, row.id);
+        changes.push(...removed.map(BankRepo.factRemoval));
       }
     }
     return {
@@ -166,27 +147,31 @@ function syncFacts(
 }
 
 function syncTechnologies(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   document: AgentStatsDocument,
   at: Date,
 ) {
   return Effect.gen(function* () {
     const present = new Set(
-      (yield* technologiesOfProject(db, organizationId, agentStatsProjectId)).map((row) => row.key),
+      (yield* TechnologyRepo.technologiesOfProject(
+        db,
+        organizationId,
+        AgentStats.agentStatsProjectId,
+      )).map((row) => row.key),
     );
     const keys = [
-      ...agentStatsTechnologies,
-      ...[...measuredAgents(document)].map((agent) => agentTechnologies[agent]),
+      ...AgentStats.agentStatsTechnologies,
+      ...[...measuredAgents(document)].map((agent) => AgentStats.agentTechnologies[agent]),
     ];
-    const changes: Array<Change> = [];
+    const changes: Change[] = [];
     for (const key of keys.filter((each) => !present.has(each))) {
-      const entry = catalog.find((each) => each.key === key);
+      const entry = Catalog.catalog.find((each) => each.key === key);
       if (entry) {
-        const saved = yield* saveTechnology(db, {
-          id: technologyIdOf(agentStatsProjectId, key),
+        const saved = yield* TechnologyRepo.saveTechnology(db, {
+          id: Bank.technologyIdOf(AgentStats.agentStatsProjectId, key),
           organizationId,
-          projectId: agentStatsProjectId,
+          projectId: AgentStats.agentStatsProjectId,
           key,
           name: entry.name,
           status: 'confirmed',
@@ -195,7 +180,7 @@ function syncTechnologies(
           createdAt: at,
           updatedAt: at,
         });
-        changes.push(technologyChange(saved));
+        changes.push(TechnologyRepo.technologyChange(saved));
       }
     }
     return changes;
@@ -208,14 +193,14 @@ function syncTechnologies(
  * nothing, so a repeat of an upload is a no-op.
  */
 export function syncAgentStats(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   document: AgentStatsDocument,
   at: Date,
 ) {
   return Effect.gen(function* () {
-    const kept = yield* findAgentStats(db, organizationId, agentStatsId);
-    const merged = mergedAgentStats(kept?.document ?? null, document);
+    const kept = yield* AgentStatsRepo.findAgentStats(db, organizationId, AgentStats.agentStatsId);
+    const merged = AgentStats.mergedAgentStats(kept?.document ?? null, document);
     if (kept && JSON.stringify(kept.document) === JSON.stringify(merged)) {
       return [];
     }
@@ -237,8 +222,8 @@ export function syncAgentStats(
       changes.push(...facts.changes, ...(yield* syncTechnologies(db, organizationId, merged, at)));
     }
     const { written, hidden, privateKeys } = facts;
-    const saved = yield* saveAgentStats(db, {
-      id: agentStatsId,
+    const saved = yield* AgentStatsRepo.saveAgentStats(db, {
+      id: AgentStats.agentStatsId,
       organizationId,
       asOf: merged.asOf,
       document: merged,
@@ -248,6 +233,6 @@ export function syncAgentStats(
       projectMade: true,
       updatedAt: at,
     });
-    return [...changes, agentStatsChange(saved)];
+    return [...changes, AgentStatsRepo.agentStatsChange(saved)];
   });
 }

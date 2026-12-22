@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test';
 
-import { text } from '@repo/sync/contract/fields';
+import * as Fields from '@repo/sync/contract/fields';
 import { route } from '@repo/sync/contract/route';
-import { bodyOf, defineRoute } from '@repo/sync/service/routes';
+import * as Routes from '@repo/sync/service/routes';
 import { Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
 const importDeclaration = route('drafts/import', {
   method: 'POST',
   path: '/webhooks/drafts',
-  body: { eventId: 'string', title: text({ max: 5 }) },
+  body: { eventId: 'string', title: Fields.text({ max: 5 }) },
   says: 'An outside system posts one note.',
 });
 const ping = route('drafts/ping', {
@@ -19,8 +19,10 @@ const ping = route('drafts/ping', {
   says: 'A monitor.',
 });
 
-const answer = defineRoute(importDeclaration, () => Effect.succeed(HttpServerResponse.text('ok')));
-const pong = defineRoute(ping, () => Effect.succeed(HttpServerResponse.text('pong')));
+const answer = Routes.defineRoute(importDeclaration, () =>
+  Effect.succeed(HttpServerResponse.text('ok')),
+);
+const pong = Routes.defineRoute(ping, () => Effect.succeed(HttpServerResponse.text('pong')));
 
 test('a route takes its name, method and path from its declaration', () => {
   expect(answer).toMatchObject({ name: 'drafts/import', method: 'POST', path: '/webhooks/drafts' });
@@ -28,13 +30,15 @@ test('a route takes its name, method and path from its declaration', () => {
 });
 
 test('bodyOf gives the typed body only when the JSON has each field with its kind', () => {
-  expect(bodyOf(importDeclaration, '{"eventId":"e1","title":"Hi"}')).toEqual({
+  expect(Routes.bodyOf(importDeclaration, '{"eventId":"e1","title":"Hi"}')).toEqual({
     eventId: 'e1',
     title: 'Hi',
   });
-  expect(bodyOf(importDeclaration, 'not json')).toBeUndefined();
-  expect(bodyOf(importDeclaration, '{"eventId":"e1"}')).toBeUndefined();
-  expect(bodyOf(importDeclaration, '{"eventId":"e1","title":"Too long a title"}')).toBeUndefined();
-  expect(bodyOf(importDeclaration, '["e1"]')).toBeUndefined();
-  expect(bodyOf(ping, '{}')).toBeUndefined();
+  expect(Routes.bodyOf(importDeclaration, 'not json')).toBeUndefined();
+  expect(Routes.bodyOf(importDeclaration, '{"eventId":"e1"}')).toBeUndefined();
+  expect(
+    Routes.bodyOf(importDeclaration, '{"eventId":"e1","title":"Too long a title"}'),
+  ).toBeUndefined();
+  expect(Routes.bodyOf(importDeclaration, '["e1"]')).toBeUndefined();
+  expect(Routes.bodyOf(ping, '{}')).toBeUndefined();
 });

@@ -4,8 +4,7 @@
     "outDir": "out-tsc/lib",
     "tsBuildInfoFile": "out-tsc/lib/tsconfig.lib.tsbuildinfo",
     "lib": ["es2024", "dom", "dom.iterable"],
-    "jsx": "react-jsx",
-    "types": ["react-native-css/types"]
+    "types": []
   },
   "include": ["**/*.ts", "**/*.tsx"],
   "exclude": [
@@ -18,7 +17,10 @@
   ],
   "references": [
     {
-      "path": "../../packages/journeys"
+      "path": "../../packages/application/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/journeys/tsconfig.lib.json"
     },
     {
       "path": "../../packages/profile/tsconfig.lib.json"
@@ -27,10 +29,10 @@
       "path": "../../packages/jobs/tsconfig.lib.json"
     },
     {
-      "path": "../../packages/bank/tsconfig.lib.json"
+      "path": "../../packages/sync/tsconfig.lib.json"
     },
     {
-      "path": "../../packages/sync/tsconfig.lib.json"
+      "path": "../../packages/bank/tsconfig.lib.json"
     },
     {
       "path": "../../packages/design-system/tsconfig.lib.json"

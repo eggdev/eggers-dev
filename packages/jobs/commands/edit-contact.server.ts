@@ -1,6 +1,6 @@
-import { contactProblem, editContact, isTimeOrEmpty } from '@repo/jobs/contract/applications';
-import { contactChange, contactToRecord, findContact, saveContact } from '@repo/jobs/repo/contacts';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Contacts from '@repo/jobs/repo/contacts';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -8,14 +8,14 @@ import { Clock, Effect } from 'effect';
  * new contact. `contactedNow` takes the command's own time, as the local
  * change does.
  */
-export const editContactServer = serverChange(editContact, {
+export const editContactServer = Publication.serverChange(Applications.editContact, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findContact(db, actor.organizationId, input.id);
+      const current = yield* Contacts.findContact(db, actor.organizationId, input.id);
       if (!current) {
         return yield* refuse('not-found', 'This contact is not on the job.');
       }
-      const stored = contactToRecord(current);
+      const stored = Contacts.contactToRecord(current);
       const next = {
         name: input.name?.trim() ?? stored.name,
         email: input.email?.trim() ?? stored.email,
@@ -25,13 +25,15 @@ export const editContactServer = serverChange(editContact, {
           : (input.lastContactedAt ?? stored.lastContactedAt),
       };
       const problem =
-        contactProblem(next) ??
-        (isTimeOrEmpty(next.lastContactedAt) ? undefined : 'Type a date such as 2026-12-08.');
+        Applications.contactProblem(next) ??
+        (Applications.isTimeOrEmpty(next.lastContactedAt)
+          ? undefined
+          : 'Type a date such as 2026-12-08.');
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const row = yield* saveContact(db, {
+      const row = yield* Contacts.saveContact(db, {
         ...current,
         ...next,
         kind: input.kind ?? current.kind,
@@ -39,6 +41,6 @@ export const editContactServer = serverChange(editContact, {
         lastContactedAt: next.lastContactedAt === '' ? null : new Date(next.lastContactedAt),
         updatedAt: now,
       });
-      return [contactChange(row)];
+      return [Contacts.contactChange(row)];
     }),
 });

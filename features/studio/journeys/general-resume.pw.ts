@@ -1,7 +1,7 @@
 /**
  * general-resume: The owner opens the general resume from Profile, and a visitor can open its PDF only while it has public lines.
  * State: retained
- * Contract: docs/contributing/architecture/owner-gets-a-resume.md
+ * Contract: Resume, jobs/write-resume, jobs/edit-resume, jobs/save-resume-snapshot
  * Actor and platform: the dev actor in Studio and a visitor without a session, web
  * Entry: /studio/profile
  * Prerequisites: the dev servers. The default model is off. The write branch needs a connected model.
@@ -36,7 +36,7 @@ test('the general resume opens from Profile and the public PDF follows the bank'
 }) => {
   test.setTimeout(120_000);
   const organization = await ownOrganization(page.context(), baseURL);
-  const visitor = await browser.newContext({ baseURL });
+  const visitor = await browser.newContext(baseURL ? { baseURL } : {});
   await ownOrganization(visitor, baseURL, organization);
   try {
     const saved = page.getByText('All changes saved', { exact: true }).filter({ visible: true });
@@ -66,7 +66,7 @@ test('the general resume opens from Profile and the public PDF follows the bank'
     const off = page.getByText('Resumes need the studio model, which is not connected.');
     const write = page.getByRole('button', { name: 'Write general resume', exact: true });
     const api = await visitor.request.get(
-      new URL('/public/chat/status', process.env.JOURNEY_API_URL).href,
+      new URL('/public/chat/status', process.env['JOURNEY_API_URL']).href,
     );
     expect(api.status()).toBe(200);
     const status: { connected: boolean } = await api.json();

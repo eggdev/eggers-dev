@@ -1,4 +1,4 @@
-import { isStatsFact } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type { Fact, Project, ProjectTechnology } from '@repo/bank/contract/bank';
 
 /**
@@ -219,7 +219,7 @@ export function clustersOf(
     .map((fact) => ({ fact, altitude: altitudeOf(fact, project), words: contentWords(fact.text) }))
     .toSorted((a, b) => b.altitude - a.altitude || a.fact.id.localeCompare(b.fact.id));
   const left = new Set(ranked);
-  const clusters: Array<Cluster> = [];
+  const clusters: Cluster[] = [];
   const add = (members: ReadonlyArray<(typeof ranked)[number]>, daily: boolean) => {
     for (const member of members) {
       left.delete(member);
@@ -239,12 +239,12 @@ export function clustersOf(
     if (!left.has(item)) {
       continue;
     }
-    if (isStatsFact(item.fact)) {
+    if (AgentStats.isStatsFact(item.fact)) {
       add([item], true);
       continue;
     }
     const companions = [...left]
-      .filter((other) => other !== item && !isStatsFact(other.fact))
+      .filter((other) => other !== item && !AgentStats.isStatsFact(other.fact))
       .map((other) => ({ other, count: shared(item.words, other.words) }))
       .filter(({ count }) => count >= 2)
       .toSorted((a, b) => b.count - a.count || b.other.altitude - a.other.altitude)

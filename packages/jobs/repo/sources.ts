@@ -1,11 +1,11 @@
-import { blankSource, sourceProblems, sourceRecord } from '@repo/jobs/contract/sources';
+import * as Sources from '@repo/jobs/contract/sources';
 import type { Source, SourceId } from '@repo/jobs/contract/sources';
-import { jobsJobs, jobsPreferences, jobsSources } from '@repo/jobs/repo/schema';
-import type { SourceRow } from '@repo/jobs/repo/schema';
-import { upsertChange } from '@repo/sync/contract/change';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Rows from '@repo/jobs/repo/rows-jobs';
+import type { SourceRow } from '@repo/jobs/repo/rows-jobs';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as Change from '@repo/sync/contract/change';
+import type * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName, like } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -16,7 +16,7 @@ import { Effect } from 'effect';
 
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 
-function oneOf<const Values extends ReadonlyArray<string>>(
+function oneOf<const Values extends readonly [string, ...string[]]>(
   values: Values,
   value: string,
 ): Values[number] {
@@ -29,7 +29,7 @@ function sourceToRecord(row: SourceRow): Source {
     enabled: row.enabled,
     available: row.available,
     lastReadAt: iso(row.lastReadAt),
-    problem: oneOf(sourceProblems, row.problem),
+    problem: oneOf(Sources.sourceProblems, row.problem),
     progress: row.progress,
     total: row.total,
     day: row.day,
@@ -39,11 +39,13 @@ function sourceToRecord(row: SourceRow): Source {
 }
 
 export const sourceChange = (row: SourceRow) =>
-  upsertChange(sourceRecord, sourceToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Sources.sourceRecord, sourceToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
 /** A source row as it is before its first read. */
 function blankSourceRow(organizationId: string, id: SourceId, at: Date): SourceRow {
-  const blank = blankSource(id);
+  const blank = Sources.blankSource(id);
   return {
     id,
     organizationId,
@@ -62,37 +64,35 @@ function blankSourceRow(organizationId: string, id: SourceId, at: Date): SourceR
 }
 
 /** The row of one source of an organization, or a blank one when it has none yet. */
-export function findSource(db: DrizzleDatabase, organizationId: string, id: SourceId, at: Date) {
-  return db
-    .select()
-    .from(jobsSources)
-    .where(and(eq(jobsSources.organizationId, organizationId), eq(jobsSources.id, id)))
-    .pipe(Effect.map((rows) => rows[0] ?? blankSourceRow(organizationId, id, at)));
+export function findSource(db: SyncDb.SqlDatabase, organizationId: string, id: SourceId, at: Date) {
+  return Sql.rows(
+    db,
+    Rows.decodeSourceRow,
+    `SELECT * FROM jobs_sources WHERE organization_id = ? AND id = ?`,
+    [organizationId, id],
+  ).pipe(Effect.map((rows) => rows[0] ?? blankSourceRow(organizationId, id, at)));
 }
 
 /** Every stored source row of an organization, as records. */
-export function readSources(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select()
-    .from(jobsSources)
-    .where(eq(jobsSources.organizationId, organizationId))
-    .pipe(Effect.map((rows) => rows.map(sourceToRecord)));
+export function readSources(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeSourceRow,
+    'SELECT * FROM jobs_sources WHERE organization_id = ?',
+    [organizationId],
+  ).pipe(Effect.map((rows) => rows.map(sourceToRecord)));
 }
 
 /** Writes a whole source: it inserts the row, or replaces each field. */
-export function saveSource(db: DrizzleDatabase, row: SourceRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
-  return db
-    .insert(jobsSources)
-    .values(row)
-    .onConflictDoUpdate({ target: [jobsSources.organizationId, jobsSources.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsSources))));
+export function saveSource(db: SyncDb.SqlDatabase, row: SourceRow) {
+  return Sql.upsert(db, 'jobs_sources', Rows.decodeSourceRow, Rows.encodeSourceRow(row)).pipe(
+    Effect.flatMap(storedRow('jobs_sources')),
+  );
 }
 
 /** The preferences of each organization that has set them. X writes whether it has its key for each. */
-export function allPreferences(db: DrizzleDatabase) {
-  return db.select().from(jobsPreferences);
+export function allPreferences(db: SyncDb.SqlDatabase) {
+  return Sql.rows(db, Rows.decodePreferencesRow, 'SELECT * FROM jobs_preferences');
 }
 
 /**
@@ -100,46 +100,34 @@ export function allPreferences(db: DrizzleDatabase) {
  * preferences. A source reads only for these: with no title word, it would
  * keep every posting it reads.
  */
-export function organizationsWithTitleWords(db: DrizzleDatabase) {
-  return db
-    .select()
-    .from(jobsPreferences)
-    .pipe(
-      Effect.map((rows) => rows.filter((row) => row.titleWords.some((word) => word.trim() !== ''))),
-    );
+export function organizationsWithTitleWords(db: SyncDb.SqlDatabase) {
+  return Sql.rows(db, Rows.decodePreferencesRow, 'SELECT * FROM jobs_preferences').pipe(
+    Effect.map((rows) => rows.filter((row) => row.titleWords.some((word) => word.trim() !== ''))),
+  );
 }
 
 /** The company, the title and the posting key of each job of an organization, to check a new one against. */
-export function jobKeysOf(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select({
-      company: jobsJobs.company,
-      title: jobsJobs.title,
-      postingKey: jobsJobs.postingKey,
-    })
-    .from(jobsJobs)
-    .where(eq(jobsJobs.organizationId, organizationId));
+export function jobKeysOf(db: SyncDb.SqlDatabase, organizationId: string) {
+  return db.unsafe<{ company: string; title: string; postingKey: string }>(
+    'SELECT company, title, posting_key AS postingKey FROM jobs_jobs WHERE organization_id = ?',
+    [organizationId],
+  );
 }
 
 /** The jobs of one source whose posting key starts with `prefix`, such as the jobs of one catalog board. */
 export function jobsWithKeyPrefix(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   source: SourceId,
   prefix: string,
 ) {
-  return (
-    db
-      .select()
-      .from(jobsJobs)
-      .where(
-        and(
-          eq(jobsJobs.organizationId, organizationId),
-          eq(jobsJobs.source, source),
-          like(jobsJobs.postingKey, `${prefix}%`),
-        ),
-      )
-      // `_` in a board name matches any character in LIKE, so the prefix is checked again.
-      .pipe(Effect.map((rows) => rows.filter((row) => row.postingKey.startsWith(prefix))))
+  return Sql.rows(
+    db,
+    Rows.decodeJobRow,
+    'SELECT * FROM jobs_jobs WHERE organization_id = ? AND source = ? AND posting_key LIKE ?',
+    [organizationId, source, `${prefix}%`],
+  ).pipe(
+    // `_` in a board name matches any character in LIKE.
+    Effect.map((rows) => rows.filter((row) => row.postingKey.startsWith(prefix))),
   );
 }

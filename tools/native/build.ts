@@ -2,24 +2,22 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { nativeApps } from '@tools/apps';
-import {
-  DeviceHostError,
-  builtApp,
-  deviceHost,
-  lockFile,
-  withDevice,
-  withLock,
-} from '@tools/native/device-host';
+import * as Apps from '@tools/apps';
+import type { BuildConfiguration } from '@tools/native/build-identity';
+import * as BuildMachine from '@tools/native/build-machine';
+import type { BuildRequest } from '@tools/native/build-machine';
+import * as NativeDeviceHost from '@tools/native/device-host';
 import type { DeviceHost, Platform } from '@tools/native/device-host';
+import * as Preflight from '@tools/native/preflight';
+import type { PreflightCheck, PreflightOptions } from '@tools/native/preflight-checks';
 
 /**
- * `mise exec -- bun run native:build` builds a native app only when its native
- * fingerprint changed. The fingerprint is a hash of each input that goes into
- * the native binary: native folders, config plugins and native dependencies.
- * A JavaScript-only change keeps it, so it needs no native build. Each app
- * commits its last built fingerprint in `native-fingerprint.json`.
- * See docs/contributing/setup/native.md#native-builds.
+ * `mise exec -- bun run native:build` finds or makes the native build of a
+ * native fingerprint, and with `--install` puts it on the opened device. The
+ * fingerprint is a hash of each input that goes into the native binary: native
+ * folders, config plugins and native dependencies. Each app commits the
+ * fingerprint of its last build in `native-fingerprint.json`, so a review sees
+ * a native change. See docs/contributing/setup/native.md#native-builds.
  */
 export const recordName = 'native-fingerprint.json';
 
@@ -30,7 +28,11 @@ export type Fingerprint = {
 
 /** The call of `@expo/fingerprint` that `native:build` uses. */
 export type FingerprintTool = {
-  readonly create: (appRoot: string, platform: Platform) => Promise<Fingerprint>;
+  readonly create: (
+    appRoot: string,
+    platform: Platform,
+    environment?: Readonly<Record<string, string>>,
+  ) => Promise<Fingerprint>;
 };
 
 type Recorded = Partial<Record<Platform, Fingerprint>>;
@@ -56,7 +58,7 @@ export function appIdOfApp(root: string, app: string, platform: Platform): strin
 
 /** Whether at least one native app declares an app ID for the platform. */
 export function declaresAppId(root: string, platform: Platform): boolean {
-  return nativeApps(root).some((app) => Boolean(appIdOfApp(root, app, platform)));
+  return Apps.nativeApps(root).some((app) => Boolean(appIdOfApp(root, app, platform)));
 }
 
 /**
@@ -68,18 +70,40 @@ export async function expoFingerprint(appRoot: string): Promise<FingerprintTool>
   try {
     entry = Bun.resolveSync('@expo/fingerprint', appRoot);
   } catch {
-    throw new DeviceHostError(
+    throw new NativeDeviceHost.DeviceHostError(
       `${appRoot} cannot load @expo/fingerprint. Add it to the app's devDependencies at an exact version. See docs/contributing/setup/native.md#native-builds.`,
     );
   }
   const fingerprint = await import(entry);
   return {
-    create: (root, platform) => fingerprint.createFingerprintAsync(root, { platforms: [platform] }),
+    create: async (root, platform, environment) => {
+      if (!environment) {
+        return fingerprint.createFingerprintAsync(root, { platforms: [platform] });
+      }
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          '-e',
+          'const tool = await import(Bun.resolveSync("@expo/fingerprint", process.cwd())); console.log(JSON.stringify(await tool.createFingerprintAsync(process.cwd(), {platforms:[process.argv[1]]})));',
+          platform,
+        ],
+        { cwd: root, env: { ...process.env, ...environment }, stdout: 'pipe', stderr: 'pipe' },
+      );
+      const [output, error, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      if (code !== 0) {
+        throw new NativeDeviceHost.DeviceHostError(`Fingerprint failed: ${error.trim()}`);
+      }
+      return JSON.parse(output.trim().split('\n').at(-1) ?? '') as Fingerprint;
+    },
   };
 }
 
 /** The ids of the sources that differ between two fingerprints. */
-function changedSources(before: Fingerprint, after: Fingerprint): Array<string> {
+function changedSources(before: Fingerprint, after: Fingerprint): string[] {
   const key = (source: Fingerprint['sources'][number]) =>
     source.id ?? source.filePath ?? JSON.stringify(source);
   const all = (fingerprint: Fingerprint) =>
@@ -96,38 +120,63 @@ function changedSources(before: Fingerprint, after: Fingerprint): Array<string> 
 
 export type BuildOptions = {
   readonly root: string;
-  readonly args: Array<string>;
+  readonly args: string[];
   readonly host?: DeviceHost;
   readonly tool?: (appRoot: string) => Promise<FingerprintTool>;
-  readonly lock?: string;
+  /** Finds or makes the build, and returns the path of the app on this machine. */
+  readonly build?: (request: BuildRequest) => Promise<string>;
+  /** Optional preflight override used when `--preflight` is passed. */
+  readonly preflight?: (
+    options: PreflightOptions,
+  ) => Promise<{ readonly ok: boolean; readonly checks: ReadonlyArray<PreflightCheck> }>;
   readonly log?: (line: string) => void;
-  readonly env?: NodeJS.ProcessEnv;
 };
 
 const usage =
-  'Usage: mise exec -- bun run native:build [app] --platform <ios|android> [--record | --install | --fresh]';
+  'Usage: mise exec -- bun run native:build [app] --platform <ios|android> [--configuration Debug|Release] [--api-origin <origin>] [--runner <name>] [--preflight] [--install | --record]';
 
 type Target = {
   app: string;
-  platforms: Array<Platform>;
+  platforms: Platform[];
   record: boolean;
   install: boolean;
-  fresh: boolean;
+  preflight: boolean;
+  runnerName?: string;
+  configuration: BuildConfiguration;
+  apiOrigin?: string;
 };
 
 /** The app and platforms that the arguments name, or a refusal to log. */
-function targetOf(root: string, args: Array<string>): Target | string {
-  const { values, positionals } = parseArgs({
-    args,
-    allowPositionals: true,
-    options: {
-      platform: { type: 'string' },
-      record: { type: 'boolean', default: false },
-      install: { type: 'boolean', default: false },
-      fresh: { type: 'boolean', default: false },
-    },
-  });
-  const apps = nativeApps(root);
+function targetOf(root: string, args: string[]): Target | string {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        platform: { type: 'string' },
+        configuration: { type: 'string', default: 'Debug' },
+        'api-origin': { type: 'string' },
+        runner: { type: 'string' },
+        preflight: { type: 'boolean', default: false },
+        record: { type: 'boolean', default: false },
+        install: { type: 'boolean', default: false },
+      },
+    });
+  } catch (error) {
+    return `${(error as Error).message} ${usage}`;
+  }
+  const { values, positionals } = parsed;
+  if (!['Debug', 'Release'].includes(values.configuration)) {
+    return usage;
+  }
+  if (values.configuration === 'Release' && !values['api-origin']) {
+    return `Release requires --api-origin. ${usage}`;
+  }
+  if (values.record && values.configuration === 'Release') {
+    return 'Record default native inputs without --configuration Release; Release identity is recorded with its artifact.';
+  }
+  const apps = Apps.nativeApps(root);
   const app = positionals[0] ?? (apps.length === 1 ? apps[0] : undefined);
   if (!app || !apps.includes(app)) {
     return `Name one native app: ${apps.join(', ')}. ${usage}`;
@@ -141,30 +190,11 @@ function targetOf(root: string, args: Array<string>): Target | string {
     platforms: chosen,
     record: values.record,
     install: values.install,
-    fresh: values.fresh,
+    preflight: values.preflight,
+    ...(values.runner === undefined ? {} : { runnerName: values.runner }),
+    configuration: values.configuration as BuildConfiguration,
+    ...(values['api-origin'] ? { apiOrigin: values['api-origin'] } : {}),
   };
-}
-
-/**
- * `--fresh` builds without the fingerprint comparison and writes no record. A
- * CI runner has no earlier build, so the comparison has nothing to compare with.
- */
-async function buildFresh(
-  target: Target,
-  appRoot: string,
-  builder: DeviceHost,
-  lock: string,
-  log: (line: string) => void,
-): Promise<number> {
-  const [platform] = target.platforms;
-  const result = await withLock(lock, () => builder.build(appRoot, platform));
-  log(result.output);
-  if (result.exitCode !== 0) {
-    log(`The ${platform} build failed.`);
-    return result.exitCode;
-  }
-  log(`Built the ${platform} app. No fingerprint record is written.`);
-  return 0;
 }
 
 type Run = {
@@ -189,63 +219,96 @@ async function record(run: Run): Promise<number> {
   return 0;
 }
 
-async function buildChanged(run: Run, host: () => DeviceHost, lock: string): Promise<number> {
-  const { log, relative } = run;
-  const [platform] = run.target.platforms;
-  const before = run.recorded[platform];
-  if (!before) {
-    log(
-      `${relative} has no ${platform} fingerprint. Kickoff records the first one: \`mise exec -- bun run native:build ${run.target.app} --record\`.`,
-    );
-    return 1;
+async function runBuildPreflight(
+  run: Run,
+  platform: Platform,
+  options: BuildOptions,
+): Promise<boolean> {
+  const explicitHost = options.host;
+  const preflight = await (options.preflight ?? Preflight.runNativePreflight)({
+    root: options.root,
+    app: run.target.app,
+    platform,
+    configuration: run.target.configuration,
+    ...(run.target.runnerName ? { runnerName: run.target.runnerName } : {}),
+    requireDevice: run.target.install,
+    ...(options.tool ? { fingerprintTool: options.tool } : {}),
+    ...(explicitHost ? { host: () => explicitHost } : {}),
+    log: run.log,
+  });
+  if (preflight.ok) {
+    return true;
   }
-  const after = await run.tool.create(run.appRoot, platform);
-  if (after.hash === before.hash) {
-    log(
-      `JS-only change: the ${platform} native fingerprint matches ${relative}. Ship it with an update, not a native build. A dev build on the booted device loads the new JavaScript from the dev server.`,
-    );
-    return 1;
+  for (const check of preflight.checks) {
+    if (check.status === 'fail') {
+      run.log(`[fail] ${check.id}: ${check.detail}`);
+      if (check.fix) {
+        run.log(`  Fix: ${check.fix}`);
+      }
+    }
   }
-  log(`The ${platform} native fingerprint changed. Changed sources:`);
-  for (const source of changedSources(before, after).slice(0, 20)) {
-    log(`  ${source}`);
-  }
-  const builder = host();
-  const result = await withLock(lock, () => builder.build(run.appRoot, platform));
-  log(result.output);
-  if (result.exitCode !== 0) {
-    log(`The ${platform} build failed, so ${relative} keeps the last built fingerprint.`);
-    return result.exitCode;
-  }
-  run.save({ ...run.recorded, [platform]: after });
-  log(`Built. Commit ${relative} with the native change that caused the build.`);
-  return 0;
+  return false;
 }
 
-/**
- * `--install` puts the last build on the booted device, with no build. A build
- * needs no device, so it can finish before the owner boots one.
- */
-async function installLast(run: Run, host: () => DeviceHost, lock: string): Promise<number> {
+async function buildAndInstall(
+  run: Run,
+  options: BuildOptions,
+  host: () => DeviceHost,
+): Promise<number> {
+  const { log, relative } = run;
   const [platform] = run.target.platforms;
-  const app = builtApp(run.appRoot, platform);
-  if (!app) {
-    run.log(
-      `${run.target.app} has no ${platform} build to install. Build it: \`mise exec -- bun run native:build ${run.target.app} --platform ${platform}\`.`,
-    );
+  if (platform === undefined) {
+    throw new NativeDeviceHost.DeviceHostError('A build needs a platform.');
+  }
+  if (run.target.preflight && !(await runBuildPreflight(run, platform, options))) {
     return 1;
   }
-  const installer = host();
-  const name = await withDevice(
-    installer,
+  // A missing device refuses before the build, which can take minutes.
+  const device = run.target.install ? host() : undefined;
+  device?.id();
+  const after = await run.tool.create(
+    run.appRoot,
     platform,
-    async (device) => {
-      await installer.install(device, app);
-      return device.name;
-    },
-    lock,
+    run.target.configuration === 'Release'
+      ? { NODE_ENV: 'production', EXPO_PUBLIC_API_ORIGIN: run.target.apiOrigin ?? '' }
+      : undefined,
   );
-  run.log(`Installed the ${platform} build of ${run.target.app} on ${name}.`);
+  const app = await (options.build ?? BuildMachine.findOrMakeBuild)({
+    root: options.root,
+    app: run.target.app,
+    platform,
+    fingerprint: after.hash,
+    ...(run.target.configuration === 'Release'
+      ? {
+          configuration: run.target.configuration,
+          ...(run.target.apiOrigin ? { apiOrigin: run.target.apiOrigin } : {}),
+        }
+      : {}),
+    log,
+  });
+  const before = run.recorded[platform];
+  if (run.target.configuration !== 'Release' && before?.hash !== after.hash) {
+    if (before) {
+      log(`The ${platform} native fingerprint changed. Changed sources:`);
+      for (const source of changedSources(before, after).slice(0, 20)) {
+        log(`  ${source}`);
+      }
+    }
+    run.save({ ...run.recorded, [platform]: after });
+    log(`Commit ${relative} with the native change that caused the build.`);
+  }
+  const short = after.hash.slice(0, 8);
+  log(`The ${platform} build of fingerprint ${short} is at ${path.relative(options.root, app)}.`);
+  if (device) {
+    NativeDeviceHost.install(device, app);
+    const identityFile = path.join(app, '..', 'build.json');
+    const identity =
+      run.target.configuration === 'Release'
+        ? JSON.parse(readFileSync(identityFile, 'utf-8'))
+        : undefined;
+    NativeDeviceHost.recordInstalled(options.root, device, after.hash, identity);
+    log(`Installed the build of fingerprint ${short} on ${NativeDeviceHost.deviceName(device)}.`);
+  }
   return 0;
 }
 
@@ -255,7 +318,7 @@ async function installLast(run: Run, host: () => DeviceHost, lock: string): Prom
  */
 export async function nativeBuild(options: BuildOptions): Promise<number> {
   const log = options.log ?? console.log;
-  if (nativeApps(options.root).length === 0) {
+  if (Apps.nativeApps(options.root).length === 0) {
     log('No native app in this repository. Nothing to build.');
     return 0;
   }
@@ -264,22 +327,9 @@ export async function nativeBuild(options: BuildOptions): Promise<number> {
     log(target);
     return 1;
   }
-  const env = options.env ?? process.env;
-  // GitHub sets GITHUB_ACTIONS on its runners. CI does not name a runner: the
-  // workflow sets it to 1, and an agent sets it on its own machine too.
-  if (target.fresh && env.GITHUB_ACTIONS !== 'true') {
-    log(
-      `--fresh is for a CI runner, where GITHUB_ACTIONS is \`true\`. On this machine, run \`mise exec -- bun run native:build --platform <platform>\`.`,
-    );
-    return 1;
-  }
   const appRoot = path.join(options.root, 'apps', target.app);
   const recordFile = path.join(appRoot, recordName);
   try {
-    if (target.fresh) {
-      const builder = options.host ?? deviceHost(env);
-      return await buildFresh(target, appRoot, builder, options.lock ?? lockFile(), log);
-    }
     const run: Run = {
       target,
       appRoot,
@@ -289,16 +339,12 @@ export async function nativeBuild(options: BuildOptions): Promise<number> {
       save: (next) => writeFileSync(recordFile, `${JSON.stringify(next, null, 2)}\n`),
       log,
     };
-    const host = () => options.host ?? deviceHost(env);
-    const lock = options.lock ?? lockFile();
     if (target.record) {
       return await record(run);
     }
-    return target.install
-      ? await installLast(run, host, lock)
-      : await buildChanged(run, host, lock);
+    return await buildAndInstall(run, options, () => options.host ?? NativeDeviceHost.deviceHost());
   } catch (error) {
-    if (!(error instanceof DeviceHostError)) {
+    if (!(error instanceof NativeDeviceHost.DeviceHostError)) {
       throw error;
     }
     log(error.message);

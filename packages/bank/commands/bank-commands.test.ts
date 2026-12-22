@@ -10,39 +10,31 @@ import { editFactServer } from '@repo/bank/commands/edit-fact.server';
 import { editProjectServer } from '@repo/bank/commands/edit-project.server';
 import { editRoleServer } from '@repo/bank/commands/edit-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
-import {
-  addFact,
-  addProject,
-  addRole,
-  deleteRole,
-  editRole,
-  factRecord,
-  projectRecord,
-  roleRecord,
-} from '@repo/bank/contract/bank';
+import * as Bank from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
-import { notASideLink, notAWebsite } from '@repo/bank/contract/checks';
-import { isSideRole, roleKindOf } from '@repo/bank/contract/role-kind';
-import { bankTree } from '@repo/bank/contract/tree';
-import { readBank } from '@repo/bank/repo/bank';
+import * as Checks from '@repo/bank/contract/checks';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Tree from '@repo/bank/contract/tree';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { bankClient } from '@repo/bank/runtime/client';
-import { BankTest } from '@repo/bank/testing/bank';
-import { testActor } from '@repo/identity/testing/actor';
+import * as BankTesting from '@repo/bank/testing/bank';
+import { runWithInput } from '@repo/bank/testing/client';
+import * as ActorTesting from '@repo/identity/testing/actor';
 import type { Model, RecordRow } from '@repo/sync/contract/record';
-import { createPool } from '@repo/sync/runtime/pool';
-import { Database } from '@repo/sync/service/database';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as SyncDb from '@repo/sync/service/database';
 import type { Outbox } from '@repo/sync/service/jobs';
 import type { SyncGroups } from '@repo/sync/service/sync-groups';
 import { Effect } from 'effect';
 
 const at = '2026-11-21T12:00:00.000Z';
 
-function server<A, E>(program: Effect.Effect<A, E, Database | Outbox | SyncGroups>) {
-  return Effect.runPromise(program.pipe(Effect.provide(BankTest())));
+function server<A, E>(program: Effect.Effect<A, E, SyncDb.Database | Outbox | SyncGroups>) {
+  return Effect.runPromise(program.pipe(Effect.provide(BankTesting.BankTest())));
 }
 
 const context = Effect.gen(function* () {
-  return { db: yield* Database, actor: testActor };
+  return { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
 });
 
 /** A role with one project and two facts, as the server writes them. */
@@ -58,27 +50,28 @@ const seed = Effect.gen(function* () {
   return ctx;
 });
 
-test('the local changes add a role, a project and a fact, and the new IDs come back to the screen', () => {
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
-  const roleId = pool.runStamped(addRole, { employer: 'Quillfeather Systems', at }).input?.id ?? '';
+test('the local changes add a role, a project and a fact, and the queued inputs include the generated record IDs', () => {
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
+  const roleId =
+    runWithInput(pool, Bank.addRole, { employer: 'Quillfeather Systems', at }).input?.id ?? '';
   const projectId =
-    pool.runStamped(addProject, { roleId, name: 'Payments queue', at }).input?.id ?? '';
-  pool.run(addFact, { projectId, text: 'Failed payments fell to 0.6%.', at });
-  pool.run(editRole, { id: roleId, title: 'Staff engineer', at });
-  expect(pool.get(roleRecord, roleId)).toMatchObject({
+    runWithInput(pool, Bank.addProject, { roleId, name: 'Payments queue', at }).input?.id ?? '';
+  pool.run(Bank.addFact, { projectId, text: 'Failed payments fell to 0.6%.', at });
+  pool.run(Bank.editRole, { id: roleId, title: 'Staff engineer', at });
+  expect(pool.get(Bank.roleRecord, roleId)).toMatchObject({
     employer: 'Quillfeather Systems',
     title: 'Staff engineer',
     start: '',
     end: '',
     private: false,
   });
-  expect(pool.get(projectRecord, projectId)).toMatchObject({ roleId, name: 'Payments queue' });
+  expect(pool.get(Bank.projectRecord, projectId)).toMatchObject({ roleId, name: 'Payments queue' });
   const all = <Row extends RecordRow>(model: Model<Row>) =>
     pool.ids(model).flatMap((id) => pool.get(model, id) ?? []);
-  expect(all(factRecord).map((item) => item.text)).toEqual(['Failed payments fell to 0.6%.']);
+  expect(all(Bank.factRecord).map((item) => item.text)).toEqual(['Failed payments fell to 0.6%.']);
   // A delete removes the role at once. Its project stays until the server deletes it, and the tree leaves it out.
-  pool.run(deleteRole, { id: roleId });
-  const tree = bankTree(all(roleRecord), all(projectRecord), all(factRecord));
+  pool.run(Bank.deleteRole, { id: roleId });
+  const tree = Tree.bankTree(all(Bank.roleRecord), all(Bank.projectRecord), all(Bank.factRecord));
   expect(tree.roles).toEqual([]);
   expect(tree.outside).toEqual([]);
 });
@@ -90,7 +83,7 @@ test('deleting a role deletes its projects and their facts, and tells each clien
       yield* addRoleServer.run({ id: 'r2', employer: 'Brambleworks', at }, ctx);
       yield* addProjectServer.run({ id: 'p2', roleId: 'r2', name: 'Build cache', at }, ctx);
       const removed = yield* deleteRoleServer.run({ id: 'r1' }, ctx);
-      return [removed, yield* readBank(ctx.db, testActor.organizationId)];
+      return [removed, yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId)];
     }),
   );
   expect(
@@ -101,13 +94,42 @@ test('deleting a role deletes its projects and their facts, and tells each clien
   expect(left.facts).toEqual([]);
 });
 
+test('deleting a role cascades across more projects than the SQLite parameter budget', async () => {
+  const projectCount = 105;
+  const [changes, left] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* context;
+      yield* addRoleServer.run({ id: 'r1', employer: 'Quillfeather Systems', at }, ctx);
+      for (let index = 0; index < projectCount; index += 1) {
+        const id = `project-${String(index)}`;
+        yield* addProjectServer.run({ id, roleId: 'r1', at }, ctx);
+        yield* addFactServer.run(
+          { id: `fact-${String(index)}`, projectId: id, text: 'One.', at },
+          ctx,
+        );
+      }
+      const removed = yield* deleteRoleServer.run({ id: 'r1' }, ctx);
+      const bank = yield* BankRepo.readBank(ctx.db, ctx.actor.organizationId);
+      return [removed, bank] as const;
+    }),
+  );
+  expect(changes.filter((change) => change.model === 'Project')).toHaveLength(projectCount);
+  expect(changes.filter((change) => change.model === 'Fact')).toHaveLength(projectCount);
+  expect(left.projects).toEqual([]);
+  expect(left.facts).toEqual([]);
+});
+
 test('deleting a project deletes its facts, and a second delete changes nothing', async () => {
   const [first, second, left] = await server(
     Effect.gen(function* () {
       const ctx = yield* seed;
       const removed = yield* deleteProjectServer.run({ id: 'p1' }, ctx);
       const again = yield* deleteProjectServer.run({ id: 'p1' }, ctx);
-      return [removed, again, yield* readBank(ctx.db, testActor.organizationId)];
+      return [
+        removed,
+        again,
+        yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId),
+      ];
     }),
   );
   expect(first).toHaveLength(3);
@@ -126,7 +148,7 @@ test('edits change only the fields they name, and a fact deletes alone', async (
       yield* editProjectServer.run({ id: 'p1', roleId: '', at }, ctx);
       yield* editFactServer.run({ id: 'f1', text: 'One, fixed.', at }, ctx);
       yield* deleteFactServer.run({ id: 'f2' }, ctx);
-      return yield* readBank(ctx.db, testActor.organizationId);
+      return yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId);
     }),
   );
   expect(left.roles[0]).toMatchObject({
@@ -149,7 +171,7 @@ test('the server refuses an end before the start, even when two edits set them o
       const failure = yield* editRoleServer
         .run({ id: 'r1', end: '2020-06', at }, ctx)
         .pipe(Effect.flip);
-      return [failure, yield* readBank(ctx.db, testActor.organizationId)];
+      return [failure, yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId)];
     }),
   );
   expect(refused).toMatchObject({
@@ -163,7 +185,7 @@ test('a project or a fact needs a parent that exists, in the same organization',
   const [project, fact, move] = await server(
     Effect.gen(function* () {
       const ctx = yield* seed;
-      const other = { ...ctx, actor: { ...testActor, organizationId: 'org-other' } };
+      const other = { ...ctx, actor: { ...ActorTesting.testActor, organizationId: 'org-other' } };
       return [
         yield* addProjectServer.run({ id: 'p9', roleId: 'r1', at }, other).pipe(Effect.flip),
         yield* addFactServer.run({ id: 'f9', projectId: 'gone', at }, ctx).pipe(Effect.flip),
@@ -186,7 +208,7 @@ test('the private mark sets one record, and an unknown record is refused', async
       const failure = yield* markPrivateServer
         .run({ record: 'role', id: 'gone', private: true, at }, ctx)
         .pipe(Effect.flip);
-      return [yield* readBank(ctx.db, testActor.organizationId), failure];
+      return [yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId), failure];
     }),
   );
   expect(stored.projects[0]?.private).toBe(true);
@@ -200,7 +222,7 @@ test('a role saves its website as an origin, an edit can change it, and an empty
     Effect.gen(function* () {
       const ctx = yield* context;
       const read = () =>
-        readBank(ctx.db, testActor.organizationId).pipe(
+        BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId).pipe(
           Effect.map((bank) => bank.roles[0]?.website),
         );
       yield* addRoleServer.run({ id: 'r1', employer: 'NBA', website: 'NBA.com', at }, ctx);
@@ -232,25 +254,26 @@ test('the server refuses a website that is not one, and keeps the stored one', a
           .run({ id: 'r2', website: 'mailto:me@nba.com', at }, ctx)
           .pipe(Effect.flip),
         yield* editRoleServer.run({ id: 'r1', website: 'localhost', at }, ctx).pipe(Effect.flip),
-        yield* readBank(ctx.db, testActor.organizationId),
+        yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId),
       ];
     }),
   );
-  expect(onAdd).toMatchObject({ code: 'invalid-value', reason: notAWebsite });
-  expect(onEdit).toMatchObject({ code: 'invalid-value', reason: notAWebsite });
+  expect(onAdd).toMatchObject({ code: 'invalid-value', reason: Checks.notAWebsite });
+  expect(onEdit).toMatchObject({ code: 'invalid-value', reason: Checks.notAWebsite });
   expect(stored.roles.map((item) => [item.id, item.website])).toEqual([
     ['r1', 'https://quillfeather.example'],
   ]);
 });
 
 test('the local change shows the website at once, an edit of another field keeps it, and an empty one clears it', () => {
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
-  const roleId = pool.runStamped(addRole, { website: 'https://nba.com', at }).input?.id ?? '';
-  expect(pool.get(roleRecord, roleId)?.website).toBe('https://nba.com');
-  pool.run(editRole, { id: roleId, employer: 'NBA', at });
-  expect(pool.get(roleRecord, roleId)?.website).toBe('https://nba.com');
-  pool.run(editRole, { id: roleId, website: '', at });
-  expect(pool.get(roleRecord, roleId)?.website).toBe('');
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
+  const roleId =
+    runWithInput(pool, Bank.addRole, { website: 'https://nba.com', at }).input?.id ?? '';
+  expect(pool.get(Bank.roleRecord, roleId)?.website).toBe('https://nba.com');
+  pool.run(Bank.editRole, { id: roleId, employer: 'NBA', at });
+  expect(pool.get(Bank.roleRecord, roleId)?.website).toBe('https://nba.com');
+  pool.run(Bank.editRole, { id: roleId, website: '', at });
+  expect(pool.get(Bank.roleRecord, roleId)?.website).toBe('');
 });
 
 test('a role saves its kind: a job by default, a side project when asked, and an edit turns it either way', async () => {
@@ -258,7 +281,7 @@ test('a role saves its kind: a job by default, a side project when asked, and an
     Effect.gen(function* () {
       const ctx = yield* context;
       const kindOf = (id: string) =>
-        readBank(ctx.db, testActor.organizationId).pipe(
+        BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId).pipe(
           Effect.map((bank) => bank.roles.find((item) => item.id === id)?.kind),
         );
       yield* addRoleServer.run({ id: 'r1', employer: 'Quillfeather Systems', at }, ctx);
@@ -279,15 +302,17 @@ test('a role saves its kind: a job by default, a side project when asked, and an
 });
 
 test('the local change shows the kind at once, and a role saved before kinds stays a job on an edit', () => {
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
-  const sideId = pool.runStamped(addRole, { kind: 'side', employer: 'Basketball', at }).input?.id;
-  expect(pool.get(roleRecord, sideId ?? '')?.kind).toBe('side');
-  pool.run(editRole, { id: sideId ?? '', title: 'Creator', at });
-  expect(pool.get(roleRecord, sideId ?? '')?.kind).toBe('side');
-  const jobId = pool.runStamped(addRole, { employer: 'Quillfeather Systems', at }).input?.id;
-  expect(pool.get(roleRecord, jobId ?? '')?.kind).toBe('job');
-  pool.run(editRole, { id: jobId ?? '', kind: 'side', at });
-  expect(pool.get(roleRecord, jobId ?? '')?.kind).toBe('side');
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
+  const sideId = runWithInput(pool, Bank.addRole, { kind: 'side', employer: 'Basketball', at })
+    .input?.id;
+  expect(pool.get(Bank.roleRecord, sideId ?? '')?.kind).toBe('side');
+  pool.run(Bank.editRole, { id: sideId ?? '', title: 'Creator', at });
+  expect(pool.get(Bank.roleRecord, sideId ?? '')?.kind).toBe('side');
+  const jobId = runWithInput(pool, Bank.addRole, { employer: 'Quillfeather Systems', at }).input
+    ?.id;
+  expect(pool.get(Bank.roleRecord, jobId ?? '')?.kind).toBe('job');
+  pool.run(Bank.editRole, { id: jobId ?? '', kind: 'side', at });
+  expect(pool.get(Bank.roleRecord, jobId ?? '')?.kind).toBe('side');
   // A record that a device saved before kinds has none, and reads as a job.
   const older: Role = {
     id: 'r-old',
@@ -299,9 +324,9 @@ test('the local change shows the kind at once, and a role saved before kinds sta
     createdAt: at,
     updatedAt: at,
   };
-  expect(roleKindOf(older)).toBe('job');
-  expect(isSideRole(older)).toBe(false);
-  expect(roleKindOf({ kind: null })).toBe('job');
+  expect(RoleKind.roleKindOf(older)).toBe('job');
+  expect(RoleKind.isSideRole(older)).toBe(false);
+  expect(RoleKind.roleKindOf({ kind: null })).toBe('job');
 });
 
 test('a side project keeps its whole link on the server, through an add and an edit, and a job keeps only the origin', async () => {
@@ -310,7 +335,7 @@ test('a side project keeps its whole link on the server, through an add and an e
     Effect.gen(function* () {
       const ctx = yield* context;
       const websiteOf = (id: string) =>
-        readBank(ctx.db, testActor.organizationId).pipe(
+        BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId).pipe(
           Effect.map((bank) => bank.roles.find((item) => item.id === id)?.website),
         );
       yield* addRoleServer.run(
@@ -332,7 +357,7 @@ test('a side project keeps its whole link on the server, through an add and an e
   expect(edited).toBe('https://orbit.example/beta?ref=bank');
   // Turned into a job, it keeps only the employer's origin.
   expect(asJob).toBe('https://orbit.example');
-  expect(refused).toMatchObject({ code: 'invalid-value', reason: notASideLink });
+  expect(refused).toMatchObject({ code: 'invalid-value', reason: Checks.notASideLink });
 });
 
 test('the server refuses a side link that grows past the limit with https:// before it, on an add and an edit', async () => {
@@ -351,7 +376,7 @@ test('the server refuses a side link that grows past the limit with https:// bef
       const edit = yield* editRoleServer
         .run({ id: 's2', website: bare, at }, ctx)
         .pipe(Effect.flip);
-      const bank = yield* readBank(ctx.db, testActor.organizationId);
+      const bank = yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId);
       return [add, edit, bank.roles.find((item) => item.id === 's2')?.website];
     }),
   );

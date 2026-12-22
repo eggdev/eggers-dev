@@ -1,0 +1,318 @@
+import type {
+  FitDepth,
+  FitGrade,
+  FitPoint,
+  FitSkill,
+  GapType,
+  LevelVerdict,
+} from '@repo/jobs/contract/fit-checks';
+import type { FitStop } from '@repo/jobs/contract/hard-stops';
+import type { LinkedInEntry } from '@repo/jobs/contract/linkedin';
+import type { FitProblem } from '@repo/jobs/contract/problems';
+import type { ResumeLine, ResumeSnapshot } from '@repo/jobs/contract/resume';
+import type { FitStrength, FitTechnology } from '@repo/jobs/repo/rows-jobs';
+import * as SyncDb from '@repo/sync/service/database';
+
+export type FitRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly state: string;
+  readonly problem: string;
+  readonly score: number;
+  readonly recommendation: string;
+  readonly summary: string;
+  readonly strengths: ReadonlyArray<FitStrength>;
+  readonly gaps: ReadonlyArray<string>;
+  readonly technologies: ReadonlyArray<FitTechnology>;
+  readonly stops: ReadonlyArray<FitStop>;
+  readonly grade: FitGrade | '';
+  readonly qualifications: ReadonlyArray<FitPoint>;
+  readonly skills: ReadonlyArray<FitSkill>;
+  readonly level: LevelVerdict | '';
+  readonly gapTypes: ReadonlyArray<GapType>;
+  readonly roleProblem: string;
+  readonly hiringContext: string;
+  readonly depth: FitDepth;
+  readonly confidence: number;
+  readonly bankVersion: string;
+  readonly requestedAt: Date;
+  readonly deepRequestedAt: Date | null;
+  readonly ratedAt: Date | null;
+};
+
+type RawFitRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly state: string;
+  readonly problem: string;
+  readonly score: number;
+  readonly recommendation: string;
+  readonly summary: string;
+  readonly strengths: string;
+  readonly gaps: string;
+  readonly technologies: string;
+  readonly stops: string;
+  readonly grade: FitGrade | '';
+  readonly qualifications: string;
+  readonly skills: string;
+  readonly level: LevelVerdict | '';
+  readonly gap_types: string;
+  readonly role_problem: string;
+  readonly hiring_context: string;
+  readonly depth: FitDepth;
+  readonly confidence: number;
+  readonly bank_version: string;
+  readonly requested_at: number;
+  readonly deep_requested_at: number | null;
+  readonly rated_at: number | null;
+};
+
+export function decodeFitRow(row: RawFitRow): FitRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    state: row.state,
+    problem: row.problem,
+    score: row.score,
+    recommendation: row.recommendation,
+    summary: row.summary,
+    strengths: SyncDb.fromJson<ReadonlyArray<FitStrength>>(row.strengths, []),
+    gaps: SyncDb.fromJson<ReadonlyArray<string>>(row.gaps, []),
+    technologies: SyncDb.fromJson<ReadonlyArray<FitTechnology>>(row.technologies, []),
+    stops: SyncDb.fromJson<ReadonlyArray<FitStop>>(row.stops, []),
+    grade: row.grade,
+    qualifications: SyncDb.fromJson<ReadonlyArray<FitPoint>>(row.qualifications, []),
+    skills: SyncDb.fromJson<ReadonlyArray<FitSkill>>(row.skills, []),
+    level: row.level,
+    gapTypes: SyncDb.fromJson<ReadonlyArray<GapType>>(row.gap_types, []),
+    roleProblem: row.role_problem,
+    hiringContext: row.hiring_context,
+    depth: row.depth,
+    confidence: row.confidence,
+    bankVersion: row.bank_version,
+    requestedAt: SyncDb.fromMs(row.requested_at),
+    deepRequestedAt: SyncDb.fromNullableMs(row.deep_requested_at),
+    ratedAt: SyncDb.fromNullableMs(row.rated_at),
+  };
+}
+
+export function encodeFitRow(row: FitRow) {
+  return {
+    id: row.id,
+    organization_id: row.organizationId,
+    state: row.state,
+    problem: row.problem,
+    score: row.score,
+    recommendation: row.recommendation,
+    summary: row.summary,
+    strengths: SyncDb.toJson(row.strengths),
+    gaps: SyncDb.toJson(row.gaps),
+    technologies: SyncDb.toJson(row.technologies),
+    stops: SyncDb.toJson(row.stops),
+    grade: row.grade,
+    qualifications: SyncDb.toJson(row.qualifications),
+    skills: SyncDb.toJson(row.skills),
+    level: row.level,
+    gap_types: SyncDb.toJson(row.gapTypes),
+    role_problem: row.roleProblem,
+    hiring_context: row.hiringContext,
+    depth: row.depth,
+    confidence: row.confidence,
+    bank_version: row.bankVersion,
+    requested_at: SyncDb.toMs(row.requestedAt),
+    deep_requested_at: SyncDb.toNullableMs(row.deepRequestedAt),
+    rated_at: SyncDb.toNullableMs(row.ratedAt),
+  };
+}
+
+export type FitStatusRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly connected: boolean;
+  readonly checkedAt: Date;
+};
+
+type RawFitStatusRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly connected: number;
+  readonly checked_at: number;
+};
+
+export function decodeFitStatusRow(row: RawFitStatusRow): FitStatusRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    connected: SyncDb.fromIntBool(row.connected),
+    checkedAt: SyncDb.fromMs(row.checked_at),
+  };
+}
+
+export function encodeFitStatusRow(row: FitStatusRow) {
+  return {
+    id: row.id,
+    organization_id: row.organizationId,
+    connected: SyncDb.toIntBool(row.connected),
+    checked_at: SyncDb.toMs(row.checkedAt),
+  };
+}
+
+export type ResumeRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly state: 'writing' | 'ready' | 'failed';
+  readonly problem: FitProblem;
+  readonly lines: ReadonlyArray<ResumeLine>;
+  readonly bankVersion: string;
+  readonly snapshots: ReadonlyArray<ResumeSnapshot>;
+  readonly updatedAt: Date;
+};
+
+type RawResumeRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly state: 'writing' | 'ready' | 'failed';
+  readonly problem: FitProblem;
+  readonly lines: string;
+  readonly bank_version: string;
+  readonly snapshots: string;
+  readonly updated_at: number;
+};
+
+export function decodeResumeRow(row: RawResumeRow): ResumeRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    state: row.state,
+    problem: row.problem,
+    lines: SyncDb.fromJson<ReadonlyArray<ResumeLine>>(row.lines, []),
+    bankVersion: row.bank_version,
+    snapshots: SyncDb.fromJson<ReadonlyArray<ResumeSnapshot>>(row.snapshots, []),
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
+
+export function encodeResumeRow(row: ResumeRow) {
+  return {
+    id: row.id,
+    organization_id: row.organizationId,
+    state: row.state,
+    problem: row.problem,
+    lines: SyncDb.toJson(row.lines),
+    bank_version: row.bankVersion,
+    snapshots: SyncDb.toJson(row.snapshots),
+    updated_at: SyncDb.toMs(row.updatedAt),
+  };
+}
+
+export type LinkedInRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly state: 'writing' | 'ready' | 'failed';
+  readonly problem: FitProblem;
+  readonly headline: string;
+  readonly about: string;
+  readonly entries: ReadonlyArray<LinkedInEntry>;
+  readonly bankVersion: string;
+  readonly updatedAt: Date;
+};
+
+type RawLinkedInRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly state: 'writing' | 'ready' | 'failed';
+  readonly problem: FitProblem;
+  readonly headline: string;
+  readonly about: string;
+  readonly entries: string;
+  readonly bank_version: string;
+  readonly updated_at: number;
+};
+
+export function decodeLinkedInRow(row: RawLinkedInRow): LinkedInRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    state: row.state,
+    problem: row.problem,
+    headline: row.headline,
+    about: row.about,
+    entries: SyncDb.fromJson<ReadonlyArray<LinkedInEntry>>(row.entries, []),
+    bankVersion: row.bank_version,
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
+
+export function encodeLinkedInRow(row: LinkedInRow) {
+  return {
+    id: row.id,
+    organization_id: row.organizationId,
+    state: row.state,
+    problem: row.problem,
+    headline: row.headline,
+    about: row.about,
+    entries: SyncDb.toJson(row.entries),
+    bank_version: row.bankVersion,
+    updated_at: SyncDb.toMs(row.updatedAt),
+  };
+}
+
+export type ContactRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly jobId: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly email: string;
+  readonly profileUrl: string;
+  readonly notes: string;
+  readonly lastContactedAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+type RawContactRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly job_id: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly email: string;
+  readonly profile_url: string;
+  readonly notes: string;
+  readonly last_contacted_at: number | null;
+  readonly created_at: number;
+  readonly updated_at: number;
+};
+
+export function decodeContactRow(row: RawContactRow): ContactRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    jobId: row.job_id,
+    name: row.name,
+    kind: row.kind,
+    email: row.email,
+    profileUrl: row.profile_url,
+    notes: row.notes,
+    lastContactedAt: SyncDb.fromNullableMs(row.last_contacted_at),
+    createdAt: SyncDb.fromMs(row.created_at),
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
+
+export function encodeContactRow(row: ContactRow) {
+  return {
+    id: row.id,
+    organization_id: row.organizationId,
+    job_id: row.jobId,
+    name: row.name,
+    kind: row.kind,
+    email: row.email,
+    profile_url: row.profileUrl,
+    notes: row.notes,
+    last_contacted_at: SyncDb.toNullableMs(row.lastContactedAt),
+    created_at: SyncDb.toMs(row.createdAt),
+    updated_at: SyncDb.toMs(row.updatedAt),
+  };
+}

@@ -1,14 +1,14 @@
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
-import { profileContract } from '@repo/profile/contract/profile';
+import * as ProfileContract from '@repo/profile/contract/profile';
 import { migrations } from '@repo/profile/repo/migrations';
 import { readPublicProfileRoute } from '@repo/profile/runtime/routes.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { migratePackage } from '@repo/sync/service/migrations';
-import { serverPackage } from '@repo/sync/service/server-package.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Migrations from '@repo/sync/service/migrations';
+import * as ServerPackageServer from '@repo/sync/service/server-package.server';
 
-/** Runs the migrations of the profile tables. drizzle-kit writes them. */
-export function migrateProfile(db: DrizzleDatabase) {
-  return migratePackage(db, 'profile', migrations);
+/** Runs the migrations of the profile tables. */
+export function migrateProfile(db: SqlDatabase) {
+  return Migrations.migratePackage(db, 'profile', migrations);
 }
 
 /**
@@ -17,7 +17,7 @@ export function migrateProfile(db: DrizzleDatabase) {
  * declared job or route with no code, does not compile. The server app lists it in
  * `packages`.
  */
-export const profileServer = serverPackage(profileContract, {
+export const profileServer = ServerPackageServer.serverPackage(ProfileContract.profileContract, {
   changes: [editProfileServer],
   jobs: [],
   routes: [readPublicProfileRoute],

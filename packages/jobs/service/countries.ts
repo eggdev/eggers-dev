@@ -1,4 +1,4 @@
-import { holdsPhrase } from '@repo/jobs/contract/preferences';
+import * as Preferences from '@repo/jobs/contract/preferences';
 
 /**
  * The countries that the hard stops know, and how a posting and the owner
@@ -67,7 +67,7 @@ function holdsCapitals(text: string, name: string): boolean {
 const names =
   (place: { readonly names: ReadonlyArray<string>; readonly capitals?: ReadonlyArray<string> }) =>
   (text: string) =>
-    place.names.some((name) => holdsPhrase(text, name)) ||
+    place.names.some((name) => Preferences.holdsPhrase(text, name)) ||
     (place.capitals ?? []).some((name) => holdsCapitals(text, name));
 
 /** The countries that a text names, by their own names, with the EU as one. */

@@ -5,43 +5,50 @@ import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { deleteFactServer } from '@repo/bank/commands/delete-fact.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume, saveResume } from '@repo/jobs/repo/resumes';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel, ModelNotConnected } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 10, 21, 12, 0, stamp++)).toISOString();
 
 /** Runs a command the way the sync server does: its server change inside a commit. */
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  PullBoards.pullBoards,
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 /**
  * An invented bank: one role, one project and three facts. In the prompt
@@ -91,7 +98,7 @@ const addTypedJob = (id: string, posting = 'Run the platform. Know Go.') =>
   });
 
 const readResume = Effect.gen(function* () {
-  return yield* findResume(yield* Database, org, 'j1');
+  return yield* Resumes.findResume(yield* SyncDb.Database, org, 'j1');
 });
 const rating = {
   json: {
@@ -103,7 +110,7 @@ const rating = {
   },
 };
 const slot = (slotId: string, part: string, text: string) => ({ slotId, part, text });
-const slots = (...items: Array<ReturnType<typeof slot>>) => ({ json: { slots: items } });
+const slots = (...items: ReturnType<typeof slot>[]) => ({ json: { slots: items } });
 /** The bullets the writer may give: the three slots are F3 (the highest), F1 and F2, in that order. */
 const quotes = slots(
   slot('S1', 'Action', 'Led incident reviews for a team of 8.'),
@@ -131,7 +138,7 @@ const seedProfile = Effect.gen(function* () {
   });
 });
 /** Rates a typed job, then writes its resume with "Write resume", and reads it. */
-const writeRated = (model: ReturnType<typeof fakeModel>, profile = true) =>
+const writeRated = (model: ReturnType<typeof Model.fakeModel>, profile = true) =>
   Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
@@ -143,11 +150,11 @@ const writeRated = (model: ReturnType<typeof fakeModel>, profile = true) =>
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
       yield* runJobs;
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
 test('saving a rated job writes a checked resume: a refused slot is written once more, a slot refused twice falls back to its fact with the refusal, and the summary comes last', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     rating,
     answer,
@@ -181,7 +188,7 @@ test('saving a rated job writes a checked resume: a refused slot is written once
       const ready = yield* readResume;
       yield* act(deleteJobServer, { id: 'j1' });
       return { waiting, ready, removed: yield* readResume };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result.waiting?.state).toBe('writing');
   expect(result.ready?.state).toBe('ready');
@@ -214,7 +221,7 @@ test('saving a rated job writes a checked resume: a refused slot is written once
 });
 
 test('a model check that fails refuses each reworded line, and the facts as written take their place with no rewrite', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     rating,
     slots(
@@ -239,7 +246,7 @@ test('a model check that fails refuses each reworded line, and the facts as writ
 });
 
 test('a refused summary with no profile sentence is dropped after one rewrite, even when it cites a valid bullet', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     rating,
     quotes,
@@ -260,20 +267,20 @@ test('a refused summary with no profile sentence is dropped after one rewrite, e
 });
 
 test('a resume is refused before a rating exists', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
       yield* addTypedJob('j1');
       return yield* act(writeResumeServer, { id: 'j1', at: nextAt() }).pipe(Effect.result);
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result._tag).toBe('Failure');
   expect(model.requests).toHaveLength(0);
 });
 
 test('a model failure is retained as a resume failure, never a fabricated result', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(rating, { problem: 'refused' });
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -283,13 +290,13 @@ test('a model failure is retained as a resume failure, never a fabricated result
       yield* act(setStageServer, { id: 'j1', stage: 'Saved', at: nextAt() });
       yield* runJobs;
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result).toMatchObject({ state: 'failed', problem: 'refused', lines: [] });
 });
 
 test('each writer call holds only its slots, with no fact IDs of the bank, and the summary reads the strengths as text', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(rating, quotes, noSummary);
   await writeRated(model, false);
   const question = String(model.requests[1]?.question);
@@ -308,7 +315,7 @@ test('each writer call holds only its slots, with no fact IDs of the bank, and t
 });
 
 test('an empty bank fails the resume without asking the model', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(rating);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -321,14 +328,14 @@ test('an empty bank fails the resume without asking the model', async () => {
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
       yield* runJobs;
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result).toMatchObject({ state: 'failed', problem: 'empty-bank', lines: [] });
   expect(model.requests).toHaveLength(1);
 });
 
 test('a failed rewrite keeps the last lines, and saves or new ratings never replace them', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(rating, quotes, noSummary, { problem: 'busy' }, rating);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -347,19 +354,25 @@ test('a failed rewrite keeps the last lines, and saves or new ratings never repl
       yield* act(setStageServer, { id: 'j1', stage: 'Saved', at: nextAt() });
       yield* runJobs;
       return { ready, failed, after: yield* readResume };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
+  if (!result.ready || !result.failed || !result.after) {
+    throw new Error('Expected each resume revision to be stored.');
+  }
   expect(result.failed).toMatchObject({ state: 'failed', problem: 'busy' });
-  expect(result.failed?.lines).toEqual(result.ready?.lines ?? []);
-  const { snapshots, updatedAt: _u, ...rest } = result.after ?? { snapshots: [] };
-  const empty = result.ready?.snapshots ?? [];
-  expect({ ...rest, updatedAt: result.failed?.updatedAt, snapshots: empty }).toEqual(result.failed);
+  expect(result.failed.lines).toEqual(result.ready.lines);
+  const { snapshots, updatedAt: _u, ...rest } = result.after;
+  expect(result.failed).toEqual({
+    ...rest,
+    updatedAt: result.failed.updatedAt,
+    snapshots: result.ready.snapshots,
+  });
   expect(snapshots).toMatchObject([{ reason: 'applied', lines: result.failed?.lines ?? [] }]);
   expect(model.requests).toHaveLength(5);
 });
 
 test('a run that stays writing past five minutes counts as stopped, and may start again', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(rating);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -372,11 +385,11 @@ test('a run that stays writing past five minutes counts as stopped, and may star
       const repeated = yield* readResume;
       if (first) {
         const stale = new Date(Date.now() - 6 * 60 * 1000);
-        yield* saveResume(yield* Database, { ...first, updatedAt: stale });
+        yield* Resumes.saveResume(yield* SyncDb.Database, { ...first, updatedAt: stale });
       }
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
       return { first, repeated, restarted: yield* readResume };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result.repeated?.updatedAt).toEqual(result.first?.updatedAt);
   expect(result.restarted?.state).toBe('writing');
@@ -384,7 +397,7 @@ test('a run that stays writing past five minutes counts as stopped, and may star
 });
 
 test('an existing rated job with no model key gets a disconnected resume state', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(rating);
   const res = await Effect.runPromise(
     Effect.gen(function* () {
@@ -392,9 +405,9 @@ test('an existing rated job with no model key gets a disconnected resume state',
       yield* addTypedJob('j1');
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
-      yield* runJobs.pipe(Effect.provide(ModelNotConnected));
+      yield* runJobs.pipe(Effect.provide(Model.ModelNotConnected));
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(res).toMatchObject({ state: 'failed', problem: 'not-connected', lines: [] });
 });

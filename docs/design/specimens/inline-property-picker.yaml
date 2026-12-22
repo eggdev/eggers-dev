@@ -1,0 +1,24 @@
+id: inline-property-picker
+title: Inline property picker and optimistic commit
+surfaces: [collection, row, detail, picker]
+archetypes: [triage-stream, live-instrument, focused-flow]
+spring: snappy
+returnSpring: gestureReturn
+haptics:
+  open: selection
+  commit: commit
+  refuse: refusal
+gesture:
+  interruptible: true
+  scrollOwner: popover-body
+  thresholds:
+    pressScale: 0.98
+invariants:
+  - Clicking the property value or icon opens the picker directly beside the row.
+  - Arrow-key highlights move immediately with zero transition delay.
+  - Selecting a value shows pending feedback until confirmed and prevents repeat submit.
+  - A refused write restores the confirmed value and keeps recovery copy inline.
+  - Reduced motion removes entrance and press travel while keeping state feedback clear.
+webReference: packages/design-system/ui/web/popover.ts
+nativeReference: packages/design-system/ui/native/option-sheet.ts
+proof: packages/journeys/testing/motion.ts

@@ -1,9 +1,9 @@
-import { fitProblems } from '@repo/jobs/contract/problems';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as Problems from '@repo/jobs/contract/problems';
+import { jobsServerGroup } from '@repo/jobs/contract/server-group';
+import * as Command from '@repo/sync/contract/command';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /** The one resume that describes the owner's public career, without a job. */
@@ -56,79 +56,82 @@ export const resumeLimits = {
  *
  * The three came with reworded lines, so a line from before them has none.
  */
-export const resumeLineField = shape({
-  part: oneOf(...resumeParts),
-  text: text({ max: resumeLimits.line }),
-  factIds: list('string'),
-  refused: optional(
-    shape({ text: text({ max: resumeLimits.line }), reason: text({ max: resumeLimits.reason }) }),
+export const resumeLineField = Fields.shape({
+  part: Fields.oneOf(...resumeParts),
+  text: Fields.text({ max: resumeLimits.line }),
+  factIds: Fields.list('string'),
+  refused: Fields.optional(
+    Fields.shape({
+      text: Fields.text({ max: resumeLimits.line }),
+      reason: Fields.text({ max: resumeLimits.reason }),
+    }),
   ),
   checking: 'boolean?',
-  basis: optional(text({ max: resumeLimits.basis })),
+  basis: Fields.optional(Fields.text({ max: resumeLimits.basis })),
 });
 
-const resumeDocumentField = shape({
+const resumeDocumentField = Fields.shape({
   name: 'string',
-  contact: list('string'),
-  contactItems: optional(
-    list(
-      shape({
-        kind: oneOf('email', 'phone', 'place', 'link'),
+  contact: Fields.list('string'),
+  contactItems: Fields.optional(
+    Fields.list(
+      Fields.shape({
+        kind: Fields.oneOf('email', 'phone', 'place', 'link'),
         label: 'string',
         href: 'string?',
       }),
     ),
   ),
-  summary: list(text({ max: resumeLimits.line })),
-  experience: list(
-    shape({
+  summary: Fields.list(Fields.text({ max: resumeLimits.line })),
+  experience: Fields.list(
+    Fields.shape({
       title: 'string',
       employer: 'string?',
       location: 'string?',
       dates: 'string?',
       detail: 'string',
-      bullets: list(text({ max: resumeLimits.line })),
+      bullets: Fields.list(Fields.text({ max: resumeLimits.line })),
     }),
   ),
-  projects: list(
-    shape({
+  projects: Fields.list(
+    Fields.shape({
       name: 'string',
       part: 'string?',
       url: 'string?',
       href: 'string?',
       dates: 'string?',
       detail: 'string',
-      bullets: list(text({ max: resumeLimits.line })),
+      bullets: Fields.list(Fields.text({ max: resumeLimits.line })),
     }),
   ),
-  education: list(
-    shape({
+  education: Fields.list(
+    Fields.shape({
       school: 'string',
       degree: 'string?',
       dates: 'string?',
       detail: 'string',
     }),
   ),
-  certifications: list('string'),
-  certificationItems: optional(
-    list(
-      shape({
+  certifications: Fields.list('string'),
+  certificationItems: Fields.optional(
+    Fields.list(
+      Fields.shape({
         name: 'string',
         issuer: 'string',
         year: 'string',
       }),
     ),
   ),
-  skills: list(shape({ label: 'string', names: list('string') })),
+  skills: Fields.list(Fields.shape({ label: 'string', names: Fields.list('string') })),
 });
 
-export const resumeSnapshotField = shape({
+export const resumeSnapshotField = Fields.shape({
   version: 'integer',
-  reason: oneOf(...resumeSnapshotReasons),
+  reason: Fields.oneOf(...resumeSnapshotReasons),
   savedAt: 'string',
   bankVersion: 'string',
-  lines: list(resumeLineField),
-  document: optional(resumeDocumentField),
+  lines: Fields.list(resumeLineField),
+  document: Fields.optional(resumeDocumentField),
 });
 
 /**
@@ -139,17 +142,17 @@ export const resumeSnapshotField = shape({
  * keeps the lines of the last one while it writes, and a failed run keeps
  * them too.
  */
-export const resumeRecord = record('Resume', {
+export const resumeRecord = Record.record('Resume', {
   fields: {
     id: 'string',
-    state: oneOf('writing', 'ready', 'failed'),
-    problem: oneOf(...fitProblems),
-    lines: list(resumeLineField),
+    state: Fields.oneOf('writing', 'ready', 'failed'),
+    problem: Fields.oneOf(...Problems.fitProblems),
+    lines: Fields.list(resumeLineField),
     bankVersion: 'string',
-    snapshots: optional(list(resumeSnapshotField)),
+    snapshots: Fields.optional(Fields.list(resumeSnapshotField)),
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 export type Resume = RowOf<typeof resumeRecord>;
 export type ResumeSnapshot = NonNullable<Resume['snapshots']>[number];
@@ -169,7 +172,7 @@ export type ResumeLine = {
  * The server marks it as writing and writes it after the commit. The model
  * call never runs inside the command.
  */
-export const writeResume = command('jobs/write-resume', {
+export const writeResume = Command.command('jobs/write-resume', {
   input: { id: 'string', allowFlagged: 'boolean?', at: 'now' },
   waits: 'server',
   access: 'organization',
@@ -185,12 +188,12 @@ export const writeResume = command('jobs/write-resume', {
  * after the commit keeps it or refuses it. The other lines stay as they are,
  * hidden ones too.
  */
-export const editResume = command('jobs/edit-resume', {
+export const editResume = Command.command('jobs/edit-resume', {
   input: {
     id: 'string',
     index: 'integer',
-    text: text({ max: resumeLimits.line }),
-    factIds: optional(list('string')),
+    text: Fields.text({ max: resumeLimits.line }),
+    factIds: Fields.optional(Fields.list('string')),
     at: 'now',
   },
   waits: 'server',
@@ -199,7 +202,7 @@ export const editResume = command('jobs/edit-resume', {
 });
 
 /** Saves an immutable snapshot of the job's current resume lines immediately. */
-export const saveResumeSnapshot = command('jobs/save-resume-snapshot', {
+export const saveResumeSnapshot = Command.command('jobs/save-resume-snapshot', {
   input: { id: 'string', at: 'now' },
   waits: 'server',
   access: 'organization',

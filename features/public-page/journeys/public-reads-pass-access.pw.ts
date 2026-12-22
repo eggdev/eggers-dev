@@ -1,7 +1,7 @@
 /**
  * public-reads-pass-access: A visitor's page reads the public chat status at the site, and Cloudflare Access lets the read through with no sign-in.
  * State: retained
- * Contract: docs/contributing/setup/deploy.md
+ * Contract: Profile
  * Actor and platform: a visitor with no session and no Access cookie, web
  * Entry: `GET /public/chat` of the site, which the web Worker answers through its service binding to the API
  * Prerequisites: a deployed site behind Cloudflare Access. Run by its ID, it runs against the `deploy.url` of clutch.yaml.
@@ -26,7 +26,7 @@ test('the public chat status passes Access with no sign-in', async ({
   page,
   playwright,
 }) => {
-  const visitor = await playwright.request.newContext({ baseURL });
+  const visitor = await playwright.request.newContext(baseURL ? { baseURL } : {});
   const status = await visitor.get('/public/chat', { maxRedirects: 0 });
   expect(status.status()).toBe(200);
   expect(status.headers()['content-type'] ?? '').toContain('application/json');

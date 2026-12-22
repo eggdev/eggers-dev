@@ -1,0 +1,11 @@
+{
+  "name": "@tools/tsrs",
+  "private": true,
+  "bin": {
+    "tsrs-guard": "./tsrs.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "tsrs": "7.1.0-beta.tsrs7"
+  }
+}

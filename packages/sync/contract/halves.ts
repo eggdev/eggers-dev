@@ -1,4 +1,4 @@
-import { unmatched } from '@repo/sync/contract/define';
+import * as Define from '@repo/sync/contract/define';
 
 /**
  * Checks a list of halves against the declarations of a contract: each job or
@@ -12,7 +12,7 @@ export function checkHalves(
   declared: ReadonlyArray<string>,
   halves: ReadonlyArray<string>,
 ): void {
-  const { missing, extra } = unmatched(declared, halves);
+  const { missing, extra } = Define.unmatched(declared, halves);
   if (missing.length || extra.length) {
     throw new Error(
       [
@@ -33,7 +33,7 @@ export function checkScheduled(
   declared: ReadonlyArray<string>,
   scheduled: ReadonlyArray<string>,
 ): void {
-  const { extra } = unmatched(declared, scheduled);
+  const { extra } = Define.unmatched(declared, scheduled);
   if (extra.length) {
     throw new Error(
       `The contract ${contractName} schedules ${extra.join(', ')}, which it does not declare as a job. Declare the job, and add its code to \`jobs\`.`,

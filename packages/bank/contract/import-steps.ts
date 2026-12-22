@@ -1,6 +1,6 @@
-import { technologyIdOf } from '@repo/bank/contract/bank';
+import * as Bank from '@repo/bank/contract/bank';
 import type { ImportCertification, ImportEducation, ImportRole } from '@repo/bank/contract/import';
-import { addsRole, roleKey } from '@repo/bank/contract/import-plan';
+import * as ImportPlan from '@repo/bank/contract/import-plan';
 import type { ImportPreview, ProjectPreview, Ticks } from '@repo/bank/contract/import-plan';
 
 /*
@@ -73,7 +73,7 @@ export type ImportKind = ImportStep['kind'];
  *
  * A parent orders its records by the time they were added, then by ID, and
  * the server can stamp one time on every record of one Add. So the first
- * record takes `base`, an ID that the object pool made, and each later one
+ * record takes `base`, an ID the writer made, and each later one
  * takes `base` and its number, such as `<base>-007`: the IDs sort in the
  * order of the block, and the facts and the projects keep it.
  */
@@ -84,7 +84,10 @@ export function importSteps(
 ): ReadonlyArray<ImportStep> {
   const ticked = <T extends { readonly key: string }>(items: ReadonlyArray<T>) =>
     items.filter((item) => ticks.has(item.key));
-  const role = preview.role && addsRole(preview) && ticks.has(roleKey) ? preview.role : null;
+  const role =
+    preview.role && ImportPlan.addsRole(preview) && ticks.has(ImportPlan.roleKey)
+      ? preview.role
+      : null;
   const projects = ticked(preview.projects);
   const education = ticked(preview.education);
   const certifications = ticked(preview.certifications);
@@ -100,7 +103,7 @@ export function importSteps(
     next += 1;
     return id;
   };
-  const steps: Array<ImportStep> = [];
+  const steps: ImportStep[] = [];
   let roleId = preview.home?.id ?? '';
   if (role) {
     const fields = role.value;
@@ -108,7 +111,7 @@ export function importSteps(
     roleId = id;
     steps.push({
       kind: 'role',
-      key: roleKey,
+      key: ImportPlan.roleKey,
       id,
       label: fields.employer,
       input: { id, ...fields },
@@ -122,7 +125,7 @@ export function importSteps(
       key: project.key,
       id,
       label: fields.name,
-      parent: role ? roleKey : undefined,
+      parent: role ? ImportPlan.roleKey : undefined,
       input: { id, roleId, ...fields },
     });
     for (const fact of ticked(project.facts)) {
@@ -145,7 +148,7 @@ export function importSteps(
       steps.push({
         kind: 'technology',
         key: technology.key,
-        id: technologyIdOf(id, technology.value.key),
+        id: Bank.technologyIdOf(id, technology.value.key),
         label: technology.value.name,
         parent: project.key,
         input: { projectId: id, ...technology.value },
@@ -177,7 +180,7 @@ export function importSteps(
   return steps;
 }
 
-const nouns: Record<ImportKind, readonly [string, string]> = {
+const nouns: globalThis.Record<ImportKind, readonly [string, string]> = {
   role: ['role', 'roles'],
   project: ['project', 'projects'],
   fact: ['fact', 'facts'],

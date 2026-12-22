@@ -21,9 +21,9 @@ already written down.
 
 The owner stops for three product reasons:
 
-1. **Hand testing.** A new feature or screen that the issue or the PR marks
-   for a hand test. The owner tests it after it deploys, so the merge does not
-   wait.
+1. **Hand testing.** A new feature or screen that the issue marks with
+   `hand_test: yes` at scoping. The owner tests it after it deploys, so the
+   merge does not wait.
 2. **A destructive migration.** SQL that drops, empties, deletes or retypes
    stored data, or a move to a new system that the issue names at scoping.
    A migration that only tweaks a file merges on proof.
@@ -34,9 +34,8 @@ The owner stops for three product reasons:
 
 What cannot be paid back also stays with the owner. That is a credential, auth
 until its journeys exist, a workflow grant and the owner's login.
-So do a major change and a contract break. The owner approves each merge, as
-[decision record 0011](../contributing/decisions/0011-fork-from-clutch-with-a-minimal-process.md)
-says.
+So do a major change and a contract break. See
+[decision record 0005](../contributing/decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md).
 Ask before you build, never after.
 
 ## Reach the owner in a T3 thread
@@ -58,21 +57,47 @@ times a day, so a question that can wait goes into the next stop.
 
 ## Proof decides the rest
 
-Every PR runs the core journeys, whatever it touches. A cache change in an
-app can break sign-in as surely as a change to auth.
+Every change runs the core journeys on `main` after it merges, whatever its
+risk tier. A cache change in an app can break sign-in as surely as a change to
+auth. A red journey there makes the Sprig promoter revert the change, and
+nothing but a revert merges until `main` is green. See
+[delivery](../contributing/delivery.md#checks).
 
-Sensitive paths include auth, billing, roles and access, a migration that can
-lose data, and credentials. A change to one merges when each journey that it
-reaches passes on the PR head, on each platform that the change reaches. A
-change reaches web when it touches the web app or anything it imports. It
+A sensitive path in `.clutch/risk.yaml` can name its journeys under `journeys:`.
+When each one exists on the default branch, its path leaves the owner's hold and
+CODEOWNERS. Sensitive paths include auth, billing, roles and access, a migration
+that can lose data, and credentials. A change to a sensitive path merges when
+the PR weakens no journey or budget, and removes no screen or route, as
+`tools/github/weaker-journeys.ts` compares them. After the merge, each journey
+that its paths name runs on `main`, on each platform that the change reaches.
+A red run reverts the change.
+
+A change reaches web when it touches the web app or anything it imports. It
 reaches native when it touches a native app, a native journey, `tools/native/`
-or a shared runtime package.
+or a shared runtime package. A sensitive path alone reaches web only, so a
+change to the merge gate runs no native journey.
 
-A PR can weaken a journey or a budget, or remove a screen or a route. It then
-says so in its One-way doors section, and the owner decides. A removed or changed
-outcome, or a looser budget, entry or platform, is a weaker journey. A renamed
-button or a moved field is not. The required `journeys` check proves the
-journeys on each PR.
+The judge reads its rules from the default branch. A PR that changes the journey
+kit holds for the owner, so a PR cannot weaken what proves it. When a PR changes a journey, its own copy must pass,
+and a check compares the named outcomes of the two copies. A renamed button
+or a moved field passes that check. A removed or changed outcome, or a looser
+budget, entry or platform, is a weaker journey, and it goes to the owner.
+For a data journey, a `*.journey.ts` file, the check compares each step but a
+`tap`, a `fill` and a `submit`. A lost step is a weaker journey: a `see`, and
+also an `offline(true)`. So is a step that expects or sets something else, or
+that moves into `webOnly`. A new label in a `tap`, `fill` or `submit` step
+passes. A journey that moves to another form, such as
+from `*.pw.ts` to `*.journey.ts`, goes to the owner too. A
+PR that removes a screen or a route goes to the owner too. So a PR cannot weaken the proof or the gate
+that judges it. A path stays held for the owner until its journeys exist. The `journeys`
+check on `main` proves them after each merge.
+
+One base is no product: the starter of a new project. It is the root commit
+that `gh repo create --template` makes, with `KICKOFF.md` and no install
+manifest. The first pull request of a project replaces the notes example
+there. So against that base, the check holds only a change to the journey kit.
+Any base with a parent keeps every hold. See `isStarter` in
+`tools/kickoff-strip.ts`, tested in `tools/github/weaker-journeys.test.ts`.
 
 A migration also needs its rehearsal on a branch of the production database.
 A journey cannot show that a copy survives or rolls back. See
@@ -129,8 +154,9 @@ Each journey proves its outcome as the weakest real user meets it:
   merge.
 - A skipped deploy is red.
 - The core journeys run on production after each deploy. A second failure marks
-  the deploy red, and the session that merged reverts or fixes forward. See
-  [rollback](../contributing/operations/rollback.md#revert-a-merged-pull-request).
+  the deploy red, and one `needs-owner` question names the commit. The owner
+  reverts or fixes forward. See
+  [after a failed production proof](../contributing/operations/rollback.md#after-a-failed-production-proof).
 
 ## Example
 

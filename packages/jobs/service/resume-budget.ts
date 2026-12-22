@@ -1,5 +1,5 @@
 import type { Role } from '@repo/bank/contract/bank';
-import { resumeLimits } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 
 /**
  * Per-role bullet budgets and two-pass minimum scaling for the resume plan.
@@ -40,11 +40,11 @@ export function jobBudget(role: Role, latestEnd: number, now: number, hasTech = 
 /** Two-pass floor scaling when summed minimums exceed the 24-bullet resume cap. */
 export function scaleMinimums<U extends { min: number }>(all: ReadonlyArray<U>): void {
   const floor = all.reduce((sum, unit) => sum + unit.min, 0);
-  if (floor <= resumeLimits.lines) {
+  if (floor <= Resume.resumeLimits.lines) {
     return;
   }
   const want = new Map(all.map((unit) => [unit, unit.min]));
-  let remaining: number = resumeLimits.lines;
+  let remaining: number = Resume.resumeLimits.lines;
   for (const unit of all) {
     if (unit.min === 0) {
       continue;

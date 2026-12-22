@@ -1,12 +1,12 @@
-import { migrateAccess } from '@repo/access/runtime/server.server';
-import { SyncGroupsFromAccess } from '@repo/access/service/access';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as ServerServer from '@repo/access/runtime/server.server';
+import * as Access from '@repo/access/service/access';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Database from '@repo/sync/testing/database';
 import { Layer } from 'effect';
 
 /** The access tables, for the test database of a package that runs access checks. */
-export function accessTables(db: DrizzleDatabase) {
-  return migrateAccess(db);
+export function accessTables(db: SqlDatabase) {
+  return ServerServer.migrateAccess(db);
 }
 
 /**
@@ -14,4 +14,7 @@ export function accessTables(db: DrizzleDatabase) {
  * access rule, over a fresh in-memory database with the access tables.
  */
 export const AccessTest = () =>
-  Layer.provideMerge(SyncGroupsFromAccess, DatabaseTest(migrateAccess));
+  Layer.provideMerge(
+    Access.SyncGroupsFromAccess,
+    Database.DatabaseTest(ServerServer.migrateAccess),
+  );

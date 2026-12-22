@@ -1,4 +1,4 @@
-import { fitCheckLimits } from '@repo/jobs/contract/fit-checks';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type {
   EvidenceStatus,
   FitDuty,
@@ -54,9 +54,9 @@ export type PostingSections = {
  * "preferred" counts as preferred.
  */
 export function postingSectionsOf(posting: string): PostingSections {
-  const required: Array<string> = [];
-  const preferred: Array<string> = [];
-  const duties: Array<string> = [];
+  const required: string[] = [];
+  const preferred: string[] = [];
+  const duties: string[] = [];
   let section: QualificationKind | 'duty' | 'other' = 'other';
   for (const raw of posting.split('\n')) {
     const line = cleanLine(raw);
@@ -168,10 +168,10 @@ export type QualificationCheck = {
 export function checkedQualifications(
   answers: ReadonlyArray<QualificationAnswer>,
   check: QualificationCheck,
-  most: number = fitCheckLimits.qualifications,
+  most: number = FitChecks.fitCheckLimits.qualifications,
 ): ReadonlyArray<FitQualification> {
   const seen = new Set<string>();
-  const kept: Array<FitQualification> = [];
+  const kept: FitQualification[] = [];
   for (const answer of answers) {
     const text = check.fitted(answer.text);
     const key = text.toLowerCase();
@@ -219,11 +219,11 @@ export function checkedDuties(
   return checkedQualifications(
     answers.map((answer) => ({ ...answer, kind: 'required' })),
     { ...check, sections: { required: [], preferred: [] } },
-    fitCheckLimits.duties + known.size,
+    FitChecks.fitCheckLimits.duties + known.size,
   )
     .filter((item) => !known.has(item.text.toLowerCase()))
     .map(({ text, status, factIds }) => ({ text, status, factIds }))
-    .slice(0, fitCheckLimits.duties);
+    .slice(0, FitChecks.fitCheckLimits.duties);
 }
 
 /**

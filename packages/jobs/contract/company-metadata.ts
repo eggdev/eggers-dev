@@ -8,7 +8,7 @@
 export const sizeBands = ['startup', 'growth', 'midsize', 'enterprise', 'unknown'] as const;
 export type CompanySizeBand = (typeof sizeBands)[number];
 
-export const sizeBandLabels: Record<CompanySizeBand, string> = {
+export const sizeBandLabels: globalThis.Record<CompanySizeBand, string> = {
   startup: 'Startup (<100)',
   growth: 'Growth (100–499)',
   midsize: 'Mid-size (500–1,999)',
@@ -16,7 +16,7 @@ export const sizeBandLabels: Record<CompanySizeBand, string> = {
   unknown: 'Size unknown',
 };
 
-export const sizeBandShortLabels: Record<CompanySizeBand, string> = {
+export const sizeBandShortLabels: globalThis.Record<CompanySizeBand, string> = {
   startup: 'Startup',
   growth: 'Growth',
   midsize: 'Mid-size',

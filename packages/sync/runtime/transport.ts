@@ -1,10 +1,10 @@
 import type { Contract } from '@repo/sync/contract/define';
-import { manifestOf } from '@repo/sync/contract/manifest';
+import * as Manifest from '@repo/sync/contract/manifest';
 import type { Pool } from '@repo/sync/runtime/pool';
-import { SyncRpcs, transactionsPerPush } from '@repo/sync/types/protocol';
+import * as Protocol from '@repo/sync/types/protocol';
 import type { SyncMessage } from '@repo/sync/types/protocol';
-import { sessionEndedCode } from '@repo/sync/types/session-ended';
-import { Data, Deferred, Effect, Fiber, Latch, Layer, Queue, Schedule, Stream } from 'effect';
+import * as SessionEnded from '@repo/sync/types/session-ended';
+import { Data, Deferred, Effect, Latch, Layer, Match, Queue, Schedule, Stream } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc/RpcClientError';
 import { Socket } from 'effect/socket';
@@ -17,7 +17,7 @@ import { Socket } from 'effect/socket';
  * that a gate needs.
  */
 /** The headers that a native app sends when it opens the socket. */
-type SocketHeaders = Readonly<Record<string, string>>;
+type SocketHeaders = Readonly<globalThis.Record<string, string>>;
 
 /**
  * The WebSocket of the platform, watched for the close code of an ended
@@ -29,12 +29,13 @@ type SocketHeaders = Readonly<Record<string, string>>;
  */
 function watchedWebSocket(onSessionEnded: () => void, headers?: SocketHeaders) {
   return Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
-    const protocols = typeof options === 'string' || Array.isArray(options) ? options : undefined;
+    const protocols =
+      typeof options === 'string' || globalThis.Array.isArray(options) ? options : undefined;
     const socket: WebSocket = headers
       ? Reflect.construct(WebSocket, [url, protocols, { headers }])
       : new WebSocket(url, protocols);
     socket.addEventListener('close', (event) => {
-      if (event.code === sessionEndedCode) {
+      if (event.code === SessionEnded.sessionEndedCode) {
         onSessionEnded();
       }
     });
@@ -56,8 +57,8 @@ function protocol(url: string, onSessionEnded: () => void, headers?: SocketHeade
  * device that was offline for a while would wait as long again before it
  * sends what it holds. Each wait is moved by a random part of up to a fifth,
  * so the clients of a server that comes back do not all pull at once. The
- * wait is a guess at when the server can take the pull again; CL-921 is the
- * root fix, in which the server says when.
+ * wait is a guess at when the server can take the pull again. The root fix
+ * is a server that says when.
  */
 const retryWait = Schedule.min([
   Schedule.exponential('200 millis'),
@@ -87,17 +88,13 @@ function loadRequests(pool: Pool) {
 
 /** Applies one message of a pull to the pool. */
 function applyMessage(pool: Pool, message: SyncMessage) {
-  switch (message._tag) {
-    case 'Deltas': {
-      return pool.applyDeltas(message.deltas);
-    }
-    case 'Page': {
-      return pool.applyPage(message.group, message.backfill);
-    }
-    case 'Groups': {
-      return pool.applyGroups(message.loaded, message.backfill);
-    }
-  }
+  return Match.value(message).pipe(
+    Match.tagsExhaustive({
+      Deltas: ({ deltas }) => pool.applyDeltas(deltas),
+      Page: ({ group, backfill }) => pool.applyPage(group, backfill),
+      Groups: ({ loaded, backfill }) => pool.applyGroups(loaded, backfill),
+    }),
+  );
 }
 
 /** The first `Groups` message of a pull named another actor, so the pool dropped its copy. */
@@ -122,7 +119,7 @@ function pendingSignals(pool: Pool) {
  */
 export function engine(
   pool: Pool,
-  client: RpcClient.FromGroup<typeof SyncRpcs, RpcClientError>,
+  client: RpcClient.FromGroup<typeof Protocol.SyncRpcs, RpcClientError>,
   contract: string,
   onSessionEnded: () => void,
 ) {
@@ -217,7 +214,7 @@ export function engine(
     // order. The rest go in the next push, straight after this one.
     const pushBatch = Effect.gen(function* () {
       yield* actorKnown.await;
-      const batch = pool.unsent().slice(0, transactionsPerPush);
+      const batch = pool.unsent().slice(0, Protocol.transactionsPerPush);
       if (batch.length === 0) {
         return false;
       }
@@ -269,7 +266,7 @@ export function untilSessionEnded<E, R>(
 
 function session(pool: Pool, contract: string, onSessionEnded: () => void) {
   return Effect.gen(function* () {
-    const client = yield* RpcClient.make(SyncRpcs);
+    const client = yield* RpcClient.make(Protocol.SyncRpcs);
     yield* engine(pool, client, contract, onSessionEnded);
   }).pipe(Effect.scoped);
 }
@@ -290,16 +287,9 @@ export function connect(
     /** A native app names its actor here. A browser leaves it out and sends its cookies. */
     readonly headers?: SocketHeaders;
   },
-): () => void {
-  const contract = manifestOf(options.contracts).digest;
-  const fiber = Effect.runFork(
-    untilSessionEnded(options.onSessionEnded, (end) =>
-      session(pool, contract, end).pipe(
-        Effect.provide(protocol(options.url, end, options.headers)),
-      ),
-    ),
+) {
+  const contract = Manifest.manifestOf(options.contracts).digest;
+  return untilSessionEnded(options.onSessionEnded, (end) =>
+    session(pool, contract, end).pipe(Effect.provide(protocol(options.url, end, options.headers))),
   );
-  return () => {
-    Effect.runFork(Fiber.interrupt(fiber));
-  };
 }

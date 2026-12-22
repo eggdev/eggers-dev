@@ -1,41 +1,44 @@
 import { expect, test } from 'bun:test';
 
-import { notALink, notASideLink, notAWebsite } from '@repo/bank/contract/checks';
-import { jsonOf, readImport } from '@repo/bank/contract/import';
-import { blockOf, minedBlock } from '@repo/bank/testing/import';
+import * as Checks from '@repo/bank/contract/checks';
+import * as BankImport from '@repo/bank/contract/import';
+import * as ImportTesting from '@repo/bank/testing/import';
 
 /** The mined block with some fields changed, as JSON. */
-const changed = (change: (block: typeof minedBlock) => unknown) =>
-  JSON.stringify(change(structuredClone(minedBlock)));
+const changed = (change: (block: typeof ImportTesting.minedBlock) => unknown) =>
+  JSON.stringify(change(structuredClone(ImportTesting.minedBlock)));
 
 /** The problems of the mined role with some fields changed. */
-const roleWith = (fields: Record<string, unknown>) =>
-  blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, ...fields } }))).role?.problems;
+const roleWith = (fields: globalThis.Record<string, unknown>) =>
+  ImportTesting.blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, ...fields } }))).role
+    ?.problems;
 
 /** The mined project with some fields changed. */
-const projectWith = (fields: Record<string, unknown>) =>
-  blockOf(changed((mined) => ({ ...mined, projects: [{ ...mined.projects[0], ...fields }] })))
-    .projects[0];
+const projectWith = (fields: globalThis.Record<string, unknown>) =>
+  ImportTesting.blockOf(
+    changed((mined) => ({ ...mined, projects: [{ ...mined.projects[0], ...fields }] })),
+  ).projects[0];
 
 /** The problems of the mined school with some fields changed. */
-const schoolWith = (fields: Record<string, unknown>) =>
-  blockOf(changed((mined) => ({ ...mined, education: [{ ...mined.education[0], ...fields }] })))
-    .education[0]?.problems;
+const schoolWith = (fields: globalThis.Record<string, unknown>) =>
+  ImportTesting.blockOf(
+    changed((mined) => ({ ...mined, education: [{ ...mined.education[0], ...fields }] })),
+  ).education[0]?.problems;
 
 /** The mined certification with some fields changed. */
-const certificationWith = (fields: Record<string, unknown>) =>
-  blockOf(
+const certificationWith = (fields: globalThis.Record<string, unknown>) =>
+  ImportTesting.blockOf(
     changed((mined) => ({ ...mined, certifications: [{ ...mined.certifications[0], ...fields }] })),
   ).certifications[0];
 
 /** The problem of a text that must not read. */
 function problemOf(text: string): string {
-  const read = readImport(text);
+  const read = BankImport.readImport(text);
   return read.ok ? 'it read' : read.problem;
 }
 
 test('a bare block reads, with each item as written and no problem', () => {
-  const block = blockOf(JSON.stringify(minedBlock));
+  const block = ImportTesting.blockOf(JSON.stringify(ImportTesting.minedBlock));
   expect(block.source).toBe('quillby-routing');
   expect(block.role?.problems).toEqual([]);
   expect(block.role?.value).toMatchObject({
@@ -54,13 +57,13 @@ test('a bare block reads, with each item as written and no problem', () => {
 });
 
 test('a fenced block reads from its ```bank-import or ```json fence, with prose around it', () => {
-  const json = JSON.stringify(minedBlock, null, 2);
+  const json = JSON.stringify(ImportTesting.minedBlock, null, 2);
   const fenced = `Here is what I found.\n\n\`\`\`bank-import\n${json}\n\`\`\`\n\nThat is all.`;
-  expect(blockOf(fenced).source).toBe('quillby-routing');
-  expect(blockOf(`\`\`\`json\n${json}\n\`\`\``).source).toBe('quillby-routing');
+  expect(ImportTesting.blockOf(fenced).source).toBe('quillby-routing');
+  expect(ImportTesting.blockOf(`\`\`\`json\n${json}\n\`\`\``).source).toBe('quillby-routing');
   // A bank-import fence wins over an earlier json fence.
-  expect(jsonOf('```json\n{"a":1}\n```\n```bank-import\n{"b":2}\n```')).toBe('{"b":2}');
-  expect(jsonOf('  {"version": 1}  ')).toBe('{"version": 1}');
+  expect(BankImport.jsonOf('```json\n{"a":1}\n```\n```bank-import\n{"b":2}\n```')).toBe('{"b":2}');
+  expect(BankImport.jsonOf('  {"version": 1}  ')).toBe('{"version": 1}');
 });
 
 test('a block of another version, or of none, is refused with a plain sentence', () => {
@@ -88,7 +91,7 @@ test('text that is not a block is refused, and nothing is read', () => {
 });
 
 test('unknown keys are ignored, and the role, schools and certifications may be absent', () => {
-  const block = blockOf(
+  const block = ImportTesting.blockOf(
     JSON.stringify({
       version: 1,
       mood: 'sunny',
@@ -110,15 +113,19 @@ test('unknown keys are ignored, and the role, schools and certifications may be 
 });
 
 test('a role that ends at "confirm" is refused, and so is any end that is not a month', () => {
-  const block = blockOf(
+  const block = ImportTesting.blockOf(
     changed((mined) => ({ ...mined, role: { ...mined.role, end: 'confirm' } })),
   );
   expect(block.role?.problems).toEqual([
     'The end is "confirm". Put in the month you left, as YYYY-MM, or leave it empty if you still work there.',
   ]);
-  const current = blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, end: '' } })));
+  const current = ImportTesting.blockOf(
+    changed((mined) => ({ ...mined, role: { ...mined.role, end: '' } })),
+  );
   expect(current.role?.problems).toEqual([]);
-  const short = blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, end: '2022-8' } })));
+  const short = ImportTesting.blockOf(
+    changed((mined) => ({ ...mined, role: { ...mined.role, end: '2022-8' } })),
+  );
   expect(short.role?.problems).toHaveLength(1);
 });
 
@@ -132,7 +139,7 @@ test('a role is checked with the bank rules: months, their order, the website, t
   expect(roleWith({ start: '2023-01' })).toEqual([
     'The end comes before the start. Choose an end on or after the start.',
   ]);
-  expect(roleWith({ website: 'mail@quillby.example' })).toEqual([notAWebsite]);
+  expect(roleWith({ website: 'mail@quillby.example' })).toEqual([Checks.notAWebsite]);
   expect(roleWith({ employer: ' ' })).toEqual(['Write the employer.']);
   expect(roleWith({ title: 'x'.repeat(161) })).toEqual([
     'The title has 161 characters. It takes at most 160.',
@@ -140,7 +147,7 @@ test('a role is checked with the bank rules: months, their order, the website, t
   expect(roleWith({ private: 'yes' })).toEqual(['"private" is not true or false.']);
   expect(roleWith({ location: 7 })).toEqual(['"location" is not text. Put its value in quotes.']);
   // The website is stored as its origin, as the role screen stores it.
-  expect(blockOf(JSON.stringify(minedBlock)).role?.value.website).toBe(
+  expect(ImportTesting.blockOf(JSON.stringify(ImportTesting.minedBlock)).role?.value.website).toBe(
     'https://www.quillby.example',
   );
 });
@@ -185,7 +192,7 @@ test('a school and a certification are checked with the bank rules', () => {
   expect(certificationWith({ year: '21' })?.problems).toEqual([
     'Type the year with four digits, such as 2021.',
   ]);
-  expect(certificationWith({ link: 'not a link' })?.problems).toEqual([notALink]);
+  expect(certificationWith({ link: 'not a link' })?.problems).toEqual([Checks.notALink]);
   expect(certificationWith({ expires: 'never' })?.problems).toEqual([
     'The expiry is "never". Put in the month it expires, as YYYY-MM, or leave it empty if it does not expire.',
   ]);
@@ -194,15 +201,17 @@ test('a school and a certification are checked with the bank rules', () => {
 });
 
 test('three backticks inside a text never end the block, bare or fenced', () => {
-  const block = structuredClone(minedBlock);
+  const block = structuredClone(ImportTesting.minedBlock);
   const context = 'We ran ```make deploy``` by hand,\n```\nthen scripted it.';
   const withTicks = { ...block, projects: [{ ...block.projects[0], context }] };
   const bare = JSON.stringify(withTicks, null, 2);
-  expect(blockOf(bare).projects[0]?.value.context).toBe(context);
+  expect(ImportTesting.blockOf(bare).projects[0]?.value.context).toBe(context);
   const fenced = `Notes first.\n\n\`\`\`bank-import\n${bare}\n\`\`\`\n`;
-  expect(blockOf(fenced).projects[0]?.value.context).toBe(context);
+  expect(ImportTesting.blockOf(fenced).projects[0]?.value.context).toBe(context);
   // A fence opens only on a line of its own: three backticks inside a sentence are text.
-  expect(jsonOf('See ```bank-import below.\n```bank-import\n{"a":1}\n```')).toBe('{"a":1}');
+  expect(BankImport.jsonOf('See ```bank-import below.\n```bank-import\n{"a":1}\n```')).toBe(
+    '{"a":1}',
+  );
 });
 
 test('a certification link is checked with https:// before it, against the limit of the command', () => {
@@ -218,8 +227,10 @@ test('a certification link is checked with https:// before it, against the limit
 });
 
 test('a role reads its kind: missing is a job, "side" is a side project, and anything else is a problem', () => {
-  expect(blockOf(JSON.stringify(minedBlock)).role?.value.kind).toBe('job');
-  const side = blockOf(
+  expect(ImportTesting.blockOf(JSON.stringify(ImportTesting.minedBlock)).role?.value.kind).toBe(
+    'job',
+  );
+  const side = ImportTesting.blockOf(
     changed((mined) => ({
       ...mined,
       role: {
@@ -260,7 +271,7 @@ test('a role reads its kind: missing is a job, "side" is a side project, and any
 
 test('a side role keeps its whole link, path and query, and a job keeps the origin', () => {
   const store = 'apps.apple.com/us/app/orbit/id123456?l=en';
-  const side = blockOf(
+  const side = ImportTesting.blockOf(
     changed((mined) => ({
       ...mined,
       role: { kind: 'side', employer: 'Orbit', website: store },
@@ -269,8 +280,9 @@ test('a side role keeps its whole link, path and query, and a job keeps the orig
   expect(side?.problems).toEqual([]);
   expect(side?.value.website).toBe(`https://${store}`);
   expect(
-    blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, website: store } }))).role?.value
-      .website,
+    ImportTesting.blockOf(
+      changed((mined) => ({ ...mined, role: { ...mined.role, website: store } })),
+    ).role?.value.website,
   ).toBe('https://apps.apple.com');
-  expect(roleWith({ kind: 'side', website: 'not a link' })).toEqual([notASideLink]);
+  expect(roleWith({ kind: 'side', website: 'not a link' })).toEqual([Checks.notASideLink]);
 });

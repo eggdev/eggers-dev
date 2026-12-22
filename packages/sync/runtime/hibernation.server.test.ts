@@ -1,16 +1,16 @@
 import { expect, test } from 'bun:test';
 
-import { hibernationSockets, wokeCode } from '@repo/sync/runtime/hibernation.server';
+import * as HibernationServer from '@repo/sync/runtime/hibernation.server';
 import type { HibernatingSocket, HibernationState } from '@repo/sync/runtime/hibernation.server';
-import { Sessions } from '@repo/sync/service/sessions';
-import { sessionEndedCode } from '@repo/sync/types/session-ended';
+import * as Sessions2 from '@repo/sync/service/sessions';
+import * as SessionEnded from '@repo/sync/types/session-ended';
 import { Effect, Exit } from 'effect';
 import { Socket } from 'effect/socket';
 
 /** The server end of a socket, as the runtime gives it to a Durable Object. */
 type FakeSocket = HibernatingSocket & {
-  readonly sent: Array<unknown>;
-  readonly closes: Array<{ code: number | undefined; reason: string | undefined }>;
+  readonly sent: unknown[];
+  readonly closes: { code: number | undefined; reason: string | undefined }[];
 };
 
 /**
@@ -19,7 +19,7 @@ type FakeSocket = HibernatingSocket & {
  * closes leaves the list, and a send or a close on it throws.
  */
 function fakeState() {
-  const open: Array<{ socket: FakeSocket; tags: ReadonlyArray<string> }> = [];
+  const open: { socket: FakeSocket; tags: ReadonlyArray<string> }[] = [];
   const state: HibernationState<FakeSocket> = {
     acceptWebSocket: (socket, tags = []) => {
       open.push({ socket, tags });
@@ -71,7 +71,7 @@ const closeCodeOf = (exit: Exit.Exit<unknown, Socket.SocketError>) =>
 
 test('accept tags the socket, and a message reaches the reader of its Effect socket', async () => {
   const { state, socket, tagsOf } = fakeState();
-  const sockets = hibernationSockets(state);
+  const sockets = HibernationServer.hibernationSockets(state);
   const server = socket();
   const effectSocket = await Effect.runPromise(sockets.accept(server, ['user-a']));
   expect(tagsOf(server)).toEqual(['user-a']);
@@ -83,7 +83,7 @@ test('accept tags the socket, and a message reaches the reader of its Effect soc
 
 test('a write sends a frame, and a close event closes the socket and ends its reader', async () => {
   const { state, socket } = fakeState();
-  const sockets = hibernationSockets(state);
+  const sockets = HibernationServer.hibernationSockets(state);
   const server = socket();
   const effectSocket = await Effect.runPromise(sockets.accept(server, []));
   await Effect.runPromise(
@@ -104,7 +104,7 @@ test('a write sends a frame, and a close event closes the socket and ends its re
 
 test('a close from the client ends the reader with its code', async () => {
   const { state, socket } = fakeState();
-  const sockets = hibernationSockets(state);
+  const sockets = HibernationServer.hibernationSockets(state);
   const server = socket();
   const effectSocket = await Effect.runPromise(sockets.accept(server, []));
   const reading = pullOnce(effectSocket);
@@ -115,23 +115,25 @@ test('a close from the client ends the reader with its code', async () => {
 test('after the object slept, a message on a socket with no inbox closes it with 1012', async () => {
   const { state, socket } = fakeState();
   const server = socket();
-  await Effect.runPromise(hibernationSockets(state).accept(server, ['user-a']));
+  await Effect.runPromise(HibernationServer.hibernationSockets(state).accept(server, ['user-a']));
   // The object is built again: the runtime kept the socket, and the inboxes are gone.
-  const woken = hibernationSockets(state);
+  const woken = HibernationServer.hibernationSockets(state);
   woken.message(server, '{"_tag":"Request"}');
-  expect(server.closes).toEqual([{ code: wokeCode, reason: 'The server slept. Connect again.' }]);
+  expect(server.closes).toEqual([
+    { code: HibernationServer.wokeCode, reason: 'The server slept. Connect again.' },
+  ]);
   expect(state.getWebSockets()).toEqual([]);
 });
 
 test('closeAsleep closes only the sockets with no inbox', async () => {
   const { state, socket } = fakeState();
   const slept = socket();
-  await Effect.runPromise(hibernationSockets(state).accept(slept, ['user-a']));
-  const woken = hibernationSockets(state);
+  await Effect.runPromise(HibernationServer.hibernationSockets(state).accept(slept, ['user-a']));
+  const woken = HibernationServer.hibernationSockets(state);
   const awake = socket();
   await Effect.runPromise(woken.accept(awake, ['user-a']));
   expect(await Effect.runPromise(woken.closeAsleep)).toBe(1);
-  expect(slept.closes.map((close) => close.code)).toEqual([wokeCode]);
+  expect(slept.closes.map((close) => close.code)).toEqual([HibernationServer.wokeCode]);
   expect(awake.closes).toEqual([]);
   expect(state.getWebSockets()).toEqual([awake]);
   // Nothing more slept, so a second call closes nothing.
@@ -141,8 +143,8 @@ test('closeAsleep closes only the sockets with no inbox', async () => {
 test('Sessions.end closes each socket of the user with 4401, a sleeping one too', async () => {
   const { state, socket } = fakeState();
   const slept = socket();
-  await Effect.runPromise(hibernationSockets(state).accept(slept, ['user-a']));
-  const woken = hibernationSockets(state);
+  await Effect.runPromise(HibernationServer.hibernationSockets(state).accept(slept, ['user-a']));
+  const woken = HibernationServer.hibernationSockets(state);
   const awake = socket();
   const other = socket();
   const awakeSocket = await Effect.runPromise(woken.accept(awake, ['user-a']));
@@ -150,14 +152,18 @@ test('Sessions.end closes each socket of the user with 4401, a sleeping one too'
   const reading = pullOnce(awakeSocket);
   const ended = await Effect.runPromise(
     Effect.gen(function* () {
-      const sessions = yield* Sessions;
+      const sessions = yield* Sessions2.Sessions;
       return yield* sessions.end('user-a');
     }).pipe(Effect.provide(woken.SessionsLive)),
   );
   expect(ended).toEqual({ closed: 2, othersTold: true });
-  expect(slept.closes).toEqual([{ code: sessionEndedCode, reason: 'The session ended.' }]);
-  expect(awake.closes).toEqual([{ code: sessionEndedCode, reason: 'The session ended.' }]);
+  expect(slept.closes).toEqual([
+    { code: SessionEnded.sessionEndedCode, reason: 'The session ended.' },
+  ]);
+  expect(awake.closes).toEqual([
+    { code: SessionEnded.sessionEndedCode, reason: 'The session ended.' },
+  ]);
   expect(other.closes).toEqual([]);
   // The RPC server stops serving the awake socket.
-  expect(closeCodeOf(await reading)).toBe(sessionEndedCode);
+  expect(closeCodeOf(await reading)).toBe(SessionEnded.sessionEndedCode);
 });

@@ -10,18 +10,25 @@ import { stringify } from 'yaml';
  * docs/contributing/end-to-end-testing.md#data-journeys.
  *
  * The first launch of a flow clears the state of the app, as a web run starts
- * in a new browser context. Each launch passes the arguments of the run, such
+ * in a new browser context. A later launch stops the app first and keeps its
+ * state, so it is a relaunch. Each launch passes the arguments of the run, such
  * as its development organization, so a run starts with no record of another.
+ *
+ * An `offline` step cuts the link from the device to the dev servers, and the
+ * next `offline(false)` restores it. The runner does both on its own machine,
+ * through the `network` object of a script step. A simulator shares the
+ * network of its Mac, so airplane mode would not cut it. See
+ * docs/contributing/setup/native.md#the-dev-server-link.
  */
 
 /** What the compile needs beside the journey and the app ID. */
 export type FlowOptions = {
-  /** The platform of the device. A step with no form on it is left out, and `left` says so. */
-  readonly platform?: 'ios' | 'android';
   /** The launch arguments of the app, on each launch of the flow. */
   readonly arguments?: Readonly<Record<string, string>>;
   /** The URL scheme of the app, which a step that opens a path needs. */
   readonly scheme?: string;
+  /** Where a `tool` step calls the agent tools, and the headers that name the actor of the run. */
+  readonly tools?: { readonly url: string; readonly headers: Readonly<Record<string, string>> };
 };
 
 /** The Maestro flow of a journey, the clicks before each outcome, and what the flow leaves out. */
@@ -36,6 +43,17 @@ const eraseLength = 100;
 
 /** How long a `see` waits for the target, in milliseconds, when the step names no `within`. */
 const defaultWait = 10_000;
+
+/**
+ * How long a `see` right after a launch waits. A debug build loads its bundle
+ * from the dev server through the dev link at each launch, which takes longer
+ * than a check. CL-955 removes that load from the journeys.
+ */
+const launchWait = 60_000;
+
+/** The step with the wait of a launch, when it is a `see` right after one that names no `within`. */
+const afterLaunch = (step: Step): Step =>
+  step.do === 'see' && step.within === undefined ? { ...step, within: launchWait } : step;
 
 /** Maestro reads text as a pattern, so each character of the text is escaped. */
 function escapePattern(text: string): string {
@@ -53,25 +71,76 @@ function textOf(target: Target): string {
   return target.name;
 }
 
-/** The value text that a `fieldWith` target matches on the device, or the label of a field. */
+/** The text that a target matches on the device: the label of a field, or the text of another target. */
 function selectorOf(target: Target): { text: string } {
-  if (target.kind === 'field' && target.value !== undefined) {
-    return { text: escapePattern(target.value) };
-  }
   return { text: escapePattern(textOf(target)) };
 }
 
-/** The launch of the app. The first launch of a flow clears the state of the app. */
-function launchOf(first: boolean, options: FlowOptions): unknown {
+/** A `fieldWith` target: a field that holds a value. */
+type ValueField = { readonly kind: 'field'; readonly label: string; readonly value: string };
+
+const holdsValue = (target: Target): target is ValueField =>
+  target.kind === 'field' && target.value !== undefined;
+
+/** Text in a native selector of `agent-device`, in double quotes. */
+const quoted = (text: string) => `"${text.replaceAll(/["\\]/gu, '\\$&')}"`;
+
+/**
+ * The script step that runs one native command of `agent-device` on a field
+ * with a value. A `text` selector of a flow matches the label of a field, never
+ * its value, so no flow step finds the field. The native commands read
+ * `label="…" value="…"`, and the runner gives the script a `device` object
+ * that calls them. See docs/contributing/end-to-end-testing.md#native-journeys.
+ */
+function deviceStep(command: string, target: ValueField, ...rest: (string | number)[]) {
+  const selector = `label=${quoted(target.label)} value=${quoted(target.value)}`;
+  const args = [selector, ...rest].map((item) => JSON.stringify(item)).join(', ');
+  return { evalScript: `\${device.${command}(${args})}` };
+}
+
+/** The script step of a tap, fill, see or gone on a field with a value, or null for another step. */
+function valueFieldStep(step: Step): unknown {
+  if (!('target' in step) || !holdsValue(step.target)) {
+    return null;
+  }
+  if (step.do === 'tap') {
+    return deviceStep('press', step.target);
+  }
+  if (step.do === 'fill') {
+    return deviceStep('fill', step.target, step.text);
+  }
+  if (step.do === 'see') {
+    return deviceStep('wait', step.target, step.within ?? defaultWait);
+  }
+  if (step.do === 'submit') {
+    return deviceStep('submit', step.target);
+  }
+  return step.do === 'gone' ? deviceStep('gone', step.target, defaultWait) : null;
+}
+
+/**
+ * The launch of the app. The first launch of a flow clears the state of the
+ * app, and a later one stops the app first, so it starts again with its state.
+ * `agent-device` passes each argument name to the app as it is, and iOS
+ * reads an argument as `-name value`, so each name gets a leading `-`.
+ */
+function launchOf(first: boolean, options: FlowOptions): unknown[] {
+  const named = Object.entries(options.arguments ?? {}).map(([name, value]) => [
+    name.startsWith('-') ? name : `-${name}`,
+    value,
+  ]);
   const launch = {
     ...(first ? { clearState: true } : {}),
-    ...(options.arguments ? { arguments: options.arguments } : {}),
+    ...(named.length ? { arguments: Object.fromEntries(named) } : {}),
   };
-  return Object.keys(launch).length ? { launchApp: launch } : 'launchApp';
+  return [
+    ...(first ? [] : ['stopApp']),
+    Object.keys(launch).length ? { launchApp: launch } : 'launchApp',
+  ];
 }
 
 /** The Maestro commands of one step that is not a launch, or the reason it has none. */
-function commandsOf(step: Step, number: number, options: FlowOptions): Array<unknown> {
+function commandsOf(step: Step, number: number, options: FlowOptions): unknown[] {
   if (step.do === 'open') {
     if (!options.scheme) {
       throw new Error(
@@ -79,6 +148,10 @@ function commandsOf(step: Step, number: number, options: FlowOptions): Array<unk
       );
     }
     return [{ openLink: `${options.scheme}://${step.path.replace(/^\//u, '')}` }];
+  }
+  const native = valueFieldStep(step);
+  if (native !== null) {
+    return [native];
   }
   if (step.do === 'tap') {
     return [{ tapOn: selectorOf(step.target) }];
@@ -92,10 +165,6 @@ function commandsOf(step: Step, number: number, options: FlowOptions): Array<unk
   }
   if (step.do === 'submit') {
     return [{ pressKey: 'Enter' }];
-  }
-  if (step.do === 'choose') {
-    // A select on a device is a row of choices, so the step taps the choice by its words.
-    return [{ tapOn: selectorOf({ kind: 'text', text: step.option }) }];
   }
   if (step.do === 'see') {
     return [
@@ -111,7 +180,7 @@ function commandsOf(step: Step, number: number, options: FlowOptions): Array<unk
     return [{ assertNotVisible: selectorOf(step.target) }];
   }
   if (step.do === 'offline') {
-    return [{ setAirplaneMode: step.offline ? 'enabled' : 'disabled' }];
+    return [{ evalScript: `\${network.offline(${step.offline})}` }];
   }
   if (step.do === 'shot') {
     return [{ takeScreenshot: step.name }];
@@ -136,7 +205,7 @@ function commandsOf(step: Step, number: number, options: FlowOptions): Array<unk
  * runs. A web-only step needs its reason, and a step of the second device
  * needs the web-only mark: without either, the compile stops.
  */
-function leftOut(step: Step, number: number, options: FlowOptions): string | null {
+function leftOut(step: Step, number: number): string | null {
   if (step.only === 'web') {
     if (!step.why) {
       throw new Error(
@@ -150,24 +219,17 @@ function leftOut(step: Step, number: number, options: FlowOptions): string | nul
       `Step ${number} (${step.do}) runs on the second device, which has no native form. Mark it with webOnly(...) if the native flow does not need it.`,
     );
   }
-  // A simulator shares the network of its host, and Maestro cannot cut it.
-  return step.do === 'offline' && options.platform === 'ios'
-    ? `Step ${number} (offline) has no form on iOS, so the iOS flow stays online and does not prove it.`
-    : null;
+  return null;
 }
 
-/** A step that acts: a tap, a fill, a choice or a submit. */
+/** A step that acts: a tap, a fill, a submit or a tool call. */
 type Act = { readonly number: number; readonly does: string };
 
 /** The steps that check what an act did. */
 const checkSteps = new Set<Step['do']>(['see', 'gone', 'outcome']);
 
-/**
- * The last act that no later step checks, after this step. A `see`, a `gone`
- * or an `outcome` on the device checks any act.
- */
 function uncheckedAfter(step: Step, number: number, before: Act | null): Act | null {
-  if (step.do === 'tap' || step.do === 'fill' || step.do === 'choose' || step.do === 'submit') {
+  if (step.do === 'tap' || step.do === 'fill' || step.do === 'submit') {
     return { number, does: step.do };
   }
   return checkSteps.has(step.do) ? null : before;
@@ -179,28 +241,31 @@ export function toMaestro(
   appId: string,
   options: FlowOptions = {},
 ): MaestroFlow {
-  const commands: Array<unknown> = [];
+  const commands: unknown[] = [];
   let launched = false;
-  const outcomes: Array<{ name: string; clicks: number }> = [];
-  const left: Array<string> = [];
+  const outcomes: { name: string; clicks: number }[] = [];
+  const left: string[] = [];
   let clicks = 0;
   let marked = 0;
   let checks = 0;
   let unchecked: Act | null = null;
+  let justLaunched = false;
   for (const [index, step] of journey.steps.entries()) {
     const number = index + 1;
-    const skipped = leftOut(step, number, options);
+    const skipped = leftOut(step, number);
     if (skipped !== null) {
       left.push(skipped);
       continue;
     }
-    if (step.do === 'open' && step.path === '/') {
-      commands.push(launchOf(!launched, options));
+    const launch = step.do === 'open' && step.path === '/';
+    if (launch) {
+      commands.push(...launchOf(!launched, options));
       launched = true;
     } else {
-      commands.push(...commandsOf(step, number, options));
+      commands.push(...commandsOf(justLaunched ? afterLaunch(step) : step, number, options));
     }
-    if (step.do === 'tap' || step.do === 'choose' || step.do === 'submit') {
+    justLaunched = launch;
+    if (step.do === 'tap' || step.do === 'submit') {
       clicks += 1;
     }
     unchecked = uncheckedAfter(step, number, unchecked);

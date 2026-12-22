@@ -1,7 +1,7 @@
-import type { <%= className %>Row } from '@repo/<%= packageName %>/repo/schema';
-import { <%= propertyName %>Record } from '@repo/<%= packageName %>/contract/<%= packageName %>';
+import * as Contract from '@repo/<%= packageName %>/contract/<%= packageName %>';
 import type { <%= className %> } from '@repo/<%= packageName %>/contract/<%= packageName %>';
-import { upsertChange } from '@repo/sync/contract/change';
+import type { <%= className %>Row } from '@repo/<%= packageName %>/repo/schema';
+import * as Change from '@repo/sync/contract/change';
 
 /** The public record of a row. The table shape stays inside this package. */
 export function toRecord(row: <%= className %>Row): <%= className %> {
@@ -26,5 +26,5 @@ export function toRow(record: <%= className %>, organizationId: string): <%= cla
 
 /** The change that writes a row to each client of its sync groups. */
 export function toChange(row: <%= className %>Row) {
-  return upsertChange(<%= propertyName %>Record, toRecord(row), { organizationId: row.organizationId });
+  return Change.upsertChange(Contract.<%= propertyName %>Record, toRecord(row), { organizationId: row.organizationId });
 }

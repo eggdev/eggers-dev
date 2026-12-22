@@ -1,10 +1,10 @@
-import { roleWebsiteOf } from '@repo/bank/contract/checks';
-import { readImport } from '@repo/bank/contract/import';
+import * as Checks from '@repo/bank/contract/checks';
+import * as BankImport from '@repo/bank/contract/import';
 import type { ImportBlock } from '@repo/bank/contract/import';
-import { nameForm } from '@repo/bank/contract/import-duplicates';
-import { bankLimits } from '@repo/bank/contract/limits';
-import { findTechnologies, technologyOf } from '@repo/bank/contract/technologies';
-import { isGithubSecretPath } from '@repo/bank/service/github-secret-path';
+import * as ImportDuplicates from '@repo/bank/contract/import-duplicates';
+import * as Limits from '@repo/bank/contract/limits';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as GithubSecretPath from '@repo/bank/service/github-secret-path';
 import type { GithubEvidence } from '@repo/bank/service/github-source';
 
 /** One project planned in pass 1 before per-project extraction. */
@@ -113,7 +113,7 @@ export function hasDisallowedNoise(text: string): boolean {
   }
   for (const token of text.split(/\s+/u)) {
     const bare = token.replaceAll(/^['"`([<]+|['"`)\]>.,;:]+$/gu, '');
-    if (bare.includes('/') && isGithubSecretPath(bare)) {
+    if (bare.includes('/') && GithubSecretPath.isGithubSecretPath(bare)) {
       return true;
     }
   }
@@ -151,20 +151,20 @@ export function filterVerifiedTechnologies(
 ): ReadonlyArray<string> {
   const confirmedByKey = new Map<string, string>();
   for (const name of verified) {
-    const tech = technologyOf(name);
+    const tech = Technologies.technologyOf(name);
     if (tech) {
       confirmedByKey.set(tech.key, tech.name);
     }
   }
-  for (const match of findTechnologies(evidenceTexts)) {
+  for (const match of Technologies.findTechnologies(evidenceTexts)) {
     if (!confirmedByKey.has(match.key)) {
       confirmedByKey.set(match.key, match.name);
     }
   }
-  const out: Array<string> = [];
+  const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of claimed) {
-    const tech = technologyOf(raw);
+    const tech = Technologies.technologyOf(raw);
     if (!tech || seen.has(tech.key)) {
       continue;
     }
@@ -248,33 +248,36 @@ export function assembleBankImportBlock(input: {
     evidence.metadata.homepage.trim() ||
     (evidence.metadata.private ? '' : `https://github.com/${evidence.metadata.fullName}`);
   const parsedWebsite =
-    candidateUrl.length <= bankLimits.website ? roleWebsiteOf(candidateUrl, roleKind) : undefined;
-  const website = parsedWebsite && parsedWebsite.length <= bankLimits.website ? parsedWebsite : '';
+    candidateUrl.length <= Limits.bankLimits.website
+      ? Checks.roleWebsiteOf(candidateUrl, roleKind)
+      : undefined;
+  const website =
+    parsedWebsite && parsedWebsite.length <= Limits.bankLimits.website ? parsedWebsite : '';
 
   const employer = clampText(
     roleKind === 'side' ? evidence.repo.repo : evidence.repo.owner,
-    bankLimits.employer,
+    Limits.bankLimits.employer,
   );
-  const cleanedTitle = cleanField(roleTitle, bankLimits.title);
+  const cleanedTitle = cleanField(roleTitle, Limits.bankLimits.title);
   const title = cleanedTitle || (roleKind === 'side' ? 'Creator' : 'Software Engineer');
 
   const seenProjectNames = new Set<string>();
   const projects = input.projects
     .map((project) => {
-      const cleanedName = cleanField(project.name, bankLimits.name);
-      const name = cleanedName || clampText(project.name, bankLimits.name);
-      const normalizedName = nameForm(name);
+      const cleanedName = cleanField(project.name, Limits.bankLimits.name);
+      const name = cleanedName || clampText(project.name, Limits.bankLimits.name);
+      const normalizedName = ImportDuplicates.nameForm(name);
       if (name === '' || normalizedName === '' || seenProjectNames.has(normalizedName)) {
         return null;
       }
       seenProjectNames.add(normalizedName);
       const seenFacts = new Set<string>();
-      const facts: Array<ExtractedFact & { readonly private: boolean }> = [];
+      const facts: (ExtractedFact & { readonly private: boolean })[] = [];
       for (const fact of project.facts) {
         if (hasDisallowedNoise(fact.text)) {
           continue;
         }
-        const text = cleanMinedText(fact.text, bankLimits.fact);
+        const text = cleanMinedText(fact.text, Limits.bankLimits.fact);
         if (isReferenceStub(fact.text, text) || hasDisallowedNoise(text)) {
           continue;
         }
@@ -301,10 +304,10 @@ export function assembleBankImportBlock(input: {
           break;
         }
       }
-      const context = cleanField(project.context, bankLimits.part);
-      const action = cleanField(project.action, bankLimits.part);
-      const result = cleanField(project.result, bankLimits.part);
-      const learning = cleanField(project.learning, bankLimits.part);
+      const context = cleanField(project.context, Limits.bankLimits.part);
+      const action = cleanField(project.action, Limits.bankLimits.part);
+      const result = cleanField(project.result, Limits.bankLimits.part);
+      const learning = cleanField(project.learning, Limits.bankLimits.part);
       if (facts.length === 0 && context === '' && action === '' && result === '') {
         return null;
       }
@@ -314,9 +317,9 @@ export function assembleBankImportBlock(input: {
         action,
         result,
         learning,
-        teamSize: cleanField(project.teamSize, bankLimits.scope),
-        partners: cleanField(project.partners, bankLimits.scope),
-        reach: cleanField(project.reach, bankLimits.scope),
+        teamSize: cleanField(project.teamSize, Limits.bankLimits.scope),
+        partners: cleanField(project.partners, Limits.bankLimits.scope),
+        reach: cleanField(project.reach, Limits.bankLimits.scope),
         private: evidence.metadata.private,
         technologies: filterVerifiedTechnologies(
           project.technologies,
@@ -347,7 +350,7 @@ export function assembleBankImportBlock(input: {
     projects,
   };
   const text = JSON.stringify(payload, null, 2);
-  const verified = readImport(text);
+  const verified = BankImport.readImport(text);
   if (!verified.ok) {
     return { ok: false, problem: verified.problem };
   }

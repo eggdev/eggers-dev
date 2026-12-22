@@ -21,20 +21,20 @@ export type ManifestKind =
   | { readonly kind: 'string'; readonly min: number; readonly max: number }
   | { readonly kind: 'enum'; readonly values: ReadonlyArray<string> }
   | { readonly kind: 'list'; readonly of: ManifestKind }
-  | { readonly kind: 'shape'; readonly fields: Readonly<Record<string, ManifestKind>> }
+  | { readonly kind: 'shape'; readonly fields: Readonly<globalThis.Record<string, ManifestKind>> }
   | { readonly kind: 'optional'; readonly of: ManifestKind };
 
 export type ManifestRecord = {
   readonly name: string;
   readonly contract: string;
-  readonly fields: Readonly<Record<string, ManifestKind>>;
+  readonly fields: Readonly<globalThis.Record<string, ManifestKind>>;
   readonly groups: ReadonlyArray<string>;
 };
 
 export type ManifestCommand = {
   readonly name: string;
   readonly contract: string;
-  readonly input: Readonly<Record<string, ManifestKind>>;
+  readonly input: Readonly<globalThis.Record<string, ManifestKind>>;
   readonly waits: string;
   readonly access: string;
   /** The permission that the command needs on its group, or `null` for none. */
@@ -53,7 +53,7 @@ export type ManifestLoad = {
 export type ManifestJob = {
   readonly name: string;
   readonly contract: string;
-  readonly payload: Readonly<Record<string, ManifestKind>>;
+  readonly payload: Readonly<globalThis.Record<string, ManifestKind>>;
 };
 
 /** An HTTP route as the manifest lists it. `body` is `'none'` for a route that reads no body. */
@@ -62,7 +62,7 @@ export type ManifestRoute = {
   readonly contract: string;
   readonly method: string;
   readonly path: string;
-  readonly body: Readonly<Record<string, ManifestKind>> | 'none';
+  readonly body: Readonly<globalThis.Record<string, ManifestKind>> | 'none';
   readonly says: string;
 };
 
@@ -71,6 +71,24 @@ export type ManifestRoute = {
  * functions. A client sends the digest and never calls a job or a route, so
  * a change to `jobs` or `routes` leaves the digest as it was.
  */
+export type ManifestWorkflowTransition = {
+  readonly from: string;
+  readonly event: string;
+  readonly to: string;
+  readonly effects: ReadonlyArray<string>;
+};
+
+export type ManifestWorkflow = {
+  readonly name: string;
+  readonly contract: string;
+  readonly initial: string;
+  readonly states: ReadonlyArray<string>;
+  readonly terminal: ReadonlyArray<string>;
+  readonly events: ReadonlyArray<string>;
+  readonly effects: ReadonlyArray<string>;
+  readonly transitions: ReadonlyArray<ManifestWorkflowTransition>;
+};
+
 export type Manifest = {
   readonly version: 1;
   readonly digest: string;
@@ -79,6 +97,7 @@ export type Manifest = {
   readonly loads: ReadonlyArray<ManifestLoad>;
   readonly jobs: ReadonlyArray<ManifestJob>;
   readonly routes: ReadonlyArray<ManifestRoute>;
+  readonly workflows: ReadonlyArray<ManifestWorkflow>;
 };
 
 /** One kind in its manifest form, so two ways to write one kind give the same manifest. */
@@ -86,34 +105,32 @@ function kindOf(kind: InputField): ManifestKind {
   if (typeof kind !== 'object') {
     return kind;
   }
-  switch (kind.kind) {
-    case 'string': {
-      return { kind: 'string', min: kind.min ?? 0, max: kind.max };
-    }
-    case 'enum': {
-      return { kind: 'enum', values: kind.values.toSorted() };
-    }
-    case 'list': {
-      return { kind: 'list', of: kindOf(kind.of) };
-    }
-    case 'shape': {
-      return {
-        kind: 'shape',
-        fields: Object.fromEntries(
-          Object.entries(kind.fields)
-            .map(([name, of]) => [name, kindOf(of)] as const)
-            .toSorted(([a], [b]) => a.localeCompare(b)),
-        ),
-      };
-    }
-    case 'optional': {
-      return { kind: 'optional', of: kindOf(kind.of) };
-    }
+  if (kind.kind === 'string') {
+    return { kind: 'string', min: kind.min ?? 0, max: kind.max };
   }
+  if (kind.kind === 'enum') {
+    return { kind: 'enum', values: kind.values.toSorted() };
+  }
+  if (kind.kind === 'list') {
+    return { kind: 'list', of: kindOf(kind.of) };
+  }
+  if (kind.kind === 'shape') {
+    return {
+      kind: 'shape',
+      fields: Object.fromEntries(
+        Object.entries(kind.fields)
+          .map(([name, of]) => [name, kindOf(of)] as const)
+          .toSorted(([a], [b]) => a.localeCompare(b)),
+      ),
+    };
+  }
+  return { kind: 'optional', of: kindOf(kind.of) };
 }
 
 /** The fields of a record or an input, with their names in order. */
-function fieldsOf(fields: Readonly<Record<string, InputField>>): Record<string, ManifestKind> {
+function fieldsOf(
+  fields: Readonly<globalThis.Record<string, InputField>>,
+): globalThis.Record<string, ManifestKind> {
   return Object.fromEntries(
     Object.entries(fields)
       .map(([name, kind]) => [name, kindOf(kind)] as const)
@@ -241,7 +258,14 @@ export function manifestOf(contracts: ReadonlyArray<Contract>): Manifest {
       `Two contracts declare ${twice}. A name is one thing on the wire, so rename one of them.`,
     );
   }
-  // The digest names what a client sends and reads, so jobs and routes stay out of it.
+  // The digest names what a client sends and reads, so jobs, routes and workflows stay out of it.
   const body = { records, commands, loads };
-  return { version: 1, digest: digestOf(JSON.stringify(body)), ...body, jobs, routes };
+  return {
+    version: 1,
+    digest: digestOf(JSON.stringify(body)),
+    ...body,
+    jobs,
+    routes,
+    workflows: [],
+  };
 }

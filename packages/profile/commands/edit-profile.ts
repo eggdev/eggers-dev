@@ -1,19 +1,16 @@
-import {
-  editProfile,
-  emptyProfile,
-  profileId,
-  profileRecord,
-} from '@repo/profile/contract/profile';
-import { localChange } from '@repo/sync/contract/command';
+import * as ProfileContract from '@repo/profile/contract/profile';
+import * as Command from '@repo/sync/contract/command';
 
 /**
  * The local change of `profile/edit`: each field that the input names shows
  * at once. A field left out keeps its value. Before the first edit, the
  * profile starts empty.
  */
-export const editProfileLocal = localChange(editProfile, (draft, input) => {
-  const current = draft.get(profileRecord, profileId) ?? emptyProfile(input.at);
-  draft.put(profileRecord, {
+export const editProfileLocal = Command.localChange(ProfileContract.editProfile, (draft, input) => {
+  const current =
+    draft.get(ProfileContract.profileRecord, ProfileContract.profileId) ??
+    ProfileContract.emptyProfile(input.at);
+  draft.put(ProfileContract.profileRecord, {
     ...current,
     name: input.name ?? current.name,
     headline: input.headline ?? current.headline,

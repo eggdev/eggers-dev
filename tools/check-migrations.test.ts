@@ -3,10 +3,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { findBase } from '@tools/check-base';
+import * as CheckBase from '@tools/check-base';
 import { checkMigrations } from '@tools/check-migrations';
+import * as KickoffStrip from '@tools/kickoff-strip';
 
-function git(root: string, ...args: Array<string>) {
+function git(root: string, ...args: string[]) {
   const run = Bun.spawnSync(['git', '-C', root, ...args]);
   if (run.exitCode !== 0) {
     throw new Error(run.stderr.toString());
@@ -41,13 +42,13 @@ test('a merged migration cannot change, move or go away, and a new one or the jo
     await write(root, 'packages/a/src/index.ts', 'export const a = 1;');
     git(root, 'add', '-A');
 
-    expect(checkMigrations(root, findBase(root))).toEqual([
+    expect(checkMigrations(root, CheckBase.findBase(root))).toEqual([
       'packages/a/migrations/0001.sql is changed. It reached main, so it never changes.',
       'packages/a/migrations/0002.sql is deleted. It reached main, so it never changes.',
       'packages/a/migrations/0003.sql is renamed to packages/a/migrations/0003-c.sql. It reached main, so it never changes.',
     ]);
-    expect(() => findBase(root, 'not-a-commit')).toThrow('CHECK_BASE is not-a-commit');
-    expect(findBase(root, '0000000000000000000000000000000000000000')).toBeNull();
+    expect(() => CheckBase.findBase(root, 'not-a-commit')).toThrow('CHECK_BASE is not-a-commit');
+    expect(CheckBase.findBase(root, '0000000000000000000000000000000000000000')).toBeNull();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -57,62 +58,88 @@ test('a repository with no origin/main has no merged migrations', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'migrations-'));
   try {
     git(root, 'init', '-q', '-b', 'main');
-    expect(findBase(root)).toBeNull();
+    expect(CheckBase.findBase(root)).toBeNull();
     expect(checkMigrations(root, null)).toEqual([]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test('a reset in the reviewed list may delete merged migrations, and a listed path that still exists fails', async () => {
+test("against the template's starter, a migration may go away but not change", async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'migrations-'));
   try {
     git(root, 'init', '-q', '-b', 'main');
     git(root, 'config', 'user.email', 'test@example.com');
     git(root, 'config', 'user.name', 'Test');
-    await write(root, 'packages/a/migrations/0001.sql', 'create table a;');
-    await write(root, 'packages/a/migrations/0002.sql', 'create table b;');
-    await write(root, 'packages/a/migrations/0003.sql', 'create table c;');
+    await write(root, 'KICKOFF.md', '# Kickoff\n');
+    await write(root, 'packages/notes/migrations/0001.sql', 'create table notes;');
+    await write(root, 'packages/access/migrations/0001.sql', 'create table spaces;');
     git(root, 'add', '-A');
-    git(root, 'commit', '-qm', 'base');
+    git(root, 'commit', '-qm', 'Initial commit');
     git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-
-    git(root, 'rm', '-q', 'packages/a/migrations/0001.sql', 'packages/a/migrations/0002.sql');
-    await write(root, 'packages/a/migrations/1000.sql', 'create table base;');
-    await write(
-      root,
-      'tools/migration-resets.json',
-      JSON.stringify({
-        resets: [
-          {
-            reason: 'A new database.',
-            decision: 'docs/decisions/0009.md',
-            paths: ['packages/a/migrations/0001.sql', 'packages/a/migrations/0003.sql'],
-          },
-        ],
-      }),
-    );
+    git(root, 'rm', '-q', 'packages/notes/migrations/0001.sql');
+    await write(root, 'packages/access/migrations/0001.sql', 'create table spaces2;');
     git(root, 'add', '-A');
+    const base = CheckBase.findBase(root);
 
-    // 0001 is listed and deleted. 0002 is deleted but not listed. 0003 is listed but kept.
-    expect(checkMigrations(root, findBase(root))).toEqual([
-      'packages/a/migrations/0003.sql is in tools/migration-resets.json, but it still exists. The list names only the migrations that a reset deleted.',
-      'packages/a/migrations/0002.sql is deleted. It reached main, so it never changes.',
+    expect(await KickoffStrip.starterAt(root, base ?? '')).toBe(true);
+    expect(checkMigrations(root, base, true)).toEqual([
+      'packages/access/migrations/0001.sql is changed. It reached main, so it never changes.',
+    ]);
+    // Any other base keeps the deletion held.
+    expect(checkMigrations(root, base)).toEqual([
+      'packages/access/migrations/0001.sql is changed. It reached main, so it never changes.',
+      'packages/notes/migrations/0001.sql is deleted. It reached main, so it never changes.',
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test('a reset list with no reason is refused', async () => {
+test('dropping drizzle.config.ts allows byte-identical same-package migration renames only', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'migrations-'));
   try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'config', 'user.email', 'test@example.com');
+    git(root, 'config', 'user.name', 'Test');
+    await write(root, 'packages/a/drizzle.config.ts', 'export default { dialect: "sqlite" };\n');
     await write(
       root,
-      'tools/migration-resets.json',
-      JSON.stringify({ resets: [{ reason: ' ', decision: 'd', paths: [] }] }),
+      'packages/a/repo/migrations/20261201_init/migration.sql',
+      'create table a;\n',
     );
-    expect(() => checkMigrations(root, null)).toThrow('each reason and decision filled in');
+    await write(
+      root,
+      'packages/a/repo/migrations/20261202_two/migration.sql',
+      'create table a2 (\n  id integer primary key,\n  name text not null,\n  created_at integer not null\n);\n',
+    );
+    await write(root, 'packages/b/drizzle.config.ts', 'export default { dialect: "sqlite" };\n');
+    await write(
+      root,
+      'packages/b/repo/migrations/20261201_init/migration.sql',
+      'create table b;\n',
+    );
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+    git(root, 'rm', '-q', 'packages/a/drizzle.config.ts');
+    git(root, 'rm', '-q', 'packages/a/repo/migrations/20261201_init/migration.sql');
+    await write(root, 'packages/a/repo/migrations/0001_init.sql', 'create table a;\n');
+    git(root, 'rm', '-q', 'packages/a/repo/migrations/20261202_two/migration.sql');
+    await write(
+      root,
+      'packages/a/repo/migrations/0002_two.sql',
+      'create table a2 (\n  id integer primary key,\n  name text not null,\n  updated_at integer not null\n);\n',
+    );
+    git(root, 'rm', '-q', 'packages/b/repo/migrations/20261201_init/migration.sql');
+    await write(root, 'packages/b/repo/migrations/0001_init.sql', 'create table b;\n');
+    git(root, 'add', '-A');
+
+    expect(checkMigrations(root, CheckBase.findBase(root))).toEqual([
+      'packages/a/repo/migrations/20261202_two/migration.sql is renamed to packages/a/repo/migrations/0002_two.sql. It reached main, so it never changes.',
+      'packages/b/repo/migrations/20261201_init/migration.sql is renamed to packages/b/repo/migrations/0001_init.sql. It reached main, so it never changes.',
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

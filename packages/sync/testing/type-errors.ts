@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dir, '../../..');
-const folders: Array<string> = [];
+const folders: string[] = [];
 
 /**
  * Typechecks one source file against the real code of the repository, and
@@ -11,7 +11,7 @@ const folders: Array<string> = [];
  * sits in `.data/`, so it reads the repository's aliases and never reaches a
  * commit. Call `removeTypeFixtures` after the tests.
  */
-export async function typeErrors(source: string): Promise<Array<string>> {
+export async function typeErrors(source: string): Promise<string[]> {
   // A fresh checkout has no `.data/` yet.
   await mkdir(path.join(root, '.data'), { recursive: true });
   const folder = await mkdtemp(path.join(root, '.data', 'type-test-'));
@@ -31,7 +31,7 @@ export async function typeErrors(source: string): Promise<Array<string>> {
     }),
   );
   const run = Bun.spawnSync([
-    path.join(root, 'node_modules/.bin/tsgo'),
+    path.join(root, 'node_modules/.bin/tsrs'),
     '-p',
     path.join(folder, 'tsconfig.json'),
     // Plain output: a terminal or a task runner can turn on colors, which

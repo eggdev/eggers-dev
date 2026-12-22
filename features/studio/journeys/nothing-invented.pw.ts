@@ -1,7 +1,7 @@
 /**
  * nothing-invented: The owner keeps an invented bank and adds a job, and the fit rating of the job shows only the bank's own facts, or says plainly that it cannot run.
  * State: retained
- * Contract: docs/contributing/architecture/owner-reviews-jobs.md
+ * Contract: Job, Fit, jobs/add-job, jobs/rate-job
  * Actor and platform: the dev actor in the studio, web
  * Entry: a cold deep link to `/studio/bank`, then `/studio/jobs/add`
  * Prerequisites: the dev servers, from `mise exec -- bun run dev`. A rating runs only when the dev servers opt in with `MODEL_PROVIDER=workers-ai`. By default the model is off.

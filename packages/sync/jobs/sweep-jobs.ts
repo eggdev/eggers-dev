@@ -1,7 +1,7 @@
 import { job } from '@repo/sync/contract/job';
-import { deleteDoneJobs } from '@repo/sync/repo/jobs';
-import { Database } from '@repo/sync/service/database';
-import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import * as Jobs from '@repo/sync/repo/jobs';
+import * as Database2 from '@repo/sync/service/database';
+import * as Jobs2 from '@repo/sync/service/jobs';
 import { Clock, Duration, Effect } from 'effect';
 
 /** Done jobs stay this long, for a person to read, then this job deletes them. */
@@ -15,16 +15,16 @@ const keepDoneJobs = Duration.days(7);
 const sweepJobDeclaration = job('sync/sweep-jobs', { payload: {} });
 
 /** Deletes done jobs older than seven days. Failed jobs stay. */
-const sweepJobs = defineJob(sweepJobDeclaration, () =>
+const sweepJobs = Jobs2.defineJob(sweepJobDeclaration, () =>
   Effect.gen(function* () {
-    const db = yield* Database;
+    const db = yield* Database2.Database;
     const now = yield* Clock.currentTimeMillis;
-    yield* deleteDoneJobs(db, new Date(now - Duration.toMillis(keepDoneJobs)));
+    yield* Jobs.deleteDoneJobs(db, new Date(now - Duration.toMillis(keepDoneJobs)));
   }),
 );
 
 /** Sweeps the outbox once an hour. */
-export const sweepJobsHourly = defineSchedule('sync/sweep-jobs', {
+export const sweepJobsHourly = Jobs2.defineSchedule('sync/sweep-jobs', {
   every: '1 hour',
   job: sweepJobs,
   payload: {},

@@ -1,16 +1,16 @@
 import { expect, test } from 'bun:test';
 
-import { directStart, guardDevServers } from '@tools/agent-hooks/guard-dev-servers';
+import * as GuardDevServers from '@tools/agent-hooks/guard-dev-servers';
 import type { Payload } from '@tools/agent-hooks/payload';
-import { simulatorTools } from '@tools/agent-hooks/simulator-tools';
+import * as SimulatorTools from '@tools/agent-hooks/simulator-tools';
 
 /** The lines in `lines` that `directStart` does not sort into `kind`. */
-const missed = (lines: Array<string>, kind: string) =>
-  lines.filter((line) => directStart(line)?.kind !== kind);
+const missed = (lines: string[], kind: string) =>
+  lines.filter((line) => GuardDevServers.directStart(line)?.kind !== kind);
 
 /** The decision and reason that the hook gives a payload, or null when it lets the call run. */
 function answer(payload: Payload, agent: 'claude' | 'codex' = 'claude') {
-  const outcome = guardDevServers(payload, { agent, root: '/repo' });
+  const outcome = GuardDevServers.guardDevServers(payload, { agent, root: '/repo' });
   expect(outcome.exitCode).toBe(0);
   return outcome.stdout ? JSON.parse(outcome.stdout).hookSpecificOutput : null;
 }
@@ -102,7 +102,7 @@ test('the dev command, reads and builds that make no device or native app pass',
     './gradlew tasks',
     'one build',
   ];
-  expect(allowed.filter((line) => directStart(line) !== null)).toEqual([]);
+  expect(allowed.filter((line) => GuardDevServers.directStart(line) !== null)).toEqual([]);
 });
 
 test('both tools get a deny that names the fix for each kind', () => {
@@ -112,35 +112,50 @@ test('both tools get a deny that names the fix for each kind', () => {
     expect(fixFor('bunx vite').permissionDecision).toBe('deny');
     expect(fixFor('bunx vite').permissionDecisionReason).toContain('mise exec -- bun run dev');
     expect(fixFor('eas build').permissionDecisionReason).toContain(
-      'mise exec -- bun run native:build',
+      'It makes a build only when no build of the native fingerprint exists.',
     );
-    expect(fixFor('xcrun simctl boot x').permissionDecisionReason).toContain('booted simulator');
+    expect(fixFor('xcrun simctl boot x').permissionDecisionReason).toContain('`device_open`');
+    expect(fixFor('xcrun simctl boot x').permissionDecisionReason).toContain('#the-device-pool');
     expect(fixFor('mise exec -- bun run dev')).toBeNull();
   }
 });
 
 test('a Simulator tool build is denied, and a control call that names a device is denied', () => {
   expect(
-    answer({ tool_name: simulatorTools.build, tool_input: { action: 'build', scheme: 'App' } })
-      .permissionDecisionReason,
-  ).toContain('mise exec -- bun run native:build');
+    answer({
+      tool_name: SimulatorTools.simulatorTools.build,
+      tool_input: { action: 'build', scheme: 'App' },
+    }).permissionDecisionReason,
+  ).toContain(
+    'Run `mise exec -- bun run native:build` instead. It makes a build only when no build of the native fingerprint exists.',
+  );
   expect(
-    answer({ tool_name: simulatorTools.build, tool_input: { action: 'build_status' } }),
+    answer({
+      tool_name: SimulatorTools.simulatorTools.build,
+      tool_input: { action: 'build_status' },
+    }),
   ).toBeNull();
   for (const pick of [{ device: 'iPhone 17 Pro' }, { udid: 'ABC-123' }]) {
     expect(
-      answer({ tool_name: simulatorTools.control, tool_input: { action: 'attach', ...pick } })
-        .permissionDecisionReason,
-    ).toContain('without `device` and `udid`');
+      answer({
+        tool_name: SimulatorTools.simulatorTools.control,
+        tool_input: { action: 'attach', ...pick },
+      }).permissionDecisionReason,
+    ).toContain("Open a device of the shared pool with T3 Code's `device_open` instead. See");
   }
   for (const action of ['attach', 'launch', 'screenshot', 'tap']) {
-    expect(answer({ tool_name: simulatorTools.control, tool_input: { action } })).toBeNull();
+    expect(
+      answer({ tool_name: SimulatorTools.simulatorTools.control, tool_input: { action } }),
+    ).toBeNull();
   }
 });
 
 /** The hint that the hook gives a shell line, or null. It never sets a decision. */
 function hint(command: string) {
-  const outcome = guardDevServers({ tool_input: { command } }, { agent: 'claude', root: '/repo' });
+  const outcome = GuardDevServers.guardDevServers(
+    { tool_input: { command } },
+    { agent: 'claude', root: '/repo' },
+  );
   expect(outcome.exitCode).toBe(0);
   if (!outcome.stdout) {
     return null;
@@ -153,8 +168,6 @@ function hint(command: string) {
 
 test('a raw gh call that a pr command replaces runs, with a hint that names the command', () => {
   expect(hint('mise exec -- gh pr checks 72')).toContain('bun run pr status <number>');
-  expect(hint('gh pr merge 72 --merge')).toContain('bun run pr merge <number>');
-  expect(hint('gh stack merge 68 --merge --yes')).toContain('bun run pr merge <number>');
   expect(hint('gh run view 123 --log-failed | tail')).toContain('bun run pr failures <number>');
   expect(hint('gh run view 123 --json conclusion')).toBeNull();
   expect(hint('gh pr view 72 --json state')).toBeNull();
@@ -162,4 +175,37 @@ test('a raw gh call that a pr command replaces runs, with a hint that names the 
   expect(hint('cd /repo && GH_TOKEN=x gh pr checks 72')).toContain('bun run pr status');
   expect(hint(`echo "use gh pr checks 72 later"`)).toBeNull();
   expect(hint("grep -n 'gh pr merge' docs/a.md")).toBeNull();
+});
+
+test('a direct merge of a pull request is refused, so every merge passes the gates of pr merge', () => {
+  const merges = [
+    'gh pr merge 72 --merge',
+    'mise exec -- gh pr merge 72 --admin --merge',
+    'GH_TOKEN=x gh stack merge 68 --merge --yes',
+    'cd /repo && gh api --method PUT repos/eggdev/clutch/pulls/411/merge',
+    'gh api -X PUT repos/eggdev/clutch/pulls/411/merge -f merge_method=merge',
+    'curl --request PUT https://api.github.com/repos/eggdev/clutch/pulls/411/merge',
+    'gh api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+    'gh api graphql -f query=\'mutation { enablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+  ];
+  expect(missed(merges, 'merge')).toEqual([]);
+  for (const line of merges) {
+    const decided = answer({ tool_input: { command: line } });
+    expect(decided.permissionDecision).toBe('deny');
+    expect(decided.permissionDecisionReason).toContain('mise exec -- bun run pr merge <number>');
+    expect(decided.permissionDecisionReason).toContain('no screens of a visible change');
+  }
+  // Reads, the pr command itself and quoted text run.
+  for (const line of [
+    'gh pr view 72 --json mergeCommit',
+    'mise exec -- bun run pr merge 72',
+    "grep -n 'gh pr merge' docs/a.md",
+    'gh api repos/eggdev/clutch/pulls/411/files',
+    // A read of whether the PR merged, and a read of a PR through GraphQL.
+    'gh api repos/eggdev/clutch/pulls/411/merge',
+    'curl https://api.github.com/repos/eggdev/clutch/pulls/411/merge',
+    'gh api graphql -f query=\'query { repository(owner: "eggdev", name: "clutch") { id } }\'',
+  ]) {
+    expect(GuardDevServers.directStart(line)).toBeNull();
+  }
 });

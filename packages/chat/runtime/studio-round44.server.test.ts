@@ -3,14 +3,14 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -18,7 +18,7 @@ const at = '2026-12-18T23:00:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -40,10 +40,14 @@ const postStudio = (body: unknown) =>
 
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -60,7 +64,7 @@ const allFields = (claim: string) => ({
   workPace: claim,
 });
 
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -126,7 +130,7 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     'At Beta Cloud — my team / I cut tail p99 latency to 28 ms.',
   ];
   for (const claim of badClaims) {
-    expect(hasChatMetricMismatch(claim, [teamMixedMsg])).toBe(true);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(claim, [teamMixedMsg])).toBe(true);
   }
   const sreBadClaim =
     'At Beta Cloud — my site reliability engineering team as well as I cut tail p99 latency to 28 ms.';
@@ -137,11 +141,11 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     'At Beta Cloud — my build automation and release team and I cut tail p99 latency to 28 ms.';
   const autoCommaBad =
     'At Beta Cloud — my build automation team, release engineering team, and I cut tail p99 latency to 28 ms.';
-  expect(hasChatMetricMismatch(sreBadClaim, [sreMixedMsg])).toBe(true);
-  expect(hasChatMetricMismatch(buildBadClaim, [buildMixedMsg])).toBe(true);
-  expect(hasChatMetricMismatch(relBadClaim, [relMixedMsg])).toBe(true);
-  expect(hasChatMetricMismatch(autoBadClaim, [autoMixedMsg])).toBe(true);
-  expect(hasChatMetricMismatch(autoCommaBad, [autoMixedMsg])).toBe(true);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(sreBadClaim, [sreMixedMsg])).toBe(true);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(buildBadClaim, [buildMixedMsg])).toBe(true);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(relBadClaim, [relMixedMsg])).toBe(true);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(autoBadClaim, [autoMixedMsg])).toBe(true);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(autoCommaBad, [autoMixedMsg])).toBe(true);
 
   const goodClaim = 'At Beta Cloud — my team and I have also cut tail p99 latency to 46 ms.';
   const asWellGoodClaim =
@@ -156,13 +160,15 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     'At Beta Cloud — my build automation and release team and I cut tail p99 latency to 46 ms.';
   const cutCostsGoodClaim =
     'At Acme Cloud, my team cut costs, and I cut latency to 46 ms at Beta Cloud.';
-  expect(hasChatMetricMismatch(goodClaim, [teamSingleMsg])).toBe(false);
-  expect(hasChatMetricMismatch(asWellGoodClaim, [asWellSingleMsg])).toBe(false);
-  expect(hasChatMetricMismatch(sreGoodClaim, [sreSingleMsg])).toBe(false);
-  expect(hasChatMetricMismatch(buildGoodClaim, [buildSingleMsg])).toBe(false);
-  expect(hasChatMetricMismatch(relGoodClaim, [relSingleMsg])).toBe(false);
-  expect(hasChatMetricMismatch(autoGoodClaim, [autoSingleMsg])).toBe(false);
-  expect(hasChatMetricMismatch(cutCostsGoodClaim, [cutCostsMsg])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(goodClaim, [teamSingleMsg])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(asWellGoodClaim, [asWellSingleMsg])).toBe(
+    false,
+  );
+  expect(StudioMetricGrounding.hasChatMetricMismatch(sreGoodClaim, [sreSingleMsg])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(buildGoodClaim, [buildSingleMsg])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(relGoodClaim, [relSingleMsg])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(autoGoodClaim, [autoSingleMsg])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(cutCostsGoodClaim, [cutCostsMsg])).toBe(false);
 
   const rejectAll = [
     ...badClaims.map((c) => [teamMixedMsg, c, allFields(c)] as const),
@@ -269,7 +275,7 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
 
   for (const [msg, claim, updates] of rejectAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -283,7 +289,7 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
   }
   for (const [msg, claim, updates] of allowAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -307,13 +313,13 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     ]),
   ];
 
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...httpReqs.map((r) => mockReply(r.claim, r.updates)));
 
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

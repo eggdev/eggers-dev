@@ -1,6 +1,6 @@
-import { flattenChatParentheticalHedges } from '@repo/chat/service/studio-polarity-cleft';
-import { chatCmpNegGuard, splitChatCausalSo } from '@repo/chat/service/studio-polarity-heads';
-import { normalizeChatClauseEnDashes } from '@repo/chat/service/studio-polarity-tokens';
+import * as StudioPolarityCleft from '@repo/chat/service/studio-polarity-cleft';
+import * as StudioPolarityHeads from '@repo/chat/service/studio-polarity-heads';
+import * as StudioPolarityTokens from '@repo/chat/service/studio-polarity-tokens';
 
 /**
  * Clause splitting, subordinate/concessive frame classification, and plural
@@ -22,7 +22,7 @@ const inlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(\S[\s\S]*)$/iu;
 const listGap8 = (stop: string) =>
   `(?:(?!(?:${stop}|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although)(?=\\s))[\\p{L}\\p{N}/&+#'’\\u2010\\u2011-]+\\s+){0,8}?`;
 const negListVerbRe = new RegExp(
-  String.raw`\b(?:yet\s+to|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${listGap8('away')}away\s+from|pass(?:es|ed|ing)?\s+${listGap8('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\s+${listGap8('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${listGap8('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${listGap8('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${listGap8('aside')}aside|(?:leav(?:e|es|ing)|left)\s+${listGap8('out')}out|steer(?:s|ed|ing)?\s+${listGap8('clear')}clear\s+of|opt(?:s|ed|ing)?\s+${listGap8('out')}out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|haven['’]t|hasn['’]t|hadn['’]t|not${chatCmpNegGuard}|never|no\s+longer)\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little)\b|^(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b`,
+  String.raw`\b(?:yet\s+to|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${listGap8('away')}away\s+from|pass(?:es|ed|ing)?\s+${listGap8('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\s+${listGap8('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${listGap8('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${listGap8('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${listGap8('aside')}aside|(?:leav(?:e|es|ing)|left)\s+${listGap8('out')}out|steer(?:s|ed|ing)?\s+${listGap8('clear')}clear\s+of|opt(?:s|ed|ing)?\s+${listGap8('out')}out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|(?:isn|aren|wasn|weren)['’]t${StudioPolarityHeads.chatCmpNegGuard}|haven['’]t|hasn['’]t|hadn['’]t|not${StudioPolarityHeads.chatCmpNegGuard}|never|no\s+longer)\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little)\b|^(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b`,
   'iu',
 );
 
@@ -213,11 +213,8 @@ function isChatAdverbialYet(text: string, index: number): boolean {
 }
 
 /** Splits `sentence` preserving delimiters while keeping adverbial `yet` inside its clause. */
-export function splitChatDelimKeepingAdverbialYet(
-  text: string,
-  delimGlobalRe: RegExp,
-): Array<string> {
-  const out: Array<string> = [];
+export function splitChatDelimKeepingAdverbialYet(text: string, delimGlobalRe: RegExp): string[] {
+  const out: string[] = [];
   let pos = 0;
   for (const m of text.matchAll(delimGlobalRe)) {
     if (m[0].length === 0 && m.index === pos) {
@@ -245,12 +242,12 @@ function splitRespectingExpSpans(
   text: string,
   delimRe: RegExp,
   shouldSkip: (matchText: string) => boolean,
-): Array<string> {
+): string[] {
   const expSpans = [...text.matchAll(ownerExpPrepRe)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,
   }));
-  const out: Array<string> = [];
+  const out: string[] = [];
   let pos = 0;
   let sIdx = 0;
   for (const m of text.matchAll(delimRe)) {
@@ -284,7 +281,7 @@ function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
   if (parts.length <= 1) {
     return parts;
   }
-  const out: Array<string> = [];
+  const out: string[] = [];
   let i = 0;
   let deadEnd = -1;
   while (i < parts.length) {
@@ -307,11 +304,13 @@ function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
 /** Splits `text` into comma-preserving polarity clauses without breaking coordinated lists. */
 export function splitClauses(text: string): ReadonlyArray<string> {
   return splitRespectingExpSpans(
-    flattenChatParentheticalHedges(normalizeChatClauseEnDashes(text)),
+    StudioPolarityCleft.flattenChatParentheticalHedges(
+      StudioPolarityTokens.normalizeChatClauseEnDashes(text),
+    ),
     hardSplitGlobalRe,
     (tok) => leadingCoordWordRe.test(tok),
   )
-    .flatMap(splitChatCausalSo)
+    .flatMap(StudioPolarityHeads.splitChatCausalSo)
     .flatMap((seg) => splitCommaClauses(seg));
 }
 

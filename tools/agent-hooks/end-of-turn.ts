@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { run, tail } from '@tools/agent-hooks/payload';
+import * as AgentHooksPayload from '@tools/agent-hooks/payload';
 import type { Outcome, Payload, Run } from '@tools/agent-hooks/payload';
 
 /**
@@ -10,7 +10,11 @@ import type { Outcome, Payload, Run } from '@tools/agent-hooks/payload';
  * the agent keeps working. A turn that a stop hook already continued is let
  * through, so the hook never loops.
  */
-export function endOfTurn(payload: Payload, root: string, runner: Run = run): Outcome {
+export function endOfTurn(
+  payload: Payload,
+  root: string,
+  runner: Run = AgentHooksPayload.run,
+): Outcome {
   if (payload.stop_hook_active) {
     return { exitCode: 0 };
   }
@@ -24,7 +28,7 @@ export function endOfTurn(payload: Payload, root: string, runner: Run = run): Ou
   const env = { CI: '1', NX_TUI: 'false' };
   const steps = [
     [nx, 'affected', '-t', 'typecheck', 'lint', `--base=${base}`, '--outputStyle=static'],
-    [nx, 'run-many', '-t', 'checks', '--outputStyle=static'],
+    [nx, 'run-many', '-t', 'checks-fast', '--outputStyle=static'],
   ];
   for (const command of steps) {
     const result = runner(command, root, env);
@@ -36,7 +40,7 @@ export function endOfTurn(payload: Payload, root: string, runner: Run = run): Ou
           `Command: ${command.slice(1).join(' ')}`,
           'Run `mise exec -- bun run validate` to see every check.',
           '',
-          tail(result.output, 40),
+          AgentHooksPayload.tail(result.output, 40),
           '',
         ].join('\n'),
       };

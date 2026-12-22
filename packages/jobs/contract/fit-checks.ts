@@ -1,6 +1,6 @@
-import { stopKinds } from '@repo/jobs/contract/hard-stops';
+import * as HardStops from '@repo/jobs/contract/hard-stops';
 import type { FitStop } from '@repo/jobs/contract/hard-stops';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as Fields from '@repo/sync/contract/fields';
 
 /**
  * The checks of a fit rating past its score, modeled on how recruiters and
@@ -37,7 +37,7 @@ export const evidenceStatuses = ['found', 'unclear', 'missing'] as const;
 export type EvidenceStatus = (typeof evidenceStatuses)[number];
 
 /** What each status counts toward the skill evidence. */
-export const evidenceWeights: Record<EvidenceStatus, number> = {
+export const evidenceWeights: globalThis.Record<EvidenceStatus, number> = {
   found: 1,
   unclear: 0.5,
   missing: 0,
@@ -129,38 +129,42 @@ export const noChecks: FitChecks = {
   hiringContext: '',
 };
 
-const status = oneOf(...evidenceStatuses);
+const status = Fields.oneOf(...evidenceStatuses);
 
 export const fitCheckFields = {
-  stops: optional(list(shape({ kind: oneOf(...stopKinds), text: 'string' }))),
-  grade: optional(oneOf('', ...fitGrades)),
-  qualifications: optional(
-    list(
-      shape({
-        kind: oneOf(...qualificationKinds),
+  stops: Fields.optional(
+    Fields.list(Fields.shape({ kind: Fields.oneOf(...HardStops.stopKinds), text: 'string' })),
+  ),
+  grade: Fields.optional(Fields.oneOf('', ...fitGrades)),
+  qualifications: Fields.optional(
+    Fields.list(
+      Fields.shape({
+        kind: Fields.oneOf(...qualificationKinds),
         text: 'string',
         status,
-        factIds: list('string'),
+        factIds: Fields.list('string'),
       }),
     ),
   ),
-  duties: optional(list(shape({ text: 'string', status, factIds: list('string') }))),
-  skills: optional(
-    list(
-      shape({
-        name: text({ max: fitCheckLimits.skillName }),
+  duties: Fields.optional(
+    Fields.list(Fields.shape({ text: 'string', status, factIds: Fields.list('string') })),
+  ),
+  skills: Fields.optional(
+    Fields.list(
+      Fields.shape({
+        name: Fields.text({ max: fitCheckLimits.skillName }),
         status,
-        factIds: list('string'),
-        projectIds: list('string'),
+        factIds: Fields.list('string'),
+        projectIds: Fields.list('string'),
       }),
     ),
   ),
-  level: optional(oneOf('', ...levelVerdicts)),
-  gapTypes: optional(list(oneOf(...gapTypes))),
-  depth: optional(oneOf(...fitDepths)),
-  confidence: optional('integer'),
-  roleProblem: optional(text({ max: fitCheckLimits.roleProblem })),
-  hiringContext: optional(text({ max: fitCheckLimits.hiringContext })),
+  level: Fields.optional(Fields.oneOf('', ...levelVerdicts)),
+  gapTypes: Fields.optional(Fields.list(Fields.oneOf(...gapTypes))),
+  depth: Fields.optional(Fields.oneOf(...fitDepths)),
+  confidence: Fields.optional('integer'),
+  roleProblem: Fields.optional(Fields.text({ max: fitCheckLimits.roleProblem })),
+  hiringContext: Fields.optional(Fields.text({ max: fitCheckLimits.hiringContext })),
 } as const;
 
 /** The skill evidence as a share from 0 to 1, or undefined with no skill. */

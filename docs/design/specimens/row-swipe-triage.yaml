@@ -1,0 +1,26 @@
+id: row-swipe-triage
+title: Dual-threshold row swipe triage
+surfaces: [collection, row, list]
+archetypes: [triage-stream]
+spring: detent
+returnSpring: gestureReturn
+haptics:
+  shortThreshold: threshold
+  longThreshold: commit
+  cancel: selection
+gesture:
+  interruptible: true
+  scrollOwner: vertical-list
+  thresholds:
+    shortLeadingPx: 64
+    longLeadingPx: 148
+    trailingUndoPx: 64
+invariants:
+  - A short leading swipe commits the primary status change on release.
+  - A long leading swipe commits the terminal state and escalates the haptic cue.
+  - Dragging back below the threshold cancels the action and snaps to rest.
+  - Every swipe action has an identical tap, menu, and keyboard equivalent.
+  - Horizontal swipe locks cleanly without fighting vertical scrolling or edge Back.
+webReference: packages/design-system/ui/web/swipe-row.ts
+nativeReference: packages/design-system/ui/native/swipe-row.ts
+proof: packages/journeys/testing/motion.ts

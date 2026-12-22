@@ -18,7 +18,7 @@ const githubProblems = [
 export type GithubProblem = (typeof githubProblems)[number];
 
 /** Owner-facing copy for each GitHub collection failure. */
-export const githubProblemSentences: Record<GithubProblem, string> = {
+export const githubProblemSentences: globalThis.Record<GithubProblem, string> = {
   'invalid-repo': 'Enter a GitHub repository as owner/repo or https://github.com/owner/repo.',
   'not-found':
     'That GitHub repository was not found, or it is private and the API has no GITHUB_TOKEN configured.',

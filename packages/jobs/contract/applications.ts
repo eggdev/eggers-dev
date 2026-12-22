@@ -1,7 +1,7 @@
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
-import { record } from '@repo/sync/contract/record';
+import { jobsServerGroup } from '@repo/jobs/contract/server-group';
+import * as Command from '@repo/sync/contract/command';
+import * as Fields from '@repo/sync/contract/fields';
+import * as RecordModule from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /**
@@ -13,7 +13,7 @@ import type { RowOf } from '@repo/sync/contract/record';
  */
 
 /** The stages of a job, in the order the owner moves a job through them. */
-export const stages = ['Found', 'Saved', 'Applied', 'Interviewing', 'Closed'] as const;
+export const stages = ['Found', 'Saved', 'Applied', 'Interviewing', 'Offer', 'Closed'] as const;
 export type Stage = (typeof stages)[number];
 
 /** How the owner applied for a job. '' is not set yet. */
@@ -21,7 +21,7 @@ export const howApplied = ['cold', 'referral', 'recruiter', 'other'] as const;
 export type HowApplied = (typeof howApplied)[number];
 
 /** The words of each way to apply, as the screens show them. */
-export const howAppliedLabels: Record<HowApplied | '', string> = {
+export const howAppliedLabels: globalThis.Record<HowApplied | '', string> = {
   '': 'Not set',
   cold: 'Cold application',
   referral: 'Referral',
@@ -33,7 +33,7 @@ export const howAppliedLabels: Record<HowApplied | '', string> = {
 export const contactKinds = ['recruiter', 'hiring-manager', 'referral', 'other'] as const;
 export type ContactKind = (typeof contactKinds)[number];
 
-export const contactKindLabels: Record<ContactKind, string> = {
+export const contactKindLabels: globalThis.Record<ContactKind, string> = {
   recruiter: 'Recruiter',
   'hiring-manager': 'Hiring manager',
   referral: 'Referral',
@@ -72,10 +72,10 @@ const day = 24 * 60 * 60 * 1000;
 export const postingFields = {
   postedAt: 'string?',
   closesAt: 'string?',
-  workplace: optional(oneOf('', ...workplaces)),
-  employment: optional(text({ max: applicationLimits.employment })),
-  department: optional(text({ max: applicationLimits.department })),
-  pay: optional(text({ max: applicationLimits.pay })),
+  workplace: Fields.optional(Fields.oneOf('', ...workplaces)),
+  employment: Fields.optional(Fields.text({ max: applicationLimits.employment })),
+  department: Fields.optional(Fields.text({ max: applicationLimits.department })),
+  pay: Fields.optional(Fields.text({ max: applicationLimits.pay })),
 } as const;
 
 /**
@@ -85,11 +85,13 @@ export const postingFields = {
  * '' is none. A client reads a missing one as empty.
  */
 export const applicationFields = {
-  history: optional(list(shape({ stage: oneOf(...stages), at: 'string' }))),
+  history: Fields.optional(
+    Fields.list(Fields.shape({ stage: Fields.oneOf(...stages), at: 'string' })),
+  ),
   appliedAt: 'string?',
-  appliedVia: optional(oneOf('', ...howApplied)),
+  appliedVia: Fields.optional(Fields.oneOf('', ...howApplied)),
   followUpAt: 'string?',
-  notes: optional(text({ max: applicationLimits.notes })),
+  notes: Fields.optional(Fields.text({ max: applicationLimits.notes })),
 } as const;
 
 /** The part of a job that a stage change reads and writes. */
@@ -101,7 +103,8 @@ type Staged = {
 };
 
 /** Whether a stage counts as having applied. Closed does not say whether the owner applied. */
-const hasApplied = (stage: Stage) => stage === 'Applied' || stage === 'Interviewing';
+const hasApplied = (stage: Stage) =>
+  stage === 'Applied' || stage === 'Interviewing' || stage === 'Offer';
 
 /** The follow-up date of an application made at `appliedAt`, a week later unless `days` says. */
 export function followUpOf(appliedAt: string, days: number = followUpDays): string {
@@ -141,24 +144,24 @@ export function isTimeOrEmpty(value: string): boolean {
  * referral or someone else, how to reach them, notes, and when the owner
  * last wrote to them ('' for never). Deleting the job deletes its contacts.
  */
-export const contactRecord = record('JobContact', {
+export const contactRecord = RecordModule.record('JobContact', {
   fields: {
     id: 'string',
     jobId: 'string',
-    name: text({ max: applicationLimits.name }),
-    kind: oneOf(...contactKinds),
-    email: text({ max: applicationLimits.email }),
-    profileUrl: text({ max: applicationLimits.link }),
-    notes: text({ max: applicationLimits.contactNotes }),
+    name: Fields.text({ max: applicationLimits.name }),
+    kind: Fields.oneOf(...contactKinds),
+    email: Fields.text({ max: applicationLimits.email }),
+    profileUrl: Fields.text({ max: applicationLimits.link }),
+    notes: Fields.text({ max: applicationLimits.contactNotes }),
     lastContactedAt: 'string',
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 export type Contact = RowOf<typeof contactRecord>;
 
-const time = text({ max: applicationLimits.time });
+const time = Fields.text({ max: applicationLimits.time });
 
 /**
  * Changes the application of a job: how the owner applied, when, the
@@ -167,35 +170,35 @@ const time = text({ max: applicationLimits.time });
  * `followUpInDays` sets the follow-up that many days after the command's
  * own time instead, as "Follow up in a week" does.
  */
-export const editApplication = command('jobs/edit-application', {
+export const editApplication = Command.command('jobs/edit-application', {
   input: {
     id: 'string',
-    appliedVia: optional(oneOf('', ...howApplied)),
-    appliedAt: optional(time),
-    followUpAt: optional(time),
+    appliedVia: Fields.optional(Fields.oneOf('', ...howApplied)),
+    appliedAt: Fields.optional(time),
+    followUpAt: Fields.optional(time),
     followUpInDays: 'integer?',
-    notes: optional(text({ max: applicationLimits.notes })),
+    notes: Fields.optional(Fields.text({ max: applicationLimits.notes })),
     at: 'now',
   },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
 /** Adds a contact to a job. The server refuses one with no name, and an email or link that is not one. */
-export const addContact = command('jobs/add-contact', {
+export const addContact = Command.command('jobs/add-contact', {
   input: {
     id: 'new-id',
     jobId: 'string',
-    name: text({ max: applicationLimits.name }),
-    kind: oneOf(...contactKinds),
-    email: text({ max: applicationLimits.email }),
-    profileUrl: text({ max: applicationLimits.link }),
-    notes: text({ max: applicationLimits.contactNotes }),
+    name: Fields.text({ max: applicationLimits.name }),
+    kind: Fields.oneOf(...contactKinds),
+    email: Fields.text({ max: applicationLimits.email }),
+    profileUrl: Fields.text({ max: applicationLimits.link }),
+    notes: Fields.text({ max: applicationLimits.contactNotes }),
     lastContactedAt: time,
     at: 'now',
   },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
 });
@@ -204,27 +207,27 @@ export const addContact = command('jobs/add-contact', {
  * Changes the fields of a contact that the input names. `contactedNow` sets
  * the last contact to the command's own time, as "Contacted today" does.
  */
-export const editContact = command('jobs/edit-contact', {
+export const editContact = Command.command('jobs/edit-contact', {
   input: {
     id: 'string',
-    name: optional(text({ max: applicationLimits.name })),
-    kind: optional(oneOf(...contactKinds)),
-    email: optional(text({ max: applicationLimits.email })),
-    profileUrl: optional(text({ max: applicationLimits.link })),
-    notes: optional(text({ max: applicationLimits.contactNotes })),
-    lastContactedAt: optional(time),
+    name: Fields.optional(Fields.text({ max: applicationLimits.name })),
+    kind: Fields.optional(Fields.oneOf(...contactKinds)),
+    email: Fields.optional(Fields.text({ max: applicationLimits.email })),
+    profileUrl: Fields.optional(Fields.text({ max: applicationLimits.link })),
+    notes: Fields.optional(Fields.text({ max: applicationLimits.contactNotes })),
+    lastContactedAt: Fields.optional(time),
     contactedNow: 'boolean?',
     at: 'now',
   },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
 /** Deletes a contact. */
-export const removeContact = command('jobs/remove-contact', {
+export const removeContact = Command.command('jobs/remove-contact', {
   input: { id: 'string' },
-  waits: 'local',
+  waits: 'server',
   access: 'organization',
   refuses: [],
 });

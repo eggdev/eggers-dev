@@ -1,25 +1,26 @@
-import { uploadAgentStats } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import { readAgentStats } from '@repo/bank/contract/agent-stats-check';
-import { readPublicBank } from '@repo/bank/contract/bank';
-import { importBankBlock, mineGithubRepo } from '@repo/bank/contract/import-route';
-import { publicBankOf } from '@repo/bank/contract/public';
-import { readBank } from '@repo/bank/repo/bank';
-import { syncAgentStats } from '@repo/bank/service/agent-stats';
+import * as Bank from '@repo/bank/contract/bank';
+import * as ImportRoute from '@repo/bank/contract/import-route';
+import * as PublicBank from '@repo/bank/contract/public';
+import * as BankRepo from '@repo/bank/repo/bank';
+import * as AgentStatsService from '@repo/bank/service/agent-stats';
 import { importBankBlock as importBlock } from '@repo/bank/service/bank-import';
 import { mineGithubRepository } from '@repo/bank/service/github-mine';
-import { GithubUnread, githubProblemSentences } from '@repo/bank/types/github-unread';
+import * as GithubProblems from '@repo/bank/types/github-unread';
 import { Actors } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
 import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
-import { boundedText, maxBodyBytes } from '@repo/sync/service/body.server';
-import { Database } from '@repo/sync/service/database';
-import { bodyOf, defineRoute } from '@repo/sync/service/routes';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import * as Body from '@repo/sync/service/body.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as Routes from '@repo/sync/service/routes';
+import * as SystemWrite from '@repo/sync/service/system-write';
 import { CommandRejected } from '@repo/sync/types/command-rejected';
-import { Clock, Effect } from 'effect';
+import { Clock, Effect, Result } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import type { HttpServerRequest } from 'effect/http';
 import { HttpServerResponse } from 'effect/http';
 
@@ -31,12 +32,20 @@ import { HttpServerResponse } from 'effect/http';
  * sync data. An empty bank answers empty lists. No shared cache keeps the
  * answer, so the next read sees the next edit.
  */
-export const readPublicBankRoute = defineRoute(readPublicBank, (request) =>
+export const readPublicBankRoute = Routes.defineRoute(Bank.readPublicBank, (request) =>
   Effect.gen(function* () {
     const organizationId = yield* (yield* Owner).organizationOf(request.headers);
-    const bank = yield* readBank(yield* Database, organizationId);
+    const bank = yield* BankRepo.readBank(yield* SyncDb.Database, organizationId);
     return HttpServerResponse.jsonUnsafe(
-      { bank: publicBankOf(bank.roles, bank.projects, bank.facts, bank.technologies, bank) },
+      {
+        bank: PublicBank.publicBankOf(
+          bank.roles,
+          bank.projects,
+          bank.facts,
+          bank.technologies,
+          bank,
+        ),
+      },
       { headers: { 'cache-control': 'no-store' } },
     );
   }),
@@ -44,7 +53,7 @@ export const readPublicBankRoute = defineRoute(readPublicBank, (request) =>
 
 const noStore = { 'cache-control': 'no-store' };
 
-const answer = (status: number, body: Readonly<Record<string, unknown>>) =>
+const answer = (status: number, body: Readonly<globalThis.Record<string, unknown>>) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: noStore });
 
 /** What each refusal of a scope's service token answers, by what the scope does. */
@@ -58,7 +67,7 @@ const refusalsOf = (subject: string, may: string) =>
 
 type BankTokenScope = Extract<ServiceTokenScope, 'agent-stats' | 'bank-import'>;
 
-const refusals: Record<BankTokenScope, ReturnType<typeof refusalsOf>> = {
+const refusals: globalThis.Record<BankTokenScope, ReturnType<typeof refusalsOf>> = {
   'agent-stats': refusalsOf('agent stats', 'send agent stats'),
   'bank-import': refusalsOf('the bank import', 'import into the bank'),
 };
@@ -69,7 +78,7 @@ function machineCaller(request: HttpServerRequest.HttpServerRequest, scope: Bank
     const caller = yield* (yield* ServiceTokens)
       .actorFor(request.headers, scope)
       .pipe(Effect.result);
-    if (caller._tag === 'Success') {
+    if (Result.isSuccess(caller)) {
       return { ok: true, actor: caller.success } as const;
     }
     const [status, reason] = refusals[scope][caller.failure.reason];
@@ -81,7 +90,9 @@ function machineCaller(request: HttpServerRequest.HttpServerRequest, scope: Bank
 const digestOf = (text: string) =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(
     Effect.map((bytes) =>
-      Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join(''),
+      globalThis.Array.from(new Uint8Array(bytes), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join(''),
     ),
   );
 
@@ -92,16 +103,18 @@ const digestOf = (text: string) =>
  * `AgentStatsDocument`. A repeat of one upload commits once, and an upload
  * that changes nothing writes nothing.
  */
-export const uploadAgentStatsRoute = defineRoute(uploadAgentStats, (request) =>
+export const uploadAgentStatsRoute = Routes.defineRoute(AgentStats.uploadAgentStats, (request) =>
   Effect.gen(function* () {
     const caller = yield* machineCaller(request, 'agent-stats');
     if (!caller.ok) {
       return caller.refusal;
     }
     const { organizationId } = caller.actor;
-    const text = yield* boundedText(request);
+    const text = yield* Body.boundedText(request);
     if (text === 'too-large') {
-      return answer(413, { reason: `A document is at most ${String(maxBodyBytes / 1024)} KB.` });
+      return answer(413, {
+        reason: `A document is at most ${String(Body.maxBodyBytes / 1024)} KB.`,
+      });
     }
     let value: unknown;
     try {
@@ -115,8 +128,8 @@ export const uploadAgentStatsRoute = defineRoute(uploadAgentStats, (request) =>
       return answer(400, { reason: read.problem });
     }
     const key = yield* digestOf(text);
-    yield* commitAsSystem(organizationId, `bank/agent-stats:${key}`, (tx) =>
-      syncAgentStats(tx, organizationId, read.document, new Date(now)),
+    yield* SystemWrite.commitAsSystem(organizationId, `bank/agent-stats:${key}`, (tx) =>
+      AgentStatsService.syncAgentStats(tx, organizationId, read.document, new Date(now)),
     );
     return answer(200, { asOf: read.document.asOf });
   }),
@@ -131,19 +144,19 @@ export const uploadAgentStatsRoute = defineRoute(uploadAgentStats, (request) =>
  * cannot be read answers 200 with its `problem` and every role, so an empty
  * dry run lists the roles.
  */
-export const importBankBlockRoute = defineRoute(importBankBlock, (request) =>
+export const importBankBlockRoute = Routes.defineRoute(ImportRoute.importBankBlock, (request) =>
   Effect.gen(function* () {
     const caller = yield* machineCaller(request, 'bank-import');
     if (!caller.ok) {
       return caller.refusal;
     }
-    const text = yield* boundedText(request);
+    const text = yield* Body.boundedText(request);
     if (text === 'too-large') {
       return answer(413, {
-        reason: `A request is at most ${String(maxBodyBytes / 1024)} KB. Send one block at a time.`,
+        reason: `A request is at most ${String(Body.maxBodyBytes / 1024)} KB. Send one block at a time.`,
       });
     }
-    const body = bodyOf(importBankBlock, text);
+    const body = Routes.bodyOf(ImportRoute.importBankBlock, text);
     if (!body) {
       return answer(400, {
         reason: 'The body is JSON with "text", a string, and optional "roleId" and "dryRun".',
@@ -153,9 +166,9 @@ export const importBankBlockRoute = defineRoute(importBankBlock, (request) =>
     const done = yield* importBlock(
       caller.actor,
       { text: body.text, roleId: body.roleId ?? undefined, dryRun: body.dryRun ?? false },
-      { base: crypto.randomUUID(), at },
+      { base: SecureRandom.uuidV4Unsafe(), at },
     ).pipe(Effect.result);
-    if (done._tag === 'Failure') {
+    if (Result.isFailure(done)) {
       if (done.failure instanceof CommandRejected) {
         return answer(422, { reason: `Nothing was added. ${done.failure.reason}` });
       }
@@ -174,10 +187,10 @@ export const importBankBlockRoute = defineRoute(importBankBlock, (request) =>
 
 const privateNoStore = { 'cache-control': 'private, no-store' };
 
-const privateAnswer = (status: number, body: Readonly<Record<string, unknown>>) =>
+const privateAnswer = (status: number, body: Readonly<globalThis.Record<string, unknown>>) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: privateNoStore });
 
-const githubStatusByProblem: Record<GithubUnread['problem'], number> = {
+const githubStatusByProblem: globalThis.Record<GithubProblems.GithubUnread['problem'], number> = {
   'invalid-repo': 400,
   'not-found': 404,
   forbidden: 403,
@@ -188,7 +201,7 @@ const githubStatusByProblem: Record<GithubUnread['problem'], number> = {
   unreadable: 502,
 };
 
-const modelFailureByProblem: Record<ModelProblem, readonly [number, string]> = {
+const modelFailureByProblem: globalThis.Record<ModelProblem, readonly [number, string]> = {
   'not-connected': [503, 'No model is connected on the API right now.'],
   'over-budget': [429, "This month's model budget has been reached."],
   busy: [429, 'The model is busy right now. Try again in a moment.'],
@@ -205,28 +218,28 @@ const modelFailureByProblem: Record<ModelProblem, readonly [number, string]> = {
  * signed-in owner. Nothing is written to the bank here; the import screen
  * opens the result in Preview & Tick so the owner reviews every line first.
  */
-export const mineGithubRepoRoute = defineRoute(mineGithubRepo, (request) =>
+export const mineGithubRepoRoute = Routes.defineRoute(ImportRoute.mineGithubRepo, (request) =>
   Effect.gen(function* () {
     yield* (yield* Actors).fromHeaders(request.headers);
-    const text = yield* boundedText(request);
+    const text = yield* Body.boundedText(request);
     if (text === 'too-large') {
       return privateAnswer(413, {
-        reason: `A request is at most ${String(maxBodyBytes / 1024)} KB.`,
+        reason: `A request is at most ${String(Body.maxBodyBytes / 1024)} KB.`,
       });
     }
-    const body = bodyOf(mineGithubRepo, text);
+    const body = Routes.bodyOf(ImportRoute.mineGithubRepo, text);
     if (!body) {
       return privateAnswer(400, {
         reason: 'Send JSON with "repo" (owner/repo or GitHub URL) and optional "author".',
       });
     }
     const done = yield* mineGithubRepository(body.repo, body.author ?? '').pipe(Effect.result);
-    if (done._tag === 'Success') {
+    if (Result.isSuccess(done)) {
       return privateAnswer(200, done.success);
     }
-    if (done.failure instanceof GithubUnread) {
+    if (done.failure instanceof GithubProblems.GithubUnread) {
       return privateAnswer(githubStatusByProblem[done.failure.problem], {
-        reason: githubProblemSentences[done.failure.problem],
+        reason: GithubProblems.githubProblemSentences[done.failure.problem],
       });
     }
     if (done.failure instanceof ModelFailed) {

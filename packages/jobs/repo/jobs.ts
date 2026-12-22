@@ -1,26 +1,19 @@
-import { howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
-import { pullId, pullRecord } from '@repo/jobs/contract/board-openings';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as BoardOpenings from '@repo/jobs/contract/board-openings';
 import type { Pull } from '@repo/jobs/contract/board-openings';
-import { cleanPriorities, cleanStages } from '@repo/jobs/contract/career-direction';
-import { payCurrencies } from '@repo/jobs/contract/hard-stops';
-import {
-  jobRecord,
-  preferencesId,
-  preferencesRecord,
-  readProblems,
-  watchedCompanyRecord,
-} from '@repo/jobs/contract/jobs';
+import * as CareerDirection from '@repo/jobs/contract/career-direction';
+import * as HardStops from '@repo/jobs/contract/hard-stops';
+import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
-import { preferenceListsOf } from '@repo/jobs/contract/preferences';
-import { clampPromptAlert, promptAlertKinds } from '@repo/jobs/contract/prompt-rules';
-import { sourceIds } from '@repo/jobs/contract/sources';
-import { jobsCompanies, jobsJobs, jobsPreferences, jobsPulls } from '@repo/jobs/repo/schema';
-import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/schema';
-import { deleteChange, upsertChange } from '@repo/sync/contract/change';
-import { inJson } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as PreferencesModule from '@repo/jobs/contract/preferences';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as Rows from '@repo/jobs/repo/rows-jobs';
+import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/rows-jobs';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as Change from '@repo/sync/contract/change';
+import * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName, ne, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -29,7 +22,7 @@ import { Effect } from 'effect';
  */
 
 /** A stored text as one of the values of its field, or the first value when it is none of them. */
-function oneOf<const Values extends ReadonlyArray<string>>(
+function oneOf<const Values extends readonly [string, ...string[]]>(
   values: Values,
   value: string,
 ): Values[number] {
@@ -47,7 +40,7 @@ export function companyToRecord(row: CompanyRow): WatchedCompany {
     lastReadAt: iso(row.lastReadAt),
     lastPostingCount: row.lastPostingCount,
     lastKeptCount: row.lastKeptCount,
-    lastProblem: oneOf(readProblems, row.lastProblem),
+    lastProblem: oneOf(Jobs.readProblems, row.lastProblem),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -74,13 +67,13 @@ export function preferencesToRecord(row: PreferencesRow): Preferences {
     authorizedIn: row.authorizedIn,
     needsSponsorship: row.needsSponsorship,
     payFloor: row.payFloor,
-    payCurrency: oneOf(payCurrencies, row.payCurrency),
-    workplaces: row.workplaces.filter((value) => workplaces.includes(value)),
+    payCurrency: oneOf(HardStops.payCurrencies, row.payCurrency),
+    workplaces: row.workplaces.filter((value) => Applications.workplaces.includes(value)),
     targetProblems: row.targetProblems,
     careerDirection: row.careerDirection,
     workPace: row.workPace,
-    targetStages: cleanStages(row.targetStages),
-    priorities: cleanPriorities(row.priorities),
+    targetStages: CareerDirection.cleanStages(row.targetStages),
+    priorities: CareerDirection.cleanPriorities(row.priorities),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -88,12 +81,12 @@ export function preferencesToRecord(row: PreferencesRow): Preferences {
 export const preferencesToRow = (record: Preferences, organizationId: string): PreferencesRow => ({
   id: record.id,
   organizationId,
-  ...preferenceListsOf(record),
+  ...PreferencesModule.preferenceListsOf(record),
   updatedAt: new Date(record.updatedAt),
 });
 
 /** The source of a job's record: a catalog job reads as pulled, one of Hacker News or X as linked. */
-function recordSourceOf(source: string): Job['source'] {
+export function recordSourceOf(source: string): Job['source'] {
   if (source === 'catalog') {
     return 'pull';
   }
@@ -114,29 +107,35 @@ export function jobToRecord(row: JobRow): Job {
     // The `source` column also holds the source past the watched companies;
     // the record keeps it in `foundBy`, and a source an installed build knows.
     source: recordSourceOf(row.source),
-    foundBy: oneOf(['', ...sourceIds] as const, row.source),
+    foundBy: oneOf(['', ...Sources.sourceIds] as const, row.source),
     postingKey: row.postingKey,
     companyId: row.companyId,
-    stage: oneOf(stages, row.stage),
+    stage: oneOf(Applications.stages, row.stage),
     listed: row.listed,
     repostCount: row.repostCount,
     readState: oneOf(['done', 'reading', 'failed'] as const, row.readState),
-    readProblem: oneOf(readProblems, row.readProblem),
+    readProblem: oneOf(Jobs.readProblems, row.readProblem),
     foundAt: row.foundAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     postedAt: iso(row.postedAt),
     closesAt: iso(row.closesAt),
-    workplace: oneOf(['', ...workplaces] as const, row.workplace),
+    workplace: oneOf(['', ...Applications.workplaces] as const, row.workplace),
     employment: row.employment,
     department: row.department,
     pay: row.pay,
-    history: row.stageHistory.map((step) => ({ stage: oneOf(stages, step.stage), at: step.at })),
+    history: row.stageHistory.map((step) => ({
+      stage: oneOf(Applications.stages, step.stage),
+      at: step.at,
+    })),
     appliedAt: iso(row.appliedAt),
-    appliedVia: oneOf(['', ...howApplied] as const, row.appliedVia),
+    appliedVia: oneOf(['', ...Applications.howApplied] as const, row.appliedVia),
     followUpAt: iso(row.followUpAt),
     notes: row.notes,
     promptAlerts: row.promptAlerts.map((alert) =>
-      clampPromptAlert({ ...alert, kind: oneOf(promptAlertKinds, alert.kind) }),
+      PromptRules.clampPromptAlert({
+        ...alert,
+        kind: oneOf(PromptRules.promptAlertKinds, alert.kind),
+      }),
     ),
   };
 }
@@ -173,7 +172,10 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
     followUpAt: dateOf(record.followUpAt ?? ''),
     notes: record.notes ?? '',
     promptAlerts: (record.promptAlerts ?? []).map((alert) =>
-      clampPromptAlert({ ...alert, kind: oneOf(promptAlertKinds, alert.kind) }),
+      PromptRules.clampPromptAlert({
+        ...alert,
+        kind: oneOf(PromptRules.promptAlertKinds, alert.kind),
+      }),
     ),
   };
 }
@@ -206,186 +208,181 @@ function pullToRecord(row: PullRow): Pull {
 
 /** The change that writes a record to each client of the organization. */
 export const companyChange = (row: CompanyRow) =>
-  upsertChange(watchedCompanyRecord, companyToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Jobs.watchedCompanyRecord, companyToRecord(row), {
+    organizationId: row.organizationId,
+  });
 export const companyRemoval = (row: CompanyRow) =>
-  deleteChange(watchedCompanyRecord, companyToRecord(row), { organizationId: row.organizationId });
+  Change.deleteChange(Jobs.watchedCompanyRecord, companyToRecord(row), {
+    organizationId: row.organizationId,
+  });
 export const preferencesChange = (row: PreferencesRow) =>
-  upsertChange(preferencesRecord, preferencesToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Jobs.preferencesRecord, preferencesToRecord(row), {
+    organizationId: row.organizationId,
+  });
 export const jobChange = (row: JobRow) =>
-  upsertChange(jobRecord, jobToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Jobs.jobRecord, jobToRecord(row), { organizationId: row.organizationId });
 export const jobRemoval = (row: JobRow) =>
-  deleteChange(jobRecord, jobToRecord(row), { organizationId: row.organizationId });
+  Change.deleteChange(Jobs.jobRecord, jobToRecord(row), { organizationId: row.organizationId });
 export const pullChange = (row: PullRow) =>
-  upsertChange(pullRecord, pullToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(BoardOpenings.pullRecord, pullToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
 const first = <A>(rows: ReadonlyArray<A>) => rows[0];
 
-export function findCompany(db: DrizzleDatabase, organizationId: string, id: string) {
-  return db
-    .select()
-    .from(jobsCompanies)
-    .where(and(eq(jobsCompanies.organizationId, organizationId), eq(jobsCompanies.id, id)))
-    .pipe(Effect.map(first));
+export function findCompany(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeCompanyRow,
+    `SELECT * FROM jobs_companies WHERE organization_id = ? AND id = ?`,
+    [organizationId, id],
+  ).pipe(Effect.map(first));
 }
 
 /** The watched companies of an organization, in the order the owner added them. */
-export function companiesOf(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select()
-    .from(jobsCompanies)
-    .where(eq(jobsCompanies.organizationId, organizationId))
-    .orderBy(jobsCompanies.createdAt, jobsCompanies.id);
+export function companiesOf(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeCompanyRow,
+    'SELECT * FROM jobs_companies WHERE organization_id = ? ORDER BY created_at, id',
+    [organizationId],
+  );
 }
 
 /** Each organization that watches at least one company. The hourly pull reads these. */
-export function watchingOrganizations(db: DrizzleDatabase) {
+export function watchingOrganizations(db: SyncDb.SqlDatabase) {
   return db
-    .selectDistinct({ organizationId: jobsCompanies.organizationId })
-    .from(jobsCompanies)
+    .unsafe<{ organizationId: string }>(
+      'SELECT DISTINCT organization_id AS organizationId FROM jobs_companies',
+    )
     .pipe(Effect.map((rows) => rows.map((row) => row.organizationId)));
 }
 
 /** Writes a whole watched company: it inserts the row, or replaces each field. */
-export function saveCompany(db: DrizzleDatabase, row: CompanyRow) {
-  const { id: _id, organizationId: _organizationId, createdAt: _createdAt, ...fields } = row;
-  return db
-    .insert(jobsCompanies)
-    .values(row)
-    .onConflictDoUpdate({
-      target: [jobsCompanies.organizationId, jobsCompanies.id],
-      set: fields,
-    })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsCompanies))));
+export function saveCompany(db: SyncDb.SqlDatabase, row: CompanyRow) {
+  return Sql.upsert(db, 'jobs_companies', Rows.decodeCompanyRow, Rows.encodeCompanyRow(row), [
+    'created_at',
+  ]).pipe(Effect.flatMap(storedRow('jobs_companies')));
 }
 
 /** Deletes one watched company, and returns the row it deleted, if there was one. */
-export function deleteCompanyRow(db: DrizzleDatabase, organizationId: string, id: string) {
-  return db
-    .delete(jobsCompanies)
-    .where(and(eq(jobsCompanies.organizationId, organizationId), eq(jobsCompanies.id, id)))
-    .returning();
+export function deleteCompanyRow(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeCompanyRow,
+    `DELETE FROM jobs_companies WHERE organization_id = ? AND id = ? RETURNING *`,
+    [organizationId, id],
+  );
 }
 
-export function findPreferences(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select()
-    .from(jobsPreferences)
-    .where(
-      and(
-        eq(jobsPreferences.organizationId, organizationId),
-        eq(jobsPreferences.id, preferencesId),
-      ),
-    )
-    .pipe(Effect.map(first));
+export function findPreferences(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodePreferencesRow,
+    `SELECT * FROM jobs_preferences WHERE organization_id = ? AND id = ?`,
+    [organizationId, Jobs.preferencesId],
+  ).pipe(Effect.map(first));
 }
 
 /** Writes the preferences: it inserts the row, or replaces each field. */
-export function savePreferences(db: DrizzleDatabase, row: PreferencesRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
-  return db
-    .insert(jobsPreferences)
-    .values(row)
-    .onConflictDoUpdate({
-      target: [jobsPreferences.organizationId, jobsPreferences.id],
-      set: fields,
-    })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsPreferences))));
+export function savePreferences(db: SyncDb.SqlDatabase, row: PreferencesRow) {
+  return Sql.upsert(
+    db,
+    'jobs_preferences',
+    Rows.decodePreferencesRow,
+    Rows.encodePreferencesRow(row),
+  ).pipe(Effect.flatMap(storedRow('jobs_preferences')));
 }
 
-export function findJob(db: DrizzleDatabase, organizationId: string, id: string) {
-  return db
-    .select()
-    .from(jobsJobs)
-    .where(and(eq(jobsJobs.organizationId, organizationId), eq(jobsJobs.id, id)))
-    .pipe(Effect.map(first));
+export function findJob(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeJobRow,
+    `SELECT * FROM jobs_jobs WHERE organization_id = ? AND id = ?`,
+    [organizationId, id],
+  ).pipe(Effect.map(first));
 }
 
 /** The job of one posting, if the organization holds it. */
-export function findJobByPosting(db: DrizzleDatabase, organizationId: string, postingKey: string) {
-  return db
-    .select()
-    .from(jobsJobs)
-    .where(and(eq(jobsJobs.organizationId, organizationId), eq(jobsJobs.postingKey, postingKey)))
-    .pipe(Effect.map(first));
+export function findJobByPosting(
+  db: SyncDb.SqlDatabase,
+  organizationId: string,
+  postingKey: string,
+) {
+  return Sql.rows(
+    db,
+    Rows.decodeJobRow,
+    `SELECT * FROM jobs_jobs WHERE organization_id = ? AND posting_key = ?`,
+    [organizationId, postingKey],
+  ).pipe(Effect.map(first));
 }
 
 /** The jobs that the pull of one watched company gave. */
-export function jobsOfCompany(db: DrizzleDatabase, organizationId: string, companyId: string) {
-  return db
-    .select()
-    .from(jobsJobs)
-    .where(
-      and(
-        eq(jobsJobs.organizationId, organizationId),
-        eq(jobsJobs.companyId, companyId),
-        ne(jobsJobs.postingKey, ''),
-      ),
-    );
+export function jobsOfCompany(db: SyncDb.SqlDatabase, organizationId: string, companyId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeJobRow,
+    `SELECT * FROM jobs_jobs WHERE organization_id = ? AND company_id = ? AND posting_key <> ''`,
+    [organizationId, companyId],
+  );
 }
 
 /** The jobs of these postings, by posting key. */
 export function jobsByPosting(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   postingKeys: ReadonlyArray<string>,
 ) {
-  if (postingKeys.length === 0) {
-    return Effect.succeed<Array<JobRow>>([]);
-  }
-  const where = and(
-    eq(jobsJobs.organizationId, organizationId),
-    inJson(jobsJobs.postingKey, postingKeys),
+  return Sql.rows(
+    db,
+    Rows.decodeJobRow,
+    `SELECT * FROM jobs_jobs
+     WHERE organization_id = ? AND posting_key IN (SELECT value FROM json_each(?))`,
+    [organizationId, SyncDb.jsonListParam(postingKeys)],
   );
-  return db.select().from(jobsJobs).where(where);
 }
 
 /** Writes a whole job: it inserts the row, or replaces each field. */
-export function saveJob(db: DrizzleDatabase, row: JobRow) {
-  const { id: _id, organizationId: _organizationId, foundAt: _foundAt, ...fields } = row;
-  return db
-    .insert(jobsJobs)
-    .values(row)
-    .onConflictDoUpdate({ target: [jobsJobs.organizationId, jobsJobs.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsJobs))));
+export function saveJob(db: SyncDb.SqlDatabase, row: JobRow) {
+  return Sql.upsert(db, 'jobs_jobs', Rows.decodeJobRow, Rows.encodeJobRow(row), ['found_at']).pipe(
+    Effect.flatMap(storedRow('jobs_jobs')),
+  );
 }
 
 /** Deletes one job, and returns the row it deleted, if there was one. */
-export const deleteJobRow = (db: DrizzleDatabase, organizationId: string, id: string) =>
-  db
-    .delete(jobsJobs)
-    .where(and(eq(jobsJobs.organizationId, organizationId), eq(jobsJobs.id, id)))
-    .returning();
+export const deleteJobRow = (db: SyncDb.SqlDatabase, organizationId: string, id: string) =>
+  Sql.rows(
+    db,
+    Rows.decodeJobRow,
+    `DELETE FROM jobs_jobs WHERE organization_id = ? AND id = ? RETURNING *`,
+    [organizationId, id],
+  );
 
-export const findPull = (db: DrizzleDatabase, organizationId: string) =>
-  db
-    .select()
-    .from(jobsPulls)
-    .where(and(eq(jobsPulls.organizationId, organizationId), eq(jobsPulls.id, pullId)))
-    .pipe(Effect.map(first));
+export const findPull = (db: SyncDb.SqlDatabase, organizationId: string) =>
+  Sql.rows(
+    db,
+    Rows.decodePullRow,
+    `SELECT * FROM jobs_pulls WHERE organization_id = ? AND id = ?`,
+    [organizationId, BoardOpenings.pullId],
+  ).pipe(Effect.map(first));
 
 /** Writes the pull state: it inserts the row, or replaces each field. */
-export function savePull(db: DrizzleDatabase, row: PullRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
-  return db
-    .insert(jobsPulls)
-    .values(row)
-    .onConflictDoUpdate({ target: [jobsPulls.organizationId, jobsPulls.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsPulls))));
+export function savePull(db: SyncDb.SqlDatabase, row: PullRow) {
+  return Sql.upsert(db, 'jobs_pulls', Rows.decodePullRow, Rows.encodePullRow(row)).pipe(
+    Effect.flatMap(storedRow('jobs_pulls')),
+  );
 }
 
 /** Every record of jobs of an organization. A test reads it to prove what a pull wrote. */
-export function readJobs(db: DrizzleDatabase, organizationId: string) {
+export function readJobs(db: SyncDb.SqlDatabase, organizationId: string) {
   return Effect.all({
     companies: companiesOf(db, organizationId),
-    jobs: db
-      .select()
-      .from(jobsJobs)
-      .where(eq(jobsJobs.organizationId, organizationId))
-      .orderBy(sql`${jobsJobs.foundAt} desc`, jobsJobs.id),
+    jobs: Sql.rows(
+      db,
+      Rows.decodeJobRow,
+      'SELECT * FROM jobs_jobs WHERE organization_id = ? ORDER BY found_at DESC, id',
+      [organizationId],
+    ),
     pull: findPull(db, organizationId),
   }).pipe(
     Effect.map(({ companies, jobs, pull }) => ({

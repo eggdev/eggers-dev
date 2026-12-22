@@ -8,7 +8,7 @@ const project = 'shop';
 const root = JSON.stringify({ name: project });
 
 /** An app with an Nx `dev` target, and the tags and dependencies that the check reads. */
-const app = (tags: Array<string> = [], dev = true, dependencies: Record<string, string> = {}) =>
+const app = (tags: string[] = [], dev = true, dependencies: Record<string, string> = {}) =>
   JSON.stringify({
     dependencies: { react: '19.2.3', ...dependencies },
     nx: {

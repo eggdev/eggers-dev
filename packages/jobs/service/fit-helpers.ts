@@ -1,8 +1,8 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { matchKeyOf } from '@repo/bank/contract/technologies';
-import { bankTree, projectsIn } from '@repo/bank/contract/tree';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as Tree from '@repo/bank/contract/tree';
 
 /**
  * Pure formatting and number-matching helpers shared by fit prompts and
@@ -20,7 +20,7 @@ function monthsOf(role: Pick<Role, 'start' | 'end'>): string {
 
 function roleLineOf(role: Role): string {
   const months = monthsOf(role) ? `, ${monthsOf(role)}` : '';
-  return isSideRole(role)
+  return RoleKind.isSideRole(role)
     ? `Side project: ${role.employer.trim() || 'unnamed'}${role.title.trim() ? `. Their part: ${role.title.trim()}` : ''}${months}`
     : `Role: ${role.title.trim() || 'untitled'} at ${role.employer.trim() || 'an unnamed employer'}${months}`;
 }
@@ -28,7 +28,7 @@ function roleLineOf(role: Role): string {
 function credentialLines(bank: {
   readonly education?: ReadonlyArray<Education>;
   readonly certifications?: ReadonlyArray<Certification>;
-}): Array<string> {
+}): string[] {
   const schools = (bank.education ?? [])
     .map((school) =>
       [school.school, school.degree, school.field, school.honors, monthsOf(school)]
@@ -52,7 +52,7 @@ function credentialLines(bank: {
 }
 
 function confirmedNamesOf(technologies: ReadonlyArray<ProjectTechnology>) {
-  const names = new Map<string, Array<string>>();
+  const names = new Map<string, string[]>();
   for (const chip of technologies) {
     if (chip.status === 'confirmed') {
       names.set(chip.projectId, [...(names.get(chip.projectId) ?? []), chip.name]);
@@ -76,7 +76,7 @@ type KnowledgeAccumulator = {
   readonly factIdOf: Map<string, string>;
   readonly factTextOf: Map<string, string>;
   readonly factSourcesOf: Map<string, ReadonlyArray<string>>;
-  readonly lines: Array<string>;
+  readonly lines: string[];
   factCount: number;
   learningCount: number;
 };
@@ -85,7 +85,7 @@ function roleHeaderLines(role: Role | null): ReadonlyArray<string> {
   if (!role) {
     return ['Projects outside any employer:'];
   }
-  const extra = isSideRole(role)
+  const extra = RoleKind.isSideRole(role)
     ? []
     : [
         ...line('Standard title', role.standardTitle ?? ''),
@@ -96,7 +96,7 @@ function roleHeaderLines(role: Role | null): ReadonlyArray<string> {
 
 function appendProjectKnowledge(
   acc: KnowledgeAccumulator,
-  node: ReturnType<typeof projectsIn>[number],
+  node: ReturnType<typeof Tree.projectsIn>[number],
   technologies: ReadonlyArray<string>,
   includeLearningIds: boolean,
 ) {
@@ -160,7 +160,7 @@ export function bankKnowledgeOf(
   options?: { readonly includeLearningIds?: boolean },
 ) {
   const includeLearningIds = options?.includeLearningIds === true;
-  const tree = bankTree(bank.roles, bank.projects, bank.facts);
+  const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
   const technologiesOfProject = confirmedNamesOf(bank.technologies);
   const acc: KnowledgeAccumulator = {
     factIdOf: new Map<string, string>(),
@@ -171,7 +171,7 @@ export function bankKnowledgeOf(
     learningCount: 0,
   };
   let lastRole: Role | null | undefined;
-  for (const node of projectsIn(tree)) {
+  for (const node of Tree.projectsIn(tree)) {
     if (node.role !== lastRole) {
       lastRole = node.role;
       acc.lines.push(...roleHeaderLines(node.role));
@@ -180,7 +180,7 @@ export function bankKnowledgeOf(
   }
   acc.lines.push(...credentialLines(bank));
   const technologyKeys = new Set(
-    bank.technologies.filter((chip) => chip.status === 'confirmed').map(matchKeyOf),
+    bank.technologies.filter((chip) => chip.status === 'confirmed').map(Technologies.matchKeyOf),
   );
   return {
     lines: acc.lines,

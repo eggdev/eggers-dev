@@ -1,16 +1,20 @@
 import { expect, test } from 'bun:test';
 
-import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
 
 const now = Date.parse('2026-12-10T12:00:00Z');
 
 test('boardSummaryKeyOf normalizes case and Lever EU flag', () => {
-  expect(boardSummaryKeyOf({ provider: 'ashby', eu: false, name: 'Linear' })).toBe('ashby:linear');
-  expect(boardSummaryKeyOf({ provider: 'lever', eu: true, name: 'Acme' })).toBe('lever:eu:acme');
+  expect(BoardSummaries.boardSummaryKeyOf({ provider: 'ashby', eu: false, name: 'Linear' })).toBe(
+    'ashby:linear',
+  );
+  expect(BoardSummaries.boardSummaryKeyOf({ provider: 'lever', eu: true, name: 'Acme' })).toBe(
+    'lever:eu:acme',
+  );
 });
 
 test('summarizeOpenings counts active SWE roles, excludes expired postings, and captures pay and workplaces', () => {
-  const summary = summarizeOpenings(
+  const summary = BoardSummaries.summarizeOpenings(
     'ashby:fernwick',
     'https://jobs.ashbyhq.com/fernwick',
     [
@@ -53,7 +57,7 @@ test('summarizeOpenings counts active SWE roles, excludes expired postings, and 
 });
 
 test('summarizeOpenings classifies standalone role prefixes and hardware/domain qualifiers accurately', () => {
-  const cases: Array<[title: string, expectedSwe: 0 | 1]> = [
+  const cases: [title: string, expectedSwe: 0 | 1][] = [
     ['Intern, Backend Engineer', 1],
     ['Manager, Developer Experience', 1],
     ['Director, Site Reliability Engineering', 1],
@@ -128,7 +132,7 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
   ];
 
   for (const [title, expectedSwe] of cases) {
-    const summary = summarizeOpenings(
+    const summary = BoardSummaries.summarizeOpenings(
       'ashby:fernwick',
       'https://jobs.ashbyhq.com/fernwick',
       [
@@ -149,7 +153,7 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
 });
 
 test('summarizeOpenings counts Research Intern, Machine Learning toward SWE openings and newestSweAt', () => {
-  const summary = summarizeOpenings(
+  const summary = BoardSummaries.summarizeOpenings(
     'ashby:onepot',
     'https://jobs.ashbyhq.com/onepot',
     [
@@ -181,7 +185,7 @@ test('summarizeOpenings counts Research Intern, Machine Learning toward SWE open
 });
 
 test('summarizeOpenings ignores future postedAt timestamps when computing newest dates', () => {
-  const summary = summarizeOpenings(
+  const summary = BoardSummaries.summarizeOpenings(
     'ashby:fernwick',
     'https://jobs.ashbyhq.com/fernwick',
     [

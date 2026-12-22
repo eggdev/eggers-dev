@@ -1,11 +1,7 @@
 import type { Fact, Project } from '@repo/bank/contract/bank';
-import { bankLimits } from '@repo/bank/contract/limits';
-import {
-  contentStemsOf,
-  groundedInOwner,
-  hasProperOrMarkedLeak,
-} from '@repo/chat/service/studio-interview';
-import { chatNumbersIn, hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as Limits from '@repo/bank/contract/limits';
+import * as StudioInterview from '@repo/chat/service/studio-interview';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 
 /**
  * Grounding checks for studio chat fact additions and corrections so model
@@ -15,17 +11,20 @@ import { chatNumbersIn, hasChatMetricMismatch } from '@repo/chat/service/studio-
 
 const factTextOf = (text: string) => {
   const one = text.replaceAll(/\s+/gu, ' ').trim();
-  return one !== '' && one.length <= bankLimits.fact ? one : undefined;
+  return one !== '' && one.length <= Limits.bankLimits.fact ? one : undefined;
 };
 
 /** Whether each number of a fact stands in one of the texts that may back it. */
 export const backed = (fact: string, sources: ReadonlyArray<string>) => {
-  const needed = chatNumbersIn(fact);
+  const needed = StudioMetricGrounding.chatNumbersIn(fact);
   if (needed.length === 0) {
     return true;
   }
-  const known = new Set(sources.flatMap(chatNumbersIn));
-  return needed.every((number) => known.has(number)) && !hasChatMetricMismatch(fact, sources);
+  const known = new Set(sources.flatMap(StudioMetricGrounding.chatNumbersIn));
+  return (
+    needed.every((number) => known.has(number)) &&
+    !StudioMetricGrounding.hasChatMetricMismatch(fact, sources)
+  );
 };
 
 function hasUntrustedStem(
@@ -34,8 +33,8 @@ function hasUntrustedStem(
   allowedStems: ReadonlySet<string>,
   extraAllowed: ReadonlyArray<string>,
 ): boolean {
-  const extra = new Set(extraAllowed.flatMap(contentStemsOf));
-  return contentStemsOf(text).some(
+  const extra = new Set(extraAllowed.flatMap(StudioInterview.contentStemsOf));
+  return StudioInterview.contentStemsOf(text).some(
     (token) => untrustedStems.has(token) && !allowedStems.has(token) && !extra.has(token),
   );
 }
@@ -66,13 +65,18 @@ export function checkedAdditions(
       return [];
     }
     if (
-      hasProperOrMarkedLeak(text, `${ctx.ownerText}\n${project.name}`) ||
+      StudioInterview.hasProperOrMarkedLeak(text, `${ctx.ownerText}\n${project.name}`) ||
       hasUntrustedStem(text, ctx.untrustedStems, ctx.saidStems, [project.name])
     ) {
       return [];
     }
-    const touchesOwner = contentStemsOf(text).some((stem) => ctx.saidStems.has(stem));
-    if (!touchesOwner || !groundedInOwner(text, [project.name, ...ctx.ownerSaid], backed)) {
+    const touchesOwner = StudioInterview.contentStemsOf(text).some((stem) =>
+      ctx.saidStems.has(stem),
+    );
+    if (
+      !touchesOwner ||
+      !StudioInterview.groundedInOwner(text, [project.name, ...ctx.ownerSaid], backed)
+    ) {
       return [];
     }
     ctx.seen.add(key);
@@ -103,15 +107,18 @@ export function checkedCorrections(
       return [];
     }
     if (
-      hasProperOrMarkedLeak(text, `${ctx.ownerText}\n${found.projectName}\n${before}`) ||
+      StudioInterview.hasProperOrMarkedLeak(
+        text,
+        `${ctx.ownerText}\n${found.projectName}\n${before}`,
+      ) ||
       hasUntrustedStem(text, ctx.untrustedStems, ctx.saidStems, [found.projectName, before])
     ) {
       return [];
     }
-    const touchesOwner = contentStemsOf(`${text} ${before} ${found.projectName}`).some((s) =>
-      ctx.saidStems.has(s),
-    );
-    if (!touchesOwner || !groundedInOwner(text, sources, backed)) {
+    const touchesOwner = StudioInterview.contentStemsOf(
+      `${text} ${before} ${found.projectName}`,
+    ).some((s) => ctx.saidStems.has(s));
+    if (!touchesOwner || !StudioInterview.groundedInOwner(text, sources, backed)) {
       return [];
     }
     ctx.seen.add(found.fact.id);

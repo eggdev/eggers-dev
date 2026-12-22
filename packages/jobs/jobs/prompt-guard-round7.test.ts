@@ -2,31 +2,31 @@ import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { testActor } from '@repo/identity/testing/actor';
-import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
-import { blankFit, rateJobs } from '@repo/jobs/jobs/rate-job';
-import { findFit, saveFit } from '@repo/jobs/repo/fits';
-import { saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Actor from '@repo/identity/testing/actor';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Model2 from '@repo/model/service/model';
+import * as Model3 from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
+import * as Jobs3 from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Deferred, Effect, Fiber, Layer } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 12, 21, 0, seq++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `round7:${seq++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -51,10 +51,10 @@ function seedBank(suffix: string) {
 function baseJob(
   id: string,
   now: Date,
-  overrides?: Partial<Parameters<typeof saveJob>[1]>,
-): Parameters<typeof saveJob>[1] {
+  overrides?: Partial<Parameters<typeof Jobs.saveJob>[1]>,
+): Parameters<typeof Jobs.saveJob>[1] {
   return {
-    ...unappliedJob,
+    ...Jobs.unappliedJob,
     id,
     organizationId: org,
     company: 'Ottermile',
@@ -101,7 +101,7 @@ function runPreAckScenario(mode: 'rated-manual' | 'failed-auto') {
   const endedCommitted = Deferred.makeUnsafe<boolean>();
   const holdAfterEnd = Deferred.makeUnsafe<boolean>();
   let breakAfterEnd = true;
-  const baseModel = fakeModel();
+  const baseModel = Model3.fakeModel();
   baseModel.answer(
     mode === 'rated-manual'
       ? {
@@ -121,11 +121,11 @@ function runPreAckScenario(mode: 'rated-manual' | 'failed-auto') {
       : { problem: 'busy' },
   );
 
-  const baseLayer = JobsTest(fakeBoards(), baseModel.layer);
+  const baseLayer = Jobs2.JobsTest(Jobs2.fakeBoards(), baseModel.layer);
   const wrappedEventLog = Layer.effect(
-    EventLog,
+    EventLog2.EventLog,
     Effect.gen(function* () {
-      const inner = yield* EventLog;
+      const inner = yield* EventLog2.EventLog;
       return {
         ...inner,
         commit: (orgId, txId, write) =>
@@ -143,27 +143,30 @@ function runPreAckScenario(mode: 'rated-manual' | 'failed-auto') {
   ).pipe(Layer.provide(baseLayer));
 
   const testLayer = Layer.merge(baseLayer, wrappedEventLog);
-  const runRate = runDueJobs<JobServicesOf<[typeof rateJobs]>>([rateJobs], 1);
+  const runRate = JobRunnerServer.runDueJobs<JobServicesOf<[typeof RateJob.rateJobs]>>(
+    [RateJob.rateJobs],
+    1,
+  );
   const t0 = Date.UTC(2026, 11, 12, 21, 5, 0);
   const manualClock = makeManualClock(t0);
 
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const db = yield* Database;
-        const outbox = yield* Outbox;
+        const db = yield* Database2.Database;
+        const outbox = yield* Jobs3.Outbox;
         const jobId = `j-${mode}`;
         manualClock.set(t0 + 86_400_000);
         yield* seedBank(mode).pipe(Effect.provideService(Clock.Clock, manualClock.clock));
         manualClock.set(t0);
-        yield* saveJob(db, baseJob(jobId, new Date(t0)));
+        yield* Jobs.saveJob(db, baseJob(jobId, new Date(t0)));
         if (mode === 'rated-manual') {
-          yield* saveFit(db, blankFit(org, jobId, new Date(t0)));
+          yield* Fits.saveFit(db, RateJob.blankFit(org, jobId, new Date(t0)));
         }
         yield* outbox
           .enqueue(
             db,
-            rateJobs,
+            RateJob.rateJobs,
             { jobId, asked: mode === 'rated-manual' },
             { id: `jobs/rate:${mode}:1`, organizationId: org },
           )
@@ -175,13 +178,13 @@ function runPreAckScenario(mode: 'rated-manual' | 'failed-auto') {
         yield* Deferred.await(endedCommitted);
         yield* Fiber.interrupt(worker);
 
-        const beforeRetry = yield* findFit(db, org, jobId);
-        manualClock.set(t0 + ratingStoppedAfter + 1);
+        const beforeRetry = yield* Fits.findFit(db, org, jobId);
+        manualClock.set(t0 + JobAlerts.ratingStoppedAfter + 1);
 
         const claimedRetry = yield* runRate.pipe(
           Effect.provideService(Clock.Clock, manualClock.clock),
         );
-        const afterRetry = yield* findFit(db, org, jobId);
+        const afterRetry = yield* Fits.findFit(db, org, jobId);
         const remaining = yield* runRate.pipe(
           Effect.provideService(Clock.Clock, manualClock.clock),
         );
@@ -225,7 +228,7 @@ test('automatic retry 1 ms after lease expiry resumes its own fit started 1,500 
   const hold = Deferred.makeUnsafe<boolean>();
   const t0 = Date.UTC(2026, 11, 12, 21, 10, 0);
   const manualClock = makeManualClock(t0);
-  const baseModel = fakeModel();
+  const baseModel = Model3.fakeModel();
   baseModel.answer({
     json: {
       score: 8,
@@ -243,9 +246,9 @@ test('automatic retry 1 ms after lease expiry resumes its own fit started 1,500 
   let calls = 0;
   let shiftedStart = false;
   const modelLayer = Layer.effect(
-    Model,
+    Model2.Model,
     Effect.gen(function* () {
-      const inner = yield* Model;
+      const inner = yield* Model2.Model;
       return {
         ...inner,
         get connected() {
@@ -268,21 +271,24 @@ test('automatic retry 1 ms after lease expiry resumes its own fit started 1,500 
     }),
   ).pipe(Layer.provide(baseModel.layer));
 
-  const runRate = runDueJobs<JobServicesOf<[typeof rateJobs]>>([rateJobs], 1);
+  const runRate = JobRunnerServer.runDueJobs<JobServicesOf<[typeof RateJob.rateJobs]>>(
+    [RateJob.rateJobs],
+    1,
+  );
 
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const db = yield* Database;
-        const outbox = yield* Outbox;
+        const db = yield* Database2.Database;
+        const outbox = yield* Jobs3.Outbox;
         manualClock.set(t0 + 86_400_000);
         yield* seedBank('298501').pipe(Effect.provideService(Clock.Clock, manualClock.clock));
         manualClock.set(t0);
-        yield* saveJob(db, baseJob('j-auto-298501', new Date(t0)));
+        yield* Jobs.saveJob(db, baseJob('j-auto-298501', new Date(t0)));
         yield* outbox
           .enqueue(
             db,
-            rateJobs,
+            RateJob.rateJobs,
             { jobId: 'j-auto-298501', asked: false },
             { id: 'jobs/rate:auto:298501', organizationId: org },
           )
@@ -294,23 +300,23 @@ test('automatic retry 1 ms after lease expiry resumes its own fit started 1,500 
         yield* Deferred.await(entered);
         yield* Fiber.interrupt(worker);
 
-        const interruptedFit = yield* findFit(db, org, 'j-auto-298501');
+        const interruptedFit = yield* Fits.findFit(db, org, 'j-auto-298501');
         expect(interruptedFit).toMatchObject({
           state: 'rating',
           requestedAt: new Date(t0 + 1500),
         });
 
-        manualClock.set(t0 + ratingStoppedAfter + 1);
+        manualClock.set(t0 + JobAlerts.ratingStoppedAfter + 1);
         const claimed = yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock));
         expect(claimed).toBe(1);
         expect(calls).toBe(2);
-        expect(yield* findFit(db, org, 'j-auto-298501')).toMatchObject({
+        expect(yield* Fits.findFit(db, org, 'j-auto-298501')).toMatchObject({
           state: 'rated',
           score: 8,
           summary: 'Recovered retry summary.',
         });
         expect(yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(0);
-      }).pipe(Effect.provide(JobsTest(fakeBoards(), modelLayer))),
+      }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), modelLayer))),
     ),
   );
 });

@@ -1,23 +1,23 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
-import { trimLog } from '@repo/sync/repo/trim';
-import { Database } from '@repo/sync/service/database';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Record from '@repo/sync/contract/record';
+import * as Trim from '@repo/sync/repo/trim';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database3 from '@repo/sync/testing/database';
 import type { Change, SyncMessage } from '@repo/sync/types/protocol';
 import { Effect, Layer, Queue, Stream } from 'effect';
 import type { Context } from 'effect';
 
-const cardRecord = record('Card', {
+const cardRecord = Record.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 const upsert = (id: string): Change => ({
   model: 'Card',
@@ -27,23 +27,25 @@ const upsert = (id: string): Change => ({
   groups: ['org:a'],
 });
 
-type Log = Context.Service.Shape<typeof EventLog>;
+type Log = Context.Service.Shape<typeof EventLog2.EventLog>;
 
-function run<A, E>(program: Effect.Effect<A, E, EventLog | Database>) {
+function run<A, E>(program: Effect.Effect<A, E, EventLog2.EventLog | Database2.Database>) {
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(Layer.provideMerge(eventLog([cards], { pageSize: 1 }), DatabaseTest())),
+      Effect.provide(
+        Layer.provideMerge(EventLog2.eventLog([cards], { pageSize: 1 }), Database3.DatabaseTest()),
+      ),
     ),
   );
 }
 
 /** Five events of `org-a`, then a trim that keeps only the newest one, sync ID 5. */
 const fiveThenTrim = Effect.gen(function* () {
-  const log = yield* EventLog;
+  const log = yield* EventLog2.EventLog;
   for (const id of ['a', 'b', 'c', 'd', 'e']) {
     yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([upsert(id)]));
   }
-  yield* trimLog(yield* Database, new Date(Date.now() + 60_000));
+  yield* Trim.trimLog(yield* Database2.Database, new Date(Date.now() + 60_000));
 });
 
 /** The messages of a client of `org:a` at `lastSyncId`, or its failure, up to `count` messages. */
@@ -64,7 +66,7 @@ test('a client whose last sync ID the trim dropped gets ServerBehind with the ol
   const failure = await run(
     Effect.gen(function* () {
       yield* fiveThenTrim;
-      return yield* pull(yield* EventLog, 3, 2);
+      return yield* pull(yield* EventLog2.EventLog, 3, 2);
     }),
   );
   expect(failure).toMatchObject({ _tag: 'ServerBehind', head: 5, oldest: 5 });
@@ -74,7 +76,7 @@ test('a client right before the oldest kept event still gets the events after it
   const messages = await run(
     Effect.gen(function* () {
       yield* fiveThenTrim;
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       const requests = yield* Queue.unbounded<LoadRequest>();
       return yield* feed(log, {
         organizationId: 'org-a',
@@ -95,11 +97,11 @@ test('a client right before the oldest kept event still gets the events after it
 test('a trim that runs while the backlog is read ends the pull with ServerBehind', async () => {
   const failure = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const id of ['a', 'b', 'c', 'd', 'e']) {
         yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([upsert(id)]));
       }
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       // One event a page. The trim runs after the first page of the backlog,
       // so events 3 and 4 are gone before the client reads them.
       let trimmed = false;
@@ -112,7 +114,7 @@ test('a trim that runs while the backlog is read ends the pull with ServerBehind
                 ? Effect.void
                 : Effect.gen(function* () {
                     trimmed = true;
-                    yield* trimLog(db, new Date(Date.now() + 60_000));
+                    yield* Trim.trimLog(db, new Date(Date.now() + 60_000));
                   }),
             ),
           ),
@@ -126,7 +128,7 @@ test('a trim that runs while the backlog is read ends the pull with ServerBehind
 test('a trim that runs while the backlog is read sends no delta at the head before ServerBehind', async () => {
   const result = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const id of ['a', 'b', 'c', 'd']) {
         yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([upsert(id)]));
       }
@@ -137,7 +139,7 @@ test('a trim that runs while the backlog is read sends no delta at the head befo
       yield* log.commit('org-a', 't-f', () =>
         Effect.succeed([{ ...upsert('f'), groups: ['space:y'] }]),
       );
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       let trimmed = false;
       const trimmedDuringBacklog: Log = {
         ...log,
@@ -148,13 +150,13 @@ test('a trim that runs while the backlog is read sends no delta at the head befo
                 ? Effect.void
                 : Effect.gen(function* () {
                     trimmed = true;
-                    yield* trimLog(db, new Date(Date.now() + 60_000));
+                    yield* Trim.trimLog(db, new Date(Date.now() + 60_000));
                   }),
             ),
           ),
       };
       const requests = yield* Queue.unbounded<LoadRequest>();
-      const sent: Array<SyncMessage> = [];
+      const sent: SyncMessage[] = [];
       const ended = yield* feed(trimmedDuringBacklog, {
         organizationId: 'org-a',
         userId: 'u',

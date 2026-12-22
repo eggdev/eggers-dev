@@ -14,9 +14,9 @@ import type { Page } from '@playwright/test';
  * text, or a visible element with text goes past the right edge of the window.
  * Each sentence names the element by its tag and its first 40 characters.
  */
-export function screenProblems(page: Page): Promise<Array<string>> {
+export function screenProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const problems: Array<string> = [];
+    const problems: string[] = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) {
       problems.push(

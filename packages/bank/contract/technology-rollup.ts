@@ -1,7 +1,7 @@
 import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { TechnologyKind } from '@repo/bank/contract/catalog';
-import { kindOf, matchKeyOf } from '@repo/bank/contract/technologies';
-import { newestFirst } from '@repo/bank/contract/tree';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as Tree from '@repo/bank/contract/tree';
 
 /**
  * The technologies of the bank, rolled up from the confirmed ones of each
@@ -49,7 +49,7 @@ export function latestFirst(
       return active;
     }
     if (roleA && roleB && roleA !== roleB) {
-      return newestFirst(roleA, roleB);
+      return Tree.newestFirst(roleA, roleB);
     }
     if (Boolean(roleA) !== Boolean(roleB)) {
       return roleA ? -1 : 1;
@@ -73,13 +73,13 @@ export function technologiesOf(
   const ordered = latestFirst(projects, roles);
   const rank = new Map(ordered.map((project, position) => [project.id, position]));
   const roleRank = new Map(
-    roles.toSorted(newestFirst).map((role, position) => [role.id, position] as const),
+    roles.toSorted(Tree.newestFirst).map((role, position) => [role.id, position] as const),
   );
   const projectOf = new Map(projects.map((project) => [project.id, project]));
-  const chips = new Map<string, Array<ProjectTechnology>>();
+  const chips = new Map<string, ProjectTechnology[]>();
   for (const chip of technologies) {
     if (chip.status === 'confirmed' && rank.has(chip.projectId)) {
-      const key = matchKeyOf(chip);
+      const key = Technologies.matchKeyOf(chip);
       chips.set(key, [...(chips.get(key) ?? []), chip]);
     }
   }
@@ -98,7 +98,7 @@ export function technologiesOf(
     return {
       key,
       name: sorted[0]?.name ?? key,
-      kind: kindOf(key),
+      kind: Technologies.kindOf(key),
       count: projectIds.length,
       projectIds,
       roleIds,

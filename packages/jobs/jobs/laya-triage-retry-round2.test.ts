@@ -3,42 +3,49 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { blankFit, checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findFit, ratingsSince, saveFit } from '@repo/jobs/repo/fits';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { Model } from '@repo/model/service/model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
-import { fakeModel } from '@repo/model/testing/model';
+import * as ModelModule from '@repo/model/service/model';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model4 from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Deferred, Effect, Fiber, Layer, Clock } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 13, 16, 0, seq++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `r2-retry:${seq++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const allJobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+const allJobs = [
+  PullBoards.pullBoards,
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
 const drainJobs = Effect.andThen(runJobs, runJobs);
 
 function clockAfterLock(live: Clock.Clock): Clock.Clock {
@@ -72,9 +79,9 @@ const seedBank = Effect.gen(function* () {
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.88,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -93,7 +100,7 @@ function evaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.96 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (title.includes('apply-fit')) {
     return choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.92);
   }
@@ -112,11 +119,11 @@ const deepFitJson = {
 };
 
 test('retry of claimed Saved upgrade restores quick fit on error and retry of claimed rateNewJobs finishes deep even at daily cap', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       { id: '1', title: 'Maybe-Fit Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
       { id: '2', title: 'Apply-Fit Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
     ]),
@@ -125,13 +132,13 @@ test('retry of claimed Saved upgrade restores quick fit on error and retry of cl
   // Case A: interrupted Saved quick->deep upgrade retried with model error keeps quick fit.
   const enteredSaved = Deferred.makeUnsafe<boolean>();
   const holdSaved = Deferred.makeUnsafe<boolean>();
-  const modelSaved = fakeModel();
+  const modelSaved = Model4.fakeModel();
   modelSaved.answer(deepFitJson, { problem: 'no-answer' });
   let savedDeepCalls = 0;
   const savedModelLayer = Layer.effect(
-    Model,
+    ModelModule.Model,
     Effect.gen(function* () {
-      const inner = yield* Model;
+      const inner = yield* ModelModule.Model;
       return {
         ...inner,
         ask: (req) =>
@@ -147,29 +154,31 @@ test('retry of claimed Saved upgrade restores quick fit on error and retry of cl
     }),
   ).pipe(Layer.provide(modelSaved.layer));
 
-  const decision = fakeDecisionModel(evaluator);
-  const runSavedRetry = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+  const decision = Decision.fakeDecisionModel(evaluator);
+  const runSavedRetry = JobRunner.runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
 
   const savedOutcome = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const db = yield* Database;
+        const db = yield* SyncDb.Database;
         yield* seedBank;
         yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
         yield* drainJobs;
         const jobId = 'pull:greenhouse:ottermile:1';
-        const initialQuick = yield* findFit(db, org, jobId);
+        const initialQuick = yield* Fits.findFit(db, org, jobId);
 
         yield* act(setStageServer, { id: jobId, stage: 'Saved' });
         const worker = yield* Effect.forkScoped(runSavedRetry);
         yield* Deferred.await(enteredSaved);
         yield* Fiber.interrupt(worker);
 
-        expect((yield* findFit(db, org, jobId))?.state).toBe('rating');
+        expect((yield* Fits.findFit(db, org, jobId))?.state).toBe('rating');
         const expired = clockAfterLock(yield* Clock.Clock);
         yield* runSavedRetry.pipe(Effect.provideService(Clock.Clock, expired));
-        return { initialQuick, restored: yield* findFit(db, org, jobId) };
-      }).pipe(Effect.provide(JobsTest(boards, savedModelLayer, noSources(), decision.layer))),
+        return { initialQuick, restored: yield* Fits.findFit(db, org, jobId) };
+      }).pipe(
+        Effect.provide(Jobs.JobsTest(boards, savedModelLayer, Jobs.noSources(), decision.layer)),
+      ),
     ),
   );
   expect(savedOutcome.restored).toMatchObject({
@@ -181,13 +190,13 @@ test('retry of claimed Saved upgrade restores quick fit on error and retry of cl
   // Case B: interrupted rateNewJobs quick->deep escalation finishes on retry even when cap hit 100.
   const enteredBatch = Deferred.makeUnsafe<boolean>();
   const holdBatch = Deferred.makeUnsafe<boolean>();
-  const modelBatch = fakeModel();
+  const modelBatch = Model4.fakeModel();
   modelBatch.answer(deepFitJson);
   let batchCalls = 0;
   const batchModelLayer = Layer.effect(
-    Model,
+    ModelModule.Model,
     Effect.gen(function* () {
-      const inner = yield* Model;
+      const inner = yield* ModelModule.Model;
       return {
         ...inner,
         ask: (req) =>
@@ -205,7 +214,7 @@ test('retry of claimed Saved upgrade restores quick fit on error and retry of cl
 
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       { id: '99', title: 'Apply-Fit Engineer', place: 'Remote', html: '<p>Build queues.</p>' },
     ]),
   );
@@ -213,12 +222,12 @@ test('retry of claimed Saved upgrade restores quick fit on error and retry of cl
   const batchOutcome = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const db = yield* Database;
+        const db = yield* SyncDb.Database;
         yield* seedBank;
         const now = new Date();
-        for (let i = 0; i < ratedPerDay - 1; i += 1) {
-          yield* saveFit(db, {
-            ...blankFit(org, `quota-${i}`, now),
+        for (let i = 0; i < RateJob.ratedPerDay - 1; i += 1) {
+          yield* Fits.saveFit(db, {
+            ...RateJob.blankFit(org, `quota-${i}`, now),
             state: 'rated',
             depth: 'deep',
             score: 7,
@@ -238,15 +247,20 @@ test('retry of claimed Saved upgrade restores quick fit on error and retry of cl
         yield* Fiber.interrupt(worker);
 
         const jobId = 'pull:greenhouse:ottermile:99';
-        expect(yield* findFit(db, org, jobId)).toMatchObject({ state: 'rating', depth: 'quick' });
-        expect(yield* ratingsSince(db, org, new Date(now.getTime() - 86_400_000))).toBe(
-          ratedPerDay,
+        expect(yield* Fits.findFit(db, org, jobId)).toMatchObject({
+          state: 'rating',
+          depth: 'quick',
+        });
+        expect(yield* Fits.ratingsSince(db, org, new Date(now.getTime() - 86_400_000))).toBe(
+          RateJob.ratedPerDay,
         );
 
         const expired = clockAfterLock(yield* Clock.Clock);
         yield* runJobs.pipe(Effect.provideService(Clock.Clock, expired));
-        return yield* findFit(db, org, jobId);
-      }).pipe(Effect.provide(JobsTest(boards, batchModelLayer, noSources(), decision.layer))),
+        return yield* Fits.findFit(db, org, jobId);
+      }).pipe(
+        Effect.provide(Jobs.JobsTest(boards, batchModelLayer, Jobs.noSources(), decision.layer)),
+      ),
     ),
   );
   expect(batchOutcome).toMatchObject({ state: 'rated', depth: 'deep', recommendation: 'Apply' });

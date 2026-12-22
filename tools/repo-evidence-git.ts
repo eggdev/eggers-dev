@@ -1,21 +1,10 @@
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
-import { GIT_SECRET_EXCLUDES, isSecretPath } from '@tools/repo-evidence-patterns';
-import {
-  countModuleReuse,
-  readTargetRefCodeContents,
-  replayAuthorCreatedFiles,
-} from '@tools/repo-evidence-reuse';
+import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
+import * as RepoEvidenceReuse from '@tools/repo-evidence-reuse';
 import type { ModuleReuse } from '@tools/repo-evidence-reuse';
-import {
-  assertSafeGitArg,
-  buildTargetLogIndex,
-  isMissingObjectError,
-  resolveTargetRef,
-  runGitOffline,
-  verifyCommitShipped,
-} from '@tools/repo-evidence-shipped';
+import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
 import type { CommitEvidence, ShippedContext } from '@tools/repo-evidence-shipped';
 
 /*
@@ -77,7 +66,7 @@ function repoRelativePrefix(root: string): {
   readonly repoRoot: string;
   readonly relPrefix: string;
 } {
-  const top = runGitOffline(root, ['rev-parse', '--show-toplevel']);
+  const top = RepoEvidenceShipped.runGitOffline(root, ['rev-parse', '--show-toplevel']);
   const repoRoot = top.ok ? realpathSync(top.stdout.trim()) : realpathSync(root);
   const current = realpathSync(root);
   const rel = path.relative(repoRoot, current).split(path.sep).join('/');
@@ -91,8 +80,8 @@ function collectSurvivingAuthorFiles(
   authorArgs: ReadonlyArray<string>,
   rangeArgs: ReadonlyArray<string>,
   survivingRepoPaths: ReadonlySet<string>,
-): { readonly files: Array<string>; readonly missingObjects: number } {
-  const authorLog = runGitOffline(repoRoot, [
+): { readonly files: string[]; readonly missingObjects: number } {
+  const authorLog = RepoEvidenceShipped.runGitOffline(repoRoot, [
     'log',
     targetRef,
     '--no-merges',
@@ -103,7 +92,10 @@ function collectSurvivingAuthorFiles(
     ...rangeArgs,
   ]);
   if (!authorLog.ok) {
-    return { files: [], missingObjects: isMissingObjectError(authorLog.stderr) ? 1 : 0 };
+    return {
+      files: [],
+      missingObjects: RepoEvidenceShipped.isMissingObjectError(authorLog.stderr) ? 1 : 0,
+    };
   }
   const authorHashes = new Set(authorLog.stdout.split('\n').filter(Boolean));
   if (authorHashes.size === 0) {
@@ -112,7 +104,7 @@ function collectSurvivingAuthorFiles(
 
   // Single chronological A/D/R pass with secret pathspecs excluded so git rename
   // similarity checks never read secret blobs and deleted+recreated paths reset ownership.
-  const historyLog = runGitOffline(repoRoot, [
+  const historyLog = RepoEvidenceShipped.runGitOffline(repoRoot, [
     'log',
     targetRef,
     '--reverse',
@@ -124,13 +116,20 @@ function collectSurvivingAuthorFiles(
     `--format=${COMMIT_MARKER}%H`,
     '--',
     '.',
-    ...GIT_SECRET_EXCLUDES,
+    ...RepoEvidencePatterns.GIT_SECRET_EXCLUDES,
   ]);
   if (!historyLog.ok) {
-    return { files: [], missingObjects: isMissingObjectError(historyLog.stderr) ? 1 : 0 };
+    return {
+      files: [],
+      missingObjects: RepoEvidenceShipped.isMissingObjectError(historyLog.stderr) ? 1 : 0,
+    };
   }
 
-  const tracked = replayAuthorCreatedFiles(historyLog.stdout, COMMIT_MARKER, authorHashes);
+  const tracked = RepoEvidenceReuse.replayAuthorCreatedFiles(
+    historyLog.stdout,
+    COMMIT_MARKER,
+    authorHashes,
+  );
   const files = [...tracked]
     .filter((file) => survivingRepoPaths.has(file))
     .map((file) => stripPrefix(file, relPrefix))
@@ -145,9 +144,9 @@ function collectTopAreas(
   relPrefix: string,
   authorArgs: ReadonlyArray<string>,
   rangeArgs: ReadonlyArray<string>,
-): Array<{ readonly area: string; readonly touches: number }> {
+): { readonly area: string; readonly touches: number }[] {
   const pathArgs = relPrefix === '' ? [] : ['--', relPrefix];
-  const touchedLog = runGitOffline(repoRoot, [
+  const touchedLog = RepoEvidenceShipped.runGitOffline(repoRoot, [
     'log',
     targetRef,
     '--no-merges',
@@ -163,7 +162,7 @@ function collectTopAreas(
   ]);
   const areaCounts = new Map<string, number>();
   for (const rawFile of touchedLog.ok ? touchedLog.stdout.split('\u0000').filter(Boolean) : []) {
-    if (isSecretPath(rawFile)) {
+    if (RepoEvidencePatterns.isSecretPath(rawFile)) {
       continue;
     }
     const localFile = stripPrefix(rawFile, relPrefix);
@@ -192,7 +191,7 @@ function collectAuthorDateSummary(
   if (!hasAnyRef) {
     return { totalCommitCount: 0, dateRange: null };
   }
-  const allDatesLog = runGitOffline(repoRoot, [
+  const allDatesLog = RepoEvidenceShipped.runGitOffline(repoRoot, [
     'log',
     '--all',
     '--no-merges',
@@ -227,13 +226,13 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
   if (options.authors.length === 0) {
     return null;
   }
-  const inside = runGitOffline(root, ['rev-parse', '--is-inside-work-tree']);
+  const inside = RepoEvidenceShipped.runGitOffline(root, ['rev-parse', '--is-inside-work-tree']);
   if (!inside.ok || inside.stdout.trim() !== 'true') {
     return null;
   }
-  assertSafeGitArg('branch', options.branch);
-  assertSafeGitArg('since', options.since);
-  assertSafeGitArg('until', options.until);
+  RepoEvidenceShipped.assertSafeGitArg('branch', options.branch);
+  RepoEvidenceShipped.assertSafeGitArg('since', options.since);
+  RepoEvidenceShipped.assertSafeGitArg('until', options.until);
 
   const { repoRoot, relPrefix } = repoRelativePrefix(root);
   const pathArgs = relPrefix === '' ? [] : ['--', relPrefix];
@@ -244,9 +243,14 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
   ];
 
   const hasAnyRef =
-    runGitOffline(repoRoot, ['for-each-ref', '--count=1', '--format=%(refname)']).stdout.trim() !==
-    '';
-  const targetRef = hasAnyRef ? resolveTargetRef(repoRoot, options.branch) : null;
+    RepoEvidenceShipped.runGitOffline(repoRoot, [
+      'for-each-ref',
+      '--count=1',
+      '--format=%(refname)',
+    ]).stdout.trim() !== '';
+  const targetRef = hasAnyRef
+    ? RepoEvidenceShipped.resolveTargetRef(repoRoot, options.branch)
+    : null;
   const maxCommits = options.maxCommits ?? 250;
 
   const { totalCommitCount, dateRange } = collectAuthorDateSummary(
@@ -258,7 +262,7 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
   );
 
   const log = hasAnyRef
-    ? runGitOffline(repoRoot, [
+    ? RepoEvidenceShipped.runGitOffline(repoRoot, [
         'log',
         '--all',
         '--no-merges',
@@ -282,12 +286,12 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
       return { hash, committerDate, subject: rest.join('\u001F') };
     });
 
-  let commits: Array<CommitEvidence> = [];
+  let commits: CommitEvidence[] = [];
   let missingObjectsCount = 0;
   let shippedVerificationNote: string | null = null;
-  let createdFilesSurviving: Array<string> = [];
-  let topAreas: Array<{ readonly area: string; readonly touches: number }> = [];
-  let moduleReuse: Array<ModuleReuse> = [];
+  let createdFilesSurviving: string[] = [];
+  let topAreas: { readonly area: string; readonly touches: number }[] = [];
+  let moduleReuse: ModuleReuse[] = [];
 
   if (targetRef === null) {
     shippedVerificationNote = hasAnyRef
@@ -299,22 +303,22 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
       root: repoRoot,
       targetRef,
       relPrefix,
-      targetIndex: buildTargetLogIndex(repoRoot, targetRef),
+      targetIndex: RepoEvidenceShipped.buildTargetLogIndex(repoRoot, targetRef),
       commitFilesCache: new Map(),
       blobCache: new Map(),
       missingObjectsCount: 0,
     };
-    commits = rawCommits.map((commit) => verifyCommitShipped(ctx, commit));
+    commits = rawCommits.map((commit) => RepoEvidenceShipped.verifyCommitShipped(ctx, commit));
     ({ missingObjectsCount } = ctx);
 
     const treeArgs = ['ls-tree', '-r', '-z', '--name-only', targetRef, ...pathArgs];
-    const targetTree = runGitOffline(repoRoot, treeArgs);
-    if (!targetTree.ok && isMissingObjectError(targetTree.stderr)) {
+    const targetTree = RepoEvidenceShipped.runGitOffline(repoRoot, treeArgs);
+    if (!targetTree.ok && RepoEvidenceShipped.isMissingObjectError(targetTree.stderr)) {
       missingObjectsCount += 1;
     }
     const survivingRepoPaths = new Set(
       (targetTree.ok ? targetTree.stdout.split('\u0000').filter(Boolean) : []).filter(
-        (file) => !isSecretPath(file),
+        (file) => !RepoEvidencePatterns.isSecretPath(file),
       ),
     );
 
@@ -331,14 +335,14 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
 
     topAreas = collectTopAreas(repoRoot, targetRef, relPrefix, authorArgs, rangeArgs);
     if (createdFilesSurviving.length > 0) {
-      const targetContents = readTargetRefCodeContents(
+      const targetContents = RepoEvidenceReuse.readTargetRefCodeContents(
         repoRoot,
         targetRef,
         relPrefix,
         survivingRepoPaths,
       );
       missingObjectsCount += targetContents.missingObjects;
-      moduleReuse = countModuleReuse(
+      moduleReuse = RepoEvidenceReuse.countModuleReuse(
         createdFilesSurviving,
         targetContents.contents,
         undefined,

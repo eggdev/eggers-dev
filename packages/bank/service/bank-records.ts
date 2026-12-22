@@ -1,5 +1,5 @@
-import { readBank } from '@repo/bank/repo/bank';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as BankRepo from '@repo/bank/repo/bank';
+import type * as SyncDb from '@repo/sync/service/database';
 
 /**
  * Every role, project and fact of an organization, as records, private ones
@@ -7,6 +7,6 @@ import type { DrizzleDatabase } from '@repo/sync/service/database';
  * stay inside this package. The fit rating reads it; only the owner sees a
  * rating, so private facts may count.
  */
-export function bankRecordsOf(db: DrizzleDatabase, organizationId: string) {
-  return readBank(db, organizationId);
+export function bankRecordsOf(db: SyncDb.SqlDatabase, organizationId: string) {
+  return BankRepo.readBank(db, organizationId);
 }

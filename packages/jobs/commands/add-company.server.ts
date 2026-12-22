@@ -1,7 +1,7 @@
-import { askForRead, checkedBoardUrl } from '@repo/jobs/commands/company-checks.server';
-import { addCompany } from '@repo/jobs/contract/jobs';
-import { companyChange, saveCompany } from '@repo/jobs/repo/jobs';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as CompanyChecks from '@repo/jobs/commands/company-checks.server';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -9,16 +9,21 @@ import { Clock, Effect } from 'effect';
  * the studio runs, stores the link in its own form, and asks for a read of
  * the new board once the company is saved.
  */
-export const addCompanyServer = serverChange(addCompany, {
+export const addCompanyServer = Publication.serverChange(Jobs.addCompany, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      const checked = yield* checkedBoardUrl(db, organizationId, input.boardUrl, input.id);
+      const checked = yield* CompanyChecks.checkedBoardUrl(
+        db,
+        organizationId,
+        input.boardUrl,
+        input.id,
+      );
       if ('problem' in checked) {
         return yield* refuse('invalid-value', checked.problem);
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const row = yield* saveCompany(db, {
+      const row = yield* JobsModule.saveCompany(db, {
         id: input.id,
         organizationId,
         name: input.name.trim(),
@@ -30,7 +35,7 @@ export const addCompanyServer = serverChange(addCompany, {
         createdAt: now,
         updatedAt: now,
       });
-      yield* askForRead(db, organizationId, input.id, input.at);
-      return [companyChange(row)];
+      yield* CompanyChecks.askForRead(db, organizationId, input.id, input.at);
+      return [JobsModule.companyChange(row)];
     }),
 });

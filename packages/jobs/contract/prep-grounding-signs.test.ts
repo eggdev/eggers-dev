@@ -1,18 +1,14 @@
 import { expect, test } from 'bun:test';
 
-import {
-  isGroundedPrepText,
-  isGroundedProblemStatement,
-  prepGroundBankOf,
-} from '@repo/jobs/contract/interview-prep-grounding';
-import { numbersIn } from '@repo/jobs/contract/prep-grounding-lex';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 
 const ts = '2026-12-18T16:00:00.000Z';
 const meta = { private: false, createdAt: ts, updatedAt: ts };
 
 const bankWithFact = (text: string) =>
-  prepGroundBankOf({
+  InterviewPrepGrounding.prepGroundBankOf({
     roles: [
       {
         id: 'r1',
@@ -41,7 +37,7 @@ const bankWithFact = (text: string) =>
   });
 
 const checkPrep = (cand: string, src: string) =>
-  isGroundedPrepText({
+  InterviewPrepGrounding.isGroundedPrepText({
     text: cand,
     factIds: ['f1'],
     bank: bankWithFact(src),
@@ -50,9 +46,12 @@ const checkPrep = (cand: string, src: string) =>
   });
 
 test('signed metrics reject sign flips across units, problem statements, and prep checks while sparing hyphens', () => {
-  expect(numbersIn('Gross margin was -12% and −$5M.')).toEqual(['-12', '-5']);
-  expect(numbersIn('Gross margin was − 12% and negative 3%.')).toEqual(['-12', '-3']);
-  expect(numbersIn('Gross margin was - 12% and fell from 20 to - 12%.')).toEqual([
+  expect(PrepGroundingLex.numbersIn('Gross margin was -12% and −$5M.')).toEqual(['-12', '-5']);
+  expect(PrepGroundingLex.numbersIn('Gross margin was − 12% and negative 3%.')).toEqual([
+    '-12',
+    '-3',
+  ]);
+  expect(PrepGroundingLex.numbersIn('Gross margin was - 12% and fell from 20 to - 12%.')).toEqual([
     '-12',
     '20',
     '-12',
@@ -64,13 +63,16 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     '10% - 20%',
     '10 ms - 12 ms',
   ]) {
-    expect(numbersIn(range).every((n) => !n.startsWith('-'))).toBe(true);
+    expect(PrepGroundingLex.numbersIn(range).every((n) => !n.startsWith('-'))).toBe(true);
   }
-  expect(numbersIn('Requirements:\n- 3+ years running queues\n- 5% SLA')).toEqual(['3', '5']);
+  expect(PrepGroundingLex.numbersIn('Requirements:\n- 3+ years running queues\n- 5% SLA')).toEqual([
+    '3',
+    '5',
+  ]);
   expect(
     hasNumberUnitMismatch('3+ years running queues', ['Requirements:\n- 3+ years running queues']),
   ).toBe(false);
-  expect(numbersIn('Served 10-12 ms in sub-12ms since 2022-01.')).toEqual([
+  expect(PrepGroundingLex.numbersIn('Served 10-12 ms in sub-12ms since 2022-01.')).toEqual([
     '10',
     '12',
     '12',
@@ -105,7 +107,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
 
   for (const [cand, src] of mismatchPairs) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(false);
     expect(checkPrep(cand, src)).toBe(false);
   }
 
@@ -126,15 +130,17 @@ test('signed metrics reject sign flips across units, problem statements, and pre
 
   for (const [cand, src] of alignedPairs) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(true);
     expect(checkPrep(cand, src)).toBe(true);
   }
 
-  expect(numbersIn('- 3+ years running queues\n+ 5% SLA')).toEqual(['3', '5']);
-  expect(numbersIn('+ 5 years building APIs')).toEqual(['5']);
-  expect(numbersIn('-12bps spread')).toEqual(['-12']);
-  expect(numbersIn('10bps - 12bps')).toEqual(['10', '12']);
-  expect(numbersIn('10µs - 12µs')).toEqual(['10', '12']);
+  expect(PrepGroundingLex.numbersIn('- 3+ years running queues\n+ 5% SLA')).toEqual(['3', '5']);
+  expect(PrepGroundingLex.numbersIn('+ 5 years building APIs')).toEqual(['5']);
+  expect(PrepGroundingLex.numbersIn('-12bps spread')).toEqual(['-12']);
+  expect(PrepGroundingLex.numbersIn('10bps - 12bps')).toEqual(['10', '12']);
+  expect(PrepGroundingLex.numbersIn('10µs - 12µs')).toEqual(['10', '12']);
   expect(hasNumberUnitMismatch('3+ years running queues', ['- 3+ years running queues'])).toBe(
     false,
   );
@@ -170,7 +176,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
   ];
   for (const [cand, src] of mismatchUnits) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(false);
     expect(checkPrep(cand, src)).toBe(false);
   }
   for (const [cand, src] of [
@@ -179,7 +187,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], false)).toBe(true);
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(false);
     expect(checkPrep(cand, src)).toBe(false);
   }
   expect(
@@ -224,7 +234,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ],
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(true);
     expect(checkPrep(cand, src)).toBe(true);
   }
 
@@ -291,7 +303,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
     expect(hasNumberUnitMismatch(cand, [src], false)).toBe(true);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(false);
     expect(checkPrep(cand, src)).toBe(false);
   }
   for (const [cand, src] of [
@@ -368,7 +382,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ],
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);
-    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
+    expect(
+      InterviewPrepGrounding.isGroundedProblemStatement({ problem: cand, postingSources: [src] }),
+    ).toBe(true);
     expect(checkPrep(cand, src)).toBe(true);
   }
   expect(

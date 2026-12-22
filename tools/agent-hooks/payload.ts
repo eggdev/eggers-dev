@@ -1,6 +1,8 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
+import { Option } from 'effect';
+
 /**
  * Shared input and output for the agent hooks in `.agents/hooks/`. Claude Code
  * and Codex send one JSON object on stdin with the same core fields. A hook
@@ -15,6 +17,7 @@ export type Payload = {
   tool_name?: string;
   tool_input?: Record<string, unknown>;
   cwd?: string;
+  session_id?: string;
   stop_hook_active?: boolean;
 };
 
@@ -26,7 +29,7 @@ export type Hook = (payload: Payload, context: HookContext) => Outcome | Promise
 
 /** A command's exit code and its combined output. */
 export type Run = (
-  command: Array<string>,
+  command: string[],
   root: string,
   env?: Record<string, string>,
 ) => { exitCode: number; output: string };
@@ -65,19 +68,19 @@ const patchFile = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gmu;
  * sends `file_path` or `notebook_path`. Codex sends the patch text in
  * `command`. A path outside the repository is dropped.
  */
-export function editedFiles(payload: Payload, root: string): Array<string> {
+export function editedFiles(payload: Payload, root: string): string[] {
   const input = payload.tool_input ?? {};
   const base = payload.cwd ?? root;
-  const named: Array<string> = [];
+  const named: string[] = [];
   for (const key of ['file_path', 'notebook_path']) {
     const value = input[key];
     if (typeof value === 'string') {
       named.push(value);
     }
   }
-  if (payload.tool_name === 'apply_patch' && typeof input.command === 'string') {
-    for (const match of input.command.matchAll(patchFile)) {
-      named.push(match[1].trim());
+  if (payload.tool_name === 'apply_patch' && typeof input['command'] === 'string') {
+    for (const match of input['command'].matchAll(patchFile)) {
+      named.push(Option.getOrThrow(Option.fromUndefinedOr(match[1])).trim());
     }
   }
   // A linked folder, such as /var and /private/var on macOS, can name one file

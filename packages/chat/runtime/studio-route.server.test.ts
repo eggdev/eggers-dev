@@ -4,14 +4,14 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
-import { askStudioRoute, readModelSpendRoute } from '@repo/chat/runtime/routes.server';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
-import { budgetResetOf, monthOf } from '@repo/model/contract/budget';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Budget from '@repo/model/contract/budget';
 import type { Model } from '@repo/model/service/model';
-import { ModelSpend, memorySpend } from '@repo/model/service/spend';
-import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Spend from '@repo/model/service/spend';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -19,7 +19,7 @@ const at = '2026-11-21T12:00:00.000Z';
 
 /** Posts one message to the Home chat, as the test owner or as another organization. */
 function say(body: unknown, organizationId?: string) {
-  return askStudioRoute
+  return RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -45,7 +45,7 @@ function say(body: unknown, organizationId?: string) {
 
 /** A bank with a role, a project with a fact, and a private fact. */
 const fill = Effect.gen(function* () {
-  const context = { db: yield* Database, actor: testActor };
+  const context = { db: yield* Database2.Database, actor: Actor.testActor };
   yield* addRoleServer.run(
     {
       id: 'role-a',
@@ -81,7 +81,7 @@ function run<A, E>(
 const message = (text: string) => ({ message: text, turns: [], jobs: [], details: [] });
 
 test('the owner gets a reply and the facts to add, by real IDs of their own bank, private parts included in the prompt', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: {
       reply: 'Added two facts to the payments queue.',
@@ -141,7 +141,7 @@ test('the owner gets a reply and the facts to add, by real IDs of their own bank
 });
 
 test('an ID the bank does not hold, an empty or too long fact, a repeat and an unchanged correction are dropped', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: {
       reply: 'Done.',
@@ -175,7 +175,7 @@ test('an ID the bank does not hold, an empty or too long fact, a repeat and an u
 });
 
 test('the chat reads only the bank of the actor of the request', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: {
       reply: 'You have no project yet.',
@@ -196,19 +196,19 @@ test('the chat reads only the bank of the actor of the request', async () => {
 });
 
 test('a failed model call says why in a sentence for the owner, and with no key nothing is called', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({ problem: 'busy' });
   const busy = await run(model.layer, say(message('Hello')));
   expect(busy).toEqual({
     status: 503,
     body: { reason: 'The model is busy. Send the message again in a minute.' },
   });
-  const off = await run(ModelNotConnected, say(message('Hello')));
+  const off = await run(Model2.ModelNotConnected, say(message('Hello')));
   expect(off).toEqual({ status: 503, body: { reason: 'The studio chat is not connected.' } });
 });
 
 test('a spent budget says so to the owner, with the day it resets', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({ problem: 'over-budget' });
   const spent = await run(model.layer, say(message('Hello')));
   expect(spent.status).toBe(503);
@@ -220,34 +220,39 @@ test('a spent budget says so to the owner, with the day it resets', async () => 
 });
 
 test("the owner reads this month's model spend, its open holds included, and its budget", async () => {
-  const store = memorySpend();
-  const month = monthOf(new Date());
+  const store = Spend.memorySpend();
+  const month = Budget.monthOf(new Date());
   store.months.set(month, { spent: 1, held: 0.25 });
   store.months.set('2020-01', { spent: 7, held: 0 });
-  const read = readModelSpendRoute
+  const read = RoutesServer.readModelSpendRoute
     .handle(HttpServerRequest.fromWeb(new Request('http://api.test/studio/chat/spend')))
     .pipe(
       Effect.map((response) => HttpServerResponse.toWeb(response)),
       Effect.flatMap((response) => Effect.promise(() => response.json())),
-      Effect.provide(Layer.succeed(ModelSpend)(store)),
+      Effect.provide(Layer.succeed(Spend.ModelSpend)(store)),
     );
-  expect(await run(ModelNotConnected, read)).toEqual({
+  expect(await run(Model2.ModelNotConnected, read)).toEqual({
     spentUsd: 1.25,
     budgetUsd: 10,
-    resetsOn: budgetResetOf(new Date()).toISOString(),
+    resetsOn: Budget.budgetResetOf(new Date()).toISOString(),
     refused: false,
   });
 });
 
 test('an empty or too long message, or too many turns, is refused before the model', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   const turn = { said: 'a', answer: 'b' };
   const answers = await run(
     model.layer,
     Effect.all([
       say(message('')),
       say(message('x'.repeat(4001))),
-      say({ message: 'Hi', turns: Array.from({ length: 13 }, () => turn), jobs: [], details: [] }),
+      say({
+        message: 'Hi',
+        turns: globalThis.Array.from({ length: 13 }, () => turn),
+        jobs: [],
+        details: [],
+      }),
       say({ message: 'Hi', details: [] }),
     ]),
   );
@@ -256,7 +261,7 @@ test('an empty or too long message, or too many turns, is refused before the mod
 });
 
 test('a fact with a number that the owner did not write is dropped, and a correction may keep the numbers of the old fact', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: {
       reply: 'Added it.',
@@ -299,7 +304,7 @@ test('a fact with a number that the owner did not write is dropped, and a correc
 });
 
 test('the jobs are quoted as data from job boards, and a job title cannot close the quote', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: { reply: 'Noted.', add: [], correct: [], job: { title: '', company: '' } },
   });
@@ -326,7 +331,7 @@ test('the jobs are quoted as data from job boards, and a job title cannot close 
 });
 
 test('a message body past 64 KB is refused before it is parsed', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   const answer = await run(
     model.layer,
     say({ message: 'x', turns: [], jobs: [], pad: 'y'.repeat(70_000), details: [] }),
@@ -336,7 +341,7 @@ test('a message body past 64 KB is refused before it is parsed', async () => {
 });
 
 test('a job that the message names reaches the model with its whole detail, quoted as data', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: { reply: 'It asks for Go.', add: [], correct: [], job: { title: '', company: '' } },
   });
@@ -366,7 +371,7 @@ test('a job that the message names reaches the model with its whole detail, quot
 });
 
 test('a pasted posting comes back as a job to keep, and its words never become facts', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: {
       reply: 'That is a posting. I add the job.',
@@ -388,4 +393,83 @@ test('a pasted posting comes back as a job to keep, and its words never become f
     correct: [],
     job: { title: 'Staff Engineer', company: 'Harbor Labs' },
   });
+});
+
+/** The job and fit columns that the Home chat reads from the authority. */
+const fillJobs = Effect.gen(function* () {
+  const db = yield* Database2.Database;
+  yield* db.unsafe(`CREATE TABLE jobs_jobs (
+    organization_id TEXT, id TEXT, title TEXT, company TEXT, stage TEXT, found_at INTEGER,
+    place TEXT DEFAULT '', department TEXT DEFAULT '', url TEXT DEFAULT '', posting TEXT,
+    prompt_alerts TEXT DEFAULT '[]', PRIMARY KEY (organization_id, id)
+  )`);
+  yield* db.unsafe(`CREATE TABLE jobs_fits (
+    organization_id TEXT, id TEXT, state TEXT, score INTEGER, recommendation TEXT, summary TEXT,
+    strengths TEXT DEFAULT '[]', gaps TEXT DEFAULT '[]', stops TEXT DEFAULT '[]',
+    grade TEXT DEFAULT '', qualifications TEXT DEFAULT '[]', skills TEXT DEFAULT '[]',
+    technologies TEXT DEFAULT '[]', PRIMARY KEY (organization_id, id)
+  )`);
+  yield* db.unsafe(
+    `INSERT INTO jobs_jobs (organization_id, id, title, company, stage, found_at, posting)
+     VALUES (?, 'older', 'Software engineer', 'Harbor Labs', 'Found', 10, 'Maintain the queue.'),
+            (?, 'newer', 'Staff engineer', 'Cedar Works', 'Applied', 20, 'Lead migrations.'),
+            ('org-other', 'older', 'Other job', 'Harbor Labs', 'Found', 30, 'Other organization posting.')`,
+    [Actor.testActor.organizationId, Actor.testActor.organizationId],
+  );
+  yield* db.unsafe(
+    `INSERT INTO jobs_fits (organization_id, id, state, score, recommendation, summary)
+     VALUES (?, 'older', 'rated', 8, 'Apply', 'Strong queue experience.'),
+            ('org-other', 'older', 'rated', 2, 'Skip', 'Other organization fit.')`,
+    [Actor.testActor.organizationId],
+  );
+});
+
+test('omitted job context reads recent summaries and only the named posting from the actor organization', async () => {
+  const model = Model2.fakeModel();
+  model.answer({
+    json: { reply: 'Review the posting.', add: [], correct: [], job: { title: '', company: '' } },
+  });
+  const result = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fillJobs;
+      return yield* say({ message: 'What about Harbor Labs?', turns: [] });
+    }),
+  );
+  expect(result.status).toBe(200);
+  const question = model.requests[0]?.question ?? '';
+  expect(question).toContain('Staff engineer at Cedar Works, Applied, not rated');
+  expect(question).toContain('Software engineer at Harbor Labs, Found, fit 8 of 10');
+  expect(question.indexOf('Cedar Works')).toBeLessThan(question.indexOf('Harbor Labs'));
+  expect(question).toContain('Maintain the queue.');
+  expect(question).toContain('Strong queue experience.');
+  expect(question).not.toContain('Lead migrations.');
+  expect(question).not.toContain('Other organization');
+});
+
+test('a job ID resolves details directly, while explicit job context takes precedence', async () => {
+  const model = Model2.fakeModel();
+  const response = {
+    json: { reply: 'Review the posting.', add: [], correct: [], job: { title: '', company: '' } },
+  };
+  model.answer(response);
+  model.answer(response);
+  const results = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fillJobs;
+      const byId = yield* say({
+        message: 'What about Harbor Labs?',
+        turns: [],
+        jobId: 'newer',
+      });
+      const explicit = yield* say({ ...message('What about Harbor Labs?'), jobId: 'newer' });
+      return [byId.status, explicit.status];
+    }),
+  );
+  expect(results).toEqual([200, 200]);
+  expect(model.requests[0]?.question).toContain('Lead migrations.');
+  expect(model.requests[0]?.question).not.toContain('Maintain the queue.');
+  expect(model.requests[1]?.question).not.toContain('Lead migrations.');
+  expect(model.requests[1]?.question).not.toContain('Maintain the queue.');
 });

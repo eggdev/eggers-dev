@@ -11,13 +11,13 @@
     "@repo/model": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
-    "effect": "4.0.7",
+    "effect": "4.2.0",
     "jose": "6.2.18"
   },
   "devDependencies": {
     "@cloudflare/containers": "0.3.7",
     "@cloudflare/workers-types": "5.20261127.1",
-    "@effect/platform-bun": "4.0.7",
+    "@effect/platform-bun": "4.2.0",
     "wrangler": "4.156.1"
   },
   "nx": {

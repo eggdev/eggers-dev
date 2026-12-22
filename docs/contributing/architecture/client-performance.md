@@ -74,11 +74,10 @@ too.
 
 ## What to read when changing it
 
-- `apps/app/vite.config.ts`, `apps/app/app/_layout+ssg.tsx` and `apps/app/lib/boot.ts`
-- `apps/app/lib/boot-script.ts`
-- `tools/check-bundle.ts` and `packages/app-build/runtime/chunk-modules.ts`
-- `tools/web/service-worker.ts` and `apps/app/lib/service-worker.ts`
-- `packages/sync/runtime/boot.ts`
+- `apps/web/vite.config.ts` and `apps/web/index.html`
+- `apps/web/lib/boot-script.ts`
+- `tools/check-bundle.ts` and `apps/web/lib/chunk-modules.ts`
+- `tools/web/service-worker.ts`
 
 - [Local-first sync](./local-first-sync.md)
 - [Fix the root bottleneck](../../principles/fix-the-root-bottleneck.md)

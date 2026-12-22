@@ -4,19 +4,19 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { editFactServer } from '@repo/bank/commands/edit-fact.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -27,21 +27,27 @@ import { Effect } from 'effect';
  * that a slot refused twice dropped. An adjacent line holds to its facts.
  */
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 8, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 /** An invented bank: one role, one project and three facts, F1, F2 and F3 in the prompt. */
 const seedBank = Effect.gen(function* () {
@@ -81,7 +87,7 @@ const addTypedJob = (id: string, posting: string) =>
   });
 
 const readResume = Effect.gen(function* () {
-  return yield* findResume(yield* Database, org, 'j1');
+  return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
 });
 const rating = {
   json: {
@@ -153,7 +159,7 @@ const pointsRewrite = {
   },
 };
 
-const writePointsResume = (model: ReturnType<typeof fakeModel>) =>
+const writePointsResume = (model: ReturnType<typeof Model.fakeModel>) =>
   Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
@@ -162,11 +168,11 @@ const writePointsResume = (model: ReturnType<typeof fakeModel>) =>
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
 test('the writer reads each point on the slot that answers it: backed ones, adjacent ones marked, and none the bank does not show', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(pointsRating, pointsAnswer, supported, pointsRewrite, supported, noSummary);
   await writePointsResume(model);
   const question = String(model.requests[1]?.question);
@@ -181,7 +187,7 @@ test('the writer reads each point on the slot that answers it: backed ones, adja
 });
 
 test('a skipped or refused slot is written once more with its reason; one skipped twice keeps its fact as written, and an adjacent line that holds to its facts stays', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(pointsRating, pointsAnswer, supported, pointsRewrite, supported, noSummary);
   const resume = await writePointsResume(model);
   expect(resume?.state).toBe('ready');
@@ -252,7 +258,7 @@ const retryRating = {
 };
 const inflated = (text: string) => ({ json: { slots: [{ slotId: 'S1', part: 'Result', text }] } });
 
-const writeCluster = (model: ReturnType<typeof fakeModel>, edit: boolean) =>
+const writeCluster = (model: ReturnType<typeof Model.fakeModel>, edit: boolean) =>
   Effect.runPromise(
     Effect.gen(function* () {
       yield* seedCluster;
@@ -267,11 +273,11 @@ const writeCluster = (model: ReturnType<typeof fakeModel>, edit: boolean) =>
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
 test('a slot refused twice falls back to its highest fact, not its first one, and code adds the backed point that fallback dropped', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     retryRating,
     inflated('Cut the payments queue backlog by 60% with a new retry worker'),
@@ -297,7 +303,7 @@ test('a slot refused twice falls back to its highest fact, not its first one, an
 });
 
 test('a rating of an older bank adds no line by code: its facts may no longer say its points', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     retryRating,
     inflated('Cut the payments queue backlog by 60% with a new retry worker'),

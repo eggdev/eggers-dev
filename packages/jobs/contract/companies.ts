@@ -47,19 +47,15 @@ const otherProviders: ReadonlyArray<OtherAts> = [
 ];
 
 /** The columns of one company: name, domain, status, provider, board or URL, careers URL. */
-function columnsOf(company: Company): Array<string> {
+function columnsOf(company: Company): string[] {
   const head = [company.name, company.domain, company.status];
-  switch (company.status) {
-    case 'board': {
-      return [...head, company.provider, company.board, company.careers];
-    }
-    case 'other-ats': {
-      return [...head, company.provider, company.url, company.careers];
-    }
-    default: {
-      return [...head, '', '', company.careers];
-    }
+  if (company.status === 'board') {
+    return [...head, company.provider, company.board, company.careers];
   }
+  if (company.status === 'other-ats') {
+    return [...head, company.provider, company.url, company.careers];
+  }
+  return [...head, '', '', company.careers];
 }
 
 /** The text of the file: `# ` lines of what it is, then one tab-separated company a line. */

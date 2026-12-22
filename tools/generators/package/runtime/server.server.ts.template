@@ -1,11 +1,13 @@
-import { <%= propertyName %>Contract } from '@repo/<%= fileName %>/contract/<%= fileName %>';
-<% if (repo) { %>import { migrations } from '@repo/<%= fileName %>/repo/migrations';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Contract from '@repo/<%= fileName %>/contract/<%= fileName %>';
+<% if (repo) { %>import type { SqlDatabase } from '@repo/sync/service/database';
+import type { BundledMigration } from '@repo/sync/service/migrations';
 import { migratePackage } from '@repo/sync/service/migrations';
-<% } %>import { serverPackage } from '@repo/sync/service/server-package.server';
+<% } %>import * as ServerPackage from '@repo/sync/service/server-package.server';
 <% if (repo) { %>
-/** Runs the migrations of the <%= title %> tables. drizzle-kit writes them. */
-export function migrate<%= className %>(db: DrizzleDatabase) {
+const migrations: ReadonlyArray<BundledMigration> = [];
+
+/** Runs the SQL migrations of the <%= title %> tables. */
+export function migrate<%= className %>(db: SqlDatabase) {
   return migratePackage(db, '<%= fileName %>', migrations);
 }
 <% } %>
@@ -15,7 +17,7 @@ export function migrate<%= className %>(db: DrizzleDatabase) {
  * declared job or route with no code, does not compile. The server app lists it in
  * `packages`.
  */
-export const <%= propertyName %>Server = serverPackage(<%= propertyName %>Contract, {
+export const <%= propertyName %>Server = ServerPackage.serverPackage(Contract.<%= propertyName %>Contract, {
   changes: [],
   jobs: [],
   routes: [],

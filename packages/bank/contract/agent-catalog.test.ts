@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { mergedAgentStats } from '@repo/bank/contract/agent-stats';
-import { statsFactsOf } from '@repo/bank/contract/agent-stats-facts';
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import { statsDocument } from '@repo/bank/testing/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
+import * as AgentStatsFacts from '@repo/bank/contract/agent-stats-facts';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as AgentStatsTest from '@repo/bank/testing/agent-stats';
 
 /*
  * The AI coding tools of the catalog match where a text names the tool, and
@@ -11,10 +11,10 @@ import { statsDocument } from '@repo/bank/testing/agent-stats';
  * Antigravity say what was used.
  */
 
-const namesIn = (text: string) => findTechnologies([text]).map((match) => match.name);
+const namesIn = (text: string) => Technologies.findTechnologies([text]).map((match) => match.name);
 
 test('each AI coding tool matches where the text names it', () => {
-  const cases: Array<[string, ReadonlyArray<string>]> = [
+  const cases: [string, ReadonlyArray<string>][] = [
     [
       'Experience with AI coding agents such as Claude Code or Cursor',
       ['AI coding agents', 'Claude Code', 'Cursor'],
@@ -50,7 +50,7 @@ test('the same words with another meaning match no AI coding tool', () => {
 });
 
 test('the facts of T3 Code provider antigravity name Gemini in Google Antigravity, not Gemini CLI', () => {
-  const document = statsDocument();
+  const document = AgentStatsTest.statsDocument();
   const t3 = document.t3
     ? {
         ...document.t3,
@@ -72,7 +72,7 @@ test('the facts of T3 Code provider antigravity name Gemini in Google Antigravit
         total: { ...document.t3.total, runs: document.t3.total.runs + 416 },
       }
     : null;
-  const texts = statsFactsOf({ ...document, t3 }).map((fact) => fact.text);
+  const texts = AgentStatsFacts.statsFactsOf({ ...document, t3 }).map((fact) => fact.text);
   expect(texts).toContain(
     'Ran 416 Gemini agent runs in Google Antigravity across 46 threads in T3 Code since December 2026',
   );
@@ -83,15 +83,21 @@ test('the facts of T3 Code provider antigravity name Gemini in Google Antigravit
 });
 
 test('a merge compares times, not their text', () => {
-  const kept = statsDocument('2026-12-08T20:00:00.5Z');
+  const kept = AgentStatsTest.statsDocument('2026-12-08T20:00:00.5Z');
   const next = {
-    ...statsDocument('2026-12-08T20:00:00.000Z', 2),
+    ...AgentStatsTest.statsDocument('2026-12-08T20:00:00.000Z', 2),
     asOf: '2026-12-08T20:00:00.000Z',
   };
   // "…00.000Z" sorts before "…00.5Z" as text and as a time, but "…00Z" sorts after both as text.
-  const later = { ...statsDocument('2026-12-08T20:00:01Z', 3), asOf: '2026-12-08T20:00:01Z' };
-  expect(mergedAgentStats(kept, next).t3).toEqual(kept.t3);
-  expect(mergedAgentStats(kept, later).t3).toEqual(later.t3);
-  const earlier = { ...statsDocument('2026-12-08T19:59:59Z', 4), asOf: '2026-12-08T19:59:59Z' };
-  expect(mergedAgentStats(kept, earlier).t3).toEqual(kept.t3);
+  const later = {
+    ...AgentStatsTest.statsDocument('2026-12-08T20:00:01Z', 3),
+    asOf: '2026-12-08T20:00:01Z',
+  };
+  expect(AgentStats.mergedAgentStats(kept, next).t3).toEqual(kept.t3);
+  expect(AgentStats.mergedAgentStats(kept, later).t3).toEqual(later.t3);
+  const earlier = {
+    ...AgentStatsTest.statsDocument('2026-12-08T19:59:59Z', 4),
+    asOf: '2026-12-08T19:59:59Z',
+  };
+  expect(AgentStats.mergedAgentStats(kept, earlier).t3).toEqual(kept.t3);
 });

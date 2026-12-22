@@ -1,25 +1,19 @@
-import { postingKeyOf, postingUrlOf } from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { jobIndexOf } from '@repo/jobs/contract/dedupe';
-import { suits } from '@repo/jobs/contract/preferences';
+import * as Dedupe from '@repo/jobs/contract/dedupe';
+import * as Preferences from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
-import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
-import { emptyScreening } from '@repo/jobs/jobs/screen-discovered';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as CommitParts from '@repo/jobs/jobs/commit-parts';
+import * as ScreenDiscovered from '@repo/jobs/jobs/screen-discovered';
 import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
-import { dismissedAmong } from '@repo/jobs/repo/dismissed';
-import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
-import {
-  jobChange,
-  jobsByPosting,
-  jobsOfCompany,
-  saveJob,
-  unappliedJob,
-} from '@repo/jobs/repo/jobs';
-import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
-import { jobKeysOf } from '@repo/jobs/repo/sources';
+import * as Dismissed from '@repo/jobs/repo/dismissed';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { CompanyRow, JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Sources from '@repo/jobs/repo/sources';
 import type { Posting } from '@repo/jobs/service/postings';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { Effect } from 'effect';
 
@@ -64,7 +58,7 @@ type Keyed = { readonly posting: Posting; readonly key: string };
 
 /** One part of a pull: the changes it writes in the transaction it is given. */
 export type PartWrite = (
-  tx: DrizzleDatabase,
+  tx: SqlDatabase,
   current: CompanyRow,
 ) => Effect.Effect<ReadonlyArray<Change>, unknown>;
 
@@ -80,12 +74,13 @@ function updatedHeldJob(
   fields: ReturnType<typeof boardFields>,
   posting: Posting,
   at: Date,
+  currentFit: Parameters<typeof PromptGuard.reconcilePromptAlerts>[4],
 ): JobRow | null {
   const follows = job.source === 'pull' || job.source === 'catalog';
   const companyId = follows ? company.id : job.companyId;
   const name = follows ? company.name : job.company;
   const source = follows ? 'pull' : job.source;
-  const promptAlerts = reconcilePromptAlerts(
+  const promptAlerts = PromptGuard.reconcilePromptAlerts(
     job.promptAlerts,
     {
       company: name,
@@ -96,6 +91,7 @@ function updatedHeldJob(
     },
     posting.stealthAlerts ?? [],
     job.posting !== fields.posting,
+    currentFit,
   );
   const alertsChanged = JSON.stringify(job.promptAlerts) !== JSON.stringify(promptAlerts);
   if (
@@ -130,38 +126,44 @@ function updatedHeldJob(
  *   by its company and title from Hacker News, X or by hand.
  */
 function writePostings(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   company: CompanyRow,
   keyed: ReadonlyArray<Keyed>,
   preferences: PreferenceLists,
   at: Date,
-  screening: ScreeningOutcome = emptyScreening,
+  screening: ScreeningOutcome = ScreenDiscovered.emptyScreening,
 ) {
   return Effect.gen(function* () {
     const { organizationId } = company;
     const keys = keyed.map((item) => item.key);
     const held = new Map(
-      (yield* jobsByPosting(db, organizationId, keys)).map((job) => [job.postingKey, job]),
+      (yield* Jobs.jobsByPosting(db, organizationId, keys)).map((job) => [job.postingKey, job]),
     );
-    const dismissed = yield* dismissedAmong(db, organizationId, keys);
-    const index = jobIndexOf(yield* jobKeysOf(db, organizationId));
-    const written: Array<Change> = [];
+    const heldFits = yield* Fits.fitsByIds(
+      db,
+      organizationId,
+      [...held.values()].map((job) => job.id),
+    );
+    const dismissed = yield* Dismissed.dismissedAmong(db, organizationId, keys);
+    const index = Dedupe.jobIndexOf(yield* Sources.jobKeysOf(db, organizationId));
+    const written: Change[] = [];
     for (const { posting, key } of keyed) {
       const fields = boardFields(posting, company.boardUrl);
       const job = held.get(key);
       if (job) {
-        const nextRow = updatedHeldJob(job, company, fields, posting, at);
+        const nextRow = updatedHeldJob(job, company, fields, posting, at, heldFits.get(job.id));
         if (nextRow) {
-          written.push(jobChange(yield* saveJob(db, nextRow)));
+          written.push(Jobs.jobChange(yield* Jobs.saveJob(db, nextRow)));
         }
       } else if (
-        suits({ ...posting, company: company.name }, preferences) &&
+        Preferences.suits({ ...posting, company: company.name }, preferences) &&
         !dismissed.has(key) &&
         !index.holds({ company: company.name, title: posting.title, postingKey: key }) &&
         !screening.rejectedKeys.has(key) &&
         !screening.deferredKeys.has(key)
       ) {
-        const promptAlerts = reconcilePromptAlerts(
+        const quickFit = screening.quickFits.get(key);
+        const promptAlerts = PromptGuard.reconcilePromptAlerts(
           [],
           {
             company: company.name,
@@ -171,9 +173,11 @@ function writePostings(
             posting: fields.posting,
           },
           posting.stealthAlerts ?? [],
+          false,
+          quickFit,
         );
         const row: JobRow = {
-          ...unappliedJob,
+          ...Jobs.unappliedJob,
           id: `pull:${key}`,
           organizationId,
           company: company.name,
@@ -189,10 +193,9 @@ function writePostings(
           foundAt: at,
           updatedAt: at,
         };
-        written.push(jobChange(yield* saveJob(db, row)));
-        const quickFit = screening.quickFits.get(key);
-        if (quickFit && !(yield* findFit(db, organizationId, row.id))) {
-          written.push(fitChange(yield* saveFit(db, quickFit)));
+        written.push(Jobs.jobChange(yield* Jobs.saveJob(db, row)));
+        if (quickFit && !(yield* Fits.findFit(db, organizationId, row.id))) {
+          written.push(Fits.fitChange(yield* Fits.saveFit(db, quickFit)));
         }
       }
     }
@@ -206,17 +209,19 @@ function writePostings(
  * applied.
  */
 function unlistGone(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   company: CompanyRow,
   onBoard: ReadonlySet<string>,
   ids: ReadonlySet<string>,
   at: Date,
 ) {
   return Effect.gen(function* () {
-    const written: Array<Change> = [];
-    for (const job of yield* jobsOfCompany(db, company.organizationId, company.id)) {
+    const written: Change[] = [];
+    for (const job of yield* Jobs.jobsOfCompany(db, company.organizationId, company.id)) {
       if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
-        written.push(jobChange(yield* saveJob(db, { ...job, listed: false, updatedAt: at })));
+        written.push(
+          Jobs.jobChange(yield* Jobs.saveJob(db, { ...job, listed: false, updatedAt: at })),
+        );
       }
     }
     return written;
@@ -228,7 +233,7 @@ function unlistGone(
  * already held or dismissed, and should be rapid-triaged before committing.
  */
 export function newCandidatesForPull(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   company: CompanyRow,
   board: Board,
   postings: ReadonlyArray<Posting>,
@@ -237,26 +242,26 @@ export function newCandidatesForPull(
   return Effect.gen(function* () {
     const keyed = postings.map((posting) => ({
       posting,
-      key: postingKeyOf(board, posting.postingId),
+      key: Boards.postingKeyOf(board, posting.postingId),
     }));
     const keys = keyed.map((item) => item.key);
-    const candidates: Array<TriageCandidate> = [];
+    const candidates: TriageCandidate[] = [];
     if (keys.length === 0) {
       return candidates;
     }
     const { organizationId } = company;
     const held = new Set(
-      (yield* jobsByPosting(db, organizationId, keys)).map((job) => job.postingKey),
+      (yield* Jobs.jobsByPosting(db, organizationId, keys)).map((job) => job.postingKey),
     );
-    const dismissed = yield* dismissedAmong(db, organizationId, keys);
-    const index = jobIndexOf(yield* jobKeysOf(db, organizationId));
+    const dismissed = yield* Dismissed.dismissedAmong(db, organizationId, keys);
+    const index = Dedupe.jobIndexOf(yield* Sources.jobKeysOf(db, organizationId));
     const seenKeys = new Set<string>();
     for (const { posting, key } of keyed) {
       const candidateKey = { company: company.name, title: posting.title, postingKey: key };
       if (
         seenKeys.has(key) ||
         held.has(key) ||
-        !suits({ ...posting, company: company.name }, preferences) ||
+        !Preferences.suits({ ...posting, company: company.name }, preferences) ||
         dismissed.has(key) ||
         index.holds(candidateKey)
       ) {
@@ -271,7 +276,7 @@ export function newCandidatesForPull(
         place: posting.place,
         posting: posting.posting,
         department: posting.department,
-        url: posting.url || postingUrlOf(board, posting.postingId),
+        url: posting.url || Boards.postingUrlOf(board, posting.postingId),
         workplace: posting.workplace,
         employment: posting.employment,
         pay: posting.pay,
@@ -289,22 +294,22 @@ export function newCandidatesForPull(
  * last part keeps.
  */
 export function partsOfRead(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   company: CompanyRow,
   board: Board,
   postings: ReadonlyArray<Posting>,
   preferences: PreferenceLists,
   commitKey: string,
   at: Date,
-  screening: ScreeningOutcome = emptyScreening,
+  screening: ScreeningOutcome = ScreenDiscovered.emptyScreening,
 ) {
   return Effect.gen(function* () {
     const keyed = postings.map((posting) => ({
       posting,
-      key: postingKeyOf(board, posting.postingId),
+      key: Boards.postingKeyOf(board, posting.postingId),
     }));
     const heldByKey = new Map(
-      (yield* jobsByPosting(
+      (yield* Jobs.jobsByPosting(
         db,
         company.organizationId,
         keyed.map((item) => item.key),
@@ -313,12 +318,12 @@ export function partsOfRead(
     const writable = keyed.filter(
       ({ posting, key }) =>
         heldByKey.has(key) ||
-        (suits({ ...posting, company: company.name }, preferences) &&
+        (Preferences.suits({ ...posting, company: company.name }, preferences) &&
           !screening.rejectedKeys.has(key) &&
           !screening.deferredKeys.has(key)),
     );
     const kept = keyed.filter(({ posting, key }) => {
-      if (!suits({ ...posting, company: company.name }, preferences)) {
+      if (!Preferences.suits({ ...posting, company: company.name }, preferences)) {
         return false;
       }
       if (heldByKey.has(key)) {
@@ -327,13 +332,13 @@ export function partsOfRead(
       return !screening.rejectedKeys.has(key) && !screening.deferredKeys.has(key);
     }).length;
     const onBoard = new Set(keyed.map((item) => item.key));
-    const gone = (yield* jobsOfCompany(db, company.organizationId, company.id)).filter(
+    const gone = (yield* Jobs.jobsOfCompany(db, company.organizationId, company.id)).filter(
       (job) => job.listed && !onBoard.has(job.postingKey),
     );
     const sizeOfKept = (item: { readonly posting: Posting; readonly key: string }) => {
       const existing = heldByKey.get(item.key);
       return (
-        sizeOfJob({
+        CommitParts.sizeOfJob({
           ...boardFields(item.posting, company.boardUrl),
           id: existing?.id ?? `pull:${item.key}`,
           company: company.name,
@@ -344,26 +349,26 @@ export function partsOfRead(
           stageHistory: existing?.stageHistory ?? [],
           promptAlerts: existing?.promptAlerts,
           stealthAlerts: item.posting.stealthAlerts ?? [],
-        }) + sizeOfFit(screening.quickFits.get(item.key))
+        }) + CommitParts.sizeOfFit(screening.quickFits.get(item.key))
       );
     };
-    const writes: Array<CommitPart> = [
-      ...partsOf(writable, sizeOfKept).map((part) => ({
-        key: partKeyOf(
+    const writes: CommitPart[] = [
+      ...CommitParts.partsOf(writable, sizeOfKept).map((part) => ({
+        key: CommitParts.partKeyOf(
           commitKey,
           'add',
           part.map((item) => item.key),
         ),
-        write: (tx: DrizzleDatabase, current: CompanyRow) =>
+        write: (tx: SqlDatabase, current: CompanyRow) =>
           writePostings(tx, current, part, preferences, at, screening),
       })),
-      ...partsOf(gone, sizeOfJob).map((part) => ({
-        key: partKeyOf(
+      ...CommitParts.partsOf(gone, CommitParts.sizeOfJob).map((part) => ({
+        key: CommitParts.partKeyOf(
           commitKey,
           'gone',
           part.map((job) => job.id),
         ),
-        write: (tx: DrizzleDatabase, current: CompanyRow) =>
+        write: (tx: SqlDatabase, current: CompanyRow) =>
           unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
       })),
     ];

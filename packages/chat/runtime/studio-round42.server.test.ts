@@ -3,15 +3,15 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
-import { hasActivePositiveMatch, polarityStemsOf } from '@repo/chat/service/studio-polarity';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
+import * as StudioPolarity from '@repo/chat/service/studio-polarity';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -19,7 +19,7 @@ const at = '2026-12-18T22:00:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -41,10 +41,14 @@ const postStudio = (body: unknown) =>
 
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -61,7 +65,7 @@ const allFields = (claim: string) => ({
   workPace: claim,
 });
 
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -109,15 +113,15 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
     'Cut tail p99 latency to 28 ms, a latency drop from 150 ms.',
   ];
   for (const claim of badMixed) {
-    expect(hasChatMetricMismatch(claim, [mixedEmployerMsg])).toBe(true);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(claim, [mixedEmployerMsg])).toBe(true);
   }
   for (const claim of [
     'Cut tail p99 latency to 28 ms, a latency drop from 150 ms.',
     'Cut tail p99 latency to 28 ms, bringing latency down from 150 ms.',
   ]) {
-    expect(hasChatMetricMismatch(claim, [singleEmployerMsg])).toBe(false);
-    expect(hasChatMetricMismatch(claim, [dropBringSingleMsg])).toBe(false);
-    expect(hasChatMetricMismatch(claim, [dropBringMixedMsg])).toBe(true);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(claim, [singleEmployerMsg])).toBe(false);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(claim, [dropBringSingleMsg])).toBe(false);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(claim, [dropBringMixedMsg])).toBe(true);
   }
   const goodSingle = [
     'Across 6 regions — I also cut tail p99 latency to 28 ms.',
@@ -125,7 +129,7 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
     'Cut tail p99 latency to 28 ms, a latency cut from 150 ms.',
   ];
   for (const claim of goodSingle) {
-    expect(hasChatMetricMismatch(claim, [singleEmployerMsg])).toBe(false);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(claim, [singleEmployerMsg])).toBe(false);
   }
 
   const badReversals = [
@@ -135,15 +139,15 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
     "I used to prefer public companies, but because the benefits aren't what my wife, kids, and I need, I avoid those companies.",
   ];
   for (const turn of badReversals) {
-    expect(hasActivePositiveMatch([turn], /\bpublic\b/iu)).toBe(false);
-    expect(polarityStemsOf([turn]).positive.has('public')).toBe(false);
+    expect(StudioPolarity.hasActivePositiveMatch([turn], /\bpublic\b/iu)).toBe(false);
+    expect(StudioPolarity.polarityStemsOf([turn]).positive.has('public')).toBe(false);
   }
 
   const goodReversalCtrl =
     'I used to prefer public companies, and because the benefits are what my family and I need, I prefer them.';
-  expect(hasActivePositiveMatch([goodReversalCtrl], /\bpublic\b/iu)).toBe(true);
+  expect(StudioPolarity.hasActivePositiveMatch([goodReversalCtrl], /\bpublic\b/iu)).toBe(true);
   expect(
-    hasActivePositiveMatch(
+    StudioPolarity.hasActivePositiveMatch(
       ['I avoid public companies because benefits work for me and I prefer startups.'],
       /\bstartups?\b/iu,
     ),
@@ -151,16 +155,16 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
 
   const cleft800 = `${'teams are things that '.repeat(800)}I do not prefer. I prefer public companies.`;
   const tUnit = performance.now();
-  const cleftPol = polarityStemsOf([cleft800]);
-  const cleftTeams = hasActivePositiveMatch([cleft800], /\bteams?\b/iu);
-  const cleftPublic = hasActivePositiveMatch([cleft800], /\bpublic\b/iu);
+  const cleftPol = StudioPolarity.polarityStemsOf([cleft800]);
+  const cleftTeams = StudioPolarity.hasActivePositiveMatch([cleft800], /\bteams?\b/iu);
+  const cleftPublic = StudioPolarity.hasActivePositiveMatch([cleft800], /\bpublic\b/iu);
   expect(performance.now() - tUnit).toBeLessThan(100);
   expect(cleftPol.positive.has('public')).toBe(true);
   expect(cleftPol.negated.has('team')).toBe(true);
   expect(cleftTeams).toBe(false);
   expect(cleftPublic).toBe(true);
 
-  const rejectAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const rejectAll: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     ...badMixed.map((c) => [mixedEmployerMsg, c, allFields(c)] as const),
     [
       auxHaveMixedMsg,
@@ -196,7 +200,7 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
     ),
   ];
 
-  const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const allowAll: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     ...goodSingle.map((c) => [singleEmployerMsg, c, allFields(c)] as const),
     [
       dropBringSingleMsg,
@@ -221,7 +225,7 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
 
   for (const [msg, claim, updates] of rejectAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -236,7 +240,7 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
 
   for (const [msg, claim, updates] of allowAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -254,14 +258,14 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
       {
         mode: 'default' as const,
         msg,
-        turns: [] as Array<{ said: string; answer: string }>,
+        turns: [] as { said: string; answer: string }[],
         claim,
         updates,
       },
       {
         mode: 'interview' as const,
         msg,
-        turns: [] as Array<{ said: string; answer: string }>,
+        turns: [] as { said: string; answer: string }[],
         claim,
         updates,
       },
@@ -270,14 +274,14 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
       {
         mode: 'default' as const,
         msg,
-        turns: [] as Array<{ said: string; answer: string }>,
+        turns: [] as { said: string; answer: string }[],
         claim,
         updates,
       },
       {
         mode: 'interview' as const,
         msg,
-        turns: [] as Array<{ said: string; answer: string }>,
+        turns: [] as { said: string; answer: string }[],
         claim,
         updates,
       },
@@ -285,7 +289,7 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
     {
       mode: 'default' as const,
       msg: 'I avoid public companies.',
-      turns: Array.from({ length: 12 }, () => ({
+      turns: globalThis.Array.from({ length: 12 }, () => ({
         said: `${'teams are things that '.repeat(176)}I do not prefer.`,
         answer: 'Noted.',
       })),
@@ -294,13 +298,13 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
     },
   ];
 
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...httpReqs.map((r) => mockReply(r.claim, r.updates)));
 
   const { responses, perfElapsedMs } = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

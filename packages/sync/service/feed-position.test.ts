@@ -1,22 +1,22 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Record from '@repo/sync/contract/record';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { Connection, LoadRequest } from '@repo/sync/service/feed';
 import type { Granted } from '@repo/sync/service/sync-groups';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database from '@repo/sync/testing/database';
 import type { Change, SyncMessage } from '@repo/sync/types/protocol';
 import { Effect, Fiber, Layer, Queue, Stream } from 'effect';
 import type { Context } from 'effect';
 
-const cardRecord = record('Card', {
+const cardRecord = Record.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 const change = (id: string, groups: ReadonlyArray<string>): Change => ({
   model: 'Card',
@@ -26,12 +26,14 @@ const change = (id: string, groups: ReadonlyArray<string>): Change => ({
   groups,
 });
 
-type Log = Context.Service.Shape<typeof EventLog>;
+type Log = Context.Service.Shape<typeof EventLog2.EventLog>;
 
-function run<A, E>(program: Effect.Effect<A, E, EventLog>) {
+function run<A, E>(program: Effect.Effect<A, E, EventLog2.EventLog>) {
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(eventLog([cards], { pageSize: 1 }).pipe(Layer.provide(DatabaseTest()))),
+      Effect.provide(
+        EventLog2.eventLog([cards], { pageSize: 1 }).pipe(Layer.provide(Database.DatabaseTest())),
+      ),
     ),
   );
 }
@@ -57,7 +59,7 @@ const open = (
 /** Takes messages from `seen` until one holds. */
 const until = (seen: Queue.Queue<SyncMessage>, holds: (message: SyncMessage) => boolean) =>
   Effect.gen(function* () {
-    const taken: Array<SyncMessage> = [];
+    const taken: SyncMessage[] = [];
     let message = yield* Queue.take(seen);
     taken.push(message);
     while (!holds(message)) {
@@ -73,7 +75,7 @@ const isDeltaAt = (syncId: number) => (message: SyncMessage) =>
 test('the sender moves to the sync ID of its accepted transaction, also when it sees none of its changes', async () => {
   const moved = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', 't-a', () => Effect.succeed([change('a', ['org:a'])]));
       const accepted = yield* Queue.unbounded<number>();
       const seen = yield* Queue.unbounded<SyncMessage>();
@@ -108,7 +110,7 @@ test('the sender moves to the sync ID of its accepted transaction, also when it 
 test('an eager group that the actor gains while the socket is open loads with its snapshot', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', 't-b', () => Effect.succeed([change('b', ['org:b'])]));
       const access: { granted: Granted } = { granted: { eager: ['org:a', 'user:u'], lazy: [] } };
       const seen = yield* Queue.unbounded<SyncMessage>();
@@ -140,7 +142,7 @@ test('an eager group that the actor gains while the socket is open loads with it
 test('a client past sync ID 0 that reads pages learns the actor before the first page', async () => {
   const first = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const id of ['a', 'b']) {
         yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([change(id, ['space:y'])]));
       }
@@ -180,7 +182,7 @@ test('a client past sync ID 0 that reads pages learns the actor before the first
 const catchUp = (commits: ReadonlyArray<ReadonlyArray<string>>) =>
   run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const [index, groups] of commits.entries()) {
         yield* log.commit('org-a', `t-${index}`, () =>
           Effect.succeed([change(`r${index}`, groups)]),

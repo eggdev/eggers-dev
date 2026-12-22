@@ -1,5 +1,5 @@
-import { Wake } from '@repo/sync/service/wake';
-import { sessionEndedCode } from '@repo/sync/types/session-ended';
+import * as Wake2 from '@repo/sync/service/wake';
+import * as SessionEnded from '@repo/sync/types/session-ended';
 import { Context, Effect, Layer, Schedule, Stream } from 'effect';
 import type { Scope } from 'effect';
 import { Socket } from 'effect/socket';
@@ -39,7 +39,7 @@ export class Sessions extends Context.Service<
  */
 export const SessionsLive = Layer.effect(Sessions)(
   Effect.gen(function* () {
-    const wake = yield* Wake;
+    const wake = yield* Wake2.Wake;
     const open = new Map<string, Set<Effect.Effect<void>>>();
     const closeAll = (userId: string) =>
       Effect.gen(function* () {
@@ -55,7 +55,7 @@ export const SessionsLive = Layer.effect(Sessions)(
       track: Effect.fnUntraced(function* (userId: string, socket: Socket.Socket) {
         const writer = yield* socket.writer;
         const close = writer
-          .write(new Socket.CloseEvent(sessionEndedCode, 'The session ended.'))
+          .write(new Socket.CloseEvent(SessionEnded.sessionEndedCode, 'The session ended.'))
           .pipe(Effect.ignore);
         const sockets = open.get(userId) ?? new Set();
         sockets.add(close);

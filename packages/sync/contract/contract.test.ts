@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { deleteChange, upsertChange } from '@repo/sync/contract/change';
-import { command, localChange } from '@repo/sync/contract/command';
-import { clientOf, clientPackage, defineContract, isContract } from '@repo/sync/contract/define';
-import { list, matches, oneOf, optional, shape, stamped, text } from '@repo/sync/contract/fields';
+import * as Change from '@repo/sync/contract/change';
+import * as Command from '@repo/sync/contract/command';
+import * as Define from '@repo/sync/contract/define';
+import * as Fields from '@repo/sync/contract/fields';
 import type { Stamps } from '@repo/sync/contract/fields';
-import { defineGroup, unless, when } from '@repo/sync/contract/groups';
-import { load, record } from '@repo/sync/contract/record';
+import * as Groups from '@repo/sync/contract/groups';
+import * as Record from '@repo/sync/contract/record';
 
 /** Stamps that give `id-1`, `id-2` and so on, and the one time that it is given. */
 function stampsAt(now: string): Stamps {
@@ -24,7 +24,7 @@ function stampsAt(now: string): Stamps {
 
 const noteFields = {
   id: 'string',
-  title: text({ max: 5 }),
+  title: Fields.text({ max: 5 }),
   pinned: 'boolean',
   rank: 'number',
   due: 'string?',
@@ -34,32 +34,32 @@ const noteFields = {
 const full = { id: 'n1', title: 'Hello', pinned: false, rank: 1, due: null, extra: { any: 1 } };
 
 test('a value matches its fields only with each kind right', () => {
-  expect(matches(noteFields, full)).toBe(true);
+  expect(Fields.matches(noteFields, full)).toBe(true);
   // An optional field may be missing, and a `json` field takes any value.
-  expect(matches(noteFields, { id: 'n1', title: '', pinned: true, rank: 0 })).toBe(true);
-  expect(matches(noteFields, { ...full, pinned: 'no' })).toBe(false);
-  expect(matches(noteFields, { ...full, id: undefined })).toBe(false);
-  expect(matches(noteFields, null)).toBe(false);
-  expect(matches(noteFields, 'n1')).toBe(false);
+  expect(Fields.matches(noteFields, { id: 'n1', title: '', pinned: true, rank: 0 })).toBe(true);
+  expect(Fields.matches(noteFields, { ...full, pinned: 'no' })).toBe(false);
+  expect(Fields.matches(noteFields, { ...full, id: undefined })).toBe(false);
+  expect(Fields.matches(noteFields, null)).toBe(false);
+  expect(Fields.matches(noteFields, 'n1')).toBe(false);
 });
 
 test('a text field refuses a value over its longest length, on the same check that the server runs', () => {
-  expect(matches(noteFields, { ...full, title: '12345' })).toBe(true);
-  expect(matches(noteFields, { ...full, title: '123456' })).toBe(false);
+  expect(Fields.matches(noteFields, { ...full, title: '12345' })).toBe(true);
+  expect(Fields.matches(noteFields, { ...full, title: '123456' })).toBe(false);
 });
 
 test('a number field refuses a value that JSON cannot hold', () => {
-  expect(matches(noteFields, { ...full, rank: Number.NaN })).toBe(false);
-  expect(matches(noteFields, { ...full, rank: Number.POSITIVE_INFINITY })).toBe(false);
+  expect(Fields.matches(noteFields, { ...full, rank: Number.NaN })).toBe(false);
+  expect(Fields.matches(noteFields, { ...full, rank: Number.POSITIVE_INFINITY })).toBe(false);
 });
 
 const kinds = {
   count: 'integer',
-  label: text({ max: 8, min: 2 }),
-  status: oneOf('draft', 'sent'),
-  tags: list('string'),
-  lines: list(shape({ label: 'string', cents: 'integer' })),
-  note: optional('string'),
+  label: Fields.text({ max: 8, min: 2 }),
+  status: Fields.oneOf('draft', 'sent'),
+  tags: Fields.list('string'),
+  lines: Fields.list(Fields.shape({ label: 'string', cents: 'integer' })),
+  note: Fields.optional('string'),
   body: 'array',
   meta: 'object',
 } as const;
@@ -76,39 +76,39 @@ const good = {
 };
 
 test('each new kind accepts a right value and refuses a wrong one', () => {
-  expect(matches(kinds, good)).toBe(true);
-  expect(matches(kinds, { ...good, count: 1.5 })).toBe(false);
-  expect(matches(kinds, { ...good, body: {} })).toBe(false);
-  expect(matches(kinds, { ...good, meta: [] })).toBe(false);
+  expect(Fields.matches(kinds, good)).toBe(true);
+  expect(Fields.matches(kinds, { ...good, count: 1.5 })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, body: {} })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, meta: [] })).toBe(false);
   // A text with a shortest length refuses a value under it, and one over its longest.
-  expect(matches(kinds, { ...good, label: 'H' })).toBe(false);
-  expect(matches(kinds, { ...good, label: 'HiHiHiHiH' })).toBe(false);
-  expect(matches(kinds, { ...good, status: 'void' })).toBe(false);
-  expect(matches(kinds, { ...good, tags: ['a', 2] })).toBe(false);
-  expect(matches(kinds, { ...good, lines: [{ label: 'x', cents: 1.5 }] })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, label: 'H' })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, label: 'HiHiHiHiH' })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, status: 'void' })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, tags: ['a', 2] })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, lines: [{ label: 'x', cents: 1.5 }] })).toBe(false);
   // A nested shape with a wrong or a missing inner field is refused.
-  expect(matches(kinds, { ...good, lines: [{ label: 'x' }] })).toBe(false);
-  expect(matches(kinds, { ...good, note: 3 })).toBe(false);
-  expect(matches(kinds, { ...good, note: undefined })).toBe(true);
+  expect(Fields.matches(kinds, { ...good, lines: [{ label: 'x' }] })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, note: 3 })).toBe(false);
+  expect(Fields.matches(kinds, { ...good, note: undefined })).toBe(true);
 });
 
 test('stamping fills only the stamps that the caller left out', () => {
   const fields = { id: 'new-id', title: 'string', at: 'now' } as const;
-  expect(stamped(fields, { title: 'A' }, stampsAt('2026-02-02T00:00:00.000Z'))).toEqual({
+  expect(Fields.stamped(fields, { title: 'A' }, stampsAt('2026-02-02T00:00:00.000Z'))).toEqual({
     id: 'id-1',
     title: 'A',
     at: '2026-02-02T00:00:00.000Z',
   });
-  expect(stamped(fields, { id: 'mine', title: 'A' }, stampsAt('2026-01-01T00:00:00.000Z')).id).toBe(
-    'mine',
-  );
+  expect(
+    Fields.stamped(fields, { id: 'mine', title: 'A' }, stampsAt('2026-01-01T00:00:00.000Z'))['id'],
+  ).toBe('mine');
 });
 
-const spaceGroup = defineGroup('space');
-const organizationGroup = defineGroup('org');
+const spaceGroup = Groups.defineGroup('space');
+const organizationGroup = Groups.defineGroup('org');
 
 test('a record names its groups from its fields and from its organization', () => {
-  const note = record('Note', {
+  const note = Record.record('Note', {
     fields: { id: 'string', spaceId: 'string' },
     groups: [spaceGroup.by('spaceId'), organizationGroup.ofScope],
   });
@@ -123,12 +123,12 @@ test('a record names its groups from its fields and from its organization', () =
 });
 
 test('a group with a when or an unless condition holds the record only while the field allows it', () => {
-  const review = defineGroup('review');
-  const draft = record('Draft', {
+  const review = Groups.defineGroup('review');
+  const draft = Record.record('Draft', {
     fields: { id: 'string', projectId: 'string', status: 'string' },
     groups: [
-      when('status', ['sent'], spaceGroup.by('projectId')),
-      unless('status', ['draft'], review.by('projectId')),
+      Groups.when('status', ['sent'], spaceGroup.by('projectId')),
+      Groups.unless('status', ['draft'], review.by('projectId')),
     ],
   });
   const scope = { organizationId: 'o1' };
@@ -144,9 +144,9 @@ test('a group with a when or an unless condition holds the record only while the
 
 test('a record with a bad name or with no group fails when it is declared', () => {
   expect(() =>
-    record('note', { fields: { id: 'string' }, groups: [organizationGroup.ofScope] }),
+    Record.record('note', { fields: { id: 'string' }, groups: [organizationGroup.ofScope] }),
   ).toThrow('is not Pascal case');
-  expect(() => record('Note', { fields: { id: 'string' }, groups: [] })).toThrow(
+  expect(() => Record.record('Note', { fields: { id: 'string' }, groups: [] })).toThrow(
     'names no sync group',
   );
 });
@@ -154,30 +154,36 @@ test('a record with a bad name or with no group fails when it is declared', () =
 const base = { waits: 'server', access: 'organization', refuses: [] } as const;
 
 test('a command with a bad name or a bad refusal code fails when it is declared', () => {
-  expect(() => command('Rename', { ...base, input: {} })).toThrow('is not `<contract>/<command>`');
-  expect(() => command('drafts/rename', { ...base, input: {}, refuses: ['Name Taken'] })).toThrow(
-    'is not kebab case',
+  expect(() => Command.command('Rename', { ...base, input: {} })).toThrow(
+    'is not `<contract>/<command>`',
   );
-  expect(() => command('drafts/rename', { ...base, input: {}, refuses: ['not-found'] })).toThrow(
-    'which every command already has',
-  );
+  expect(() =>
+    Command.command('drafts/rename', { ...base, input: {}, refuses: ['Name Taken'] }),
+  ).toThrow('is not kebab case');
+  expect(() =>
+    Command.command('drafts/rename', { ...base, input: {}, refuses: ['not-found'] }),
+  ).toThrow('which every command already has');
 });
 
-const note = record('Note', {
+const note = Record.record('Note', {
   fields: { id: 'string', spaceId: 'string' },
   groups: [spaceGroup.by('spaceId')],
 });
-const rename = command('drafts/rename', { ...base, input: { id: 'string' }, waits: 'local' });
-const archive = command('drafts/archive', { ...base, input: { id: 'string' } });
+const rename = Command.command('drafts/rename', {
+  ...base,
+  input: { id: 'string' },
+  waits: 'local',
+});
+const archive = Command.command('drafts/archive', { ...base, input: { id: 'string' } });
 
 test('a contract holds its parts, and the manifest can find it', () => {
-  const drafts = defineContract('drafts', {
+  const drafts = Define.defineContract('drafts', {
     records: [note],
     commands: [rename, archive],
-    loads: [load('drafts/by-space', note, spaceGroup)],
+    loads: [Record.load('drafts/by-space', note, spaceGroup)],
   });
-  expect(isContract(drafts)).toBe(true);
-  expect(isContract(note)).toBe(false);
+  expect(Define.isContract(drafts)).toBe(true);
+  expect(Define.isContract(note)).toBe(false);
   expect(drafts.loads[0].group('s1')).toBe('space:s1');
   expect(drafts.commands.map((declared) => declared.name)).toEqual([
     'drafts/rename',
@@ -187,46 +193,57 @@ test('a contract holds its parts, and the manifest can find it', () => {
 
 test('a contract with a command of another contract, a repeated name or a stray load fails', () => {
   const parts = { records: [note], commands: [rename], loads: [] };
-  expect(() => defineContract('cards', parts)).toThrow('so its name starts with `cards/`');
-  expect(() => defineContract('drafts', { ...parts, commands: [rename, rename] })).toThrow(
+  expect(() => Define.defineContract('cards', parts)).toThrow('so its name starts with `cards/`');
+  expect(() => Define.defineContract('drafts', { ...parts, commands: [rename, rename] })).toThrow(
     'declares drafts/rename twice',
   );
   expect(() =>
-    defineContract('drafts', {
+    Define.defineContract('drafts', {
       ...parts,
-      loads: [load('drafts/tags', { name: 'Tag', fields: { id: 'string' } }, spaceGroup)],
+      loads: [Record.load('drafts/tags', { name: 'Tag', fields: { id: 'string' } }, spaceGroup)],
     }),
   ).toThrow('loads Tag, which the contract drafts does not declare');
 });
 
 test('the client half of a package covers each command that shows at once, and no other', () => {
-  const drafts = defineContract('drafts', { records: [note], commands: [rename], loads: [] });
-  const renameLocal = localChange(rename, (draft, input) => draft.remove(note, input.id));
-  const client = clientPackage(drafts, [renameLocal]);
+  const drafts = Define.defineContract('drafts', {
+    records: [note],
+    commands: [rename],
+    loads: [],
+  });
+  const renameLocal = Command.localChange(rename, (draft, input) => draft.remove(note, input.id));
+  const client = Define.clientPackage(drafts, [renameLocal]);
   expect(client.kind).toBe('client-package');
   expect(client.localChanges.map((half) => half.name)).toEqual(['drafts/rename']);
   // The type of the list also rejects each of these. The test goes around it
   // to prove that a JavaScript caller still fails loudly.
   const loose: { name: string; commands: [] } = { name: 'drafts', commands: [] };
-  expect(() => Reflect.apply(clientPackage, null, [drafts, []])).toThrow(
+  expect(() => Reflect.apply(Define.clientPackage, null, [drafts, []])).toThrow(
     'drafts/rename shows at once and has no local change',
   );
-  expect(() => Reflect.apply(clientPackage, null, [loose, [renameLocal]])).toThrow(
+  expect(() => Reflect.apply(Define.clientPackage, null, [loose, [renameLocal]])).toThrow(
     'drafts/rename is not a command of this contract that shows at once',
   );
 });
 
 test('clientOf gives the contract and the local changes of each client package', () => {
-  const drafts = defineContract('drafts', { records: [note], commands: [rename], loads: [] });
-  const cards = defineContract('cards', { records: [], commands: [], loads: [] });
-  const renameLocal = localChange(rename, (draft, input) => draft.remove(note, input.id));
-  const parts = clientOf([clientPackage(drafts, [renameLocal]), clientPackage(cards, [])]);
+  const drafts = Define.defineContract('drafts', {
+    records: [note],
+    commands: [rename],
+    loads: [],
+  });
+  const cards = Define.defineContract('cards', { records: [], commands: [], loads: [] });
+  const renameLocal = Command.localChange(rename, (draft, input) => draft.remove(note, input.id));
+  const parts = Define.clientOf([
+    Define.clientPackage(drafts, [renameLocal]),
+    Define.clientPackage(cards, []),
+  ]);
   expect(parts.contracts.map((contract) => contract.name)).toEqual(['drafts', 'cards']);
   expect(parts.commands.map((half) => half.name)).toEqual(['drafts/rename']);
 });
 
 /** The module specifiers that a source file imports or re-exports. */
-function specifiersOf(source: string): Array<string> {
+function specifiersOf(source: string): string[] {
   return [...source.matchAll(/\bfrom\s+'([^']+)'/gu)].map((match) => match[1] ?? '');
 }
 
@@ -246,9 +263,9 @@ function offendingIn(
 }
 
 test('a contract with several problems names each one in one error', () => {
-  const tagGroup = defineGroup('tag');
-  const orphan = record('Orphan', { fields: { id: 'string' }, groups: [tagGroup.by('id')] });
-  const stray = command('cards/move', {
+  const tagGroup = Groups.defineGroup('tag');
+  const orphan = Record.record('Orphan', { fields: { id: 'string' }, groups: [tagGroup.by('id')] });
+  const stray = Command.command('cards/move', {
     input: {},
     waits: 'server',
     access: 'organization',
@@ -256,10 +273,10 @@ test('a contract with several problems names each one in one error', () => {
   });
   const problems = (): string => {
     try {
-      defineContract('Drafts', {
+      Define.defineContract('Drafts', {
         records: [],
         commands: [stray, stray],
-        loads: [load('drafts/orphans', orphan, tagGroup)],
+        loads: [Record.load('drafts/orphans', orphan, tagGroup)],
       });
       return '';
     } catch (error) {
@@ -275,36 +292,38 @@ test('a contract with several problems names each one in one error', () => {
 });
 
 test('a server write is checked against the fields of its record', () => {
-  const cardGroup = defineGroup('board');
-  const card = record('Card', {
-    fields: { id: 'string', boardId: 'string', title: text({ max: 5 }) },
+  const cardGroup = Groups.defineGroup('board');
+  const card = Record.record('Card', {
+    fields: { id: 'string', boardId: 'string', title: Fields.text({ max: 5 }) },
     groups: [cardGroup.by('boardId')],
   });
   const scope = { organizationId: 'o1' };
-  expect(upsertChange(card, { id: 'c1', boardId: 'b1', title: 'Hello' }, scope)).toMatchObject({
+  expect(
+    Change.upsertChange(card, { id: 'c1', boardId: 'b1', title: 'Hello' }, scope),
+  ).toMatchObject({
     model: 'Card',
     id: 'c1',
     action: 'upsert',
     groups: ['board:b1'],
   });
   // The type takes any string, and only the check knows the limit.
-  expect(() => upsertChange(card, { id: 'c2', boardId: 'b1', title: 'Too long' }, scope)).toThrow(
-    'The Card record c2 does not match the fields that its contract declares.',
-  );
+  expect(() =>
+    Change.upsertChange(card, { id: 'c2', boardId: 'b1', title: 'Too long' }, scope),
+  ).toThrow('The Card record c2 does not match the fields that its contract declares.');
 });
 
 test('a record that carries a field that its contract does not declare never becomes a change', () => {
-  const card = record('Card', {
+  const card = Record.record('Card', {
     fields: { id: 'string', boardId: 'string' },
-    groups: [defineGroup('board').by('boardId')],
+    groups: [Groups.defineGroup('board').by('boardId')],
   });
   const scope = { organizationId: 'o1' };
   // A table row has more columns than the record. Its type still fits, so only the check stops it.
   const row = { id: 'c1', boardId: 'b1', organizationId: 'o1', passwordHash: 'secret' };
   const refusal =
     'The Card record c1 carries organizationId, passwordHash, which its contract does not declare.';
-  expect(() => upsertChange(card, row, scope)).toThrow(refusal);
-  expect(() => deleteChange(card, row, scope)).toThrow(refusal);
+  expect(() => Change.upsertChange(card, row, scope)).toThrow(refusal);
+  expect(() => Change.deleteChange(card, row, scope)).toThrow(refusal);
   expect(card.undeclared({ id: 'c1', boardId: 'b1' })).toEqual([]);
 });
 

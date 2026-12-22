@@ -8,29 +8,29 @@ import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { Owner } from '@repo/identity/service/owner';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { generalResumeId } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { basisOf } from '@repo/jobs/contract/resume-grounding';
-import { resumeGroundingOf, writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume, saveResume } from '@repo/jobs/repo/resumes';
-import { readPublicResumeRoute } from '@repo/jobs/runtime/routes.server';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as RoutesServer from '@repo/jobs/runtime/routes.server';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
-const id = generalResumeId;
-const org = testActor.organizationId;
+const id = Resume.generalResumeId;
+const org = Actor.testActor.organizationId;
 const first = 'Built a payments queue in Go.';
 const second = 'Wrote its on-call runbook.';
 const text = `${first} ${second}`;
@@ -42,16 +42,18 @@ const at = () => new Date(Date.UTC(2026, 11, 10, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `general-test:${stamp++}`, (tx) =>
-      change.run({ at: at(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: at(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const runJobs = runDueJobs<JobServicesOf<[typeof writeResumes]>>([writeResumes]);
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<[typeof WriteResume.writeResumes]>>([
+  WriteResume.writeResumes,
+]);
 const read = Effect.gen(function* () {
-  return yield* findResume(yield* Database, org, id);
+  return yield* Resumes.findResume(yield* Database2.Database, org, id);
 });
 
 const branch = (
@@ -80,7 +82,7 @@ const profile = (name = profileName) =>
 const write = () => act(writeResumeServer, { id });
 
 test('writes without a job or fit and gives the writer only the public career and profile', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     { json: { slots: [{ slotId: 'S1', part: 'Action', text }] } },
     { json: { summary: [] } },
@@ -108,7 +110,7 @@ test('writes without a job or fit and gives the writer only the public career an
       const waiting = yield* read;
       yield* runJobs;
       return { waiting, ready: yield* read };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result.waiting?.state).toBe('writing');
   expect(result.ready).toMatchObject({
@@ -130,7 +132,7 @@ test('writes without a job or fit and gives the writer only the public career an
 });
 
 test('the owner can edit a general line, but checks never read a fact that is now private', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     { json: { slots: [{ slotId: 'S1', part: 'Action', text }] } },
     { json: { summary: [] } },
@@ -148,7 +150,7 @@ test('the owner can edit a general line, but checks never read a fact that is no
       const refused = yield* act(editResumeServer, { id, index: 0, text: first }).pipe(Effect.flip);
       yield* runJobs;
       return { quote, pending, refused, checked: yield* read };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result.quote?.lines[0]).toMatchObject({ text: second, factIds: ['f-open'] });
   expect(result.pending?.lines[0]).toMatchObject({ checking: true });
@@ -157,7 +159,7 @@ test('the owner can edit a general line, but checks never read a fact that is no
   expect(model.requests).toHaveLength(2);
 });
 
-const publicRead = readPublicResumeRoute
+const publicRead = RoutesServer.readPublicResumeRoute
   .handle(HttpServerRequest.fromWeb(new Request('http://api.test/public/resume')))
   .pipe(
     Effect.provideService(Owner, { organizationOf: () => Effect.succeed(org) }),
@@ -180,7 +182,7 @@ const action = (value: string, key: string): ResumeLine => ({
 test('deleting a job with the reserved ID leaves the ready general resume intact', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* saveResume(yield* Database, {
+      yield* Resumes.saveResume(yield* Database2.Database, {
         id,
         organizationId: org,
         state: 'ready',
@@ -192,7 +194,7 @@ test('deleting a job with the reserved ID leaves the ready general resume intact
       const before = yield* read;
       yield* act(deleteJobServer, { id });
       return { before, after: yield* read };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
   expect(result.before).toMatchObject({ id, state: 'ready', lines: [action(first, 'open')] });
   expect(result.after).toEqual(result.before);
@@ -203,10 +205,10 @@ test('a profile summary cannot keep the general resume public after its only bul
     Effect.gen(function* () {
       yield* profile();
       yield* branch('open', 'Public Queue', { text });
-      const db = yield* Database;
-      const { grounding } = yield* resumeGroundingOf(db, org, id);
+      const db = yield* Database2.Database;
+      const { grounding } = yield* WriteResume.resumeGroundingOf(db, org, id);
       const summary: ResumeLine = { part: 'Summary', text: pitch, factIds: [] };
-      yield* saveResume(db, {
+      yield* Resumes.saveResume(db, {
         id,
         organizationId: org,
         state: 'ready',
@@ -214,14 +216,14 @@ test('a profile summary cannot keep the general resume public after its only bul
         bankVersion: '',
         updatedAt: new Date(at()),
         lines: [
-          { ...summary, basis: basisOf(grounding.sourcesOf(summary) ?? []) },
+          { ...summary, basis: ResumeGrounding.basisOf(grounding.sourcesOf(summary) ?? []) },
           action(first, 'open'),
         ],
       });
       const open = yield* publicRead;
       yield* mark('fact', 'f-open');
       return { open, hidden: yield* publicRead };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
   expect(JSON.parse(result.open.body)).toMatchObject({
     resume: { summary: [pitch], projects: [{ bullets: [first] }] },
@@ -245,15 +247,15 @@ test('the public route reads current privacy marks and emits only document field
       yield* act(addTechnologyServer, { projectId: 'p-project', name: 'Swift', key: 'swift' });
       yield* act(addEducationServer, { id: 'e-open', school: 'Public School' });
       yield* act(addCertificationServer, { id: 'c-open', name: 'Public Certificate' });
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       const summary: ResumeLine = {
         part: 'Summary',
         text: 'Platform engineer from Public School.',
         factIds: [],
       };
       yield* profile();
-      const { grounding } = yield* resumeGroundingOf(db, org, id);
-      const row = yield* saveResume(db, {
+      const { grounding } = yield* WriteResume.resumeGroundingOf(db, org, id);
+      const row = yield* Resumes.saveResume(db, {
         id,
         organizationId: org,
         state: 'ready',
@@ -261,7 +263,7 @@ test('the public route reads current privacy marks and emits only document field
         bankVersion: 'internal-sync-metadata',
         updatedAt: new Date(at()),
         lines: [
-          { ...summary, basis: basisOf(grounding.sourcesOf(summary) ?? []) },
+          { ...summary, basis: ResumeGrounding.basisOf(grounding.sourcesOf(summary) ?? []) },
           action('Shipped the Role Child tool.', 'role'),
           action('Shipped the Project Marker tool.', 'project'),
           action(first, 'open'),
@@ -282,11 +284,11 @@ test('the public route reads current privacy marks and emits only document field
       yield* profile('');
       const unnamed = yield* publicRead;
       yield* profile();
-      yield* saveResume(db, { ...row, state: 'writing' });
+      yield* Resumes.saveResume(db, { ...row, state: 'writing' });
       const writing = yield* publicRead;
-      yield* saveResume(db, { ...row, state: 'failed' });
+      yield* Resumes.saveResume(db, { ...row, state: 'failed' });
       return { absent, open, filtered, none, unnamed, writing, failed: yield* publicRead };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
   expect(result.open.body).toContain(profileName);
   expect(result.open.body).toContain('Ruby');
@@ -316,14 +318,14 @@ test('the public route reads current privacy marks and emits only document field
 });
 
 test('a bank containing only private facts fails before the general writer is called', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* branch('secret', 'Internal', { private: true });
       yield* write();
       yield* runJobs;
       return yield* read;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result).toMatchObject({ state: 'failed', problem: 'empty-bank', lines: [] });
   expect(model.requests).toHaveLength(0);

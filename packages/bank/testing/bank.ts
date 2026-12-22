@@ -1,21 +1,21 @@
-import { SyncGroupsFromAccess } from '@repo/access/service/access';
-import { accessTables } from '@repo/access/testing/access';
-import { bankContract, technologyIdOf } from '@repo/bank/contract/bank';
+import * as Access from '@repo/access/service/access';
+import * as AccessModule from '@repo/access/testing/access';
+import * as Bank from '@repo/bank/contract/bank';
 import type { TechnologyMatch } from '@repo/bank/contract/technologies';
-import { saveTechnology } from '@repo/bank/repo/technologies';
-import { migrateBank } from '@repo/bank/runtime/server.server';
-import { OwnerTest } from '@repo/identity/testing/actor';
+import * as TechnologyRepo from '@repo/bank/repo/technologies';
+import * as Server from '@repo/bank/runtime/server.server';
+import * as ActorTesting from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { ModelNotConnected } from '@repo/model/testing/model';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { eventLog } from '@repo/sync/service/event-log';
-import { OutboxLive } from '@repo/sync/service/jobs';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as ModelTesting from '@repo/model/testing/model';
+import type * as SyncDb from '@repo/sync/service/database';
+import * as EventLog from '@repo/sync/service/event-log';
+import * as Jobs from '@repo/sync/service/jobs';
+import * as DatabaseTesting from '@repo/sync/testing/database';
 import { Effect, Layer } from 'effect';
 
 /** The bank tables, for the test database of a package that reads the bank. */
-export function bankTables(db: DrizzleDatabase) {
-  return migrateBank(db);
+export function bankTables(db: SyncDb.SqlDatabase) {
+  return Server.migrateBank(db);
 }
 
 /**
@@ -25,8 +25,8 @@ export function bankTables(db: DrizzleDatabase) {
  */
 export const BankTest = () =>
   Layer.provideMerge(
-    Layer.mergeAll(SyncGroupsFromAccess, OutboxLive, OwnerTest()),
-    DatabaseTest(accessTables, migrateBank),
+    Layer.mergeAll(Access.SyncGroupsFromAccess, Jobs.OutboxLive, ActorTesting.OwnerTest()),
+    DatabaseTesting.DatabaseTest(AccessModule.accessTables, Server.migrateBank),
   );
 
 /**
@@ -35,15 +35,15 @@ export const BankTest = () =>
  * passes a fake one from `@repo/model`. The log has no timed read, so a
  * test may run on a `TestClock`.
  */
-export const BankJobsTest = (model: Layer.Layer<Model> = ModelNotConnected) =>
+export const BankJobsTest = (model: Layer.Layer<Model> = ModelTesting.ModelNotConnected) =>
   Layer.provideMerge(
-    Layer.mergeAll(eventLog([bankContract], { rereadEvery: 'never' }), model),
+    Layer.mergeAll(EventLog.eventLog([Bank.bankContract], { rereadEvery: 'never' }), model),
     BankTest(),
   );
 
 /** Writes technologies that the server found on a project, as suggestions, the way the search does. */
 export function suggestTechnologies(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   projectId: string,
   found: ReadonlyArray<TechnologyMatch>,
@@ -51,8 +51,8 @@ export function suggestTechnologies(
 ) {
   return Effect.all(
     found.map((match) =>
-      saveTechnology(db, {
-        id: technologyIdOf(projectId, match.key),
+      TechnologyRepo.saveTechnology(db, {
+        id: Bank.technologyIdOf(projectId, match.key),
         organizationId,
         projectId,
         key: match.key,

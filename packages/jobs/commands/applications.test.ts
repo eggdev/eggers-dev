@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addContactServer } from '@repo/jobs/commands/add-contact.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
@@ -8,34 +8,29 @@ import { editApplicationServer } from '@repo/jobs/commands/edit-application.serv
 import { editContactServer } from '@repo/jobs/commands/edit-contact.server';
 import { removeContactServer } from '@repo/jobs/commands/remove-contact.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import {
-  addContact,
-  contactRecord,
-  editApplication,
-  withStage,
-} from '@repo/jobs/contract/applications';
+import * as Applications from '@repo/jobs/contract/applications';
 import type { Stage } from '@repo/jobs/contract/applications';
-import { addJob, jobRecord, setStage } from '@repo/jobs/contract/jobs';
-import { readContacts } from '@repo/jobs/repo/contacts';
-import { readJobs } from '@repo/jobs/repo/jobs';
-import type { StageStep } from '@repo/jobs/repo/schema';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Contacts from '@repo/jobs/repo/contacts';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import type { StageStep } from '@repo/jobs/repo/rows-jobs';
 import { jobsClient } from '@repo/jobs/runtime/client';
-import { JobsTest } from '@repo/jobs/testing/jobs';
+import * as Jobs3 from '@repo/jobs/testing/jobs';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { createPool } from '@repo/sync/runtime/pool';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 const applied = '2026-11-21T12:00:00.000Z';
 let stamp = 0;
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -50,8 +45,8 @@ test('a stage change joins the history; the first move to Applied sets its time 
     readonly appliedAt?: string;
     readonly followUpAt?: string;
   } = { stage: 'Found' };
-  const saved = withStage(found, 'Saved', '2026-11-20T09:00:00.000Z');
-  const sent = withStage(saved, 'Applied', applied);
+  const saved = Applications.withStage(found, 'Saved', '2026-11-20T09:00:00.000Z');
+  const sent = Applications.withStage(saved, 'Applied', applied);
   expect(sent).toEqual({
     stage: 'Applied',
     history: [
@@ -62,53 +57,54 @@ test('a stage change joins the history; the first move to Applied sets its time 
     followUpAt: '2026-11-28T12:00:00.000Z',
   });
   // A second move to Applied keeps the first time, and the follow-up the owner cleared.
-  const back = withStage({ ...sent, followUpAt: '' }, 'Saved', '2026-11-22T09:00:00.000Z');
-  const again = withStage(back, 'Applied', '2026-11-23T09:00:00.000Z');
+  const back = Applications.withStage(
+    { ...sent, followUpAt: '' },
+    'Saved',
+    '2026-11-22T09:00:00.000Z',
+  );
+  const again = Applications.withStage(back, 'Applied', '2026-11-23T09:00:00.000Z');
   expect(again).toMatchObject({ appliedAt: applied, followUpAt: '' });
   expect(again.history).toHaveLength(4);
   // A job at its stage already does not change, and Interviewing straight away counts as applied.
-  expect(withStage(sent, 'Applied', '2026-11-24T09:00:00.000Z')).toBe(sent);
-  expect(withStage(found, 'Interviewing', applied)).toMatchObject({
+  expect(Applications.withStage(sent, 'Applied', '2026-11-24T09:00:00.000Z')).toBe(sent);
+  expect(Applications.withStage(found, 'Interviewing', applied)).toMatchObject({
     appliedAt: applied,
     followUpAt: '',
   });
 });
 
-test('the local changes show the application and a contact at once', () => {
-  const pool = createPool(jobsClient.localChanges, jobsClient.contract);
-  const id =
-    pool.runStamped(addJob, { url: '', read: false, title: 'Platform Engineer', at: applied }).input
-      ?.id ?? '';
-  pool.run(setStage, { id, stage: 'Applied', at: applied });
-  expect(pool.get(jobRecord, id)).toMatchObject({
-    stage: 'Applied',
-    appliedAt: applied,
-    followUpAt: '2026-11-28T12:00:00.000Z',
-  });
-  pool.run(editApplication, {
+test('application and contact commands go to the server without storing heavy rows locally', () => {
+  const pool = Pool.createPool(jobsClient.localChanges, jobsClient.contract);
+  const id = 'job';
+  pool.run(Jobs.addJob, { id, url: '', read: false, title: 'Platform Engineer', at: applied });
+  pool.run(Jobs.setStage, { id, stage: 'Applied', at: applied });
+  pool.run(Applications.editApplication, {
     id,
     appliedVia: 'referral',
     followUpAt: '',
     notes: 'Ask Kai.',
     at: applied,
   });
-  expect(pool.get(jobRecord, id)).toMatchObject({
-    appliedVia: 'referral',
-    followUpAt: '',
-    notes: 'Ask Kai.',
+  const contactId = 'contact';
+  pool.run(Applications.addContact, {
+    id: contactId,
+    jobId: id,
+    name: ' Kai Moreno ',
+    kind: 'recruiter',
+    email: 'kai@fernwick.example',
+    profileUrl: '',
+    notes: '',
+    lastContactedAt: '',
+    at: applied,
   });
-  const contactId =
-    pool.runStamped(addContact, {
-      jobId: id,
-      name: ' Kai Moreno ',
-      kind: 'recruiter',
-      email: 'kai@fernwick.example',
-      profileUrl: '',
-      notes: '',
-      lastContactedAt: '',
-      at: applied,
-    }).input?.id ?? '';
-  expect(pool.get(contactRecord, contactId)).toMatchObject({ name: 'Kai Moreno', jobId: id });
+  expect(pool.queue().map((entry) => entry.command)).toEqual([
+    Jobs.addJob.name,
+    Jobs.setStage.name,
+    Applications.editApplication.name,
+    Applications.addContact.name,
+  ]);
+  expect(pool.get(Jobs.jobRecord, id)).toBeUndefined();
+  expect(pool.get(Applications.contactRecord, contactId)).toBeUndefined();
 });
 
 test('the server keeps the application, the contacts and their rules, and a deleted job takes its contacts', async () => {
@@ -162,8 +158,11 @@ test('the server keeps the application, the contacts and their rules, and a dele
         at: applied,
       }).pipe(Effect.flip);
       yield* act(editContactServer, { id: 'k1', lastContactedAt: applied, at: applied });
-      const db = yield* Database;
-      const before = { jobs: yield* readJobs(db, org), contacts: yield* readContacts(db, org) };
+      const db = yield* DatabaseModule.Database;
+      const before = {
+        jobs: yield* JobsModule.readJobs(db, org),
+        contacts: yield* Contacts.readContacts(db, org),
+      };
       yield* act(addContactServer, {
         id: 'k3',
         jobId: 'j1',
@@ -176,15 +175,15 @@ test('the server keeps the application, the contacts and their rules, and a dele
         at: applied,
       });
       yield* act(removeContactServer, { id: 'k3' });
-      const kept = yield* readContacts(db, org);
+      const kept = yield* Contacts.readContacts(db, org);
       yield* act(deleteJobServer, { id: 'j1' });
       return {
         before,
         kept,
-        after: yield* readContacts(db, org),
+        after: yield* Contacts.readContacts(db, org),
         reasons: [badDate, noName, badEmail].map(reasonOf),
       };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs3.JobsTest())),
   );
   expect(result.before.jobs.jobs[0]).toMatchObject({
     stage: 'Applied',

@@ -1,17 +1,11 @@
 import path from 'node:path';
 
 import type { Tree } from '@nx/devkit';
-import { generateFiles, names, updateJson } from '@nx/devkit';
-import { addRecord, parseGroup } from '@tools/generators/record/generator.ts';
-import {
-  addAppDependency,
-  addDependencies,
-  addPrimitive,
-  afterWrite,
-  clientAppDirectories,
-  versionOf,
-  writeProject,
-} from '@tools/generators/shared/workspace.ts';
+import { generateFiles, names, readJson, writeJson } from '@nx/devkit';
+import * as Apps from '@tools/apps';
+import * as GeneratorTs from '@tools/generators/record/generator.ts';
+import * as WorkspaceTs from '@tools/generators/shared/workspace.ts';
+import * as Journeys from '@tools/journeys/journeys';
 
 export const sections = [
   'types',
@@ -21,6 +15,7 @@ export const sections = [
   'repo',
   'service',
   'jobs',
+  'workflows',
   'runtime',
   'ui',
   'testing',
@@ -54,36 +49,51 @@ export function parseSections(list: string): ReadonlyArray<string> {
 }
 
 /**
- * The repo section: drizzle-kit config, an empty migrations folder and the
- * `db-generate` target. The server half in `runtime/server.server.ts` runs the
- * migrations at start. Only drizzle-kit writes a migration.
+ * The repo section: an empty `repo/migrations/` folder for numbered SQLite
+ * migrations. The server half in `runtime/server.server.ts` runs them at start
+ * through Effect's SQL `Migrator`.
  */
 function addRepo(tree: Tree, directory: string, name: ReturnType<typeof names>) {
   generateFiles(tree, path.join(import.meta.dirname, 'repo'), directory, {
     ...name,
     title: name.fileName.replaceAll('-', ' '),
   });
-  addDependencies(
-    tree,
-    directory,
-    { '@repo/sync': 'workspace:*', 'drizzle-orm': versionOf(tree, 'drizzle-orm') },
-    ['../sync'],
-  );
-  updateJson(tree, `${directory}/package.json`, (manifest) => ({
-    ...manifest,
-    devDependencies: { ...manifest.devDependencies, 'drizzle-kit': versionOf(tree, 'drizzle-kit') },
-    nx: {
-      ...manifest.nx,
-      targets: {
-        ...manifest.nx.targets,
-        'db-generate': {
-          executor: 'nx:run-commands',
-          options: { command: 'drizzle-kit generate', cwd: directory },
-        },
-      },
-    },
-  }));
-  addAppDependency(tree, 'apps/api/package.json', `@repo/${name.fileName}`);
+  WorkspaceTs.addDependencies(tree, directory, { '@repo/sync': 'workspace:*' }, ['../sync']);
+}
+
+type VerificationFlow = { platform?: string; paths?: string[] };
+
+/** Only a flow covering the client and its API follows all their package dependencies. */
+function coverContract(tree: Tree, clients: ReadonlyArray<string>, directory: string) {
+  const file = Journeys.verificationFile;
+  if (!tree.exists(file)) {
+    return;
+  }
+  const config = readJson<{ flows?: Record<string, VerificationFlow> }>(tree, file);
+  const pattern = `${directory}/**`;
+  let changed = false;
+  for (const { platform, paths } of Object.values(config.flows ?? {})) {
+    if (!paths?.includes('apps/api/**') || paths.includes(pattern)) {
+      continue;
+    }
+    const coversClient = clients.some((client) => {
+      if (!paths.includes(`${client}/**`)) {
+        return false;
+      }
+      const manifest = readJson<Apps.Manifest>(tree, `${client}/package.json`);
+      return (
+        (platform === 'web' && Apps.isWebApp(manifest)) ||
+        (platform === 'native' && Apps.isNativeApp(manifest))
+      );
+    });
+    if (coversClient) {
+      paths.push(pattern);
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeJson(tree, file, config);
+  }
 }
 
 /**
@@ -95,13 +105,13 @@ function addContract(tree: Tree, directory: string, name: ReturnType<typeof name
   tree.write(
     `${directory}/contract/${name.fileName}.ts`,
     [
-      "import { defineContract } from '@repo/sync/contract/define';",
+      "import * as Define from '@repo/sync/contract/define';",
       '',
       '/**',
       ` * The contract of ${title}: each record, command and load function of the`,
       ' * package. The object pool, the server, the manifest and each tool read it.',
       ' */',
-      `export const ${name.propertyName}Contract = defineContract('${name.fileName}', {`,
+      `export const ${name.propertyName}Contract = Define.defineContract('${name.fileName}', {`,
       '  records: [],',
       '  commands: [],',
       '  loads: [],',
@@ -111,10 +121,12 @@ function addContract(tree: Tree, directory: string, name: ReturnType<typeof name
       '',
     ].join('\n'),
   );
-  addDependencies(tree, directory, { '@repo/sync': 'workspace:*' }, ['../sync']);
-  for (const app of [...clientAppDirectories(tree), 'apps/api']) {
-    addAppDependency(tree, `${app}/package.json`, `@repo/${name.fileName}`);
+  WorkspaceTs.addDependencies(tree, directory, { '@repo/sync': 'workspace:*' }, ['../sync']);
+  const clients = WorkspaceTs.clientAppDirectories(tree);
+  for (const app of [...clients, 'apps/api']) {
+    WorkspaceTs.addAppDependency(tree, `${app}/package.json`, `@repo/${name.fileName}`);
   }
+  coverContract(tree, clients, directory);
 }
 
 /**
@@ -176,15 +188,14 @@ export function addPackage(tree: Tree, options: PackageOptions) {
     throw new Error(problem);
   }
   if (options.group !== undefined) {
-    parseGroup(options.group);
+    GeneratorTs.parseGroup(options.group);
   }
-  writeProject(tree, {
+  WorkspaceTs.writeProject(tree, {
     directory,
     name: `@repo/${name.fileName}`,
     tag: 'type:package',
-    dependencies: { effect: versionOf(tree, 'effect') },
+    dependencies: { effect: WorkspaceTs.versionOf(tree, 'effect') },
     references: [],
-    react: chosen.includes('ui'),
   });
   const title = name.fileName.replaceAll('-', ' ');
   generateFiles(tree, path.join(import.meta.dirname, 'files'), directory, {
@@ -200,14 +211,18 @@ export function addPackage(tree: Tree, options: PackageOptions) {
     addRepo(tree, directory, name);
   }
   if (options.record && options.group) {
-    addRecord(tree, { package: name.fileName, name: options.record, group: options.group });
+    GeneratorTs.addRecord(tree, {
+      package: name.fileName,
+      name: options.record,
+      group: options.group,
+    });
   }
   for (const section of chosen) {
     if (!tree.children(`${directory}/${section}`).length) {
       tree.write(`${directory}/${section}/.gitkeep`, '');
     }
   }
-  addPrimitive(tree, {
+  WorkspaceTs.addPrimitive(tree, {
     id: name.fileName,
     group: 'product',
     name: `${title.charAt(0).toUpperCase()}${title.slice(1)}`,
@@ -221,5 +236,5 @@ export function addPackage(tree: Tree, options: PackageOptions) {
 /** Adds a package, and returns the step that installs and formats the result. */
 export function packageGenerator(tree: Tree, options: PackageOptions) {
   addPackage(tree, options);
-  return afterWrite(tree, true);
+  return WorkspaceTs.afterWrite(tree, true);
 }

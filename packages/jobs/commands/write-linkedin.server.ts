@@ -1,34 +1,34 @@
-import { linkedinId, linkedinLimits, writeLinkedIn } from '@repo/jobs/contract/linkedin';
-import { linkedInRunId, writeLinkedIn as writeLinkedInWork } from '@repo/jobs/jobs/write-linkedin';
-import { findLinkedIn, linkedinChange, saveLinkedIn } from '@repo/jobs/repo/linkedin';
-import { serverChange } from '@repo/sync/commands/server-change.server';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as Linkedin from '@repo/jobs/contract/linkedin';
+import * as WriteLinkedin from '@repo/jobs/jobs/write-linkedin';
+import * as LinkedinModule from '@repo/jobs/repo/linkedin';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as Jobs from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
-export const writeLinkedInServer = serverChange(writeLinkedIn, {
+export const writeLinkedInServer = Publication.serverChange(Linkedin.writeLinkedIn, {
   run: (_input, { db, actor: { organizationId } }) =>
     Effect.gen(function* () {
-      const current = yield* findLinkedIn(db, organizationId);
+      const current = yield* LinkedinModule.findLinkedIn(db, organizationId);
       const now = yield* Clock.currentTimeMillis;
       const last = current?.updatedAt.getTime() ?? 0;
-      if (current?.state === 'writing' && now - last < linkedinLimits.stoppedAfterMs) {
+      if (current?.state === 'writing' && now - last < Linkedin.linkedinLimits.stoppedAfterMs) {
         return [];
       }
       const updatedAt = new Date(Math.max(now, last + 1));
-      const outbox = yield* Outbox;
+      const outbox = yield* Jobs.Outbox;
       yield* outbox.enqueue(
         db,
-        writeLinkedInWork,
+        WriteLinkedin.writeLinkedIn,
         {},
         {
-          id: linkedInRunId(organizationId, updatedAt),
+          id: WriteLinkedin.linkedInRunId(organizationId, updatedAt),
           organizationId,
         },
       );
       return [
-        linkedinChange(
-          yield* saveLinkedIn(db, {
-            id: linkedinId,
+        LinkedinModule.linkedinChange(
+          yield* LinkedinModule.saveLinkedIn(db, {
+            id: Linkedin.linkedinId,
             organizationId,
             headline: current?.headline ?? '',
             about: current?.about ?? '',

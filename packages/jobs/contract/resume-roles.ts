@@ -119,7 +119,7 @@ function mailtoHref(email: string): string {
 export function headerOf(
   profile: Pick<Profile, 'name' | 'email' | 'phone' | 'place' | 'links'> | undefined,
 ) {
-  const contactItems: Array<ResumeContactItem> = [];
+  const contactItems: ResumeContactItem[] = [];
   const email = (profile?.email ?? '').trim();
   if (email) {
     contactItems.push({ kind: 'email', label: email, href: mailtoHref(email) });

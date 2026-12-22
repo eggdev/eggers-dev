@@ -1,7 +1,7 @@
 # Author a verification journey
 
 Use when the requested outcome has no mapped proof. Read its acceptance criterion,
-product contract, current feature map and source entry point first.
+product contract, current flow configuration and source entry point first.
 
 1. Name actor, platform, goal and observable result. Existing mechanics do not
    authorize changing the expected result.
@@ -14,7 +14,7 @@ product contract, current feature map and source entry point first.
    observations, proof artifacts, cleanup and unverified boundaries. Include the
    relevant failure or returning-state condition, not an exhaustive invented matrix.
 5. Resolve commands/selectors from the actual surface. Register retained flows
-   in verify's feature index and configuration; keep temporary experiments in
+   in the executable flow configuration; keep temporary experiments in
    task scratch space. No selected tests must fail the verification request.
 6. Execute, check side effects, retain revision and action/result proof, then clean
    owned resources. Missing fixtures are prerequisites, never justification for

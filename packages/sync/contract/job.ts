@@ -1,7 +1,7 @@
 import type { RecordField } from '@repo/sync/contract/fields';
 
 /** The fields of a job payload. A payload is plain JSON, so it takes each record kind but the stamps. */
-export type PayloadFields = Readonly<Record<string, RecordField>>;
+export type PayloadFields = Readonly<globalThis.Record<string, RecordField>>;
 
 /**
  * One job, as a contract declares it: its name and the fields of its payload.

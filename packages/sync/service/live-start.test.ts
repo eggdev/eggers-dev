@@ -1,22 +1,22 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Record from '@repo/sync/contract/record';
 import { WakeLocal } from '@repo/sync/runtime/wake.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { DatabaseTest, guardedDatabase, limitGuard } from '@repo/sync/testing/database';
+import * as Database3 from '@repo/sync/testing/database';
 import type { SyncMessage } from '@repo/sync/types/protocol';
 import { Context, Deferred, Effect, Fiber, Layer, Queue, Stream } from 'effect';
 
-const cardRecord = record('Card', {
+const cardRecord = Record.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 /**
  * The database of the test, as Drizzle sees it, with one change: the first
@@ -30,19 +30,34 @@ const heldHead = (
   release: Deferred.Deferred<true>,
   fails = false,
 ) =>
-  Layer.effect(Database)(
+  Layer.effect(Database2.Database)(
     Effect.gen(function* () {
+      const base = Database3.guardSqlLimits(yield* Database2.Database);
+      const originalUnsafe = base.unsafe.bind(base);
       let held = false;
-      return yield* guardedDatabase({
-        logQuery: (query, params) => {
-          if (held || !query.includes('max(')) {
-            return limitGuard.logQuery(query, params);
+      return new Proxy(base, {
+        get(target, prop, receiver) {
+          if (prop === 'unsafe') {
+            return (query: string, params?: ReadonlyArray<unknown>) => {
+              if (held || !query.toLowerCase().includes('max(')) {
+                return originalUnsafe(query, params);
+              }
+              held = true;
+              return Deferred.succeed(reading, true).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(
+                  fails
+                    ? Effect.die(new Error('The database went away.'))
+                    : originalUnsafe(query, params),
+                ),
+              );
+            };
           }
-          held = true;
-          return Deferred.succeed(reading, true).pipe(
-            Effect.andThen(Deferred.await(release)),
-            Effect.andThen(fails ? Effect.die(new Error('The database went away.')) : Effect.void),
-          );
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+        apply(target, thisArg, argArray) {
+          return Reflect.apply(target, thisArg, argArray);
         },
       });
     }),
@@ -50,9 +65,11 @@ const heldHead = (
 
 /** The server, whose first head read waits, as `heldHead` says. */
 const heldProcess = (...held: Parameters<typeof heldHead>) =>
-  Layer.fresh(eventLog([cards]).pipe(Layer.provide(Layer.merge(heldHead(...held), WakeLocal))));
+  Layer.fresh(
+    EventLog2.eventLog([cards]).pipe(Layer.provide(Layer.merge(heldHead(...held), WakeLocal))),
+  );
 
-const commit = (log: Context.Service.Shape<typeof EventLog>, id: string) =>
+const commit = (log: Context.Service.Shape<typeof EventLog2.EventLog>, id: string) =>
   log.commit('org-a', `t-${id}`, () =>
     Effect.succeed([
       { model: 'Card', id, action: 'upsert' as const, data: { id, title: id }, groups: ['org:a'] },
@@ -60,7 +77,7 @@ const commit = (log: Context.Service.Shape<typeof EventLog>, id: string) =>
   );
 
 /** The messages of a new client of `org:a` at sync ID 0. */
-const connect = (log: Context.Service.Shape<typeof EventLog>) =>
+const connect = (log: Context.Service.Shape<typeof EventLog2.EventLog>) =>
   Effect.map(Queue.unbounded<LoadRequest>(), (requests) =>
     feed(log, {
       organizationId: 'org-a',
@@ -83,7 +100,10 @@ test('a connection that subscribes while the live reader reads its head gets eac
     Effect.gen(function* () {
       const reading = yield* Deferred.make<true>();
       const release = yield* Deferred.make<true>();
-      const log = Context.get(yield* Layer.build(heldProcess(reading, release)), EventLog);
+      const log = Context.get(
+        yield* Layer.build(heldProcess(reading, release)),
+        EventLog2.EventLog,
+      );
       yield* commit(log, 'c1');
 
       // The first connection makes the reader, and the reader's head read waits.
@@ -119,7 +139,7 @@ test('a connection that subscribes while the live reader reads its head gets eac
       yield* Deferred.await(firstOpened);
       yield* commit(log, 'c3');
       return [...new Set(yield* Fiber.join(second))].toSorted();
-    }).pipe(Effect.scoped, Effect.provide(DatabaseTest())),
+    }).pipe(Effect.scoped, Effect.provide(Database3.DatabaseTest())),
   );
   expect(received).toEqual(['c1', 'c2', 'c3']);
 });
@@ -129,7 +149,10 @@ test('a reader whose head read fails ends each connection that waited for it, an
     Effect.gen(function* () {
       const reading = yield* Deferred.make<true>();
       const release = yield* Deferred.make<true>();
-      const log = Context.get(yield* Layer.build(heldProcess(reading, release, true)), EventLog);
+      const log = Context.get(
+        yield* Layer.build(heldProcess(reading, release, true)),
+        EventLog2.EventLog,
+      );
       yield* commit(log, 'c1');
       const firstMessage = Effect.flatMap(connect(log), (messages) =>
         messages.pipe(Stream.take(1), Stream.runCollect),
@@ -146,7 +169,7 @@ test('a reader whose head read fails ends each connection that waited for it, an
         waited: exits.map((exit) => exit._tag),
         next: opening ? cardIds(opening) : [],
       };
-    }).pipe(Effect.scoped, Effect.provide(DatabaseTest())),
+    }).pipe(Effect.scoped, Effect.provide(Database3.DatabaseTest())),
   );
   expect(waited).toEqual(['Failure', 'Failure']);
   expect(next).toEqual(['c1']);

@@ -3,20 +3,20 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { slotAnswerSchema, summaryAnswerSchema } from '@repo/jobs/service/resume-slots';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as ResumeSlots from '@repo/jobs/service/resume-slots';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -27,21 +27,27 @@ import { Effect } from 'effect';
  * calls' lines stand.
  */
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 9, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 /** A current role of three unrelated facts, and an older one of one fact. */
 const facts = [
@@ -85,7 +91,7 @@ const rating = {
 };
 
 test('each group of slots gets its own call at once; a failed call keeps its slots as their facts, and the other lines stand', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     rating,
     { problem: 'busy' },
@@ -104,8 +110,8 @@ test('each group of slots gets its own call at once; a failed call keeps its slo
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j1');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   const [current, older] = [
     String(model.requests[1]?.question),
@@ -129,12 +135,12 @@ test('each group of slots gets its own call at once; a failed call keeps its slo
 });
 
 test('slot and summary schemas omit maxItems so Claude structured outputs accept them', () => {
-  expect(JSON.stringify(slotAnswerSchema(['S1', 'S2']))).not.toContain('"maxItems"');
-  expect(JSON.stringify(summaryAnswerSchema)).not.toContain('"maxItems"');
+  expect(JSON.stringify(ResumeSlots.slotAnswerSchema(['S1', 'S2']))).not.toContain('"maxItems"');
+  expect(JSON.stringify(ResumeSlots.summaryAnswerSchema)).not.toContain('"maxItems"');
 });
 
 test('a multi-fact slot that quotes only one fact narrows its citations so uncovered backed points still get added', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     {
       json: {
@@ -204,8 +210,8 @@ test('a multi-fact slot that quotes only one fact narrows its citations so uncov
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j2' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j2');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j2');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(resume?.state).toBe('ready');
   // The quoted bullet cites only f-backlog, so coveredLines adds f-retry to cover "Build retry workers".
@@ -217,7 +223,7 @@ test('a multi-fact slot that quotes only one fact narrows its citations so uncov
 
 test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twice-refused slot falls back to its highest-ranked fact', async () => {
   // Part A: paraphrase of shared words narrows to one fact so coveredLines adds the unmentioned point.
-  const modelA = fakeModel();
+  const modelA = Model.fakeModel();
   modelA.answer(
     {
       json: {
@@ -273,8 +279,8 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j3' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j3');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), modelA.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j3');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), modelA.layer))),
   );
   expect(resumeA?.lines.map((line) => [line.text, line.factIds])).toEqual([
     ['Built the payments queue service for refunds', ['f-built']],
@@ -282,7 +288,7 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
   ]);
 
   // Part B: twice-refused bullet mentioning only the lower-ranked fact still falls back to the highest-ranked fact.
-  const modelB = fakeModel();
+  const modelB = Model.fakeModel();
   modelB.answer(
     rating,
     {
@@ -342,8 +348,8 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j4' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j4');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), modelB.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j4');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), modelB.layer))),
   );
   expect(resumeB?.lines[0]?.factIds).toEqual(['f-high']);
   expect(resumeB?.lines[0]?.text).toBe('Cut the payments queue backlog by 40 percent.');

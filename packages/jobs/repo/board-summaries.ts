@@ -1,11 +1,11 @@
-import { workplaces } from '@repo/jobs/contract/applications';
-import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
 import type { BoardSummary } from '@repo/jobs/contract/board-summaries';
-import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
-import type { BoardSummaryRow } from '@repo/jobs/repo/schema';
-import { upsertChange } from '@repo/sync/contract/change';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { lte } from 'drizzle-orm';
+import * as Rows from '@repo/jobs/repo/rows-boards';
+import type { BoardSummaryRow } from '@repo/jobs/repo/rows-boards';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as Change from '@repo/sync/contract/change';
+import type * as SyncDb from '@repo/sync/service/database';
 import { Clock, Duration, Effect } from 'effect';
 
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
@@ -17,7 +17,7 @@ const dateOf = (value: string) => {
   return Number.isFinite(parsed) ? new Date(parsed) : null;
 };
 
-function boardSummaryToRecord(row: BoardSummaryRow): BoardSummary {
+export function boardSummaryToRecord(row: BoardSummaryRow): BoardSummary {
   return {
     id: row.id,
     boardUrl: row.boardUrl,
@@ -25,7 +25,7 @@ function boardSummaryToRecord(row: BoardSummaryRow): BoardSummary {
     sweOpenings: row.sweOpenings,
     newestPostedAt: iso(row.newestPostedAt),
     newestSweAt: iso(row.newestSweAt),
-    workplaces: row.workplaces.filter((value) => workplaces.includes(value)),
+    workplaces: row.workplaces.filter((value) => Applications.workplaces.includes(value)),
     paySummary: row.paySummary,
     checkedAt: row.checkedAt.toISOString(),
   };
@@ -47,14 +47,14 @@ export function boardSummaryToRow(record: BoardSummary, organizationId: string):
 }
 
 export const boardSummaryChange = (row: BoardSummaryRow) =>
-  upsertChange(boardSummaryRecord, boardSummaryToRecord(row), {
+  Change.upsertChange(BoardSummaries.boardSummaryRecord, boardSummaryToRecord(row), {
     organizationId: row.organizationId,
   });
 
 const lastReadByDb = new WeakMap<object, number>();
 
 /** Allocates a monotonic read-start timestamp per database instance before network I/O. */
-export function nextBoardReadMillis(db: DrizzleDatabase): Effect.Effect<number> {
+export function nextBoardReadMillis(db: SyncDb.SqlDatabase): Effect.Effect<number> {
   return Clock.currentTimeMillis.pipe(
     Effect.map((millis) => {
       const prev = lastReadByDb.get(db) ?? 0;
@@ -78,7 +78,7 @@ export type BoardReadBudget = {
 };
 
 type GateWaiter = {
-  readonly budget?: BoardReadBudget;
+  readonly budget: BoardReadBudget | undefined;
   settled: boolean;
   resolve: ((granted: boolean) => void) | undefined;
 };
@@ -94,11 +94,11 @@ const readClockMillis = Effect.gen(function* () {
   return { wallMs, monoMs };
 });
 
-function markLeverRequest(db: DrizzleDatabase, nowMs: number): void {
+function markLeverRequest(db: SyncDb.SqlDatabase, nowMs: number): void {
   lastLeverByDb.set(db, nowMs);
 }
 
-function leverGateFor(db: DrizzleDatabase): LeverGate {
+function leverGateFor(db: SyncDb.SqlDatabase): LeverGate {
   let gate = leverGatesByDb.get(db);
   if (!gate) {
     gate = { busy: false, waiters: new Set() };
@@ -107,7 +107,7 @@ function leverGateFor(db: DrizzleDatabase): LeverGate {
   return gate;
 }
 
-function leverCooldownMillis(db: DrizzleDatabase, nowMs: number): number {
+function leverCooldownMillis(db: SyncDb.SqlDatabase, nowMs: number): number {
   const prev = lastLeverByDb.get(db);
   if (prev === undefined) {
     return 0;
@@ -142,7 +142,12 @@ function evictExpiredWaiters(gate: LeverGate, wallMs: number, monoMs: number): v
   }
 }
 
-function releaseGate(db: DrizzleDatabase, gate: LeverGate, wallMs: number, monoMs: number): void {
+function releaseGate(
+  db: SyncDb.SqlDatabase,
+  gate: LeverGate,
+  wallMs: number,
+  monoMs: number,
+): void {
   const nextExtraMs = leverCooldownMillis(db, wallMs) > 0 ? leverIntervalMs : 0;
   for (const waiter of gate.waiters) {
     if (waiter.budget && waiter.budget.headroomMs(wallMs, monoMs, nextExtraMs) < 0) {
@@ -158,7 +163,7 @@ function releaseGate(db: DrizzleDatabase, gate: LeverGate, wallMs: number, monoM
   gate.busy = false;
 }
 
-function stampLever(db: DrizzleDatabase, evict = false): Effect.Effect<void> {
+function stampLever(db: SyncDb.SqlDatabase, evict = false): Effect.Effect<void> {
   return readClockMillis.pipe(
     Effect.tap(({ wallMs, monoMs }) =>
       Effect.sync(() => {
@@ -173,7 +178,7 @@ function stampLever(db: DrizzleDatabase, evict = false): Effect.Effect<void> {
 }
 
 /** Milliseconds remaining before the next Lever request on this database, if busy or within 1 s. */
-export function leverWaitMillis(db: DrizzleDatabase, nowMs: number): number {
+export function leverWaitMillis(db: SyncDb.SqlDatabase, nowMs: number): number {
   return leverGateFor(db).busy ? leverIntervalMs : leverCooldownMillis(db, nowMs);
 }
 
@@ -233,7 +238,7 @@ function waitForGate(
 }
 
 function withLeverGate<A, E, R>(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   budget: BoardReadBudget | undefined,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<
@@ -306,7 +311,7 @@ function withLeverGate<A, E, R>(
 
 /** Serializes Lever reads per database with a 1 s cadence while bounding gate wait by `budget`. */
 export function pacedBoardReadIfBudget<A, E, R>(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   provider: string,
   budget: BoardReadBudget,
   effect: Effect.Effect<A, E, R>,
@@ -329,7 +334,7 @@ export function pacedBoardReadIfBudget<A, E, R>(
 
 /** Runs a board read directly for non-Lever providers or behind the per-DB 1 s Lever gate. */
 export function pacedBoardRead<A, E, R>(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   provider: string,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
@@ -346,16 +351,22 @@ export function pacedBoardRead<A, E, R>(
 }
 
 /** Upserts the latest hiring summary for one board in this organization, ignoring stale writes. */
-export function saveBoardSummary(db: DrizzleDatabase, row: BoardSummaryRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
-  return db
-    .insert(jobsBoardSummaries)
-    .values(row)
-    .onConflictDoUpdate({
-      target: [jobsBoardSummaries.organizationId, jobsBoardSummaries.id],
-      set: fields,
-      setWhere: lte(jobsBoardSummaries.checkedAt, row.checkedAt),
-    })
-    .returning()
-    .pipe(Effect.map((rows) => rows[0] ?? null));
+export function saveBoardSummary(db: SyncDb.SqlDatabase, row: BoardSummaryRow) {
+  return Sql.upsert(
+    db,
+    'jobs_board_summaries',
+    Rows.decodeBoardSummaryRow,
+    Rows.encodeBoardSummaryRow(row),
+    [],
+    'WHERE jobs_board_summaries.checked_at <= excluded.checked_at',
+  ).pipe(Effect.map((rows) => rows[0] ?? null));
+}
+
+export function readBoardSummaries(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeBoardSummaryRow,
+    'SELECT * FROM jobs_board_summaries WHERE organization_id = ?',
+    [organizationId],
+  );
 }

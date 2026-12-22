@@ -1,9 +1,9 @@
-import { matches } from '@repo/sync/contract/fields';
+import * as Fields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import type { JobDeclaration, PayloadFields } from '@repo/sync/contract/job';
-import { hasNewerJob, insertJob } from '@repo/sync/repo/jobs';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Jobs2 from '@repo/sync/repo/jobs';
+import * as Database2 from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { transactionSafe } from '@repo/sync/service/transaction-safe';
 import { JobPayloadMismatch } from '@repo/sync/types/job-payload-mismatch';
 import type { Change } from '@repo/sync/types/protocol';
@@ -20,7 +20,7 @@ export type JobContext = {
    * their sync groups gets a delta. The job ID makes a retry commit once.
    */
   readonly commit: (
-    write: (db: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>,
+    write: (db: SqlDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>,
   ) => Effect.Effect<number, unknown>;
 };
 
@@ -54,7 +54,7 @@ export function defineJob<const Name extends string, const F extends PayloadFiel
     encode: (payload) => payload,
     execute: (payload, context) =>
       Effect.gen(function* () {
-        if (!matches(declaration.payload, payload)) {
+        if (!Fields.matches(declaration.payload, payload)) {
           return yield* new JobPayloadMismatch({
             job: declaration.name,
             reason: `The payload of the job ${declaration.name} does not match its declaration. Check what enqueued it.`,
@@ -82,7 +82,7 @@ export class Outbox extends Context.Service<
   {
     readonly [transactionSafe]: true;
     readonly enqueue: <Payload, R>(
-      db: DrizzleDatabase,
+      db: SqlDatabase,
       job: Job<Payload, R>,
       payload: Payload,
       options: JobOptions,
@@ -96,7 +96,7 @@ export const OutboxLive = Layer.succeed(Outbox)({
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       const wait = options.delay === undefined ? 0 : Duration.toMillis(options.delay);
-      yield* insertJob(
+      yield* Jobs2.insertJob(
         db,
         {
           id: options.id,
@@ -117,8 +117,8 @@ export function hasNewerOutboxJob(
   afterJobId: string,
   match: (payload: unknown) => boolean,
 ) {
-  return Database.pipe(
-    Effect.flatMap((db) => hasNewerJob(db, organizationId, name, afterJobId, match)),
+  return Database2.Database.pipe(
+    Effect.flatMap((db) => Jobs2.hasNewerJob(db, organizationId, name, afterJobId, match)),
   );
 }
 

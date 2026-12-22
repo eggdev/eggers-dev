@@ -1,3 +1,4 @@
+import { Option } from 'effect';
 /**
  * GitHub Actions workflows in .github/workflows/. GitHub resolves a
  * `steps.<id>` or `needs.<id>` reference that names no step or job to an empty
@@ -9,15 +10,17 @@
 const folder = '.github/workflows';
 
 type Step = { id?: unknown; uses?: unknown };
-type Job = { needs?: unknown; steps?: Array<Step>; uses?: unknown };
+type Job = { needs?: unknown; steps?: Step[]; uses?: unknown };
 type Workflow = { on?: unknown; permissions?: unknown; jobs?: Record<string, Job> };
 
 /** The expressions in a parsed YAML value: each `${{ … }}`, and each `if:` value, which may omit the braces. */
-function expressions(value: unknown, key = ''): Array<string> {
+function expressions(value: unknown, key = ''): string[] {
   if (typeof value === 'string') {
     return key === 'if' && !value.includes('${{')
       ? [value]
-      : [...value.matchAll(/\$\{\{([\s\S]*?)\}\}/gu)].map((match) => match[1]);
+      : [...value.matchAll(/\$\{\{([\s\S]*?)\}\}/gu)].map((match) =>
+          Option.getOrThrow(Option.fromUndefinedOr(match[1])),
+        );
   }
   if (Array.isArray(value)) {
     return value.flatMap((item) => expressions(item));
@@ -29,11 +32,11 @@ function expressions(value: unknown, key = ''): Array<string> {
 }
 
 /** Each distinct `<context>.<id>` at the start of a property path, as [reference, id]. */
-const references = (texts: Array<string>, context: string) => [
+const references = (texts: string[], context: string) => [
   ...new Map(
     texts.flatMap((text) =>
       [...text.matchAll(new RegExp(`(?<![\\w.-])${context}\\.([A-Za-z_][\\w-]*)`, 'gu'))].map(
-        (match) => [match[0], match[1]] as const,
+        (match) => [match[0], Option.getOrThrow(Option.fromUndefinedOr(match[1]))] as const,
       ),
     ),
   ),
@@ -55,21 +58,21 @@ function isPinned(uses: string): boolean {
 }
 
 function pinError(file: string, job: string, uses: string): string {
-  const [path, tag = '<tag>'] = uses.split('@');
+  const [path = '', tag = '<tag>'] = uses.split('@');
   const repository = path.split('/').slice(0, 2).join('/');
   return uses.startsWith('docker://')
     ? `${file}: job \`${job}\` uses \`${uses}\`. Pin the image to its digest: \`<image>@sha256:<digest>\`.`
     : `${file}: job \`${job}\` uses \`${uses}\`. Pin a full commit SHA with the tag in a comment: \`${path}@<sha> # ${tag}\`. \`gh api repos/${repository}/git/ref/tags/${tag}\` prints the SHA, and an annotated tag needs \`gh api repos/${repository}/git/tags/<object sha>\` too.`;
 }
 
-function names(value: unknown): Array<string> {
+function names(value: unknown): string[] {
   if (typeof value === 'string') {
     return [value];
   }
   return Array.isArray(value) ? value.map(String) : [];
 }
 
-function triggers(on: unknown): Array<string> {
+function triggers(on: unknown): string[] {
   if (typeof on === 'string') {
     return [on];
   }
@@ -79,8 +82,8 @@ function triggers(on: unknown): Array<string> {
   return on ? Object.keys(on) : [];
 }
 
-export function findWorkflowErrors(file: string, source: string): Array<string> {
-  const errors: Array<string> = [];
+export function findWorkflowErrors(file: string, source: string): string[] {
+  const errors: string[] = [];
   let workflow: Workflow;
   try {
     workflow = Bun.YAML.parse(source) as Workflow;
@@ -136,8 +139,8 @@ export function findWorkflowErrors(file: string, source: string): Array<string> 
   return errors;
 }
 
-export async function checkWorkflows(root: string): Promise<Array<string>> {
-  const errors: Array<string> = [];
+export async function checkWorkflows(root: string): Promise<string[]> {
+  const errors: string[] = [];
   const found = await Array.fromAsync(
     new Bun.Glob('*.{yml,yaml}').scan({ cwd: `${root}/${folder}` }),
   ).catch(() => []);

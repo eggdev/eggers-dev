@@ -1,45 +1,28 @@
 import { Owner } from '@repo/identity/service/owner';
-import { directoryIndexLimits, indexDirectoryBoardsJob } from '@repo/jobs/contract/board-index';
+import * as BoardIndex from '@repo/jobs/contract/board-index';
 import type { BoardIndexProblem } from '@repo/jobs/contract/board-index';
-import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
-import {
-  blankBoardIndexRow,
-  boardIndexChange,
-  boardIndexCounts,
-  dedupeActiveOpenings,
-  enabledBoardIndexOrganizations,
-  findBoardIndex,
-  refreshBoardIndex,
-  replaceBoardOpenings,
-  saveBoardIndex,
-} from '@repo/jobs/repo/board-openings';
-import type { BoardIndexRow } from '@repo/jobs/repo/board-openings-schema';
-import {
-  boardSummaryChange,
-  boardSummaryToRow,
-  nextBoardReadMillis,
-  pacedBoardRead,
-  saveBoardSummary,
-} from '@repo/jobs/repo/board-summaries';
-import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardSummariesModule from '@repo/jobs/repo/board-summaries';
+import type { BoardIndexRow } from '@repo/jobs/repo/rows-boards';
+import * as DirectoryBoardsModule from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
-import { JobBoards } from '@repo/jobs/service/job-boards';
+import * as JobBoardsModule from '@repo/jobs/service/job-boards';
 import type { PostingHead } from '@repo/jobs/service/postings';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as Jobs from '@repo/sync/service/jobs';
 import type { Job } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
-import { Cause, Clock, Config, Effect } from 'effect';
+import { Cause, Clock, Config, Effect, Result } from 'effect';
 
-const dayMs = directoryIndexLimits.cycleHours * 60 * 60 * 1000;
+const dayMs = BoardIndex.directoryIndexLimits.cycleHours * 60 * 60 * 1000;
 const doneCursor = '~done';
 const now = Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis)));
 
 const nextBatchTarget: Job<{ readonly force?: boolean | null }, never> = {
-  name: indexDirectoryBoardsJob.name,
+  name: BoardIndex.indexDirectoryBoardsJob.name,
   encode: (payload) => payload,
   execute: () => Effect.void,
 };
@@ -59,16 +42,16 @@ function politely<A, E, R>(
   ).pipe(Effect.map(([a, b]) => [...a, ...b]));
 }
 
-function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, commitKey: string) {
+function readOneDirectoryBoard(item: DirectoryBoard) {
   return Effect.gen(function* () {
-    const db = yield* Database;
-    const boards = yield* JobBoards;
-    const heads: Array<PostingHead> = [];
-    const { at, read } = yield* pacedBoardRead(
+    const db = yield* DatabaseModule.Database;
+    const boards = yield* JobBoardsModule.JobBoards;
+    const heads: PostingHead[] = [];
+    const { at, read } = yield* BoardSummariesModule.pacedBoardRead(
       db,
       item.board.provider,
       Effect.gen(function* () {
-        const readAt = new Date(yield* nextBoardReadMillis(db));
+        const readAt = new Date(yield* BoardSummariesModule.nextBoardReadMillis(db));
         // Indexer skips full HTML body decoding by rejecting every posting in the `keep` callback.
         const outcome = yield* boards
           .readBoard(item.board, (head) => {
@@ -79,46 +62,19 @@ function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, com
         return { at: readAt, read: outcome };
       }),
     );
-    if (read._tag === 'Failure') {
-      return false;
+    if (Result.isFailure(read)) {
+      return null;
     }
-    const boardUrl = boardUrlOf(item.board);
-    const activeHeads = dedupeActiveOpenings(heads, at.getTime());
-    const summary = summarizeOpenings(
-      boardSummaryKeyOf(item.board),
+    const boardUrl = Boards.boardUrlOf(item.board);
+    const activeHeads = BoardOpenings.dedupeActiveOpenings(heads, at.getTime());
+    const summary = BoardSummaries.summarizeOpenings(
+      BoardSummaries.boardSummaryKeyOf(item.board),
       boardUrl,
       activeHeads,
       at.toISOString(),
       at.getTime(),
     );
-    yield* commitAsSystem(organizationId, commitKey, (tx) =>
-      Effect.gen(function* () {
-        const savedSummary = yield* saveBoardSummary(
-          tx,
-          boardSummaryToRow(summary, organizationId),
-        );
-        if (!savedSummary) {
-          return [];
-        }
-        yield* replaceBoardOpenings(tx, {
-          organizationId,
-          board: item.board,
-          boardUrl,
-          companyName: item.company,
-          openings: activeHeads,
-          checkedAt: at,
-          now: at.getTime(),
-        });
-        const changes: Array<Change> = [boardSummaryChange(savedSummary)];
-        const refreshedAt = new Date(Math.max(yield* Clock.currentTimeMillis, at.getTime()));
-        const indexChange = yield* refreshBoardIndex(tx, organizationId, refreshedAt);
-        if (indexChange) {
-          changes.push(indexChange);
-        }
-        return changes;
-      }),
-    );
-    return true;
+    return { item, at, boardUrl, activeHeads, summary };
   });
 }
 
@@ -129,9 +85,9 @@ function settleIdleRun(
   totalBoards: number,
   at: Date,
 ) {
-  return commitAsSystem(organizationId, `jobs/index-dir:${runId}:settle`, (tx) =>
+  return Publication.commitAsSystem(organizationId, `jobs/index-dir:${runId}:settle`, (tx) =>
     Effect.gen(function* () {
-      const current = yield* findBoardIndex(tx, organizationId);
+      const current = yield* BoardOpenings.findBoardIndex(tx, organizationId);
       if (
         !current ||
         !current.running ||
@@ -140,8 +96,8 @@ function settleIdleRun(
       ) {
         return [];
       }
-      const counts = yield* boardIndexCounts(tx, organizationId, at.getTime());
-      const saved = yield* saveBoardIndex(tx, {
+      const counts = yield* BoardOpenings.boardIndexCounts(tx, organizationId, at.getTime());
+      const saved = yield* BoardOpenings.saveBoardIndex(tx, {
         ...current,
         running: false,
         indexedBoards: counts.indexedBoards,
@@ -150,25 +106,8 @@ function settleIdleRun(
         sweOpenings: counts.sweOpenings,
         updatedAt: at,
       });
-      return [boardIndexChange(saved)];
+      return [BoardOpenings.boardIndexChange(saved)];
     }),
-  );
-}
-
-function countsDiffer(
-  existing: BoardIndexRow,
-  counts: {
-    readonly indexedBoards: number;
-    readonly totalOpenings: number;
-    readonly sweOpenings: number;
-  },
-  totalBoards: number,
-) {
-  return (
-    existing.indexedBoards !== counts.indexedBoards ||
-    existing.totalOpenings !== counts.totalOpenings ||
-    existing.sweOpenings !== counts.sweOpenings ||
-    existing.totalBoards !== totalBoards
   );
 }
 
@@ -182,67 +121,85 @@ function commitBatchState(params: {
   readonly done: boolean;
   readonly cycleStartedAt: Date;
   readonly problem: BoardIndexProblem;
+  readonly reads: ReadonlyArray<
+    NonNullable<Effect.Success<ReturnType<typeof readOneDirectoryBoard>>>
+  >;
 }) {
-  return commitAsSystem(params.organizationId, `jobs/index-dir:${params.runId}:state`, (tx) =>
-    Effect.gen(function* () {
-      const existing = yield* findBoardIndex(tx, params.organizationId);
-      if (existing && !existing.enabled) {
-        return [];
-      }
-      const afterAt = yield* now;
-      const counts = yield* boardIndexCounts(tx, params.organizationId, afterAt.getTime());
-      const currentCursor = existing ? existing.cursor : null;
-      const currentCycleMs = existing?.cycleStartedAt ? existing.cycleStartedAt.getTime() : null;
-      const matchesPredecessor =
-        currentCursor === params.expectedCursor &&
-        currentCycleMs === params.expectedCycleStartedAtMs;
-
-      if (!matchesPredecessor) {
-        if (!existing || !countsDiffer(existing, counts, params.totalBoards)) {
+  return Publication.commitAsSystem(
+    params.organizationId,
+    `jobs/index-dir:${params.runId}:state`,
+    (tx) =>
+      Effect.gen(function* () {
+        const existing = yield* BoardOpenings.findBoardIndex(tx, params.organizationId);
+        if (existing && !existing.enabled) {
           return [];
         }
-        const refreshed = yield* saveBoardIndex(tx, {
-          ...existing,
+        const currentCursor = existing ? existing.cursor : null;
+        const currentCycleMs = existing?.cycleStartedAt?.getTime() ?? null;
+        if (
+          currentCursor !== params.expectedCursor ||
+          currentCycleMs !== params.expectedCycleStartedAtMs
+        ) {
+          return [];
+        }
+        const changes: Change[] = [];
+        for (const { item, at, boardUrl, activeHeads, summary } of params.reads) {
+          const saved = yield* BoardSummariesModule.saveBoardSummary(
+            tx,
+            BoardSummariesModule.boardSummaryToRow(summary, params.organizationId),
+          );
+          if (saved) {
+            yield* BoardOpenings.replaceBoardOpenings(tx, {
+              organizationId: params.organizationId,
+              board: item.board,
+              boardUrl,
+              companyName: item.company,
+              openings: activeHeads,
+              checkedAt: at,
+              now: at.getTime(),
+            });
+            changes.push(BoardSummariesModule.boardSummaryChange(saved));
+          }
+        }
+        const afterAt = yield* now;
+        const counts = yield* BoardOpenings.boardIndexCounts(
+          tx,
+          params.organizationId,
+          afterAt.getTime(),
+        );
+
+        const outbox = yield* Jobs.Outbox;
+        const current =
+          existing ??
+          BoardOpenings.blankBoardIndexRow(params.organizationId, params.totalBoards, afterAt);
+        const saved = yield* BoardOpenings.saveBoardIndex(tx, {
+          ...current,
+          running: !params.done,
+          cursor: params.done ? doneCursor : (params.lastKey ?? ''),
           indexedBoards: counts.indexedBoards,
           totalBoards: params.totalBoards,
           totalOpenings: counts.totalOpenings,
           sweOpenings: counts.sweOpenings,
+          lastRunAt: afterAt,
+          cycleStartedAt: params.cycleStartedAt,
+          cycleFinishedAt: params.done ? afterAt : null,
+          problem: params.problem,
           updatedAt: afterAt,
         });
-        return [boardIndexChange(refreshed)];
-      }
-
-      const outbox = yield* Outbox;
-      const current =
-        existing ?? blankBoardIndexRow(params.organizationId, params.totalBoards, afterAt);
-      const saved = yield* saveBoardIndex(tx, {
-        ...current,
-        running: !params.done,
-        cursor: params.done ? doneCursor : (params.lastKey ?? ''),
-        indexedBoards: counts.indexedBoards,
-        totalBoards: params.totalBoards,
-        totalOpenings: counts.totalOpenings,
-        sweOpenings: counts.sweOpenings,
-        lastRunAt: afterAt,
-        cycleStartedAt: params.cycleStartedAt,
-        cycleFinishedAt: params.done ? afterAt : null,
-        problem: params.problem,
-        updatedAt: afterAt,
-      });
-      if (!params.done && params.lastKey) {
-        yield* outbox.enqueue(
-          tx,
-          nextBatchTarget,
-          { force: false },
-          {
-            id: `jobs/index-directory:${params.organizationId}:${params.cycleStartedAt.getTime()}:${params.lastKey}`,
-            organizationId: params.organizationId,
-            delay: `${directoryIndexLimits.batchDelaySeconds} seconds`,
-          },
-        );
-      }
-      return [boardIndexChange(saved)];
-    }),
+        if (!params.done && params.lastKey) {
+          yield* outbox.enqueue(
+            tx,
+            nextBatchTarget,
+            { force: false },
+            {
+              id: `jobs/index-directory:${params.organizationId}:${params.cycleStartedAt.getTime()}:${params.lastKey}`,
+              organizationId: params.organizationId,
+              delay: `${BoardIndex.directoryIndexLimits.batchDelaySeconds} seconds`,
+            },
+          );
+        }
+        return [...changes, BoardOpenings.boardIndexChange(saved)];
+      }),
   );
 }
 
@@ -269,44 +226,12 @@ function nextCycleStartMs(
     : Math.max(at.getTime(), expectedCycleStartedAtMs + 1);
 }
 
-function ensureStartedIndex(
-  db: DrizzleDatabase,
-  organizationId: string,
-  runId: string,
-  totalBoards: number,
-  at: Date,
-) {
-  return Effect.gen(function* () {
-    yield* commitAsSystem(organizationId, `jobs/index-dir:${runId}:init`, (tx) =>
-      Effect.gen(function* () {
-        const existing = yield* findBoardIndex(tx, organizationId);
-        if (existing) {
-          return [];
-        }
-        const counts = yield* boardIndexCounts(tx, organizationId, at.getTime());
-        const saved = yield* saveBoardIndex(tx, {
-          ...blankBoardIndexRow(organizationId, totalBoards, at),
-          running: true,
-          indexedBoards: counts.indexedBoards,
-          totalOpenings: counts.totalOpenings,
-          sweOpenings: counts.sweOpenings,
-          cycleStartedAt: at,
-        });
-        return [boardIndexChange(saved)];
-      }),
-    );
-    return yield* findBoardIndex(db, organizationId);
-  });
-}
-
 function indexOrganization(organizationId: string, force: boolean, runId: string) {
   return Effect.gen(function* () {
-    const db = yield* Database;
-    const directory = yield* DirectoryBoards;
+    const db = yield* DatabaseModule.Database;
+    const directory = yield* DirectoryBoardsModule.DirectoryBoards;
     const at = yield* now;
-    const initial = yield* findBoardIndex(db, organizationId);
-    const stored =
-      initial ?? (yield* ensureStartedIndex(db, organizationId, runId, directory.length, at));
+    const stored = yield* BoardOpenings.findBoardIndex(db, organizationId);
     if (stored && !stored.enabled) {
       return;
     }
@@ -327,15 +252,13 @@ function indexOrganization(organizationId: string, force: boolean, runId: string
     const cycleStartedAt = new Date(nextCycleStartMs(cycleDue, at, expectedCycleStartedAtMs));
     const batch = directory
       .filter((item) => item.key > effectiveCursor)
-      .slice(0, directoryIndexLimits.boardsPerRun);
+      .slice(0, BoardIndex.directoryIndexLimits.boardsPerRun);
 
-    const outcomes = yield* politely(batch, (item) =>
-      readOneDirectoryBoard(organizationId, item, `jobs/index-dir:${runId}:${item.key}`),
-    );
-    const okCount = outcomes.filter(Boolean).length;
+    const outcomes = yield* politely(batch, readOneDirectoryBoard);
+    const reads = outcomes.filter((read) => read !== null);
     const last = batch.at(-1);
     const done = !last || directory.every((item) => item.key <= last.key);
-    const problem: BoardIndexProblem = batch.length > 0 && okCount === 0 ? 'no-answer' : '';
+    const problem: BoardIndexProblem = batch.length > 0 && reads.length === 0 ? 'no-answer' : '';
 
     yield* commitBatchState({
       organizationId,
@@ -347,6 +270,7 @@ function indexOrganization(organizationId: string, force: boolean, runId: string
       done,
       cycleStartedAt,
       problem,
+      reads,
     });
   });
 }
@@ -356,8 +280,8 @@ function targetOrganizations(organizationId: string | null) {
     if (organizationId !== null) {
       return [organizationId];
     }
-    const db = yield* Database;
-    const ids = new Set(yield* enabledBoardIndexOrganizations(db));
+    const db = yield* DatabaseModule.Database;
+    const ids = new Set(yield* BoardOpenings.enabledBoardIndexOrganizations(db));
     const nodeEnv = yield* Config.String('NODE_ENV').pipe(Config.withDefault('development'));
     if (nodeEnv === 'production') {
       ids.add(yield* (yield* Owner).organizationOf({}));
@@ -370,8 +294,8 @@ function targetOrganizations(organizationId: string | null) {
  * Indexes all supported directory ATS boards politely (40/batch) without requiring `titleWords`
  * and without writing candidate rows into `jobs_jobs`. Automatically seeds in production.
  */
-export const indexDirectoryBoards = defineJob(
-  indexDirectoryBoardsJob,
+export const indexDirectoryBoards = Jobs.defineJob(
+  BoardIndex.indexDirectoryBoardsJob,
   ({ force }, { jobId, organizationId }) =>
     Effect.gen(function* () {
       for (const orgId of yield* targetOrganizations(organizationId)) {
@@ -387,8 +311,8 @@ export const indexDirectoryBoards = defineJob(
 );
 
 /** Periodic fallback tick every 10 minutes to start daily refreshes or recover paused cycles. */
-export const indexDirectoryOften = defineSchedule('jobs/index-directory', {
-  every: `${(24 * 60) / directoryIndexLimits.runsPerDay} minutes`,
+export const indexDirectoryOften = Jobs.defineSchedule('jobs/index-directory', {
+  every: `${(24 * 60) / BoardIndex.directoryIndexLimits.runsPerDay} minutes`,
   job: indexDirectoryBoards,
   payload: {},
 });

@@ -1,20 +1,22 @@
 /**
  * companies-table: Expand org rows inline on the Companies data table to inspect nested jobs,
  * filter by software roles or company size, sort headings, save jobs, and toggle Watch inline.
- * Contract: docs/contributing/architecture/job-sources.md#the-company-list
+ * Contract: WatchedCompany, BoardIndex, jobs/add-company, jobs/remove-company
  * Entry: Companies in the Studio sidebar or phone tab bar (/studio/companies).
  * Isolation and cleanup: a fresh dev organization. Board responses are fixed at the HTTP boundary.
  */
 import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
-import { companiesOf } from '@repo/jobs/contract/companies';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
 
-const companies = companiesOf(readFileSync('packages/jobs/contract/companies.txt', 'utf-8'));
+const companies = Companies.companiesOf(
+  readFileSync('packages/jobs/contract/companies.txt', 'utf-8'),
+);
 const selected = companies.find(
   (company) =>
     company.status === 'board' && company.provider === 'ashby' && company.domain && company.careers,
@@ -23,7 +25,7 @@ if (selected?.status !== 'board') {
   throw new Error('The table journey needs a company with a readable board.');
 }
 const employer = selected;
-const boardUrl = boardUrlOf({
+const boardUrl = Boards.boardUrlOf({
   provider: employer.provider,
   name: employer.board,
   eu: false,
@@ -33,7 +35,7 @@ const adyen = companies.find((company) => company.name === 'Adyen');
 if (adyen?.status !== 'board') {
   throw new Error('The table journey needs Adyen with a readable board.');
 }
-const adyenBoardUrl = boardUrlOf({
+const adyenBoardUrl = Boards.boardUrlOf({
   provider: adyen.provider,
   name: adyen.board,
   eu: false,

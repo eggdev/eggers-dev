@@ -166,8 +166,8 @@ export function boardReadBudgetOf(budget: RunBudget): BoardReadBudget {
 
 export function timedDecideBatch(
   decision: DecisionModel['Service'],
-  states: ReadonlyArray<Readonly<Record<string, string>>>,
-  questions: Readonly<Record<string, DecisionQuestion>>,
+  states: ReadonlyArray<Readonly<globalThis.Record<string, string>>>,
+  questions: Readonly<globalThis.Record<string, DecisionQuestion>>,
   maxLen: number,
   budget: RunBudget | undefined,
 ) {

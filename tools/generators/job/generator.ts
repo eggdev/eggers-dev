@@ -2,20 +2,8 @@ import path from 'node:path';
 
 import type { Tree } from '@nx/devkit';
 import { generateFiles, names } from '@nx/devkit';
-import {
-  addToArray,
-  declaresConstant,
-  insertBeforeContract,
-  mergeNamedImport,
-} from '@tools/generators/shared/registry.ts';
-import {
-  addAppDependency,
-  addDependencies,
-  afterWrite,
-  ensureFile,
-  register,
-  versionOf,
-} from '@tools/generators/shared/workspace.ts';
+import * as RegistryTs from '@tools/generators/shared/registry.ts';
+import * as WorkspaceTs from '@tools/generators/shared/workspace.ts';
 
 export type JobOptions = { readonly package: string; readonly name: string };
 
@@ -50,17 +38,17 @@ export function addJob(tree: Tree, options: JobOptions) {
     throw new Error(`${directory}/jobs/${name.fileName}.ts already exists.`);
   }
   let source = tree.read(contractFile, 'utf-8') ?? '';
-  if (declaresConstant(source, `${name.propertyName}Job`)) {
+  if (RegistryTs.declaresConstant(source, `${name.propertyName}Job`)) {
     throw new Error(
       `${contractFile} already declares \`${name.propertyName}Job\`. Choose another name.`,
     );
   }
-  source = insertBeforeContract(
+  source = RegistryTs.insertBeforeContract(
     source,
     declarationOf(options.package, name.fileName, name.propertyName),
   );
-  source = mergeNamedImport(source, '@repo/sync/contract/job', ['job'], false);
-  source = addToArray(source, { property: 'jobs' }, `${name.propertyName}Job`);
+  source = RegistryTs.mergeNamedImport(source, '@repo/sync/contract/job', ['job'], false);
+  source = RegistryTs.addToArray(source, { property: 'jobs' }, `${name.propertyName}Job`);
   tree.write(contractFile, source);
   generateFiles(tree, path.join(import.meta.dirname, 'files'), directory, {
     ...name,
@@ -69,38 +57,38 @@ export function addJob(tree: Tree, options: JobOptions) {
   if (tree.exists(`${directory}/jobs/.gitkeep`)) {
     tree.delete(`${directory}/jobs/.gitkeep`);
   }
-  addDependencies(
+  WorkspaceTs.addDependencies(
     tree,
     directory,
-    { '@repo/sync': 'workspace:*', effect: versionOf(tree, 'effect') },
+    { '@repo/sync': 'workspace:*', effect: WorkspaceTs.versionOf(tree, 'effect') },
     ['../sync'],
   );
   const contract = `${names(options.package).propertyName}Contract`;
   const file = `${directory}/runtime/server.server.ts`;
-  ensureFile(
+  WorkspaceTs.ensureFile(
     tree,
     file,
     [
-      `import { ${contract} } from '@repo/${options.package}/contract/${options.package}';`,
-      "import { serverPackage } from '@repo/sync/service/server-package.server';",
+      `import * as Contract from '@repo/${options.package}/contract/${options.package}';`,
+      "import * as ServerPackage from '@repo/sync/service/server-package.server';",
       '',
       '/** The server half of this package. The server app lists it in `packages`. */',
-      `export const ${names(options.package).propertyName}Server = serverPackage(${contract}, { changes: [], jobs: [], routes: [] });`,
+      `export const ${names(options.package).propertyName}Server = ServerPackage.serverPackage(Contract.${contract}, { changes: [], jobs: [], routes: [] });`,
       '',
     ].join('\n'),
   );
-  register(
+  WorkspaceTs.register(
     tree,
     file,
     `import { ${name.propertyName} } from '@repo/${options.package}/jobs/${name.fileName}';`,
     { property: 'jobs' },
     name.propertyName,
   );
-  addAppDependency(tree, 'apps/api/package.json', `@repo/${options.package}`);
+  WorkspaceTs.addAppDependency(tree, 'apps/api/package.json', `@repo/${options.package}`);
 }
 
 /** Adds a job to a package, and returns the step that installs and formats the result. */
 export function jobGenerator(tree: Tree, options: JobOptions) {
   addJob(tree, options);
-  return afterWrite(tree, true);
+  return WorkspaceTs.afterWrite(tree, true);
 }

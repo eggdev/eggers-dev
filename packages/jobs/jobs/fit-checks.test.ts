@@ -4,18 +4,18 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
-import { checkModel, rateJobs, rateNewJobs, stoppedSummary } from '@repo/jobs/jobs/rate-job';
-import { ratingsSince, readFits } from '@repo/jobs/repo/fits';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -25,25 +25,25 @@ import { Effect } from 'effect';
  * the skill evidence and the typed gaps.
  */
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 10, 21, 12, 0, stamp++)).toISOString();
 
 /** Runs a command the way the sync server does: its server change inside a commit. */
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [rateJobs, rateNewJobs, checkModel];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const fits = Effect.gen(function* () {
-  return yield* readFits(yield* Database, org);
+  return yield* Fits.readFits(yield* Database2.Database, org);
 });
 
 /** An invented bank: one role, one project and two facts, F1 and F2 in the prompt. */
@@ -133,16 +133,16 @@ const parisStop = {
 };
 
 test('a job that fails a hard stop is Skip with its reason, and no model is called', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
       yield* setHardStops({ places: ['Oslo'] });
       yield* addOnSiteJob('j1');
       yield* runJobs;
-      const db = yield* Database;
-      return { fits: yield* fits, counted: yield* ratingsSince(db, org, new Date(0)) };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      const db = yield* Database2.Database;
+      return { fits: yield* fits, counted: yield* Fits.ratingsSince(db, org, new Date(0)) };
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(model.requests).toHaveLength(0);
   expect(result.fits[0]).toMatchObject({
@@ -150,7 +150,7 @@ test('a job that fails a hard stop is Skip with its reason, and no model is call
     state: 'rated',
     score: 1,
     recommendation: 'Skip',
-    summary: stoppedSummary,
+    summary: RateJob.stoppedSummary,
     stops: [parisStop],
     strengths: [],
     qualifications: [],
@@ -176,7 +176,7 @@ test('a hard stop needs no model and no fact: an asked rating stops even with th
       });
       yield* runJobs;
       return yield* fits;
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
   expect(result[0]).toMatchObject({
     state: 'rated',
@@ -191,7 +191,7 @@ test('a hard stop needs no model and no fact: an asked rating stops even with th
 });
 
 test('a job the stops let through is rated by the model, and "Rate again" checks the stops again', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(goodAnswer);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -204,7 +204,7 @@ test('a job the stops let through is rated by the model, and "Rate again" checks
       yield* act(rateJobServer, { id: 'j1', at: nextAt() });
       yield* runJobs;
       return { first, second: yield* fits };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(model.requests).toHaveLength(1);
   expect(result.first[0]).toMatchObject({ score: 7, stops: [] });
@@ -254,7 +254,7 @@ const gradedAnswer = {
 };
 
 test('a rating grades the required and preferred qualifications, caps the score at a missing required one, and shows the skill evidence', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(gradedAnswer);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -262,7 +262,7 @@ test('a rating grades the required and preferred qualifications, caps the score 
       yield* addTypedJob('j1', graded);
       yield* runJobs;
       return yield* fits;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   const question = model.requests[0]?.question ?? '';
   expect(question).toContain('- Required: 3+ years running queues in production');
@@ -302,7 +302,7 @@ test('a rating grades the required and preferred qualifications, caps the score 
 });
 
 test('the studio adds a missing title and a level apart as typed gaps before the model gaps', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(goodAnswer);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -319,7 +319,7 @@ test('the studio adds a missing title and a level apart as typed gaps before the
       });
       yield* runJobs;
       return yield* fits;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   const [fit] = result;
   expect(fit?.level).toBe('under');

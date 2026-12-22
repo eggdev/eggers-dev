@@ -1,0 +1,143 @@
+import * as Bank from '@repo/bank/service/bank-records';
+import { Actors } from '@repo/identity/service/actors';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Metadata from '@repo/jobs/contract/company-metadata';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Routes from '@repo/jobs/contract/query-routes';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as JobQuery from '@repo/jobs/repo/studio-jobs-query';
+import * as Companies from '@repo/jobs/service/query-companies.server';
+import * as Studio from '@repo/jobs/service/studio-jobs';
+import * as Query from '@repo/jobs/types/studio-query';
+import type { RouteDeclaration } from '@repo/sync/contract/route';
+import * as SyncDb from '@repo/sync/service/database';
+import * as RoutesModule from '@repo/sync/service/routes';
+import * as SessionEndedModule from '@repo/sync/types/session-ended';
+import { Cause, Effect } from 'effect';
+import { HttpServerResponse } from 'effect/http';
+
+const headers = { 'cache-control': 'private, no-store' };
+
+function ownerRoute<const Name extends string, A, E>(
+  route: RouteDeclaration<Name>,
+  query: (db: SyncDb.SqlDatabase, organizationId: string, url: URL) => Effect.Effect<A | null, E>,
+) {
+  return RoutesModule.defineRoute(route, (request) =>
+    Effect.gen(function* () {
+      const actors = yield* Actors;
+      const actor = yield* actors
+        .fromHeaders(request.headers)
+        .pipe(
+          Effect.catchCause((cause) =>
+            Cause.squash(cause) instanceof SessionEndedModule.SessionEnded
+              ? Effect.succeed(null)
+              : Effect.failCause(cause),
+          ),
+        );
+      if (!actor) {
+        return HttpServerResponse.jsonUnsafe(
+          { reason: 'Owner session required.' },
+          { status: 401, headers },
+        );
+      }
+      const db = yield* SyncDb.Database;
+      const body = yield* query(
+        db,
+        actor.organizationId,
+        new URL(request.url, 'http://studio.local'),
+      );
+      return body === null
+        ? HttpServerResponse.jsonUnsafe({ reason: 'Record not found.' }, { status: 404, headers })
+        : HttpServerResponse.jsonUnsafe(body, { headers });
+    }),
+  );
+}
+
+function idOf(url: URL) {
+  try {
+    return decodeURIComponent(url.pathname.split('/').at(-1) ?? '');
+  } catch {
+    return '';
+  }
+}
+
+function booleanOf(params: URLSearchParams, field: string) {
+  const value = params.get(field);
+  if (value === 'true' || value === '1') {
+    return true;
+  }
+  return value === 'false' || value === '0' ? false : undefined;
+}
+
+function pageOf(params: URLSearchParams) {
+  const limit = params.get('limit');
+  return { limit: limit ? Number(limit) : undefined, cursor: params.get('cursor') ?? undefined };
+}
+
+const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
+  JobQuery.queryJobs(db, org, {
+    ...pageOf(params),
+    stage: Applications.stages.find(
+      (stage) => stage.toLowerCase() === params.get('stage')?.toLowerCase(),
+    ),
+    excludeClosed: booleanOf(params, 'excludeClosed'),
+    q: params.get('q') ?? undefined,
+    recommendation: Jobs.recommendations.find(
+      (value) => value.toLowerCase() === params.get('recommendation')?.toLowerCase(),
+    ),
+    companyId: params.get('companyId') ?? undefined,
+    hasAlerts: booleanOf(params, 'hasAlerts'),
+    sort: Query.jobSorts.find((sort) => sort === params.get('sort')),
+  }),
+);
+
+const job = ownerRoute(Routes.queryJob, (db, org, url) => Studio.readStudioJob(db, org, idOf(url)));
+
+const applications = ownerRoute(Routes.queryApplications, (db, org, { searchParams: params }) =>
+  JobQuery.queryApplications(db, org, {
+    ...pageOf(params),
+    status: Query.applicationFilters.find(
+      (value) => value === (params.get('status') ?? params.get('stage'))?.toLowerCase(),
+    ),
+    sort: Query.jobSorts.find((value) => value === params.get('sort')),
+  }),
+);
+
+const companies = ownerRoute(Routes.queryCompanies, (db, org, { searchParams: params }) => {
+  const dir = params.get('dir');
+  return Companies.queryCompanies(db, org, {
+    ...pageOf(params),
+    q: params.get('q') ?? undefined,
+    watched: booleanOf(params, 'watched'),
+    sector: params.get('sector') ?? undefined,
+    size: Metadata.sizeBands.find((band) => band === params.get('size')),
+    hasOpenings: booleanOf(params, 'hasOpenings'),
+    sort: Query.companySorts.find((value) => value === params.get('sort')),
+    dir: dir === 'asc' || dir === 'desc' ? dir : undefined,
+  });
+});
+
+const company = ownerRoute(Routes.queryCompany, (db, org, url) =>
+  Companies.queryCompany(db, org, idOf(url), pageOf(url.searchParams)),
+);
+
+const generalResume = ownerRoute(Routes.queryGeneralResume, (db, org) =>
+  Effect.all({
+    resume: Studio.readStudioResume(db, org, Resume.generalResumeId),
+    bank: Bank.bankRecordsOf(db, org),
+  }).pipe(
+    Effect.map(({ resume, bank }) => ({
+      resume,
+      bank: {
+        roles: bank.roles.length,
+        projects: bank.projects.length,
+        facts: bank.facts.length,
+        technologies: bank.technologies.length,
+        education: bank.education.length,
+        certifications: bank.certifications.length,
+      },
+    })),
+  ),
+);
+
+export const studioQueryRoutes = [jobs, job, applications, companies, company, generalResume];

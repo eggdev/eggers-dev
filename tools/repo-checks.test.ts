@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { checkDependencyOverrides, duplicateKeys } from '@tools/check-dependency-overrides';
-import { checkWorkflows, findWorkflowErrors } from '@tools/check-workflows';
+import * as CheckDependencyOverrides from '@tools/check-dependency-overrides';
+import * as CheckWorkflows from '@tools/check-workflows';
 import { inRepo } from '@tools/testing/in-repo';
 
 test('workflows reject a step or job reference that names nothing, and accept real ones', () => {
@@ -33,7 +33,7 @@ jobs:
     steps:
       - run: echo "\${{ steps.version.outputs.tag }}"
 `;
-  expect(findWorkflowErrors('deploy.yml', workflow)).toEqual([
+  expect(CheckWorkflows.findWorkflowErrors('deploy.yml', workflow)).toEqual([
     'deploy.yml: job `build` reads `steps.versoin`. Give a step in this job `id: versoin`, or fix the name.',
     "deploy.yml: job `deploy` reads `needs.biuld`. Add `biuld` to the job's `needs`, or fix the name.",
     'deploy.yml: job `ship` needs `test`, which is not a job.',
@@ -49,13 +49,13 @@ test('workflows need a permissions block and never use pull_request_target', asy
         '.github/workflows/ci.yml': 'on: [pull_request_target]\njobs: {}\n',
         '.github/workflows/ok.yaml': 'on: pull_request\npermissions: {}\njobs: {}\n',
       },
-      checkWorkflows,
+      CheckWorkflows.checkWorkflows,
     ),
   ).toEqual([
     '.github/workflows/ci.yml: add a top-level `permissions` block. Start from `contents: read` and grant more per job.',
     ".github/workflows/ci.yml: `pull_request_target` runs fork code with the base repository's secrets. Use `pull_request`.",
   ]);
-  expect(await inRepo({ 'README.md': '' }, checkWorkflows)).toEqual([]);
+  expect(await inRepo({ 'README.md': '' }, CheckWorkflows.checkWorkflows)).toEqual([]);
 });
 
 test('each override needs an entry with a reason, and an entry for a removed override is stale', async () => {
@@ -80,7 +80,7 @@ test('each override needs an entry with a reason, and an entry for a removed ove
           '  revisit: Never.',
         ].join('\n'),
       },
-      checkDependencyOverrides,
+      CheckDependencyOverrides.checkDependencyOverrides,
     ),
   ).toEqual([
     `package.json: \`overrides.undocumented\` has no entry in ${registry}. Add one with its reason and the event that removes it.`,
@@ -88,19 +88,22 @@ test('each override needs an entry with a reason, and an entry for a removed ove
     `${registry}: \`bare\` has no \`revisit\`. Add it.`,
     `${registry}: \`removed\` is not in package.json overrides. Delete the stale entry.`,
   ]);
-  expect(await inRepo({ 'package.json': '{"name":"x"}' }, checkDependencyOverrides)).toEqual([]);
+  expect(
+    await inRepo(
+      { 'package.json': '{"name":"x"}' },
+      CheckDependencyOverrides.checkDependencyOverrides,
+    ),
+  ).toEqual([]);
 });
 
 test('package.json rejects a repeated key at any depth', async () => {
-  expect(duplicateKeys('{"a":1,"b":{"x":[{"y":2,"y":"}"}],"x":0},"a":[]}')).toEqual([
-    'b.x[0].y',
-    'b.x',
-    'a',
-  ]);
+  expect(
+    CheckDependencyOverrides.duplicateKeys('{"a":1,"b":{"x":[{"y":2,"y":"}"}],"x":0},"a":[]}'),
+  ).toEqual(['b.x[0].y', 'b.x', 'a']);
   expect(
     await inRepo(
       { 'package.json': '{"overrides":{"esbuild":"1","esbuild":"2"}}' },
-      checkDependencyOverrides,
+      CheckDependencyOverrides.checkDependencyOverrides,
     ),
   ).toEqual([
     'package.json: `overrides.esbuild` repeats. JSON keeps only the last value. Delete one.',

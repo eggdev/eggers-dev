@@ -1,10 +1,6 @@
 import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
-import { confirmedNames } from '@repo/bank/contract/public';
-import {
-  latestFirst,
-  publicProjectsOf,
-  publicTechnologiesOf,
-} from '@repo/bank/contract/technology-rollup';
+import * as PublicBank from '@repo/bank/contract/public';
+import * as TechnologyRollup from '@repo/bank/contract/technology-rollup';
 
 /**
  * The technology summary of the public chat: the confirmed technologies of
@@ -61,23 +57,25 @@ export function publicTechnologySummaryOf(
   projects: ReadonlyArray<Project>,
   technologies: ReadonlyArray<ProjectTechnology>,
 ): PublicTechnologySummary {
-  const shown = publicProjectsOf(projects, roles);
+  const shown = TechnologyRollup.publicProjectsOf(projects, roles);
   const projectOf = new Map(shown.projects.map((project) => [project.id, project]));
-  const uses = publicTechnologiesOf(projects, roles, technologies).map((use): PublicTechnology => {
-    const latest = use.projectIds.flatMap((id) => {
-      const project = projectOf.get(id);
-      return project ? [project] : [];
-    });
-    const active = latest.filter((project) => project.active ?? false).length;
-    return {
-      key: use.key,
-      name: use.name,
-      count: use.count,
-      latest: latest.slice(0, Math.max(summaryLimits.latest, active)).map(summaryProject),
-    };
-  });
-  const namesOf = confirmedNames(technologies);
-  const latestProjects = latestFirst(shown.projects, shown.roles)
+  const uses = TechnologyRollup.publicTechnologiesOf(projects, roles, technologies).map(
+    (use): PublicTechnology => {
+      const latest = use.projectIds.flatMap((id) => {
+        const project = projectOf.get(id);
+        return project ? [project] : [];
+      });
+      const active = latest.filter((project) => project.active ?? false).length;
+      return {
+        key: use.key,
+        name: use.name,
+        count: use.count,
+        latest: latest.slice(0, Math.max(summaryLimits.latest, active)).map(summaryProject),
+      };
+    },
+  );
+  const namesOf = PublicBank.confirmedNames(technologies);
+  const latestProjects = TechnologyRollup.latestFirst(shown.projects, shown.roles)
     .map((project) => ({ ...summaryProject(project), technologies: namesOf(project.id) }))
     .filter((project) => project.technologies.length > 0)
     .slice(0, summaryLimits.latestProjects);

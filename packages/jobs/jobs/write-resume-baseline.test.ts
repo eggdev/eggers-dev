@@ -5,38 +5,44 @@ import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { editFactServer } from '@repo/bank/commands/edit-fact.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { generalResumeId } from '@repo/jobs/contract/resume';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 10, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `baseline-test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const seedBank = Effect.gen(function* () {
   yield* act(addRoleServer, {
@@ -70,7 +76,7 @@ const seedBank = Effect.gen(function* () {
 });
 
 test('targeted resume reuses verified general bullets with zero writer calls when all slots match', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const generalBullet1 = 'Architected LedgerCore invoicing generating $12K/mo recurring revenue.';
   const generalBullet2 =
     'Launched PayFlow billing generating $10K/mo recurring profit with 90% adoption.';
@@ -104,9 +110,13 @@ test('targeted resume reuses verified general bullets with zero writer calls whe
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
-      yield* act(writeResumeServer, { id: generalResumeId });
+      yield* act(writeResumeServer, { id: Resume.generalResumeId });
       yield* runJobs;
-      const general = yield* findResume(yield* Database, org, generalResumeId);
+      const general = yield* Resumes.findResume(
+        yield* Database2.Database,
+        org,
+        Resume.generalResumeId,
+      );
       yield* act(addJobServer, {
         id: 'j-reuse',
         url: '',
@@ -119,9 +129,9 @@ test('targeted resume reuses verified general bullets with zero writer calls whe
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j-reuse' });
       yield* runJobs;
-      const targeted = yield* findResume(yield* Database, org, 'j-reuse');
+      const targeted = yield* Resumes.findResume(yield* Database2.Database, org, 'j-reuse');
       return { general, targeted };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result.general?.state).toBe('ready');
   expect(result.targeted?.state).toBe('ready');
@@ -132,7 +142,7 @@ test('targeted resume reuses verified general bullets with zero writer calls whe
 });
 
 test('a targeted point rewrite that fails twice falls back to the verified general bullet instead of a raw refused fact', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const generalBullet1 = 'Architected LedgerCore invoicing generating $12K/mo recurring revenue.';
   const generalBullet2 =
     'Launched PayFlow billing generating $10K/mo recurring profit with 90% adoption.';
@@ -191,7 +201,7 @@ test('a targeted point rewrite that fails twice falls back to the verified gener
   const targeted = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
-      yield* act(writeResumeServer, { id: generalResumeId });
+      yield* act(writeResumeServer, { id: Resume.generalResumeId });
       yield* runJobs;
       yield* act(addJobServer, {
         id: 'j-fallback',
@@ -205,8 +215,8 @@ test('a targeted point rewrite that fails twice falls back to the verified gener
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j-fallback' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j-fallback');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j-fallback');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(targeted?.state).toBe('ready');
   // S1 and S2 reused verbatim; S3 fell back to clean generalBullet3 (no refusal, no raw fact text).
@@ -222,7 +232,7 @@ test('a targeted point rewrite that fails twice falls back to the verified gener
 });
 
 test('a general bullet whose underlying fact changed since general was saved is not reused', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const updatedFactText =
     'Launched PayFlow billing generating $15K/mo recurring profit with 92% adoption.';
   model.answer(
@@ -263,7 +273,7 @@ test('a general bullet whose underlying fact changed since general was saved is 
   const targeted = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
-      yield* act(writeResumeServer, { id: generalResumeId });
+      yield* act(writeResumeServer, { id: Resume.generalResumeId });
       yield* runJobs;
       yield* act(editFactServer, { id: 'f-rev', text: updatedFactText });
       yield* act(addJobServer, {
@@ -278,8 +288,8 @@ test('a general bullet whose underlying fact changed since general was saved is 
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j-stale' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j-stale');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j-stale');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(targeted?.lines[1]?.text).toBe(updatedFactText);
   expect(targeted?.lines[2]?.text).toBe(

@@ -1,12 +1,5 @@
 import type { ManifestChange } from '@repo/sync/contract/change-doors';
-import {
-  canBeMissing,
-  oneWay,
-  same,
-  split,
-  twoWay,
-  widens,
-} from '@repo/sync/contract/change-doors';
+import * as ChangeDoors from '@repo/sync/contract/change-doors';
 import type { ManifestJob, ManifestKind, ManifestRoute } from '@repo/sync/contract/manifest';
 
 /**
@@ -23,10 +16,10 @@ import type { ManifestJob, ManifestKind, ManifestRoute } from '@repo/sync/contra
 function fieldChanges(
   prefix: 'job-payload' | 'route-body',
   name: string,
-  before: Readonly<Record<string, ManifestKind>>,
-  after: Readonly<Record<string, ManifestKind>>,
-): Array<ManifestChange> {
-  const changes: Array<ManifestChange> = [];
+  before: Readonly<globalThis.Record<string, ManifestKind>>,
+  after: Readonly<globalThis.Record<string, ManifestKind>>,
+): ManifestChange[] {
+  const changes: ManifestChange[] = [];
   const fields = new Set([...Object.keys(before), ...Object.keys(after)]);
   for (const field of fields) {
     const old = before[field];
@@ -34,31 +27,31 @@ function fieldChanges(
     const id = `${name}.${field}`;
     if (old === undefined && next !== undefined) {
       changes.push(
-        canBeMissing(next)
-          ? twoWay(
+        ChangeDoors.canBeMissing(next)
+          ? ChangeDoors.twoWay(
               `${prefix}-added:${id}`,
               `${name} takes the optional ${field}, which a caller may leave out.`,
             )
-          : oneWay(
+          : ChangeDoors.oneWay(
               `${prefix}-added:${id}`,
               `${name} needs ${field}. A queued payload or a request that an installed build sends without it is refused.`,
             ),
       );
     } else if (old !== undefined && next === undefined) {
       changes.push(
-        oneWay(
+        ChangeDoors.oneWay(
           `${prefix}-removed:${id}`,
           `${name} stops taking ${field}. A queued payload that still holds it reads with the old shape.`,
         ),
       );
-    } else if (old !== undefined && next !== undefined && !same(old, next)) {
+    } else if (old !== undefined && next !== undefined && !ChangeDoors.same(old, next)) {
       changes.push(
-        widens(old, next)
-          ? twoWay(
+        ChangeDoors.widens(old, next)
+          ? ChangeDoors.twoWay(
               `${prefix}-widened:${id}`,
               `${name}.${field} takes each value that it took before, and more.`,
             )
-          : oneWay(
+          : ChangeDoors.oneWay(
               `${prefix}-changed:${id}`,
               `${name}.${field} takes fewer values. A queued payload or a request with another value is refused.`,
             ),
@@ -72,16 +65,18 @@ function fieldChanges(
 export function jobChanges(
   before: ReadonlyArray<ManifestJob>,
   after: ReadonlyArray<ManifestJob>,
-): Array<ManifestChange> {
-  const jobs = split(before, after);
+): ManifestChange[] {
+  const jobs = ChangeDoors.split(before, after);
   return [
     ...jobs.removed.map(({ name }) =>
-      oneWay(
+      ChangeDoors.oneWay(
         `job-removed:${name}`,
         `${name} is gone. A queued job of that name can no longer run.`,
       ),
     ),
-    ...jobs.added.map(({ name }) => twoWay(`job-added:${name}`, `${name} is a job of its own.`)),
+    ...jobs.added.map(({ name }) =>
+      ChangeDoors.twoWay(`job-added:${name}`, `${name} is a job of its own.`),
+    ),
     ...jobs.kept.flatMap(([old, next]) =>
       fieldChanges('job-payload', next.name, old.payload, next.payload),
     ),
@@ -93,13 +88,13 @@ function bodyChanges(
   name: string,
   before: ManifestRoute['body'],
   after: ManifestRoute['body'],
-): Array<ManifestChange> {
-  if (same(before, after)) {
+): ManifestChange[] {
+  if (ChangeDoors.same(before, after)) {
     return [];
   }
   if (before === 'none' && after !== 'none') {
     return [
-      oneWay(
+      ChangeDoors.oneWay(
         `route-body-changed:${name}`,
         `${name} reads a body now. A caller that sends no body fails.`,
       ),
@@ -107,7 +102,7 @@ function bodyChanges(
   }
   if (before !== 'none' && after === 'none') {
     return [
-      twoWay(
+      ChangeDoors.twoWay(
         `route-body-changed:${name}`,
         `${name} reads no body now, so a body that a caller sends is ignored.`,
       ),
@@ -120,12 +115,12 @@ function bodyChanges(
 }
 
 /** The changes of a route that stays: its method and path, its body, and what it says. */
-function keptRoute(old: ManifestRoute, next: ManifestRoute): Array<ManifestChange> {
+function keptRoute(old: ManifestRoute, next: ManifestRoute): ManifestChange[] {
   const { name } = next;
-  const changes: Array<ManifestChange> = [];
+  const changes: ManifestChange[] = [];
   if (old.method !== next.method || old.path !== next.path) {
     changes.push(
-      oneWay(
+      ChangeDoors.oneWay(
         `route-moved:${name}`,
         `${name} answers ${next.method} ${next.path}. A caller of the old method or path fails.`,
       ),
@@ -134,7 +129,10 @@ function keptRoute(old: ManifestRoute, next: ManifestRoute): Array<ManifestChang
   changes.push(...bodyChanges(name, old.body, next.body));
   if (old.says !== next.says) {
     changes.push(
-      twoWay(`route-described:${name}`, `${name} changes who calls it and why, in its words.`),
+      ChangeDoors.twoWay(
+        `route-described:${name}`,
+        `${name} changes who calls it and why, in its words.`,
+      ),
     );
   }
   return changes;
@@ -144,14 +142,17 @@ function keptRoute(old: ManifestRoute, next: ManifestRoute): Array<ManifestChang
 export function routeChanges(
   before: ReadonlyArray<ManifestRoute>,
   after: ReadonlyArray<ManifestRoute>,
-): Array<ManifestChange> {
-  const routes = split(before, after);
+): ManifestChange[] {
+  const routes = ChangeDoors.split(before, after);
   return [
     ...routes.removed.map(({ name }) =>
-      oneWay(`route-removed:${name}`, `${name} is gone. An outside system that calls it fails.`),
+      ChangeDoors.oneWay(
+        `route-removed:${name}`,
+        `${name} is gone. An outside system that calls it fails.`,
+      ),
     ),
     ...routes.added.map(({ name }) =>
-      twoWay(`route-added:${name}`, `${name} is a route of its own.`),
+      ChangeDoors.twoWay(`route-added:${name}`, `${name} is a route of its own.`),
     ),
     ...routes.kept.flatMap(([old, next]) => keptRoute(old, next)),
   ];

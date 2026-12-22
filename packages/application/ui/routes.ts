@@ -1,0 +1,70 @@
+import { Schema } from 'effect';
+import { Route } from 'effect/ui';
+
+const id = { id: Schema.String };
+const optionalString = Schema.optionalKey(Schema.String);
+
+/**
+ * Every route of Eggers.dev: the SSR public page at `/` and all 17 Studio
+ * screens across 5 destinations (Home, Jobs, Companies, Bank, Profile).
+ * Static paths precede parameterized paths so Route.union matches unambiguously.
+ */
+export const WebRoute = Route.union({
+  PublicPage: Route.make('/'),
+  Home: Route.make('/studio'),
+  JobAdd: Route.make('/studio/jobs/add'),
+  JobApplications: Route.make('/studio/jobs/applications'),
+  JobWatching: Route.make('/studio/jobs/watching'),
+  JobCompaniesAlias: Route.make('/studio/jobs/companies'),
+  Jobs: Route.make('/studio/jobs', {
+    search: { stage: optionalString, order: optionalString },
+  }),
+  Job: Route.make('/studio/jobs/:id', { params: id }),
+  Companies: Route.make('/studio/companies', { search: { view: optionalString } }),
+  Company: Route.make('/studio/companies/:id', { params: id }),
+  BankCredentials: Route.make('/studio/bank/credentials'),
+  BankImport: Route.make('/studio/bank/import', { search: { role: optionalString } }),
+  BankRole: Route.make('/studio/bank/role/:id', { params: id }),
+  BankProject: Route.make('/studio/bank/:id', { params: id }),
+  Bank: Route.make('/studio/bank'),
+  GeneralResume: Route.make('/studio/profile/resume'),
+  LinkedIn: Route.make('/studio/profile/linkedin'),
+  Profile: Route.make('/studio/profile'),
+  NotFound: Route.make('/*'),
+});
+
+export type WebRoute = typeof WebRoute.Type;
+
+export type StudioDestination = 'home' | 'jobs' | 'companies' | 'bank' | 'profile';
+
+const destinationByTag: Readonly<
+  globalThis.Partial<globalThis.Record<WebRoute['_tag'], StudioDestination>>
+> = {
+  Jobs: 'jobs',
+  Job: 'jobs',
+  JobAdd: 'jobs',
+  JobApplications: 'jobs',
+  JobWatching: 'jobs',
+  Companies: 'companies',
+  Company: 'companies',
+  JobCompaniesAlias: 'companies',
+  Bank: 'bank',
+  BankProject: 'bank',
+  BankRole: 'bank',
+  BankCredentials: 'bank',
+  BankImport: 'bank',
+  Profile: 'profile',
+  GeneralResume: 'profile',
+  LinkedIn: 'profile',
+};
+
+export function destinationOf(route: WebRoute): StudioDestination {
+  return destinationByTag[route._tag] ?? 'home';
+}
+
+export function redirect(route: WebRoute): WebRoute | undefined {
+  if (route._tag === 'JobCompaniesAlias') {
+    return WebRoute.Companies({});
+  }
+  return undefined;
+}

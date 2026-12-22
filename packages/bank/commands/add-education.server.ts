@@ -1,15 +1,15 @@
-import { datesProblem } from '@repo/bank/contract/checks';
-import { addEducation } from '@repo/bank/contract/credentials';
-import { educationChange, educationToRow, saveEducation } from '@repo/bank/repo/credentials';
+import * as Checks from '@repo/bank/contract/checks';
+import * as Credentials from '@repo/bank/contract/credentials';
+import * as CredentialRepo from '@repo/bank/repo/credentials';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
 /** Writes a new school. The server checks the months with the check that the studio runs. */
-export const addEducationServer = serverChange(addEducation, {
+export const addEducationServer = serverChange(Credentials.addEducation, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const dates = { start: input.start ?? '', end: input.end ?? '' };
-      const problem = datesProblem(dates);
+      const problem = Checks.datesProblem(dates);
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
@@ -26,7 +26,12 @@ export const addEducationServer = serverChange(addEducation, {
         updatedAt: now,
       };
       return [
-        educationChange(yield* saveEducation(db, educationToRow(school, actor.organizationId))),
+        CredentialRepo.educationChange(
+          yield* CredentialRepo.saveEducation(
+            db,
+            CredentialRepo.educationToRow(school, actor.organizationId),
+          ),
+        ),
       ];
     }),
 });

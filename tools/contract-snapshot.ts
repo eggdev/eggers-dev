@@ -29,6 +29,7 @@ const bodyOf = (manifest: Manifest) =>
     manifest.loads,
     manifest.jobs,
     manifest.routes,
+    manifest.workflows ?? [],
   ]);
 
 /**
@@ -41,7 +42,7 @@ export function snapshotProblems(
   committed: Snapshot | null,
   base: Manifest | null,
   changes: ReadonlyArray<ManifestChange>,
-): Array<Finding> {
+): Finding[] {
   if (!committed) {
     return [
       {
@@ -62,7 +63,7 @@ export function snapshotProblems(
       },
     ];
   }
-  if (!base || base.digest === manifest.digest) {
+  if (!base || (base.digest === manifest.digest && bodyOf(base) === bodyOf(manifest))) {
     return [];
   }
   const oneWay = changes.filter((change) => change.door === 'one-way');

@@ -1,11 +1,6 @@
-import { addRole } from '@repo/bank/contract/bank';
-import {
-  datesProblem,
-  notAWebsiteFor,
-  roleWebsiteOf,
-  roleWebsiteProblem,
-} from '@repo/bank/contract/checks';
-import { roleChange, roleToRow, saveRole } from '@repo/bank/repo/bank';
+import * as Bank from '@repo/bank/contract/bank';
+import * as Checks from '@repo/bank/contract/checks';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -16,20 +11,20 @@ import { Clock, Effect } from 'effect';
  * link. A repeat of the same run writes the same
  * role, since the pool stamped its ID.
  */
-export const addRoleServer = serverChange(addRole, {
+export const addRoleServer = serverChange(Bank.addRole, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const dates = { start: input.start ?? '', end: input.end ?? '' };
-      const problem = datesProblem(dates);
+      const problem = Checks.datesProblem(dates);
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
       const kind = input.kind ?? 'job';
       const typedWebsite = input.website ?? '';
-      const websiteProblem = roleWebsiteProblem(typedWebsite, kind);
-      const website = roleWebsiteOf(typedWebsite, kind);
+      const websiteProblem = Checks.roleWebsiteProblem(typedWebsite, kind);
+      const website = Checks.roleWebsiteOf(typedWebsite, kind);
       if (websiteProblem || website === undefined) {
-        return yield* refuse('invalid-value', websiteProblem ?? notAWebsiteFor(kind));
+        return yield* refuse('invalid-value', websiteProblem ?? Checks.notAWebsiteFor(kind));
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const role = {
@@ -47,6 +42,10 @@ export const addRoleServer = serverChange(addRole, {
         createdAt: now,
         updatedAt: now,
       };
-      return [roleChange(yield* saveRole(db, roleToRow(role, actor.organizationId)))];
+      return [
+        BankRepo.roleChange(
+          yield* BankRepo.saveRole(db, BankRepo.roleToRow(role, actor.organizationId)),
+        ),
+      ];
     }),
 });

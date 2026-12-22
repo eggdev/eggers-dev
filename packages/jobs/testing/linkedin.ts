@@ -2,19 +2,19 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { editLinkedInServer } from '@repo/jobs/commands/edit-linkedin.server';
 import { writeLinkedInServer } from '@repo/jobs/commands/write-linkedin.server';
-import { findLinkedIn } from '@repo/jobs/repo/linkedin';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { ModelNotConnected } from '@repo/model/testing/model';
+import * as Linkedin from '@repo/jobs/repo/linkedin';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { Effect } from 'effect';
 
-export const org = testActor.organizationId;
+export const org = Actor.testActor.organizationId;
 const at = '2026-12-10T12:00:00.000Z';
 export const headline = 'Platform Engineer';
 export const pitch = 'I build payment tools.';
@@ -33,15 +33,15 @@ export const copy = {
 
 export function act<R>(command: ServerChange<R>, input: object = {}) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, crypto.randomUUID(), (db) =>
-      command.run({ ...input, at }, { db, actor: testActor }),
+      command.run({ ...input, at }, { db, actor: Actor.testActor }),
     );
   });
 }
 
 export const read = Effect.gen(function* () {
-  return yield* findLinkedIn(yield* Database, org);
+  return yield* Linkedin.findLinkedIn(yield* Database2.Database, org);
 });
 export const write = act(writeLinkedInServer);
 export const edit = (section: string, text: string, roleId?: string) =>
@@ -64,4 +64,5 @@ export const seed = Effect.gen(function* () {
   yield* addFact('queue', 'queue', fact);
 });
 
-export const linkedInTest = (model = ModelNotConnected) => JobsTest(fakeBoards(), model);
+export const linkedInTest = (model = Model.ModelNotConnected) =>
+  Jobs.JobsTest(Jobs.fakeBoards(), model);

@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { isGroundedRoleProblem } from '@repo/jobs/contract/interview-prep-grounding';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import { topicStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 
 const naiveTokenize = (text: string): ReadonlyArray<string> =>
@@ -78,7 +78,13 @@ test('Round-64 approximate bounds, verbal comparators, colons, parens, and space
     ['Margin ≲−12% at Acme.', 'Margin ≲-12% at Acme.'],
   ] as const) {
     expect(hasNumberUnitMismatch(ok, [src])).toBe(false);
-    expect(hasPolarityOrDirectionConflict(ok, [src], topicStemsOf)).toBe(false);
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        ok,
+        [src],
+        PrepGroundingLex.topicStemsOf,
+      ),
+    ).toBe(false);
   }
 });
 
@@ -92,8 +98,14 @@ test('Round-64 universal exclusions with intervening adverbs, infinitives, and g
     'without any exceptions being made.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer public companies.', [src], tok)).toBe(true);
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer public companies.',
+          [src],
+          tok,
+        ),
+      ).toBe(true);
     }
   }
   for (const kept of [
@@ -102,10 +114,14 @@ test('Round-64 universal exclusions with intervening adverbs, infinitives, and g
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any time zone.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any case of emergency.',
   ]) {
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer early-stage companies.', [kept], tok)).toBe(
-        false,
-      );
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer early-stage companies.',
+          [kept],
+          tok,
+        ),
+      ).toBe(false);
     }
   }
 });
@@ -150,9 +166,9 @@ test('Round-64 mixed-punctuation operators, compound metric labels, and O(N) ext
       'Increase API throughput and track API latency.',
       `Increase API throughput and track API latency ${label}.`,
     ]) {
-      expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(true);
+      expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(true);
       expect(
-        isGroundedRoleProblem({
+        InterviewPrepGrounding.isGroundedRoleProblem({
           problem: 'Build reliable APIs.',
           evidence: claim,
           postingSources: ['Build reliable APIs.', src],

@@ -1,17 +1,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { appNames, isNativeApp, isWebApp, manifestOf } from '@tools/apps';
-import { coreProblems } from '@tools/journeys/core-rules';
-import {
-  coreWithout,
-  fieldOf,
-  headerOf,
-  isDataJourney,
-  journeyCommand,
-  journeys,
-  verificationFile,
-} from '@tools/journeys/journeys';
+import * as Catalog from '@repo/journeys/types/catalog';
+import * as Apps from '@tools/apps';
+import * as Journeys from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
 import ts from 'typescript';
 
@@ -24,20 +16,16 @@ import ts from 'typescript';
  *   a native app, and on web when it is a web app. See `tools/apps.ts`.
  * - A journey with no spec header: the `<id>: <goal>` line, `Contract:`,
  *   `Entry:` and `Isolation and cleanup:`.
- * - A journey that the verify config does not register as a flow, and a flow
- *   that runs a journey that does not exist.
- * - A journey with `Core: <name>` that breaks the core journey catalog: see
- *   `journeys/core-rules.ts`.
- * - A web journey that does not take `test` from `@repo/journeys/testing/test`,
- *   or that takes it from `@playwright/test` by name, as the default export or
- *   through a namespace. Each run must be measured against its budgets.
+ * - A verification flow that runs a journey that no longer exists.
+ * - A Contract reference absent from contract.json records, commands or loads.
+ * - A Core journey whose literal steps do not prove its catalog outcomes.
  *
  * See docs/contributing/setup/verification.md#journeys.
  */
 const requiredFields = ['Contract', 'Entry', 'Isolation and cleanup'];
-const platforms = { web: '.pw.ts', native: '.maestro.yaml' } as const;
+const platforms = { web: '.journey.ts', native: '.journey.ts' } as const;
 
-type Flow = { platform?: string; commands?: Array<Array<string>> };
+type Flow = { platform?: string; commands?: string[][] };
 
 function readJson(file: string) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : undefined;
@@ -47,17 +35,17 @@ function readJson(file: string) {
  * Each platform that ships a feature: an app that depends on it ships it on
  * native when the app is a native app, and on web when the app is a web app.
  */
-function shippedOn(root: string, feature: string): Array<keyof typeof platforms> {
+function shippedOn(root: string, feature: string): (keyof typeof platforms)[] {
   const found = new Set<keyof typeof platforms>();
-  for (const app of appNames(root)) {
-    const manifest = manifestOf(root, app);
+  for (const app of Apps.appNames(root)) {
+    const manifest = Apps.manifestOf(root, app);
     if (!manifest.dependencies?.[`@features/${feature}`]) {
       continue;
     }
-    if (isNativeApp(manifest)) {
+    if (Apps.isNativeApp(manifest)) {
       found.add('native');
     }
-    if (isWebApp(manifest)) {
+    if (Apps.isWebApp(manifest)) {
       found.add('web');
     }
   }
@@ -65,136 +53,330 @@ function shippedOn(root: string, feature: string): Array<keyof typeof platforms>
 }
 
 /** Whether the feature has a screen file. A feature with no screen has nothing to drive yet. */
-function hasScreen(root: string, feature: string): boolean {
-  const screens = path.join(root, 'features', feature, 'screens');
+function hasScreen(root: string, feature: string, platform: keyof typeof platforms): boolean {
+  const screens = path.join(root, 'features', feature, platform);
   return existsSync(screens) && readdirSync(screens).some((name) => name !== '.gitkeep');
 }
 
-export function missingJourneys(root: string, all: ReadonlyArray<Journey>): Array<string> {
+export function missingJourneys(
+  root: string,
+  all: ReadonlyArray<Journey>,
+  only?: keyof typeof platforms,
+): string[] {
   const features = existsSync(path.join(root, 'features'))
     ? readdirSync(path.join(root, 'features'), { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => entry.name)
     : [];
-  return features
-    .filter((feature) => hasScreen(root, feature))
-    .flatMap((feature) =>
-      shippedOn(root, feature)
-        .filter(
-          (platform) =>
-            !all.some((journey) => journey.feature === feature && journey.platform === platform),
-        )
-        .map(
-          (platform) =>
-            `features/${feature}: the ${platform} app ships it, but it has no ${platform} journey. Add features/${feature}/journeys/<id>${platforms[platform]} with the spec header from .agents/skills/setup-verification/references/journey-specification.md.`,
-        ),
-    );
-}
-
-/** Whether an import gives the name `test` as a value: `{ test }`, or `{ test as other }`. */
-function givesTest(clause: ts.ImportClause | undefined) {
-  const bindings = clause?.namedBindings;
-  return (
-    !clause?.isTypeOnly &&
-    bindings !== undefined &&
-    ts.isNamedImports(bindings) &&
-    bindings.elements.some(
-      (item) => !item.isTypeOnly && (item.propertyName ?? item.name).text === 'test',
-    )
+  return features.flatMap((feature) =>
+    (only === 'web' ? (['web'] as const) : shippedOn(root, feature))
+      .filter((platform) => hasScreen(root, feature, platform))
+      .filter(
+        (platform) =>
+          !all.some((journey) => journey.feature === feature && journey.platform === platform),
+      )
+      .map(
+        (platform) =>
+          `features/${feature}: the ${platform} app ships it, but it has no ${platform} journey. Add features/${feature}/journeys/<id>${platforms[platform]} with the spec header from .agents/skills/setup-verification/references/journey-specification.md.`,
+      ),
   );
 }
 
-/**
- * Why a web journey does not take `test` from the journey kit, or null. A
- * default or namespace import of `@playwright/test` gives its `test` under
- * another name, so each one is refused too.
- */
-function plainTestProblem(source: string): string | null {
-  const file = ts.createSourceFile('journey.ts', source, ts.ScriptTarget.Latest, true);
-  const imports = file.statements.filter(
-    (statement): statement is ts.ImportDeclaration & { moduleSpecifier: ts.StringLiteral } =>
-      ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier),
-  );
-  const playwright = imports.filter(
-    (item) => item.moduleSpecifier.text === '@playwright/test' && !item.importClause?.isTypeOnly,
-  );
-  for (const item of playwright) {
-    const clause = item.importClause;
-    const bindings = clause?.namedBindings;
-    if (clause?.name) {
-      return 'it takes the default export of @playwright/test, which is its `test`.';
-    }
-    if (bindings && ts.isNamespaceImport(bindings)) {
-      return 'it takes all of @playwright/test as a namespace, which holds its `test`.';
-    }
-    if (givesTest(clause)) {
-      return 'it takes `test` from @playwright/test.';
+function coreDeclaration(file: ts.SourceFile) {
+  const bindings = new Map<string, string>();
+  const namespaces = new Set<string>();
+  const declarations: ts.VariableDeclaration[] = [];
+  for (const statement of file.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      const module = statement.moduleSpecifier;
+      const imports = statement.importClause?.namedBindings;
+      if (
+        !ts.isStringLiteral(module) ||
+        !['@repo/journeys/testing/journey', '@repo/journeys/testing/steps'].includes(module.text) ||
+        statement.importClause?.name ||
+        !imports
+      ) {
+        return 'Core journeys import only named or namespace journey and step builders.';
+      }
+      if (ts.isNamespaceImport(imports)) {
+        if (!statement.importClause?.isTypeOnly) {
+          namespaces.add(imports.name.text);
+        }
+      } else if (ts.isNamedImports(imports)) {
+        for (const item of imports.elements) {
+          if (statement.importClause?.isTypeOnly || item.isTypeOnly) {
+            continue;
+          }
+          bindings.set(item.name.text, (item.propertyName ?? item.name).text);
+        }
+      } else {
+        return 'Core journeys import only named or namespace journey and step builders.';
+      }
+    } else if (ts.isVariableStatement(statement)) {
+      declarations.push(...statement.declarationList.declarations);
+    } else {
+      return 'Core journeys contain only imports and one literal journey declaration.';
     }
   }
-  const kit = imports.some(
-    (item) =>
-      item.moduleSpecifier.text === '@repo/journeys/testing/test' && givesTest(item.importClause),
-  );
-  return kit ? null : 'it does not take `test` from @repo/journeys/testing/test.';
+  return { declarations, bindings, namespaces };
 }
 
-function headerProblems(root: string, journey: Journey): Array<string> {
+function coreEntry(
+  steps: ts.ArrayLiteralExpression,
+  called: (node: ts.Node) => string | undefined,
+  file: ts.SourceFile,
+): string | null {
+  const first = steps.elements[0];
+  if (
+    !first ||
+    !ts.isCallExpression(first) ||
+    called(first) !== 'open' ||
+    (first.arguments[0]?.getText(file) !== "'/'" && first.arguments[0]?.getText(file) !== '"/"') ||
+    steps.elements.some(
+      (step) =>
+        called(step) === 'open' &&
+        ts.isCallExpression(step) &&
+        step.arguments[0]?.getText(file) !== "'/'" &&
+        step.arguments[0]?.getText(file) !== '"/"',
+    )
+  ) {
+    return 'Core journeys open only /, as their first step.';
+  }
+  return null;
+}
+
+function coreSeen(
+  steps: ts.ArrayLiteralExpression,
+  called: (node: ts.Node) => string | undefined,
+): string[] | string {
+  const seen: string[] = [];
+  let acted = false;
+  for (const step of steps.elements.slice(1)) {
+    if (!ts.isCallExpression(step)) {
+      return 'Core steps must be builder calls.';
+    }
+    const action = called(step);
+    if (action === 'outcome') {
+      const outcome = step.arguments[0];
+      if (!acted || !outcome || !ts.isStringLiteral(outcome)) {
+        return 'Each core outcome needs a literal name and a preceding user action.';
+      }
+      seen.push(outcome.text);
+      acted = false;
+    } else if (
+      action &&
+      ['tap', 'fill', 'submit', 'open', 'email', 'inboxCode', 'inboxLink'].includes(action)
+    ) {
+      acted = true;
+    } else {
+      return 'Core journeys assert only through outcomes.';
+    }
+  }
+  return seen;
+}
+
+/** Core proof uses literal steps so the source check and runtime see the same sequence. */
+function sharedCoreProblems(journey: Journey, source: string, root: string): string[] {
+  const name = Journeys.fieldOf(Journeys.headerOf(source), 'Core');
+  if (!name) {
+    return [];
+  }
+  const fail = (why: string) => [`${journey.file}: ${why}`];
+  if (!(Catalog.coreJourneys as ReadonlyArray<string>).includes(name)) {
+    return fail(`Core: ${name} names no core journey.`);
+  }
+  const file = ts.createSourceFile(journey.file, source, ts.ScriptTarget.Latest, true);
+  const declaration = coreDeclaration(file);
+  if (typeof declaration === 'string') {
+    return fail(declaration);
+  }
+  const { declarations, bindings, namespaces } = declaration;
+  const declared = declarations.length === 1 ? declarations[0] : undefined;
+  const call = declared && ts.isIdentifier(declared.name) ? declared.initializer : undefined;
+  const called = (node: ts.Node): string | undefined => {
+    if (!ts.isCallExpression(node)) {
+      return undefined;
+    }
+    if (ts.isIdentifier(node.expression)) {
+      return bindings.get(node.expression.text);
+    }
+    if (
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      namespaces.has(node.expression.expression.text)
+    ) {
+      return node.expression.name.text;
+    }
+    return undefined;
+  };
+  const steps =
+    call &&
+    ts.isCallExpression(call) &&
+    called(call) === 'journey' &&
+    call.arguments.length === 2 &&
+    ts.isStringLiteral(call.arguments[0] as ts.Node)
+      ? call.arguments[1]
+      : undefined;
+  if (!steps || !ts.isArrayLiteralExpression(steps)) {
+    return fail('Core journeys declare one journey with a literal step array.');
+  }
+  const allowed = new Set(
+    'open tap fill submit outcome button heading field text fieldWith email inboxCode inboxLink'.split(
+      ' ',
+    ),
+  );
+  function literal(node: ts.Node): boolean {
+    if (ts.isStringLiteral(node) || ts.isNumericLiteral(node)) {
+      return true;
+    }
+    if (ts.isObjectLiteralExpression(node)) {
+      return node.properties.every(
+        (item) =>
+          ts.isPropertyAssignment(item) &&
+          (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) &&
+          literal(item.initializer),
+      );
+    }
+    return (
+      ts.isCallExpression(node) && allowed.has(called(node) ?? '') && node.arguments.every(literal)
+    );
+  }
+  if (!steps.elements.every(literal)) {
+    return fail('Core steps use literal user actions, targets and outcomes only.');
+  }
+  const entry = coreEntry(steps, called, file);
+  if (entry) {
+    return fail(entry);
+  }
+  const seen = coreSeen(steps, called);
+  if (typeof seen === 'string') {
+    return fail(seen);
+  }
+  const without = Journeys.coreWithout(root, name);
+  if (
+    without.some(
+      (state) =>
+        !Journeys.coreFailureStates[name as (typeof Catalog.coreJourneys)[number]].includes(state),
+    )
+  ) {
+    return fail('Only catalog failure states may be omitted from a core journey.');
+  }
+  const missing = Journeys.requiredOutcomes(
+    name as (typeof Catalog.coreJourneys)[number],
+    without,
+  ).filter((outcome) => !seen.includes(outcome));
+  return seen[0] === 'signed-up' && missing.length === 0
+    ? []
+    : fail(`Assert signed-up first and every required outcome; missing: ${missing.join(', ')}.`);
+}
+
+function headerProblems(root: string, journey: Journey): string[] {
   const source = readFileSync(path.join(root, journey.file), 'utf-8');
-  const header = headerOf(source);
-  const problems: Array<string> = [];
+  const header = Journeys.headerOf(source);
+  const problems: string[] = [];
   if (!header[0]?.startsWith(`${journey.id}: `)) {
     problems.push(
       `${journey.file}: the header starts with \`${journey.id}: <user goal>\`. Write the goal on the first header line.`,
     );
   }
-  for (const name of requiredFields.filter((field) => fieldOf(header, field) === undefined)) {
+  for (const name of requiredFields.filter(
+    (field) => Journeys.fieldOf(header, field) === undefined,
+  )) {
     problems.push(`${journey.file}: the header has no \`${name}:\` line. Add it.`);
   }
-  // A data journey imports `journey`, not `test`, and the core rules read only the script form.
-  if (isDataJourney(journey)) {
-    return fieldOf(header, 'Core') === undefined
-      ? problems
-      : [
-          ...problems,
-          `${journey.file}: a \`Core:\` journey stays in the script form, since the core journey rules read the Playwright source. Write it as features/<feature>/journeys/<id>.pw.ts.`,
-        ];
-  }
-  // A core journey's own rules name this problem.
-  const plain =
-    journey.platform === 'web' && fieldOf(header, 'Core') === undefined
-      ? plainTestProblem(source)
-      : null;
-  if (plain !== null) {
+  const syntax = ts.createSourceFile(journey.file, source, ts.ScriptTarget.Latest, true);
+  const journeyNamespaces = new Set<string>();
+  const builders = new Set(
+    syntax.statements.flatMap((statement) => {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== '@repo/journeys/testing/journey' ||
+        statement.importClause?.isTypeOnly
+      ) {
+        return [];
+      }
+      const bindings = statement.importClause?.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) {
+        journeyNamespaces.add(bindings.name.text);
+        return [];
+      }
+      return bindings && ts.isNamedImports(bindings)
+        ? bindings.elements
+            .filter(
+              (item) => !item.isTypeOnly && (item.propertyName ?? item.name).text === 'journey',
+            )
+            .map((item) => item.name.text)
+        : [];
+    }),
+  );
+  const declared = syntax.statements
+    .filter(ts.isVariableStatement)
+    .filter((statement) =>
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
+    )
+    .flatMap((statement) => statement.declarationList.declarations)
+    .filter((declaration) => {
+      const value = declaration.initializer;
+      if (!value || !ts.isCallExpression(value)) {
+        return false;
+      }
+      if (ts.isIdentifier(value.expression)) {
+        return builders.has(value.expression.text);
+      }
+      return (
+        ts.isPropertyAccessExpression(value.expression) &&
+        ts.isIdentifier(value.expression.expression) &&
+        journeyNamespaces.has(value.expression.expression.text) &&
+        value.expression.name.text === 'journey'
+      );
+    });
+  if (Journeys.isDataJourney(journey) && declared.length !== 1) {
     problems.push(
-      `${journey.file}: ${plain} Take \`test\` from @repo/journeys/testing/test, so the run is measured against its budgets. See docs/contributing/end-to-end-testing.md#measures.`,
+      `${journey.file}: import journey from @repo/journeys/testing/journey and declare one exported journey() call.`,
     );
   }
-  return [...problems, ...coreProblems(journey, source, (name) => coreWithout(root, name))];
-}
-
-function registrationProblems(root: string, all: ReadonlyArray<Journey>): Array<string> {
-  const flows: Record<string, Flow> = readJson(path.join(root, verificationFile))?.flows ?? {};
-  const problems: Array<string> = [];
-  // A data journey has one flow, the web run. Its native run is not a registered flow.
-  for (const journey of all.filter(
-    (item) => !(isDataJourney(item) && item.platform === 'native'),
-  )) {
-    const flow = flows[journey.id];
-    const command = JSON.stringify([journeyCommand(journey.id)]);
-    if (flow?.platform !== journey.platform || JSON.stringify(flow.commands) !== command) {
-      problems.push(
-        `${journey.file}: ${verificationFile} does not register it. Add the flow \`${journey.id}\` with \`"platform": "${journey.platform}"\` and \`"commands": ${command}\`.`,
-      );
+  const contract = Journeys.fieldOf(header, 'Contract');
+  if (contract === 'none (UI only)' && Journeys.hasContractSteps(syntax)) {
+    problems.push(
+      `${journey.file}: Contract: none (UI only) cannot use tool, holds or serverHolds steps. Name their records, commands or loads in contract.json.`,
+    );
+  }
+  if (contract && contract !== 'none (UI only)') {
+    const registry = readJson(path.join(root, 'contract.json'));
+    const names = new Set<string>(
+      ['records', 'commands', 'loads'].flatMap((kind) =>
+        (registry?.[kind] ?? []).map((entry: { name: string }) => entry.name),
+      ),
+    );
+    for (const name of contract.split(',').map((item) => item.trim())) {
+      if (!names.has(name)) {
+        problems.push(
+          `${journey.file}: Contract: ${name} names no record, command or load in contract.json.`,
+        );
+      }
     }
   }
+  return [...problems, ...sharedCoreProblems(journey, source, root)];
+}
+
+function registrationProblems(root: string, all: ReadonlyArray<Journey>): string[] {
+  const flows: Record<string, Flow> =
+    readJson(path.join(root, Journeys.verificationFile))?.flows ?? {};
+  const problems: string[] = [];
   const ids = new Set(all.map((journey) => journey.id));
   for (const [name, flow] of Object.entries(flows)) {
     for (const argv of flow.commands ?? []) {
       const at = argv.indexOf('journey');
       const id = argv[at + 1];
-      if (at > 0 && argv[at - 1] === 'run' && id !== undefined && !ids.has(id)) {
+      if (
+        at > 0 &&
+        argv[at - 1] === 'run' &&
+        id !== undefined &&
+        !ids.has(id === '--native' ? (argv[at + 3] ?? '') : id)
+      ) {
         problems.push(
-          `${verificationFile}: the flow \`${name}\` runs the journey \`${id}\`, which does not exist. Remove the flow, or restore the journey file.`,
+          `${Journeys.verificationFile}: the flow \`${name}\` runs the journey \`${id}\`, which does not exist. Remove the flow, or restore the journey file.`,
         );
       }
     }
@@ -202,8 +384,8 @@ function registrationProblems(root: string, all: ReadonlyArray<Journey>): Array<
   return problems;
 }
 
-export function checkJourneys(root: string): Array<string> {
-  const all = journeys(root);
+export function checkJourneys(root: string): string[] {
+  const all = Journeys.journeys(root);
   // A data journey has two entries with one file, so an ID is unique per platform.
   const seen = new Map<string, string>();
   const duplicates = all.flatMap((journey) => {
@@ -219,7 +401,7 @@ export function checkJourneys(root: string): Array<string> {
     ...missingJourneys(root, all),
     // Each data journey is checked once, as its web entry.
     ...all
-      .filter((journey) => !(isDataJourney(journey) && journey.platform === 'native'))
+      .filter((journey) => !(Journeys.isDataJourney(journey) && journey.platform === 'native'))
       .flatMap((journey) => headerProblems(root, journey)),
     ...registrationProblems(root, all),
   ].toSorted();
@@ -238,6 +420,6 @@ if (import.meta.main) {
     );
     process.exitCode = 1;
   } else {
-    console.log('Each shipped feature has a journey, and each journey is a registered flow.');
+    console.log('Each shipped feature has a journey with a valid contract reference.');
   }
 }

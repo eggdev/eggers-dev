@@ -1,7 +1,7 @@
 /**
  * company-directory: Browse the Companies data table, expand inline nested org jobs,
  * filter/sort/watch employers, save roles to Jobs, and track the same job after returning.
- * Contract: docs/contributing/architecture/job-sources.md#the-company-list
+ * Contract: WatchedCompany, BoardIndex, jobs/add-company
  * Entry: Companies in the Studio sidebar or phone tab bar.
  * Isolation and cleanup: a fresh dev organization. Board responses are fixed at the HTTP boundary.
  */
@@ -9,12 +9,14 @@ import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { companiesOf } from '@repo/jobs/contract/companies';
+import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
 
-const companies = companiesOf(readFileSync('packages/jobs/contract/companies.txt', 'utf-8'));
+const companies = Companies.companiesOf(
+  readFileSync('packages/jobs/contract/companies.txt', 'utf-8'),
+);
 const selected = companies.find(
   (company) =>
     company.status === 'board' && company.provider === 'ashby' && company.domain && company.careers,

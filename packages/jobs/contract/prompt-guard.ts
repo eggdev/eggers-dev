@@ -1,34 +1,32 @@
-import {
-  clampPromptAlert,
-  normalizeForMatch,
-  promptAlertKinds,
-  promptAlertLimits,
-} from '@repo/jobs/contract/prompt-rules';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { scanAndScrubText } from '@repo/jobs/contract/prompt-scrub';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as PromptScrub from '@repo/jobs/contract/prompt-scrub';
+import * as Fields from '@repo/sync/contract/fields';
 
-const promptAlertField = shape({
-  kind: oneOf(...promptAlertKinds),
-  quote: text({ max: promptAlertLimits.quote }),
-  reason: text({ max: promptAlertLimits.reason }),
-  avoidTerms: optional(list(text({ max: promptAlertLimits.avoidTerm }))),
+const promptAlertField = Fields.shape({
+  kind: Fields.oneOf(...PromptRules.promptAlertKinds),
+  quote: Fields.text({ max: PromptRules.promptAlertLimits.quote }),
+  reason: Fields.text({ max: PromptRules.promptAlertLimits.reason }),
+  avoidTerms: Fields.optional(
+    Fields.list(Fields.text({ max: PromptRules.promptAlertLimits.avoidTerm })),
+  ),
+  origin: Fields.optional(Fields.oneOf('fit')),
 });
 
 /** Additive two-way contract field carried on `Job`. */
 export const promptAlertsField = {
-  promptAlerts: optional(list(promptAlertField)),
+  promptAlerts: Fields.optional(Fields.list(promptAlertField)),
 } as const;
 
 export const promptAlertKey = (alert: Pick<PromptAlert, 'kind' | 'quote'>) =>
-  `${alert.kind}:${normalizeForMatch(alert.quote).slice(0, 140)}`;
+  `${alert.kind}:${PromptRules.normalizeForMatch(alert.quote).slice(0, 140)}`;
 
 function uniqueTerms(
   lists: ReadonlyArray<ReadonlyArray<string> | null | undefined>,
   maxTerms: number,
 ): ReadonlyArray<string> {
   const seen = new Set<string>();
-  const out: Array<string> = [];
+  const out: string[] = [];
   for (const group of lists) {
     for (const raw of group ?? []) {
       const clean = raw.trim();
@@ -70,38 +68,50 @@ const shouldKeepAlert = (
   !limit ||
   next.kind === 'model-detected' ||
   (isStealthAlert(next)
-    ? stealthCount < promptAlertLimits.alerts
-    : totalSize < promptAlertLimits.alerts);
+    ? stealthCount < PromptRules.promptAlertLimits.alerts
+    : totalSize < PromptRules.promptAlertLimits.alerts);
 
-/** Deduplicates and merges alert lists with optional alert-count bounds while preserving all avoidTerms. */
+/** Deduplicates and merges alert lists with optional alert-count bounds while keeping fit-origin alerts isolated. */
 function collectAlerts(
   limit: boolean,
   groups: ReadonlyArray<ReadonlyArray<PromptAlert> | null | undefined>,
 ): ReadonlyArray<PromptAlert> {
   const byKey = new Map<string, PromptAlert>();
   let stealthCount = 0;
-  let lastStealthKey: string | undefined;
+  let lastListingStealthKey: string | undefined;
+  let lastFitStealthKey: string | undefined;
   for (const group of groups) {
     for (const raw of group ?? []) {
-      const next = clampPromptAlert(raw);
+      const next = PromptRules.clampPromptAlert(raw);
       if (!next.quote && !next.reason) {
         continue;
       }
-      const key = promptAlertKey(next);
+      const isFit = next.origin === 'fit';
+      const baseKey = promptAlertKey(next);
+      const key = isFit ? `fit:${baseKey}` : baseKey;
       const stealth = isStealthAlert(next);
+      const overflowKey = isFit ? lastFitStealthKey : lastListingStealthKey;
       if (byKey.has(key)) {
         appendTermsToKey(byKey, key, next.avoidTerms);
         if (stealth) {
-          lastStealthKey = key;
+          if (isFit) {
+            lastFitStealthKey = key;
+          } else {
+            lastListingStealthKey = key;
+          }
         }
       } else if (shouldKeepAlert(limit, next, stealthCount, byKey.size)) {
         byKey.set(key, next);
         if (stealth) {
           stealthCount++;
-          lastStealthKey = key;
+          if (isFit) {
+            lastFitStealthKey = key;
+          } else {
+            lastListingStealthKey = key;
+          }
         }
-      } else if (stealth && next.avoidTerms?.length && lastStealthKey !== undefined) {
-        appendTermsToKey(byKey, lastStealthKey, next.avoidTerms);
+      } else if (stealth && next.avoidTerms?.length && overflowKey !== undefined) {
+        appendTermsToKey(byKey, overflowKey, next.avoidTerms);
       }
     }
   }
@@ -119,7 +129,7 @@ export function mergePromptAlerts(
 export const avoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> =>
   uniqueTerms(
     alerts.map((alert) => alert.avoidTerms),
-    promptAlertLimits.avoidTerms,
+    PromptRules.promptAlertLimits.avoidTerms,
   );
 
 /** Collects every unique trap term across all alerts without the 8-item display cap. */
@@ -149,18 +159,18 @@ type ListingFields = {
 };
 
 const safeField = (
-  result: ReturnType<typeof scanAndScrubText>,
+  result: ReturnType<typeof PromptScrub.scanAndScrubText>,
   raw: string,
   placeholder: string,
 ) => (result.hadTrap ? result.scrubbed || placeholder : raw.trim());
 
 /** Scans a listing's title, company, department, place and posting for deterministic prompt-injection signals. */
 export function scanListingForInjections(fields: ListingFields): ListingScan {
-  const title = scanAndScrubText(fields.title ?? '');
-  const company = scanAndScrubText(fields.company ?? '');
-  const department = scanAndScrubText(fields.department ?? '');
-  const place = scanAndScrubText(fields.place ?? '');
-  const posting = scanAndScrubText(fields.posting ?? '');
+  const title = PromptScrub.scanAndScrubText(fields.title ?? '');
+  const company = PromptScrub.scanAndScrubText(fields.company ?? '');
+  const department = PromptScrub.scanAndScrubText(fields.department ?? '');
+  const place = PromptScrub.scanAndScrubText(fields.place ?? '');
+  const posting = PromptScrub.scanAndScrubText(fields.posting ?? '');
   const allAlerts = collectAlerts(false, [
     title.alerts,
     company.alerts,
@@ -179,42 +189,6 @@ export function scanListingForInjections(fields: ListingFields): ListingScan {
     avoidTerms: allAvoidTermsOf(allAlerts),
   };
 }
-
-/** Reconciles stored alerts after ingestion or edits while preserving live stealth findings. */
-export function reconcilePromptAlerts(
-  existing: ReadonlyArray<PromptAlert> | null | undefined,
-  fields: ListingFields,
-  incomingStealth?: ReadonlyArray<PromptAlert>,
-  postingReplaced = false,
-): ReadonlyArray<PromptAlert> {
-  const deterministic = scanListingForInjections(fields).alerts;
-  const hay = normalizeForMatch(
-    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.place ?? ''}\n${fields.posting ?? ''}`,
-  );
-  const retainedStealth: Array<PromptAlert> = [];
-  const retainedModel: Array<PromptAlert> = [];
-  for (const alert of existing ?? []) {
-    if (alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode') {
-      if (incomingStealth === undefined && !postingReplaced) {
-        retainedStealth.push(alert);
-      }
-    } else if (alert.kind === 'model-detected') {
-      const q = normalizeForMatch(alert.quote);
-      if (q.length >= 12 && hay.includes(q)) {
-        retainedModel.push(alert);
-      }
-    }
-  }
-  return mergePromptAlerts(incomingStealth, retainedStealth, deterministic, retainedModel);
-}
-
-type JobAlertFields = ListingFields & {
-  readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
-};
-
-/** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
-export const allPromptAlertsOf = (job: JobAlertFields): ReadonlyArray<PromptAlert> =>
-  mergePromptAlerts(job.promptAlerts, scanListingForInjections(job).alerts);
 
 type FitAlertFields =
   | {
@@ -247,9 +221,63 @@ export function scanFitAlerts(fit: FitAlertFields): ReadonlyArray<PromptAlert> {
   ];
   return collectAlerts(
     false,
-    entries.map((entry) => scanAndScrubText(entry).alerts),
+    entries.map((entry) => PromptScrub.scanAndScrubText(entry).alerts),
+  ).map((alert) => ({ ...alert, origin: 'fit' as const }));
+}
+
+/** Reconciles stored alerts after ingestion, edits, or fit updates while preserving live stealth findings. */
+export function reconcilePromptAlerts(
+  existing: ReadonlyArray<PromptAlert> | null | undefined,
+  fields: ListingFields,
+  incomingStealth?: ReadonlyArray<PromptAlert>,
+  postingReplaced = false,
+  fit?: FitAlertFields,
+): ReadonlyArray<PromptAlert> {
+  const deterministic = scanListingForInjections(fields).alerts;
+  const fitAlerts = scanFitAlerts(fit);
+  const hay = PromptRules.normalizeForMatch(
+    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.place ?? ''}\n${fields.posting ?? ''}`,
+  );
+  const retainedStealth: PromptAlert[] = [];
+  const retainedModel: PromptAlert[] = [];
+  for (const alert of existing ?? []) {
+    if (alert.origin === 'fit') {
+      continue;
+    }
+    if (alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode') {
+      if (incomingStealth === undefined && !postingReplaced) {
+        retainedStealth.push(alert);
+      }
+    } else if (alert.kind === 'model-detected') {
+      const q = PromptRules.normalizeForMatch(alert.quote);
+      if (q.length >= 12 && hay.includes(q)) {
+        retainedModel.push(alert);
+      }
+    }
+  }
+  return mergePromptAlerts(
+    incomingStealth,
+    retainedStealth,
+    deterministic,
+    retainedModel,
+    fitAlerts,
   );
 }
+
+type JobAlertFields = ListingFields & {
+  readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
+};
+
+/** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
+export const allPromptAlertsOf = (job: JobAlertFields): ReadonlyArray<PromptAlert> =>
+  mergePromptAlerts(job.promptAlerts, scanListingForInjections(job).alerts);
+
+/** Full unbounded listing-owned alert list, excluding persisted fit-origin alerts. */
+export const unboundedListingAlerts = (job: JobAlertFields): ReadonlyArray<PromptAlert> =>
+  collectAlerts(false, [
+    (job.promptAlerts ?? []).filter((alert) => alert.origin !== 'fit'),
+    scanListingForInjections(job).allAlerts,
+  ]);
 
 /** Full unbounded alert list across job fields, stored alerts, and fit points. */
 export const unboundedJobFitAlerts = (
@@ -287,12 +315,15 @@ export function scrubListingWithAlerts(
   },
   alerts: ReadonlyArray<PromptAlert>,
 ) {
-  const quotes = alerts.map((a) => normalizeForMatch(a.quote)).filter((q) => q.length >= 12);
-  const title = scanAndScrubText(fields.title, quotes);
-  const company = scanAndScrubText(fields.company, quotes);
-  const department = scanAndScrubText(fields.department ?? '', quotes);
-  const place = scanAndScrubText(fields.place ?? '', quotes);
-  const posting = scanAndScrubText(fields.posting, quotes);
+  const quotes = alerts
+    .filter((a) => a.origin !== 'fit')
+    .map((a) => PromptRules.normalizeForMatch(a.quote))
+    .filter((q) => q.length >= 12);
+  const title = PromptScrub.scanAndScrubText(fields.title, quotes);
+  const company = PromptScrub.scanAndScrubText(fields.company, quotes);
+  const department = PromptScrub.scanAndScrubText(fields.department ?? '', quotes);
+  const place = PromptScrub.scanAndScrubText(fields.place ?? '', quotes);
+  const posting = PromptScrub.scanAndScrubText(fields.posting, quotes);
   return {
     title: safeField(title, fields.title, 'Untitled role'),
     company: safeField(company, fields.company, 'Unnamed company'),

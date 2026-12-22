@@ -4,32 +4,9 @@
  * SWE counts, freshness, and nested table filtering).
  */
 
-import {
-  developerTeamNoun,
-  domainSensitiveEngineeringTitle,
-  domainSensitiveSpecialty,
-  engineeringDept,
-  explicitSoftwareSpecialty,
-  explicitSoftwareTitle,
-  genericEngineer,
-  genericSeniorEngineer,
-  ignorableMetadataSegment,
-  leadingMetadataWord,
-  leadingStandalonePrefix,
-  nonSoftwareDiscipline,
-  nonSoftwareDisciplineRole,
-  nonSoftwareEngineeringRole,
-  nonSoftwareOccupation,
-  nonSweDept,
-  roleEndingHint,
-  roleSegmentHint,
-  seasonOrYearToken,
-  standalonePrefix,
-  trailingMetadataWord,
-  trailingRoleSuffix,
-} from '@repo/jobs/contract/software-role-patterns';
+import * as SoftwareRolePatterns from '@repo/jobs/contract/software-role-patterns';
 
-function isCompactSep(ch: string): boolean {
+function isCompactSep(ch: string | undefined): boolean {
   return ch === '-' || ch === '/';
 }
 
@@ -50,7 +27,7 @@ function collapseCompactSeparators(text: string): string {
   let i = 0;
   while (i < text.length) {
     if (!isCompactSep(text[i])) {
-      result += text[i];
+      result += text.charAt(i);
       i += 1;
       continue;
     }
@@ -62,7 +39,7 @@ function collapseCompactSeparators(text: string): string {
     ) {
       j += text[j] === ' ' ? 2 : 1;
     }
-    result += j > i + 1 ? '-' : text[i];
+    result += j > i + 1 ? '-' : text.charAt(i);
     i = j;
   }
   return result;
@@ -70,28 +47,30 @@ function collapseCompactSeparators(text: string): string {
 
 function stripCohortFromSegment(segment: string): string {
   return trimEdgeSeparators(
-    collapseCompactSeparators(segment.replaceAll(seasonOrYearToken, '').replaceAll(/\s+/gu, ' ')),
+    collapseCompactSeparators(
+      segment.replaceAll(SoftwareRolePatterns.seasonOrYearToken, '').replaceAll(/\s+/gu, ' '),
+    ),
   );
 }
 
 function stripOuterMetadataWords(text: string): string {
   let current = text.trim();
-  let match = leadingMetadataWord.exec(current);
+  let match = SoftwareRolePatterns.leadingMetadataWord.exec(current);
   while (match) {
     current = current.slice(match[0].length).trim();
-    match = leadingMetadataWord.exec(current);
+    match = SoftwareRolePatterns.leadingMetadataWord.exec(current);
   }
-  match = trailingMetadataWord.exec(current);
+  match = SoftwareRolePatterns.trailingMetadataWord.exec(current);
   while (match) {
     current = current.slice(0, match.index).trim();
-    match = trailingMetadataWord.exec(current);
+    match = SoftwareRolePatterns.trailingMetadataWord.exec(current);
   }
   return current;
 }
 
 function isMetadataWords(text: string): boolean {
   const stripped = stripOuterMetadataWords(text);
-  return !stripped || ignorableMetadataSegment.test(stripped);
+  return !stripped || SoftwareRolePatterns.ignorableMetadataSegment.test(stripped);
 }
 
 function findCompactSplit(
@@ -101,7 +80,7 @@ function findCompactSplit(
   for (let i = 1; i < text.length - 1; i += 1) {
     if (
       !isCompactSep(text[i]) ||
-      (text[i - 1] >= '0' && text[i - 1] <= '9' && text[i + 1] >= '0' && text[i + 1] <= '9')
+      (/[0-9]/u.test(text.charAt(i - 1)) && /[0-9]/u.test(text.charAt(i + 1)))
     ) {
       continue;
     }
@@ -134,30 +113,33 @@ function isIgnorableMetadataSegment(segment: string): boolean {
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
   return (
-    nonSoftwareDisciplineRole.test(primaryRole) ||
-    nonSoftwareEngineeringRole.test(primaryRole) ||
-    nonSoftwareOccupation.test(primaryRole)
+    SoftwareRolePatterns.nonSoftwareDisciplineRole.test(primaryRole) ||
+    SoftwareRolePatterns.nonSoftwareEngineeringRole.test(primaryRole) ||
+    SoftwareRolePatterns.nonSoftwareOccupation.test(primaryRole)
   );
 }
 
 function splitNonPrefixCompact(segment: string): string {
   const split = findCompactSplit(segment, (left) => {
     const cleaned = stripOuterMetadataWords(left);
-    return Boolean(cleaned && (roleEndingHint.test(cleaned) || hasNonSoftwarePrimaryRole(cleaned)));
+    return Boolean(
+      cleaned &&
+      (SoftwareRolePatterns.roleEndingHint.test(cleaned) || hasNonSoftwarePrimaryRole(cleaned)),
+    );
   });
   return split ? stripOuterMetadataWords(split.left) : segment;
 }
 
 function splitParentheticals(text: string): {
   outside: string;
-  parens: Array<string>;
+  parens: string[];
   beforeFirstParen: string;
 } {
   let outside = '';
   let currentParen = '';
   let beforeFirstParen = '';
   let sawParen = false;
-  const parens: Array<string> = [];
+  const parens: string[] = [];
   let depth = 0;
   for (const ch of text) {
     if (ch === '(') {
@@ -185,19 +167,19 @@ function splitParentheticals(text: string): {
 }
 
 function hasRoleToken(pattern: RegExp, text: string): boolean {
-  return pattern.test(text.replaceAll(developerTeamNoun, ''));
+  return pattern.test(text.replaceAll(SoftwareRolePatterns.developerTeamNoun, ''));
 }
 
 function splitLeadingPrefixCompact(segment: string): { prefix: string; rest: string } | undefined {
   const split = findCompactSplit(stripLeadingCompactMetadata(segment), (left, rest) =>
-    Boolean(rest && standalonePrefix.test(stripOuterMetadataWords(left))),
+    Boolean(rest && SoftwareRolePatterns.standalonePrefix.test(stripOuterMetadataWords(left))),
   );
   return split ? { prefix: stripOuterMetadataWords(split.left), rest: split.rest } : undefined;
 }
 
 function extractStandalonePrefix(segment: string): string | undefined {
   let current = cleanSegmentEdges(segment);
-  if (!current || standalonePrefix.test(current)) {
+  if (!current || SoftwareRolePatterns.standalonePrefix.test(current)) {
     return current || undefined;
   }
   let split = splitLeadingPrefixCompact(current);
@@ -207,7 +189,7 @@ function extractStandalonePrefix(segment: string): string | undefined {
     if (!current || isIgnorableMetadataSegment(current)) {
       return effectivePrefix;
     }
-    if (standalonePrefix.test(current)) {
+    if (SoftwareRolePatterns.standalonePrefix.test(current)) {
       return current;
     }
     split = splitLeadingPrefixCompact(current);
@@ -237,24 +219,24 @@ function matchCompactPrefix(segment: string): string | undefined {
 }
 
 function specialtyKindOf(text: string): 'explicit' | 'domain' | undefined {
-  if (explicitSoftwareSpecialty.test(text)) {
+  if (SoftwareRolePatterns.explicitSoftwareSpecialty.test(text)) {
     return 'explicit';
   }
-  return domainSensitiveSpecialty.test(text) ? 'domain' : undefined;
+  return SoftwareRolePatterns.domainSensitiveSpecialty.test(text) ? 'domain' : undefined;
 }
 
 function matchSpecialtyRole(candidate: string): 'explicit' | 'domain' | undefined {
   let rest = stripOuterMetadataWords(candidate);
-  let match = leadingStandalonePrefix.exec(rest);
+  let match = SoftwareRolePatterns.leadingStandalonePrefix.exec(rest);
   while (match) {
     rest = stripOuterMetadataWords(rest.slice(match[0].length));
     const kind = specialtyKindOf(rest);
     if (kind) {
       return kind;
     }
-    match = leadingStandalonePrefix.exec(rest);
+    match = SoftwareRolePatterns.leadingStandalonePrefix.exec(rest);
   }
-  const suffixMatch = trailingRoleSuffix.exec(rest);
+  const suffixMatch = SoftwareRolePatterns.trailingRoleSuffix.exec(rest);
   return suffixMatch
     ? specialtyKindOf(stripOuterMetadataWords(rest.slice(0, suffixMatch.index)))
     : undefined;
@@ -270,7 +252,7 @@ function extractRoleMatch(
     .filter(Boolean);
   const index = segments.findIndex(
     (part) =>
-      hasRoleToken(roleSegmentHint, part) ||
+      hasRoleToken(SoftwareRolePatterns.roleSegmentHint, part) ||
       hasNonSoftwarePrimaryRole(part) ||
       Boolean(extractStandalonePrefix(part)) ||
       Boolean(matchCompactPrefix(part)),
@@ -283,7 +265,7 @@ function extractRoleMatch(
   if (segmentPrefix) {
     let effectivePrefix = segmentPrefix;
     for (let j = index + 1; j < segments.length; j += 1) {
-      const nextSegment = segments[j];
+      const nextSegment = segments[j] ?? '';
       if (isIgnorableMetadataSegment(nextSegment)) {
         continue;
       }
@@ -309,18 +291,18 @@ function extractRoleMatch(
 function isRecognizedRole(candidate: string): boolean {
   return (
     hasNonSoftwarePrimaryRole(candidate) ||
-    explicitSoftwareTitle.test(candidate) ||
-    domainSensitiveEngineeringTitle.test(candidate) ||
+    SoftwareRolePatterns.explicitSoftwareTitle.test(candidate) ||
+    SoftwareRolePatterns.domainSensitiveEngineeringTitle.test(candidate) ||
     Boolean(matchSpecialtyRole(candidate)) ||
-    hasRoleToken(genericEngineer, candidate)
+    hasRoleToken(SoftwareRolePatterns.genericEngineer, candidate)
   );
 }
 
 function hasNonSoftwareQualifier(cleanTitle: string): boolean {
   return (
-    nonSoftwareDiscipline.test(cleanTitle) ||
-    nonSoftwareEngineeringRole.test(cleanTitle) ||
-    nonSoftwareOccupation.test(cleanTitle)
+    SoftwareRolePatterns.nonSoftwareDiscipline.test(cleanTitle) ||
+    SoftwareRolePatterns.nonSoftwareEngineeringRole.test(cleanTitle) ||
+    SoftwareRolePatterns.nonSoftwareOccupation.test(cleanTitle)
   );
 }
 
@@ -343,7 +325,7 @@ function primaryRoleOf(cleanTitle: string): string {
       if (
         hasNonSoftwarePrimaryRole(candidate) ||
         (match.kind === 'prefix' && hasNonSoftwareQualifier(candidate)) ||
-        (hasRoleToken(roleSegmentHint, paren) && !isRecognizedRole(candidate))
+        (hasRoleToken(SoftwareRolePatterns.roleSegmentHint, paren) && !isRecognizedRole(candidate))
       ) {
         return candidate;
       }
@@ -367,25 +349,33 @@ export function isSoftwareRole(title: string, department = ''): boolean {
   }
   const cleanDept = department.trim().replaceAll(/\s+/gu, ' ');
   const conflictingDept = Boolean(
-    cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept),
+    cleanDept &&
+    SoftwareRolePatterns.nonSweDept.test(cleanDept) &&
+    !SoftwareRolePatterns.engineeringDept.test(cleanDept),
   );
   const specialtyMatch = matchSpecialtyRole(primaryRole);
-  if (explicitSoftwareTitle.test(primaryRole) || specialtyMatch === 'explicit') {
+  if (
+    SoftwareRolePatterns.explicitSoftwareTitle.test(primaryRole) ||
+    specialtyMatch === 'explicit'
+  ) {
     return !conflictingDept;
   }
-  if (domainSensitiveEngineeringTitle.test(primaryRole) || specialtyMatch === 'domain') {
+  if (
+    SoftwareRolePatterns.domainSensitiveEngineeringTitle.test(primaryRole) ||
+    specialtyMatch === 'domain'
+  ) {
     return !conflictingDept && !hasNonSoftwareQualifier(cleanTitle);
   }
   if (
     hasNonSoftwareQualifier(cleanTitle) ||
-    !hasRoleToken(genericEngineer, primaryRole) ||
+    !hasRoleToken(SoftwareRolePatterns.genericEngineer, primaryRole) ||
     conflictingDept
   ) {
     return false;
   }
-  if (engineeringDept.test(cleanDept)) {
+  if (SoftwareRolePatterns.engineeringDept.test(cleanDept)) {
     return true;
   }
   // Senior/Staff/Principal/Founding/Lead Engineer without a conflicting non-SWE department is standard at tech startups.
-  return cleanDept === '' && genericSeniorEngineer.test(primaryRole);
+  return cleanDept === '' && SoftwareRolePatterns.genericSeniorEngineer.test(primaryRole);
 }

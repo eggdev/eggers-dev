@@ -1,10 +1,10 @@
-import { boardOf } from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board, Provider } from '@repo/jobs/contract/boards';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { oneOf } from '@repo/sync/contract/fields';
+import * as Command from '@repo/sync/contract/command';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record2 from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /**
@@ -19,14 +19,18 @@ export const sourceIds = ['catalog', 'hn', 'x'] as const;
 export type SourceId = (typeof sourceIds)[number];
 
 /** The name of each source, as the watching screen shows it. */
-export const sourceNames: Record<SourceId, string> = {
+export const sourceNames: globalThis.Record<SourceId, string> = {
   catalog: 'Board catalog',
   hn: 'Hacker News “Who is hiring?”',
   x: 'Hiring posts on X',
 };
 
 /** The short label of each source, as a job row shows it. */
-export const sourceLabels: Record<SourceId, string> = { catalog: 'Catalog', hn: 'HN', x: 'X' };
+export const sourceLabels: globalThis.Record<SourceId, string> = {
+  catalog: 'Catalog',
+  hn: 'HN',
+  x: 'X',
+};
 
 export const sourceLimits = {
   /**
@@ -69,7 +73,7 @@ export const sourceProblems = ['', 'no-answer', 'unreadable'] as const;
 export type SourceProblem = (typeof sourceProblems)[number];
 
 /** The sentence of each problem of a source, for the screen. */
-export const sourceProblemSentences: Record<Exclude<SourceProblem, ''>, string> = {
+export const sourceProblemSentences: globalThis.Record<Exclude<SourceProblem, ''>, string> = {
   'no-answer': 'The source did not answer.',
   unreadable: 'The source sent something this studio cannot read.',
 };
@@ -81,20 +85,20 @@ export const sourceProblemSentences: Record<Exclude<SourceProblem, ''>, string> 
  * are the catalog boards read in the current day and the boards it holds.
  * `day` is the UTC day of `readsToday`, the posts of X read that day.
  */
-export const sourceRecord = record('JobSource', {
+export const sourceRecord = Record2.record('JobSource', {
   fields: {
     id: 'string',
     enabled: 'boolean',
     available: 'boolean',
     lastReadAt: 'string',
-    problem: oneOf(...sourceProblems),
+    problem: Fields.oneOf(...sourceProblems),
     progress: 'integer',
     total: 'integer',
     day: 'string',
     readsToday: 'integer',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Source = RowOf<typeof sourceRecord>;
 
@@ -130,7 +134,7 @@ export function boardOfJob(found: {
   readonly url: string;
   readonly postingKey: string;
 }): Board | undefined {
-  const linked = boardOf(found.url);
+  const linked = Boards.boardOf(found.url);
   if (linked && !linked.eu) {
     return { ...linked, postingId: '' };
   }
@@ -140,8 +144,8 @@ export function boardOfJob(found: {
 }
 
 /** Turns a source on or off. Turning Hacker News or X on reads it at once. */
-export const setSource = command('jobs/set-source', {
-  input: { id: oneOf(...sourceIds), enabled: 'boolean', at: 'now' },
+export const setSource = Command.command('jobs/set-source', {
+  input: { id: Fields.oneOf(...sourceIds), enabled: 'boolean', at: 'now' },
   waits: 'local',
   access: 'organization',
   refuses: [],

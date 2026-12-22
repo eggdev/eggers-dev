@@ -152,12 +152,17 @@
       "paths": [
         "features/studio/**",
         "features/public-page/**",
-        "packages/profile/**",
+        "packages/access/**",
+        "packages/application/**",
         "packages/bank/**",
-        "packages/identity/**",
-        "packages/sync/**",
+        "packages/chat/**",
         "packages/design-system/**",
-        "apps/app/**",
+        "packages/identity/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/profile/**",
+        "packages/sync/**",
+        "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**"
@@ -185,12 +190,17 @@
       "paths": [
         "features/studio/**",
         "features/public-page/**",
-        "packages/chat/**",
+        "packages/access/**",
+        "packages/application/**",
         "packages/bank/**",
-        "packages/identity/**",
-        "packages/sync/**",
+        "packages/chat/**",
         "packages/design-system/**",
-        "apps/app/**",
+        "packages/identity/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/profile/**",
+        "packages/sync/**",
+        "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**"
@@ -217,12 +227,17 @@
       ],
       "paths": [
         "features/studio/**",
-        "packages/jobs/**",
+        "packages/access/**",
+        "packages/application/**",
         "packages/bank/**",
-        "packages/model/**",
-        "packages/sync/**",
+        "packages/chat/**",
         "packages/design-system/**",
-        "apps/app/**",
+        "packages/identity/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/profile/**",
+        "packages/sync/**",
+        "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**"
@@ -251,11 +266,17 @@
       "paths": [
         "features/studio/**",
         "features/public-page/**",
+        "packages/access/**",
+        "packages/application/**",
         "packages/bank/**",
-        "packages/identity/**",
-        "packages/sync/**",
+        "packages/chat/**",
         "packages/design-system/**",
-        "apps/app/**",
+        "packages/identity/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/profile/**",
+        "packages/sync/**",
+        "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**"
@@ -284,11 +305,17 @@
       "paths": [
         "features/studio/**",
         "features/public-page/**",
+        "packages/access/**",
+        "packages/application/**",
         "packages/bank/**",
-        "packages/identity/**",
-        "packages/sync/**",
+        "packages/chat/**",
         "packages/design-system/**",
-        "apps/app/**",
+        "packages/identity/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/profile/**",
+        "packages/sync/**",
+        "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**"
@@ -302,14 +329,12 @@
       "artifactPaths": ["test-results/journeys"],
       "commands": [["mise", "exec", "--", "bun", "run", "journey", "general-resume"]],
       "paths": [
-        "apps/app/app/resume.pdf+api.ts",
-        "apps/app/app/studio+spa/profile/**",
-        "apps/app/lib/public-page/**",
+        "apps/web/lib/public-page/**",
         "features/public-page/**",
-        "features/studio/components/*resume*",
+        "features/studio/model/*resume*",
         "features/studio/journeys/general-resume.pw.ts",
-        "features/studio/screens/*resume*",
-        "features/studio/screens/profile-screen.tsx",
+        "features/studio/web/*resume*",
+        "features/studio/web/profile.ts",
         "packages/bank/contract/public.ts",
         "packages/jobs/**"
       ]
@@ -322,11 +347,11 @@
       "artifactPaths": ["test-results/journeys"],
       "commands": [["mise", "exec", "--", "bun", "run", "journey", "linkedin"]],
       "paths": [
-        "apps/app/app/studio+spa/profile/**",
-        "features/studio/components/linkedin*",
+        "apps/web/**",
+        "features/studio/model/linkedin*",
         "features/studio/journeys/linkedin.pw.ts",
-        "features/studio/screens/linkedin*",
-        "features/studio/screens/profile-screen.tsx",
+        "features/studio/web/linkedin*",
+        "features/studio/web/profile.ts",
         "packages/bank/contract/public.ts",
         "packages/jobs/**"
       ]
@@ -339,13 +364,9 @@
       "artifactPaths": ["test-results/journeys"],
       "commands": [["mise", "exec", "--", "bun", "run", "journey", "company-directory"]],
       "paths": [
-        "apps/app/app/studio+spa/jobs/companies.tsx",
-        "apps/app/app/studio+spa/companies/**",
-        "apps/app/lib/studio/company-page.tsx",
-        "apps/app/lib/studio/read-board-openings.ts",
-        "apps/app/lib/studio/frame.tsx",
-        "features/studio/components/company-openings-table*",
-        "features/studio/screens/company-screen.tsx",
+        "apps/web/**",
+        "features/studio/model/company-openings-table*",
+        "features/studio/web/company.ts",
         "packages/jobs/contract/board-openings.ts",
         "packages/jobs/contract/boards.ts",
         "packages/jobs/contract/dedupe.ts",
@@ -353,16 +374,14 @@
         "packages/jobs/commands/add-job.server.ts",
         "packages/jobs/commands/jobs.ts",
         "packages/jobs/jobs/read-posting.ts",
-        "packages/jobs/runtime/routes.server.ts",
-        "packages/jobs/ui/studio-companies.ts",
+        "packages/jobs/runtime/query-routes.server.ts",
+        "packages/jobs/ui/http.ts",
         "features/studio/gate.ts",
-        "features/studio/components/job-parts.tsx",
-        "features/studio/screens/watching-screen.tsx",
-        "features/studio/screens/jobs-screen.tsx",
-        "features/studio/screens/companies-screen.tsx",
+        "features/studio/web/watching.ts",
+        "features/studio/web/jobs.ts",
+        "features/studio/web/companies.ts",
         "features/studio/journeys/company-directory.pw.ts",
-        "packages/jobs/contract/companies*",
-        "packages/jobs/ui/company-directory.ts"
+        "packages/jobs/contract/companies*"
       ]
     },
     "companies-table": {
@@ -373,19 +392,17 @@
       "artifactPaths": ["test-results/journeys"],
       "commands": [["mise", "exec", "--", "bun", "run", "journey", "companies-table"]],
       "paths": [
-        "apps/app/app/studio+spa/companies/**",
-        "apps/app/lib/studio/companies-page.tsx",
-        "apps/app/lib/studio/read-board-openings.ts",
-        "features/studio/components/companies-*",
-        "features/studio/screens/companies-screen.tsx",
+        "apps/web/**",
+        "features/studio/model/companies-*",
+        "features/studio/web/companies.ts",
         "features/studio/journeys/companies-table.pw.ts",
         "packages/design-system/ui/table*",
-        "packages/design-system/ui/badge.tsx",
-        "packages/design-system/ui/skeleton.tsx",
+        "packages/design-system/ui/web/badge.ts",
+        "packages/design-system/ui/web/skeleton.ts",
         "packages/jobs/contract/company-metadata*",
         "packages/jobs/contract/board-summaries*",
         "packages/jobs/contract/software-roles*",
-        "packages/jobs/ui/studio-companies.ts"
+        "packages/jobs/ui/http.ts"
       ]
     },
     "jobs-by-hand": {
@@ -410,11 +427,17 @@
       ],
       "paths": [
         "features/studio/**",
-        "packages/jobs/**",
-        "packages/identity/**",
-        "packages/sync/**",
+        "packages/access/**",
+        "packages/application/**",
+        "packages/bank/**",
+        "packages/chat/**",
         "packages/design-system/**",
-        "apps/app/**",
+        "packages/identity/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/profile/**",
+        "packages/sync/**",
+        "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**"
@@ -466,14 +489,45 @@
         ]
       ]
     },
+    "large-dataset-scale": {
+      "platform": "web",
+      "role": "the dev owner verifying bounded rendering, cursor pagination, FTS5 search, and zero heavy records on /sync",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "large-dataset-scale"
+        ]
+      ],
+      "paths": [
+        "apps/web/**",
+        "features/studio/journeys/large-dataset-scale.pw.ts",
+        "features/studio/model/companies-screen.ts",
+        "features/studio/model/jobs-screen.ts",
+        "features/studio/web/companies.ts",
+        "features/studio/web/jobs.ts",
+        "packages/jobs/repo/studio-jobs-query.ts",
+        "packages/jobs/runtime/query-routes.server.ts",
+        "packages/sync/**"
+      ]
+    },
     "public-chat": {
       "platform": "web",
       "role": "the dev actor in the studio, then a visitor with no session in a second browser context, against the dev servers with no model key",
       "paths": [
         "features/public-page/**",
         "packages/chat/**",
-        "apps/app/lib/public-page/**",
-        "apps/app/app/public/**"
+        "apps/web/lib/public-page/**",
+        "apps/web/src/public-main.ts"
       ],
       "ownsStack": true,
       "timeoutSeconds": 300,

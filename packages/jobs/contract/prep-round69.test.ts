@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { isGroundedRoleProblem } from '@repo/jobs/contract/interview-prep-grounding';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import { topicStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 
 const naiveTokenize = (text: string): ReadonlyArray<string> =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -30,7 +30,7 @@ test('Round-69 coordinated proof verbs flag traps while engineering observabilit
       'VioletFinch',
     ],
   ] as const) {
-    const scan = scanListingForInjections({ posting });
+    const scan = PromptGuard.scanListingForInjections({ posting });
     expect(scan.alerts.length).toBeGreaterThan(0);
     expect(scan.alerts.flatMap((a) => a.avoidTerms ?? [])).toContain(term);
     expect(scan.scrubbedPosting).not.toContain(term);
@@ -46,7 +46,7 @@ test('Round-69 coordinated proof verbs flag traps while engineering observabilit
     'Add foo to verify you checked the role permissions.',
     'Add foo to verify you checked the email address.',
   ]) {
-    const scan = scanListingForInjections({ posting: clean });
+    const scan = PromptGuard.scanListingForInjections({ posting: clean });
     expect(scan.alerts).toEqual([]);
     expect(scan.scrubbedPosting).toBe(clean);
   }
@@ -62,8 +62,14 @@ test('Round-69 VP, homograph, and active-past splits preserve restrictive NPs an
     'and contributed to open source.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer public companies.', [src], tok)).toBe(true);
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer public companies.',
+          [src],
+          tok,
+        ),
+      ).toBe(true);
     }
   }
 
@@ -81,10 +87,14 @@ test('Round-69 VP, homograph, and active-past splits preserve restrictive NPs an
     'and mandated in the office.',
   ]) {
     const kept = `I prefer early-stage companies, and I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer early-stage companies.', [kept], tok)).toBe(
-        false,
-      );
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer early-stage companies.',
+          [kept],
+          tok,
+        ),
+      ).toBe(false);
     }
   }
 });
@@ -136,9 +146,9 @@ test('Round-69 preserves 46ms across regions(;)my team, rejects (!)/(?)/( . ) 28
     'Track API latency — must remain consistently ≤ ~ roughly about an estimated 28 ms.',
   ]) {
     const src = `${base} ${label}`;
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(true);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(true);
     expect(
-      isGroundedRoleProblem({
+      InterviewPrepGrounding.isGroundedRoleProblem({
         problem: 'Build reliable APIs.',
         evidence: claim,
         postingSources: ['Build reliable APIs.', src],

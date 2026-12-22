@@ -1,12 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { Project, ProjectTechnology, Role, TechnologyStatus } from '@repo/bank/contract/bank';
-import { technologyIdOf } from '@repo/bank/contract/bank';
-import {
-  latestFirst,
-  publicTechnologiesOf,
-  technologiesOf,
-} from '@repo/bank/contract/technology-rollup';
+import * as Bank from '@repo/bank/contract/bank';
+import * as TechnologyRollup from '@repo/bank/contract/technology-rollup';
 
 const at = (day: number) => `2026-11-${String(day).padStart(2, '0')}T12:00:00.000Z`;
 
@@ -27,7 +23,7 @@ function chip(
   status: TechnologyStatus = 'confirmed',
 ): ProjectTechnology {
   return {
-    id: technologyIdOf(projectId, key),
+    id: Bank.technologyIdOf(projectId, key),
     projectId,
     key,
     name,
@@ -58,7 +54,7 @@ const projects = [
 
 describe('the latest projects', () => {
   test('active ones first, then by the dates of their role, then those of no employer', () => {
-    expect(latestFirst(projects, roles).map((item) => item.id)).toEqual([
+    expect(TechnologyRollup.latestFirst(projects, roles).map((item) => item.id)).toEqual([
       'past-b-active',
       'side-active',
       'now-b',
@@ -72,10 +68,9 @@ describe('the latest projects', () => {
 
   test('a project saved before the switch reads as not active', () => {
     const { active: _active, ...saved } = project('saved', 'now', 1);
-    expect(latestFirst([saved, project('side', '', 2)], roles).map((item) => item.id)).toEqual([
-      'saved',
-      'side',
-    ]);
+    expect(
+      TechnologyRollup.latestFirst([saved, project('side', '', 2)], roles).map((item) => item.id),
+    ).toEqual(['saved', 'side']);
   });
 });
 
@@ -92,7 +87,7 @@ describe('the roll-up of technologies', () => {
   ];
 
   test('counts each confirmed technology once per project, the most used first', () => {
-    expect(technologiesOf(projects, roles, technologies)).toEqual([
+    expect(TechnologyRollup.technologiesOf(projects, roles, technologies)).toEqual([
       {
         key: 'nextjs',
         name: 'Next.js',
@@ -122,7 +117,7 @@ describe('the roll-up of technologies', () => {
 
   test('a suggestion or a dismissed technology never counts', () => {
     const only = [chip('now-a', 'go', 'Go', 'suggested'), chip('now-b', 'go', 'Go', 'dismissed')];
-    expect(technologiesOf(projects, roles, only)).toEqual([]);
+    expect(TechnologyRollup.technologiesOf(projects, roles, only)).toEqual([]);
   });
 
   test('the public roll-up leaves out private projects and the projects of a private role', () => {
@@ -132,7 +127,11 @@ describe('the roll-up of technologies', () => {
     const privateProjects = projects.map((item) =>
       item.id === 'side' ? { ...item, private: true } : item,
     );
-    const shown = publicTechnologiesOf(privateProjects, privateRoles, technologies);
+    const shown = TechnologyRollup.publicTechnologiesOf(
+      privateProjects,
+      privateRoles,
+      technologies,
+    );
     expect(shown.map((use) => [use.key, use.count, use.projectIds, use.roleIds])).toEqual([
       // A tie goes to the latest project, and an active one is the latest.
       ['go', 1, ['side-active'], []],
@@ -142,14 +141,16 @@ describe('the roll-up of technologies', () => {
 
   test('the public roll-up leaves out a project whose role is gone', () => {
     const lost = [chip('lost', 'rust', 'Rust')];
-    expect(technologiesOf(projects, roles, lost).map((use) => use.count)).toEqual([1]);
-    expect(publicTechnologiesOf(projects, roles, lost)).toEqual([]);
+    expect(TechnologyRollup.technologiesOf(projects, roles, lost).map((use) => use.count)).toEqual([
+      1,
+    ]);
+    expect(TechnologyRollup.publicTechnologiesOf(projects, roles, lost)).toEqual([]);
   });
 });
 
 describe('a technology typed before the catalog knew it', () => {
   test('counts as the catalog entry, once a project, beside a new entry of it', () => {
-    const uses = technologiesOf(projects, roles, [
+    const uses = TechnologyRollup.technologiesOf(projects, roles, [
       chip('now-a', 'modelcontextprotocol', 'Model Context Protocol'),
       chip('now-a', 'mcp', 'MCP'),
       chip('past-a', 'modelcontextprotocol', 'Model Context Protocol'),

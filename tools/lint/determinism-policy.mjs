@@ -57,8 +57,55 @@ export function isClientManifest(manifest) {
   return (
     !tags.includes('platform:server') &&
     (tags.includes('platform:native') ||
+      tags.includes('platform:web') ||
       dependencies.some((dependency) => ['react', 'react-native', 'expo'].includes(dependency)))
   );
+}
+
+const serverApps = new Map();
+function isServerApp(root, name) {
+  const file = path.join(root, 'apps', name, 'package.json');
+  if (!serverApps.has(file)) {
+    const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : {};
+    const tags = manifest.nx?.tags ?? [];
+    serverApps.set(file, tags.includes('platform:server'));
+  }
+  return serverApps.get(file);
+}
+
+const packageKinds = new Map();
+function packageKind(root, name) {
+  const file = path.join(root, 'packages', name, 'package.json');
+  if (!packageKinds.has(file)) {
+    const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : {};
+    const tags = manifest.nx?.tags ?? [];
+    packageKinds.set(file, tags.find((tag) => tag.startsWith('type:')) ?? null);
+  }
+  return packageKinds.get(file);
+}
+
+const syncStampHomes = new Set([
+  'packages/sync/runtime/pool.ts',
+  'packages/sync/runtime/tools.server.ts',
+]);
+
+/** Whether a file is product server code that must read time and randomness through Effect. */
+export function isServerProductCode(filename) {
+  const file = locate(filename);
+  if (!file || isTestFile(filename) || file.section === 'testing') {
+    return false;
+  }
+  const relative = filename.slice(file.root.length + 1);
+  if (syncStampHomes.has(relative)) {
+    return false;
+  }
+  if (file.tier === 'apps') {
+    return isServerApp(file.root, file.name);
+  }
+  if (file.tier !== 'packages' || packageKind(file.root, file.name) === 'type:tool') {
+    return false;
+  }
+  return ['service', 'jobs', 'repo', 'runtime'].includes(file.section) || isServerPath(filename);
 }
 
 const clientApps = new Map();
@@ -70,6 +117,29 @@ function isClientApp(root, name) {
     clientApps.set(file, isClientManifest(manifest));
   }
   return clientApps.get(file);
+}
+
+export const ratchetName = 'no-ambient-time';
+
+const ratchets = new Map();
+/**
+ * The files of a repository that the ratchet holds, read once a run. Their
+ * old call sites stay counted by `clutch ratchet check`, which runs this rule
+ * with `REPO_LINT_ALL=1`. See
+ * docs/contributing/setup/lint-rules.md#ratchet-a-rule.
+ */
+function ratchetedFiles(root) {
+  if (process.env.REPO_LINT_ALL === '1') {
+    return new Set();
+  }
+  if (!ratchets.has(root)) {
+    const file = path.join(root, '.clutch/ratchets.json');
+    const counts = existsSync(file)
+      ? (JSON.parse(readFileSync(file, 'utf-8')).ratchets?.[ratchetName]?.counts ?? {})
+      : {};
+    ratchets.set(root, new Set(Object.keys(counts)));
+  }
+  return ratchets.get(root);
 }
 
 /** The global objects that hold `Date`, `crypto` and the rest: `globalThis.crypto`, `window.crypto`. */
@@ -114,7 +184,8 @@ function isAmbient(node) {
     (isGlobal(callee.object, 'Date') && method === 'now') ||
     (isGlobal(callee.object, 'Math') && method === 'random') ||
     (isGlobal(callee.object, 'performance') && method === 'now') ||
-    (isGlobal(callee.object, 'crypto') && ['randomUUID', 'getRandomValues'].includes(method))
+    (isGlobal(callee.object, 'crypto') &&
+      ['randomUUID', 'randomBytes', 'getRandomValues'].includes(method))
   );
 }
 
@@ -153,17 +224,26 @@ export default {
         schema: [],
         messages: {
           clock:
-            'Only the object pool reads the clock and makes IDs on the client. Declare a `now` or `new-id` stamp in the input of the command, and the pool fills it. See docs/contributing/architecture/local-first-sync.md.',
+            'Only the object pool reads the clock and makes IDs for synced client commands; declare a `now` or `new-id` stamp, or read `Clock` / `Random` / `SecureRandom` in a Command Effect for non-sync work. See docs/contributing/architecture/local-first-sync.md and .agents/traits/read-time-and-randomness-through-effect.md.',
+          serverClock:
+            'Read time through Effect `Clock` and randomness through `Random` or `SecureRandom`, never ambient globals. See .agents/traits/read-time-and-randomness-through-effect.md.',
         },
       },
       create(context) {
         const filename = filenameOf(context);
-        if (!isClientCode(filename)) {
+        const root = locate(filename)?.root;
+        const client = isClientCode(filename);
+        const server = !client && isServerProductCode(filename);
+        if (
+          (!client && !server) ||
+          (root !== undefined && ratchetedFiles(root).has(filename.slice(root.length + 1)))
+        ) {
           return {};
         }
+        const messageId = client ? 'clock' : 'serverClock';
         const check = (node) => {
           if (isAmbient(node)) {
-            context.report({ node, messageId: 'clock' });
+            context.report({ node, messageId });
           }
         };
         return { CallExpression: check, NewExpression: check };

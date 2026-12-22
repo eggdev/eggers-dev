@@ -1,5 +1,5 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { projectChecks, roleChecks } from '@repo/bank/contract/coach';
+import * as Coach from '@repo/bank/contract/coach';
 import type { CoachCheck } from '@repo/bank/contract/coach';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import type {
@@ -12,16 +12,9 @@ import type {
   ImportRole,
   ImportTechnology,
 } from '@repo/bank/contract/import';
-import {
-  nameForm,
-  overlaps,
-  sameCertification,
-  sameFacts,
-  sameSchool,
-  takenNames,
-} from '@repo/bank/contract/import-duplicates';
+import * as ImportDuplicates from '@repo/bank/contract/import-duplicates';
 import type { SameFact } from '@repo/bank/contract/import-duplicates';
-import { roleKindOf } from '@repo/bank/contract/role-kind';
+import * as RoleKind from '@repo/bank/contract/role-kind';
 import type { BankTree } from '@repo/bank/contract/tree';
 
 /*
@@ -117,10 +110,13 @@ export function matchingRoles(tree: BankTree, role: ImportRole): ReadonlyArray<R
     .map((node) => node.role)
     .filter(
       (candidate) =>
-        roleKindOf(candidate) === role.kind && compareForm(candidate.employer) === employer,
+        RoleKind.roleKindOf(candidate) === role.kind &&
+        compareForm(candidate.employer) === employer,
     );
   const exact = same.filter((candidate) => candidate.start === role.start);
-  return exact.length > 0 ? exact : same.filter((candidate) => overlaps(candidate, role));
+  return exact.length > 0
+    ? exact
+    : same.filter((candidate) => ImportDuplicates.overlaps(candidate, role));
 }
 
 /** Why the projects wait while the block's role has a problem. */
@@ -145,7 +141,7 @@ function projectHints(key: string, project: CheckedProject): ReadonlyArray<Coach
     createdAt: '',
     updatedAt: '',
   };
-  const facts: Array<Fact> = project.facts.map((fact, index) => ({
+  const facts: Fact[] = project.facts.map((fact, index) => ({
     id: `${key}.f${index}`,
     projectId: key,
     text: fact.value.text,
@@ -153,7 +149,7 @@ function projectHints(key: string, project: CheckedProject): ReadonlyArray<Coach
     createdAt: '',
     updatedAt: '',
   }));
-  return projectChecks(record, facts);
+  return Coach.projectChecks(record, facts);
 }
 
 /**
@@ -179,8 +175,8 @@ export function previewImport(
   const ambiguous = matches.length > 1 ? matches : [];
   const home = onRole ? target.role : match;
   const blocked = role && role.problems.length > 0 ? fixRoleFirst : undefined;
-  const existing = takenNames(tree, home, role !== null);
-  const same = sameFacts(tree, block.projects);
+  const existing = ImportDuplicates.takenNames(tree, home, role !== null);
+  const same = ImportDuplicates.sameFacts(tree, block.projects);
   const ignored = onRole
     ? [
         ...(block.role
@@ -197,7 +193,7 @@ export function previewImport(
       ? {
           key: roleKey,
           ...role,
-          hints: roleChecks(roleRecordOf(role.value)),
+          hints: Coach.roleChecks(roleRecordOf(role.value)),
           match,
           byOverlap: match !== undefined && match.start !== role.value.start,
           ambiguous,
@@ -212,7 +208,7 @@ export function previewImport(
         value: project.value,
         problems: project.problems,
         hints: projectHints(key, project),
-        exists: existing.has(nameForm(project.value.name)),
+        exists: existing.has(ImportDuplicates.nameForm(project.value.name)),
         blocked: blocked ?? (ambiguous.length > 0 ? pickARole : undefined),
         technologies: project.technologies.map((item, at) => ({
           key: `${key}.t${at}`,
@@ -230,14 +226,18 @@ export function previewImport(
       : block.education.map((item, index) => ({
           key: `e${index}`,
           ...item,
-          exists: credentials.education.some((held) => sameSchool(held, item.value)),
+          exists: credentials.education.some((held) =>
+            ImportDuplicates.sameSchool(held, item.value),
+          ),
         })),
     certifications: onRole
       ? []
       : block.certifications.map((item, index) => ({
           key: `c${index}`,
           ...item,
-          exists: credentials.certifications.some((held) => sameCertification(held, item.value)),
+          exists: credentials.certifications.some((held) =>
+            ImportDuplicates.sameCertification(held, item.value),
+          ),
         })),
   };
 }
@@ -254,7 +254,7 @@ export const addsRole = (preview: ImportPreview) =>
  * The ticks of a project's parts by default: each technology, and each fact
  * for the bank that neither the bank nor the block says already.
  */
-function projectDefaults(project: ProjectPreview): Array<string> {
+function projectDefaults(project: ProjectPreview): string[] {
   return [
     ...project.technologies.filter(fine).map((item) => item.key),
     ...project.facts

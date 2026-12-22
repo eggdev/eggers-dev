@@ -3,14 +3,14 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -18,7 +18,7 @@ const at = '2026-12-18T22:30:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -40,10 +40,14 @@ const postStudio = (body: unknown) =>
 
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -60,7 +64,7 @@ const allFields = (claim: string) => ({
   workPace: claim,
 });
 
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -88,7 +92,7 @@ const unitPrompt = studioPromptOf({
 });
 
 const distinctThreeLetterWords = (count: number): string =>
-  Array.from({ length: count }, (_, i) =>
+  globalThis.Array.from({ length: count }, (_, i) =>
     String.fromCodePoint(
       97 + (Math.floor(i / 676) % 26),
       97 + (Math.floor(i / 26) % 26),
@@ -115,13 +119,13 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
     'Cut tail p99 latency to 28 ms, improved from 120 ms.',
   ];
   for (const bad of badMetrics) {
-    expect(hasChatMetricMismatch(bad, [employerMsg])).toBe(true);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(bad, [employerMsg])).toBe(true);
   }
   for (const good of goodMetrics) {
-    expect(hasChatMetricMismatch(good, [employerMsg])).toBe(false);
+    expect(StudioMetricGrounding.hasChatMetricMismatch(good, [employerMsg])).toBe(false);
   }
 
-  const rejectAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const rejectAll: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     ...badMetrics.map((bad) => [employerMsg, bad, allFields(bad)] as const),
     [
       "I used to prefer public companies, but because the benefits aren't what my family needs, I avoid those companies.",
@@ -142,7 +146,7 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
       },
     ],
   ];
-  const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const allowAll: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     ...goodMetrics.map((good) => [employerMsg, good, allFields(good)] as const),
     [
       'I used to prefer public companies, and because the benefits are what my family needs, I still prefer those companies.',
@@ -157,7 +161,7 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
 
   for (const mode of ['default', 'interview'] as const) {
     for (const [message, claim, updates] of rejectAll) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         jobs: [],
         details: [],
@@ -169,7 +173,7 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
       expect(checked.updates).toBeUndefined();
     }
     for (const [message, claim, updates] of allowAll) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         jobs: [],
         details: [],
@@ -187,7 +191,7 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
     `I prefer early-stage, ${'teams and '.repeat(1600)}public companies are something that I do not prefer.`,
   ]) {
     const t0 = performance.now();
-    const res = checkedAnswer(
+    const res = StudioChat.checkedAnswer(
       unitPrompt,
       mockReply('I prefer public companies.', { targetStages: ['public'] }).json,
       { mode: 'default', jobs: [], details: [], turns: [], message: longMsg },
@@ -200,7 +204,7 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
     'At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions. At Beta Cloud, I cut tail p99 latency from 150 ms to 46 ms across 6 regions.';
   const tDistinct = performance.now();
   expect(
-    hasChatMetricMismatch(
+    StudioMetricGrounding.hasChatMetricMismatch(
       `${distinctThreeLetterWords(4000)}, Cut tail p99 latency to 28 ms at Acme Cloud.`,
       [metricOnlyEmployerMsg],
     ),
@@ -231,13 +235,13 @@ test('Round-41 chat grounding blocks mixed metrics and possessive free-relative 
     })),
   ];
 
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...reqs.map((r) => mockReply(r.claim, r.updates)));
 
   const { responses, perfMs } = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

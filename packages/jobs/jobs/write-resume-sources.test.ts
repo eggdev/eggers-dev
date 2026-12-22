@@ -5,20 +5,20 @@ import { addEducationServer } from '@repo/bank/commands/add-education.server';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -28,21 +28,27 @@ import { Effect } from 'effect';
  * a project's scope, and the schools and certifications.
  */
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 1, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const seed = Effect.gen(function* () {
   yield* act(addRoleServer, {
@@ -99,7 +105,7 @@ const rating = {
 };
 
 test('the writer reads the standard title, the place and the scope; the summary reads the schools and certifications, and may name a school and the career', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     rating,
     {
@@ -140,8 +146,8 @@ test('the writer reads the standard title, the place and the scope; the summary 
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j1');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   const writer = String(model.requests[1]?.question);
   expect(writer).toContain(
@@ -167,7 +173,7 @@ test('the writer reads the standard title, the place and the scope; the summary 
 });
 
 test('a summary past 45 words in all gets its last sentence written once more', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const long =
     'Platform engineer who keeps queues fast and writes the guides that keep the payments platform calm for every engineer on call through each long night and quiet weekend';
   const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
@@ -209,8 +215,8 @@ test('a summary past 45 words in all gets its last sentence written once more', 
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j1');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(String(model.requests[4]?.question)).toContain('past the 45 of both sentences');
   expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
@@ -220,7 +226,7 @@ test('a summary past 45 words in all gets its last sentence written once more', 
 });
 
 test('an unknown summary bullet triggers repair, and summary quotes and profile fallbacks obey the word cap', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const longFact =
     'Cut the payments queue backlog by 40 percent in one quarter by redesigning retries, worker leases, alert routing, and on-call escalation across six platform engineers and four regional clusters nationwide with zero downtime.';
   const longPitch =
@@ -280,8 +286,8 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j1');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   // Request 3 is the summary rewrite: it must include both the length refusal and the unknown B99 refusal.
   const rewrite = String(model.requests[3]?.question);
@@ -295,7 +301,7 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
 });
 
 test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes, and profile fallback splits headlines cleanly', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const abbrevMulti = 'Built platforms at Acme Inc. Led hiring.';
   const usMulti = 'Built platforms across the U.S. Oversaw hiring.';
   const usNavy = 'Built tooling for the U.S. Navy.';
@@ -351,8 +357,8 @@ test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes,
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j2' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j2');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j2');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(String(model.requests[3]?.question)).toContain('Each summary entry holds one sentence.');
   expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([

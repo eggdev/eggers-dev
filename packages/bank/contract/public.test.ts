@@ -7,11 +7,11 @@ import type {
   Role,
   TechnologyStatus,
 } from '@repo/bank/contract/bank';
-import { technologyIdOf } from '@repo/bank/contract/bank';
+import * as Bank from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
-import { publicBankOf, publicBankFields } from '@repo/bank/contract/public';
-import { bankTree, factCountOf } from '@repo/bank/contract/tree';
-import { matches } from '@repo/sync/contract/fields';
+import * as PublicBank from '@repo/bank/contract/public';
+import * as Tree from '@repo/bank/contract/tree';
+import * as ContractFields from '@repo/sync/contract/fields';
 
 const at = '2026-11-21T12:00:00.000Z';
 
@@ -61,7 +61,7 @@ function fact(id: string, projectId: string, fields: Partial<Fact> = {}): Fact {
 const textOf = (value: unknown) => JSON.stringify(value);
 
 test('a private fact hides itself, and its public siblings stay', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [role('r1')],
     [project('p1', 'r1')],
     [fact('f1', 'p1'), fact('f2', 'p1', { private: true }), fact('f3', 'p1')],
@@ -71,7 +71,7 @@ test('a private fact hides itself, and its public siblings stay', () => {
 });
 
 test('a private project hides itself, its four parts and every fact, even a public one', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [role('r1')],
     [project('p1', 'r1', { private: true }), project('p2', 'r1')],
     [fact('f1', 'p1'), fact('f2', 'p2')],
@@ -83,7 +83,7 @@ test('a private project hides itself, its four parts and every fact, even a publ
 });
 
 test('a private role hides itself, its projects and their facts', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [
       role('r1', { private: true, employer: 'Hidden Works' }),
       role('r2', { start: '2010-01', end: '2015-01' }),
@@ -98,7 +98,7 @@ test('a private role hides itself, its projects and their facts', () => {
 });
 
 test('the projection holds no ID, no mark, no time and no count of what it left out', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [role('role-secret-id', { employer: 'Quillfeather Systems' })],
     [
       project('project-secret-id', 'role-secret-id', {
@@ -126,7 +126,7 @@ test('the projection holds no ID, no mark, no time and no count of what it left 
   ]) {
     expect(sent).not.toContain(leak);
   }
-  expect(matches(publicBankFields, bank)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, bank)).toBe(true);
   expect(Object.keys(bank.roles[0] ?? {}).toSorted()).toEqual([
     'employer',
     'end',
@@ -141,7 +141,7 @@ test('the projection holds no ID, no mark, no time and no count of what it left 
 });
 
 test('a public role carries its website, and a private role keeps its website off the page', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [
       role('r1', { employer: 'NBA', website: 'https://nba.com' }),
       role('r2', { private: true, employer: 'Hidden Works', website: 'https://hidden.example' }),
@@ -155,11 +155,11 @@ test('a public role carries its website, and a private role keeps its website of
     ['Employer r3', ''],
   ]);
   expect(textOf(bank)).not.toContain('hidden.example');
-  expect(matches(publicBankFields, bank)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, bank)).toBe(true);
 });
 
 test('a project of no employer is public on its own, and an orphan is never public', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [],
     [project('p1', ''), project('p2', 'gone-role'), project('p3', '', { private: true })],
     [fact('f1', 'p1'), fact('f2', 'p2'), fact('f3', 'gone-project')],
@@ -173,7 +173,7 @@ test('a project of no employer is public on its own, and an orphan is never publ
 });
 
 test('an empty fact is left out, and each text is trimmed', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [role('r1', { employer: '  Quillfeather Systems ' })],
     [project('p1', 'r1')],
     [fact('f1', 'p1', { text: '  ' }), fact('f2', 'p1', { text: ' Shipped it. ' })],
@@ -183,7 +183,7 @@ test('an empty fact is left out, and each text is trimmed', () => {
 });
 
 test('roles read newest first: a role held now, then by end, then by start', () => {
-  const tree = bankTree(
+  const tree = Tree.bankTree(
     [
       role('old', { start: '2010-01', end: '2014-06' }),
       role('now', { start: '2021-01', end: '' }),
@@ -197,7 +197,7 @@ test('roles read newest first: a role held now, then by end, then by start', () 
 });
 
 test('projects and facts keep the order the owner added them, and the count skips orphans', () => {
-  const tree = bankTree(
+  const tree = Tree.bankTree(
     [role('r1')],
     [
       project('p2', 'r1', { createdAt: '2026-11-21T12:00:02.000Z' }),
@@ -211,7 +211,7 @@ test('projects and facts keep the order the owner added them, and the count skip
   );
   expect(tree.roles[0]?.projects.map((node) => node.project.id)).toEqual(['p1', 'p2']);
   expect(tree.roles[0]?.projects[0]?.facts.map((item) => item.id)).toEqual(['a', 'b']);
-  expect(factCountOf(tree)).toBe(2);
+  expect(Tree.factCountOf(tree)).toBe(2);
 });
 
 function chip(
@@ -221,7 +221,7 @@ function chip(
 ): ProjectTechnology {
   const key = name.toLowerCase();
   return {
-    id: technologyIdOf(projectId, key),
+    id: Bank.technologyIdOf(projectId, key),
     projectId,
     key,
     name,
@@ -234,7 +234,7 @@ function chip(
 }
 
 test('a public project carries its confirmed technologies by name, and its switch "Actively working on"', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [role('r1')],
     [project('p1', 'r1', { active: true }), project('p2', '')],
     [],
@@ -254,11 +254,11 @@ test('a public project carries its confirmed technologies by name, and its switc
   for (const leak of ['Kafka', 'Rust', 'We used', 'evidence', 'suggested', 'dismissed']) {
     expect(sent).not.toContain(leak);
   }
-  expect(matches(publicBankFields, bank)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, bank)).toBe(true);
 });
 
 test('the technologies of a private project, or of a project of a private role, stay off the page', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [role('r1', { private: true }), role('r2')],
     [project('p1', 'r1'), project('p2', 'r2', { private: true }), project('p3', 'r2')],
     [],
@@ -276,7 +276,7 @@ test('a public bank from before the technologies, with no such fields, still mat
     roles: [],
     projects: [{ name: 'A', context: '', action: '', result: '', learning: '', facts: [] }],
   };
-  expect(matches(publicBankFields, saved)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, saved)).toBe(true);
 });
 
 const school = (id: string, fields: Partial<Education> = {}): Education => ({
@@ -307,7 +307,7 @@ const certification = (id: string, fields: Partial<Certification> = {}): Certifi
 });
 
 test('a public school and certification go, a private one stays off, and an empty one is left out', () => {
-  const bank = publicBankOf([], [], [], [], {
+  const bank = PublicBank.publicBankOf([], [], [], [], {
     education: [
       school('s1', { end: '2012-06' }),
       school('s2', { private: true, school: 'Hidden College' }),
@@ -330,12 +330,12 @@ test('a public school and certification go, a private one stays off, and an empt
     'Certificate c3',
     'Certificate c1',
   ]);
-  expect(matches(publicBankFields, bank)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, bank)).toBe(true);
   expect(textOf(bank)).not.toContain('createdAt');
 });
 
 test('a public role carries its standard title, place and legal name, and a project its scope', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [
       role('r1', {
         standardTitle: ' Senior Software Engineer ',

@@ -1,15 +1,12 @@
 import type { CompanyStage } from '@repo/jobs/contract/career-direction';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
+import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { splitKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
-import {
-  createClauseNegMatcher,
-  trailingCopulaNegRe,
-} from '@repo/jobs/contract/prep-grounding-polarity';
+import * as PrepGroundingParen from '@repo/jobs/contract/prep-grounding-paren';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import type { NegMatcherSpec } from '@repo/jobs/contract/prep-grounding-polarity';
-import type { FitTechnology } from '@repo/jobs/repo/schema';
+import type { FitTechnology } from '@repo/jobs/repo/rows-jobs';
 
 const applyAlignmentThreshold = 0.65;
 
@@ -86,7 +83,7 @@ const pacePositiveVerbGlobalRe =
   /\b(?:offer\w*|expect\w*|requir\w*|provid\w*|guarante\w*|support\w*|prefer\w*|want\w*|have|has|build\w*|run\w*|enjoy\w*|valu\w*)\b/giu;
 const paceNegSpec: NegMatcherSpec = {
   negRe: paceNegationRe,
-  trailRe: trailingCopulaNegRe,
+  trailRe: PrepGroundingPolarity.trailingCopulaNegRe,
   subordRe: paceSubordinatorRe,
   maxWords: 4,
   stickyImmediateRe: stickyImmediateNegRe,
@@ -178,7 +175,7 @@ function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
   if (parts.length <= 1) {
     return parts;
   }
-  const out: Array<string> = [];
+  const out: string[] = [];
   let i = 0;
   let deadEnd = -1;
   while (i < parts.length) {
@@ -199,7 +196,9 @@ function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
 }
 
 const splitPaceClauses = (text: string): ReadonlyArray<string> =>
-  splitKeepingAdverbialYet(text, paceHardSplitRe).flatMap((seg) => splitCommaPace(seg));
+  PrepGroundingParen.splitKeepingAdverbialYet(text, paceHardSplitRe).flatMap((seg) =>
+    splitCommaPace(seg),
+  );
 
 function classifyMatches(
   text: string,
@@ -210,7 +209,7 @@ function classifyMatches(
   for (const seg of splitPaceClauses(text)) {
     let isNeg: ((start: number, end: number) => boolean) | undefined;
     for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
-      isNeg ??= createClauseNegMatcher(seg, paceNegSpec);
+      isNeg ??= PrepGroundingPolarity.createClauseNegMatcher(seg, paceNegSpec);
       if (isNeg(match.index, match.index + match[0].length)) {
         negated = true;
       } else {
@@ -261,9 +260,9 @@ export function directionAdjustmentsOf(
     return { delta: 0, conflict: false, gaps: [], gapTypes: [], note: '' };
   }
   const text = `${posting.title}\n${posting.posting}`;
-  const gaps: Array<string> = [];
-  const gapTypes: Array<GapType> = [];
-  const notes: Array<string> = [];
+  const gaps: string[] = [];
+  const gapTypes: GapType[] = [];
+  const notes: string[] = [];
   let delta = 0;
   let stageMatch = false;
   let stageConflict = false;
@@ -359,5 +358,8 @@ export function triageSummaryOf(
   } else if (altProb > alignment) {
     suffix = `looks closer to ${familyLabel} than your target direction${conflictClause}${techClause}. Run deep analysis if you want full qualification checks.`;
   }
-  return clipText(`Quick screen (${confidence}% confidence): ${suffix}`, jobsLimits.fitSummary);
+  return clipText(
+    `Quick screen (${confidence}% confidence): ${suffix}`,
+    Jobs.jobsLimits.fitSummary,
+  );
 }

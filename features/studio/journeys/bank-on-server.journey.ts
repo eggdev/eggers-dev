@@ -1,7 +1,7 @@
 /**
  * bank-on-server: The owner adds a role with its website and its standard title, a project with a fact and a technology, and a school, and a second browser with no local data shows the same bank. A role or a project left blank is removed as the owner leaves it. The writing coach asks for what a recruiter looks for, and its list follows the owner's words.
  * State: retained
- * Contract: docs/contributing/architecture/owner-keeps-the-bank.md
+ * Contract: Role, Project, Fact
  * Actor and platform: the dev actor in the studio, then the same owner in a second browser context with no local data, web
  * Entry: a cold deep link to `/studio/bank`
  * Prerequisites: the dev servers, from `mise exec -- bun run dev`
@@ -28,105 +28,88 @@
  * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
  * Limits: it proves the add and the read of each kind. The unit tests of `packages/bank` prove the edits, the deletes and their cascade. The native run has one device, so it proves only the add. The dev model is off by default, so the journey does not ask for a suggestion: `packages/bank/jobs/suggest-wording.test.ts` proves the suggestion, its grounding check and its accept with a scripted model, and `features/studio/components/coach-parts.test.tsx` proves the accept on the screen.
  */
-import { journey } from '@repo/journeys/testing/journey';
-import {
-  accessible,
-  button,
-  choose,
-  field,
-  fieldWith,
-  fill,
-  gone,
-  heading,
-  onSecond,
-  open,
-  see,
-  settled,
-  shot,
-  tap,
-  text,
-  webOnly,
-} from '@repo/journeys/testing/steps';
+import * as Journey from '@repo/journeys/testing/journey';
+import * as Steps from '@repo/journeys/testing/steps';
 
 const employer = 'Brambleworks';
 const host = 'brambleworks.example';
 const project = 'A shared build cache';
-const noStandardTitle = text('No industry-standard title');
-const noMeasure = text('The Result has no number or measure');
+const noStandardTitle = Steps.text('No industry-standard title');
+const noMeasure = Steps.text('The Result has no number or measure');
 const school = 'Fernwick University';
-const saved = text('All changes saved');
+const saved = Steps.text('All changes saved');
 const axe = 'axe reads a web page';
 const oneDevice = 'a native run has one device';
 const ownPool = 'a native run reads the bank from its own device after the deep link';
 
-export const bankOnServer = journey('the knowledge bank is kept on the server', [
-  open('/studio/bank'),
-  see(text('Your knowledge bank is empty')),
-  webOnly(accessible('bank empty'), axe),
-  shot('bank-empty'),
+export const bankOnServer = Journey.journey('the knowledge bank is kept on the server', [
+  Steps.open('/studio/bank'),
+  Steps.see(Steps.text('Your knowledge bank is empty')),
+  Steps.webOnly(Steps.accessible('bank empty'), axe),
+  Steps.shot('bank-empty'),
   // A role left before typing anything is removed as the owner leaves it.
-  tap(button('Add your first role')),
-  see(field('Employer')),
-  tap(text('Jobs')),
-  see(heading('Jobs', 1)),
-  webOnly(settled(), ownPool),
-  open('/studio/bank'),
-  see(text('Your knowledge bank is empty')),
-  tap(button('Add your first role')),
-  fill(field('Employer'), employer),
-  fill(field('Website'), 'https://Brambleworks.example/about?ref=cv'),
-  tap(field('Title')),
-  see(text(host)),
-  see(noStandardTitle),
-  fill(field('Standard title'), 'Senior Software Engineer'),
-  tap(field('Title')),
-  gone(noStandardTitle),
+  Steps.tap(Steps.button('Add your first role')),
+  Steps.see(Steps.field('Employer')),
+  Steps.tap(Steps.text('Jobs')),
+  Steps.see(Steps.heading('Jobs', 1)),
+  Steps.webOnly(Steps.settled(), ownPool),
+  Steps.open('/studio/bank'),
+  Steps.see(Steps.text('Your knowledge bank is empty')),
+  Steps.tap(Steps.button('Add your first role')),
+  Steps.fill(Steps.field('Employer'), employer),
+  Steps.fill(Steps.field('Website'), 'https://Brambleworks.example/about?ref=cv'),
+  Steps.tap(Steps.field('Title')),
+  Steps.see(Steps.text(host)),
+  Steps.see(noStandardTitle),
+  Steps.fill(Steps.field('Standard title'), 'Senior Software Engineer'),
+  Steps.tap(Steps.field('Title')),
+  Steps.gone(noStandardTitle),
   // A project left blank goes the same way, and its role stays.
-  tap(button('Add a project')),
-  see(field('Name')),
-  tap(text('Jobs')),
-  see(heading('Jobs', 1)),
-  webOnly(settled(), ownPool),
-  open('/studio/bank'),
-  see(text('No projects yet')),
-  tap(text(employer)),
-  tap(button('Add a project')),
-  fill(field('Name'), project),
-  tap(button('Add a fact')),
-  fill(field('Fact 1'), 'The wait for a test fell from 40 minutes to 6.'),
-  tap(field('Name')),
-  see(saved),
-  see(noMeasure),
-  tap(text('Story')),
-  fill(field('Result'), 'The wait for a test fell from 40 minutes to 6.'),
-  tap(field('Name')),
-  gone(noMeasure),
-  see(button('Suggest stronger wording: Result')),
-  tap(text('Technologies')),
-  fill(field('Add a technology'), 'next'),
-  tap(text('Next.js')),
-  see(button('Remove Next.js')),
-  open('/studio/bank'),
-  tap(text('Education and certifications')),
-  tap(button('Add a school')),
-  fill(field('School'), school),
-  fill(field('Degree'), 'BSc'),
-  fill(field('Field of study'), 'Computer Science'),
-  choose(field('Start month'), 'September'),
-  fill(field('Start year'), '2014'),
-  tap(field('Degree')),
-  see(saved),
-  webOnly(accessible('education and certifications'), axe),
-  webOnly(onSecond(open('/studio/bank')), oneDevice),
-  webOnly(onSecond(see(text(employer))), oneDevice),
-  webOnly(onSecond(see(text(host))), oneDevice),
-  webOnly(onSecond(see(text(project))), oneDevice),
-  webOnly(onSecond(see(text('1 fact'))), oneDevice),
-  webOnly(onSecond(accessible('bank with a role')), axe),
-  webOnly(onSecond(tap(text(project))), oneDevice),
-  webOnly(onSecond(tap(text('Technologies'))), oneDevice),
-  webOnly(onSecond(see(button('Remove Next.js'))), oneDevice),
-  webOnly(onSecond(open('/studio/bank/credentials')), oneDevice),
-  webOnly(onSecond(see(fieldWith('School', school))), oneDevice),
-  webOnly(onSecond(see(fieldWith('Degree', 'BSc'))), oneDevice),
+  Steps.tap(Steps.button('Add a project')),
+  Steps.see(Steps.field('Name')),
+  Steps.tap(Steps.text('Jobs')),
+  Steps.see(Steps.heading('Jobs', 1)),
+  Steps.webOnly(Steps.settled(), ownPool),
+  Steps.open('/studio/bank'),
+  Steps.see(Steps.text('No projects yet')),
+  Steps.tap(Steps.text(employer)),
+  Steps.tap(Steps.button('Add a project')),
+  Steps.fill(Steps.field('Name'), project),
+  Steps.tap(Steps.button('Add a fact')),
+  Steps.fill(Steps.field('Fact 1'), 'The wait for a test fell from 40 minutes to 6.'),
+  Steps.tap(Steps.field('Name')),
+  Steps.see(saved),
+  Steps.see(noMeasure),
+  Steps.tap(Steps.text('Story')),
+  Steps.fill(Steps.field('Result'), 'The wait for a test fell from 40 minutes to 6.'),
+  Steps.tap(Steps.field('Name')),
+  Steps.gone(noMeasure),
+  Steps.see(Steps.button('Suggest stronger wording: Result')),
+  Steps.tap(Steps.text('Technologies')),
+  Steps.fill(Steps.field('Add a technology'), 'next'),
+  Steps.tap(Steps.text('Next.js')),
+  Steps.see(Steps.button('Remove Next.js')),
+  Steps.open('/studio/bank'),
+  Steps.tap(Steps.text('Education and certifications')),
+  Steps.tap(Steps.button('Add a school')),
+  Steps.fill(Steps.field('School'), school),
+  Steps.fill(Steps.field('Degree'), 'BSc'),
+  Steps.fill(Steps.field('Field of study'), 'Computer Science'),
+  Steps.choose(Steps.field('Start month'), 'September'),
+  Steps.fill(Steps.field('Start year'), '2014'),
+  Steps.tap(Steps.field('Degree')),
+  Steps.see(saved),
+  Steps.webOnly(Steps.accessible('education and certifications'), axe),
+  Steps.webOnly(Steps.onSecond(Steps.open('/studio/bank')), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.text(employer))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.text(host))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.text(project))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.text('1 fact'))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.accessible('bank with a role')), axe),
+  Steps.webOnly(Steps.onSecond(Steps.tap(Steps.text(project))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.tap(Steps.text('Technologies'))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.button('Remove Next.js'))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.open('/studio/bank/credentials')), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.fieldWith('School', school))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.fieldWith('Degree', 'BSc'))), oneDevice),
 ]);

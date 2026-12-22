@@ -5,9 +5,16 @@
  */
 const inWorkTree = Bun.spawnSync(['git', 'rev-parse', '--is-inside-work-tree']).exitCode === 0;
 if (inWorkTree) {
-  const set = Bun.spawnSync(['git', 'config', 'core.hooksPath', '.githooks']);
-  if (set.exitCode !== 0) {
-    console.error(`Could not set core.hooksPath: ${set.stderr.toString().trim()}`);
-    process.exit(1);
+  const entries: ReadonlyArray<[string, string]> = [
+    ['core.hooksPath', '.githooks'],
+    ['merge.clutch-design-system.name', 'Regenerate .clutch/design-system.json'],
+    ['merge.clutch-design-system.driver', 'bun tools/hooks/merge-design-system.ts %O %A %B %P'],
+  ];
+  for (const [key, value] of entries) {
+    const set = Bun.spawnSync(['git', 'config', key, value]);
+    if (set.exitCode !== 0) {
+      console.error(`Could not set ${key}: ${set.stderr.toString().trim()}`);
+      process.exit(1);
+    }
   }
 }

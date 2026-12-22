@@ -6,6 +6,71 @@ import { stringify } from 'yaml';
 
 const root = path.resolve(import.meta.dir, '../..');
 
+type OxlintDiagnostic = {
+  readonly code: string;
+  readonly filename: string;
+  readonly message: string;
+  readonly labels: ReadonlyArray<{ readonly span: { readonly line: number } }>;
+};
+
+/**
+ * Writes `files` into a temporary directory, runs `oxlint --format json`
+ * asynchronously, and returns diagnostics with normalized relative filenames.
+ */
+export async function runOxlint(
+  files: Record<string, string>,
+  options: {
+    readonly config?: string;
+    readonly targets?: ReadonlyArray<string>;
+    readonly cwd?: boolean;
+    readonly env?: Record<string, string | undefined>;
+    readonly prepare?: (directory: string) => Promise<void> | void;
+  } = {},
+): Promise<OxlintDiagnostic[]> {
+  const directory = await mkdtemp(path.join(tmpdir(), 'lint-rule-'));
+  try {
+    await Promise.all(
+      Object.entries(files).map(async ([name, source]) => {
+        const filePath = path.join(directory, name);
+        await mkdir(path.dirname(filePath), { recursive: true });
+        await writeFile(filePath, source);
+      }),
+    );
+    await options.prepare?.(directory);
+    const configArg = options.config ?? path.resolve(root, 'oxlint.config.ts');
+    const targets = options.targets ?? ['.'];
+    const targetArgs = options.cwd ? targets : targets.map((t) => path.resolve(directory, t));
+    const proc = Bun.spawn(
+      [
+        path.resolve(root, 'node_modules/.bin/oxlint'),
+        '-c',
+        configArg,
+        '--format',
+        'json',
+        ...targetArgs,
+      ],
+      {
+        ...(options.cwd ? { cwd: directory } : {}),
+        env: options.env ? { ...process.env, ...options.env } : process.env,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    );
+    const [stdout] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    const result: { diagnostics: OxlintDiagnostic[] } = JSON.parse(stdout);
+    return result.diagnostics.map((item) => ({
+      ...item,
+      filename: path.relative(directory, path.resolve(directory, item.filename)),
+    }));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 /**
  * Writes the files into a new directory, lints it, and lists `path rule` for
  * each diagnostic from `plugins`. A `repo-imports` rule shows its name alone;
@@ -14,39 +79,20 @@ const root = path.resolve(import.meta.dir, '../..');
 export async function lint(
   files: Record<string, string>,
   plugins: ReadonlyArray<string> = ['repo-imports'],
-): Promise<Array<string>> {
-  const directory = await mkdtemp(path.join(tmpdir(), 'import-rule-'));
-  try {
-    for (const [name, source] of Object.entries(files)) {
-      await mkdir(path.resolve(directory, name, '..'), { recursive: true });
-      await writeFile(path.join(directory, name), source);
-    }
-    const run = Bun.spawnSync([
-      path.resolve(root, 'node_modules/.bin/oxlint'),
-      '-c',
-      path.resolve(root, 'oxlint.config.ts'),
-      '--format',
-      'json',
-      directory,
-    ]);
-    const result = JSON.parse(run.stdout.toString());
-    const lines: Array<string> = result.diagnostics
-      .filter((item: { code: string }) =>
-        plugins.some((plugin) => item.code.startsWith(`${plugin}(`)),
-      )
-      .map((item: { code: string; filename: string }) => {
-        const [, plugin, rule] = /^(.+)\((.+)\)$/u.exec(item.code) ?? [];
-        const name = plugin === 'repo-imports' ? rule : `${plugin}/${rule}`;
-        return `${path.relative(directory, item.filename)} ${name}`;
-      });
-    return lines.toSorted();
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+): Promise<string[]> {
+  const diagnostics = await runOxlint(files);
+  return diagnostics
+    .filter((item) => plugins.some((plugin) => item.code.startsWith(`${plugin}(`)))
+    .map((item) => {
+      const [, plugin, rule] = /^(.+)\((.+)\)$/u.exec(item.code) ?? [];
+      const name = plugin === 'repo-imports' ? rule : `${plugin}/${rule}`;
+      return `${item.filename} ${name}`;
+    })
+    .toSorted();
 }
 
 /** A package primitive whose code root is `packages/<id>/`. */
-const primitive = (id: string, vendors: Array<{ vendor: string; imports: string }> = []) => ({
+const primitive = (id: string, vendors: { vendor: string; imports: string }[] = []) => ({
   id,
   group: 'platform',
   name: id,

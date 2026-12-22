@@ -1,15 +1,12 @@
 import { Actors } from '@repo/identity/service/actors';
-import { workplaces } from '@repo/jobs/contract/applications';
-import { openingSortColumns, searchBoardOpenings } from '@repo/jobs/contract/board-search';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as BoardSearch from '@repo/jobs/contract/board-search';
 import type { BoardSearchQuery, OpeningSortColumn } from '@repo/jobs/contract/board-search';
-import { sizeBands } from '@repo/jobs/contract/company-metadata';
-import {
-  queryBoardCompanyMatches,
-  queryBoardOpenings,
-} from '@repo/jobs/repo/board-openings-search';
-import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
-import { Database } from '@repo/sync/service/database';
-import { defineRoute } from '@repo/sync/service/routes';
+import * as CompanyMetadata from '@repo/jobs/contract/company-metadata';
+import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
+import * as DirectoryBoards2 from '@repo/jobs/service/directory-boards';
+import * as Database2 from '@repo/sync/service/database';
+import * as Routes from '@repo/sync/service/routes';
 import { Clock, Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
@@ -26,10 +23,12 @@ function parseSearchQuery(params: URLSearchParams): BoardSearchQuery {
   const rawPage = Math.trunc(Number(params.get('page') ?? '0'));
   const rawPageSize = params.get('pageSize') ? Math.trunc(Number(params.get('pageSize') ?? '')) : 0;
 
-  const workplace = workplaces.find((item) => item === rawWorkplace);
+  const workplace = Applications.workplaces.find((item) => item === rawWorkplace);
   const posted = postedOptions.has(rawPosted) ? rawPosted : undefined;
-  const size = sizeBands.find((item) => item === rawSize);
-  const sort: OpeningSortColumn | undefined = openingSortColumns.find((col) => col === rawSort);
+  const size = CompanyMetadata.sizeBands.find((item) => item === rawSize);
+  const sort: OpeningSortColumn | undefined = BoardSearch.openingSortColumns.find(
+    (col) => col === rawSort,
+  );
   const dir = rawDir === 'asc' || rawDir === 'desc' ? rawDir : undefined;
 
   return {
@@ -49,33 +48,35 @@ function parseSearchQuery(params: URLSearchParams): BoardSearchQuery {
 }
 
 /** Searches and filters server-indexed ATS openings or company match rollups for the owner. */
-export const searchBoardOpeningsRoute = defineRoute(searchBoardOpenings, (request) =>
-  Effect.gen(function* () {
-    const actor = yield* (yield* Actors).fromHeaders(request.headers);
-    const db = yield* Database;
-    const directoryBoards = yield* DirectoryBoards;
-    const now = yield* Clock.currentTimeMillis;
-    const params = new URL(request.url, 'http://studio.local').searchParams;
-    const query = parseSearchQuery(params);
+export const searchBoardOpeningsRoute = Routes.defineRoute(
+  BoardSearch.searchBoardOpenings,
+  (request) =>
+    Effect.gen(function* () {
+      const actor = yield* (yield* Actors).fromHeaders(request.headers);
+      const db = yield* Database2.Database;
+      const directoryBoards = yield* DirectoryBoards2.DirectoryBoards;
+      const now = yield* Clock.currentTimeMillis;
+      const params = new URL(request.url, 'http://studio.local').searchParams;
+      const query = parseSearchQuery(params);
 
-    if (query.mode === 'companies') {
-      const companies = yield* queryBoardCompanyMatches(
+      if (query.mode === 'companies') {
+        const companies = yield* BoardOpeningsSearch.queryBoardCompanyMatches(
+          db,
+          actor.organizationId,
+          query,
+          directoryBoards,
+          now,
+        );
+        return HttpServerResponse.jsonUnsafe(companies, { headers });
+      }
+
+      const openings = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         actor.organizationId,
         query,
         directoryBoards,
         now,
       );
-      return HttpServerResponse.jsonUnsafe(companies, { headers });
-    }
-
-    const openings = yield* queryBoardOpenings(
-      db,
-      actor.organizationId,
-      query,
-      directoryBoards,
-      now,
-    );
-    return HttpServerResponse.jsonUnsafe(openings, { headers });
-  }),
+      return HttpServerResponse.jsonUnsafe(openings, { headers });
+    }),
 );

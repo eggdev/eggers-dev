@@ -92,12 +92,9 @@ container, a cloud agent's VM and macOS do not, so Node fails there with
 `getaddrinfo ENOTFOUND api.eggers-dev.localhost`.
 
 Two Node processes name a dev server: the server render of the web app reads
-the API at `DEV_API_URL`, and a journey reads a server through Playwright. So
-the dev command and the journey runner load
-[`tools/localhost-names.mjs`](../../../tools/localhost-names.mjs) into each
-Node process that they start, with `--import` in `NODE_OPTIONS`. The file makes
-Node look up `localhost` for each name under it. No machine needs a line in
-`/etc/hosts` or `portless hosts sync` for the dev servers or the web journeys.
+the API at `DEV_API_URL`, and a journey reads a server through Playwright.
+Portless routes `*.localhost` names to `127.0.0.1` automatically without
+editing `/etc/hosts`.
 
 Portless still prints `will not resolve. Run: portless hosts sync` on such a
 machine. That is true for another program, such as `curl` or the iOS

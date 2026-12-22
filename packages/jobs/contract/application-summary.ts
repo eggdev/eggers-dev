@@ -1,4 +1,4 @@
-import { howApplied } from '@repo/jobs/contract/applications';
+import * as Applications from '@repo/jobs/contract/applications';
 import type { HowApplied, Stage } from '@repo/jobs/contract/applications';
 import type { Job } from '@repo/jobs/contract/jobs';
 
@@ -24,7 +24,7 @@ export function reached(job: Job, stage: Stage): boolean {
 
 /** Whether the owner applied for a job: it reached Applied or Interviewing. */
 export function applied(job: Job): boolean {
-  return reached(job, 'Applied') || reached(job, 'Interviewing');
+  return reached(job, 'Applied') || reached(job, 'Interviewing') || reached(job, 'Offer');
 }
 
 /** Whether the follow-up of a job is due at `now`: it is still at Applied, and its date passed. */
@@ -50,7 +50,7 @@ export function median(values: ReadonlyArray<number>): number | undefined {
 export type Responses = { readonly applied: number; readonly responded: number };
 
 export type ApplicationSummary = {
-  readonly byStage: Readonly<Record<Stage, number>>;
+  readonly byStage: Readonly<globalThis.Record<Stage, number>>;
   readonly total: Responses;
   /** By how the owner applied, with '' for applications where it is not set. */
   readonly byWay: ReadonlyArray<{ readonly way: HowApplied | ''; readonly responses: Responses }>;
@@ -62,7 +62,7 @@ export type ApplicationSummary = {
 function responsesOf(jobs: ReadonlyArray<Job>): Responses {
   return {
     applied: jobs.length,
-    responded: jobs.filter((job) => reached(job, 'Interviewing')).length,
+    responded: jobs.filter((job) => reached(job, 'Interviewing') || reached(job, 'Offer')).length,
   };
 }
 
@@ -72,18 +72,19 @@ function responsesOf(jobs: ReadonlyArray<Job>): Responses {
  * posting time.
  */
 export function summaryOf(jobs: ReadonlyArray<Job>): ApplicationSummary {
-  const byStage: Record<Stage, number> = {
+  const byStage: globalThis.Record<Stage, number> = {
     Found: 0,
     Saved: 0,
     Applied: 0,
     Interviewing: 0,
+    Offer: 0,
     Closed: 0,
   };
   for (const job of jobs) {
     byStage[job.stage] += 1;
   }
   const sent = jobs.filter(applied);
-  const ways = [...howApplied, ''] as const;
+  const ways = [...Applications.howApplied, ''] as const;
   const days = sent.flatMap((job) => {
     const posted = Date.parse(job.postedAt ?? '');
     const at = Date.parse(job.appliedAt ?? '');

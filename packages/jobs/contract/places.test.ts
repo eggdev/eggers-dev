@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { matchesAnyPlace, matchesPlace } from '@repo/jobs/contract/places';
+import * as Places from '@repo/jobs/contract/places';
 
 test('New York, NY matches New York City, NYC, boroughs, full state name, and attendance notes', () => {
   const preferred = ['New York, NY', 'White Plains, NY', 'Austin, TX'];
@@ -29,7 +29,7 @@ test('New York, NY matches New York City, NYC, boroughs, full state name, and at
     'White Plains',
     'White Plains, New York',
   ]) {
-    expect(matchesAnyPlace(posting, preferred), posting).toBe(true);
+    expect(Places.matchesAnyPlace(posting, preferred), posting).toBe(true);
   }
 });
 
@@ -44,9 +44,9 @@ test('conflicting states and unrelated cities never match', () => {
     'London, UK',
     'Paris',
   ]) {
-    expect(matchesAnyPlace(posting, preferred), posting).toBe(false);
+    expect(Places.matchesAnyPlace(posting, preferred), posting).toBe(false);
   }
-  expect(matchesPlace('Oslo, Norway', 'Oslo')).toBe(true);
-  expect(matchesPlace('Washington, WA', 'Washington, DC')).toBe(false);
-  expect(matchesPlace('Washington, D.C.', 'Washington, DC')).toBe(true);
+  expect(Places.matchesPlace('Oslo, Norway', 'Oslo')).toBe(true);
+  expect(Places.matchesPlace('Washington, WA', 'Washington, DC')).toBe(false);
+  expect(Places.matchesPlace('Washington, D.C.', 'Washington, DC')).toBe(true);
 });

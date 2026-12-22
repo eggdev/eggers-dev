@@ -1,8 +1,8 @@
 import type { Role } from '@repo/bank/contract/bank';
-import { isSideRole } from '@repo/bank/contract/role-kind';
+import * as RoleKind from '@repo/bank/contract/role-kind';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
-import { holdsPhrase } from '@repo/jobs/contract/preferences';
-import type { JobRow } from '@repo/jobs/repo/schema';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
 
 /**
  * The level check and the title check of a fit rating, with no model. The
@@ -20,7 +20,7 @@ import type { JobRow } from '@repo/jobs/repo/schema';
  */
 
 /** The jobs of the bank: each role but the side roles. */
-const jobsOf = (roles: ReadonlyArray<Role>) => roles.filter((role) => !isSideRole(role));
+const jobsOf = (roles: ReadonlyArray<Role>) => roles.filter((role) => !RoleKind.isSideRole(role));
 
 /** The levels, low to high. */
 const levelNames = ['Intern', 'Junior', 'Mid', 'Senior', 'Staff', 'Principal', 'Director'] as const;
@@ -220,7 +220,7 @@ function roleWordsOf(title: string): ReadonlyArray<string> {
 /** Whether a role title holds a word of the posting's title, or one of its family. */
 function resembles(roleTitle: string, word: string): boolean {
   const family = sameRole.find((words) => words.has(word)) ?? new Set([word]);
-  return [...family].some((member) => holdsPhrase(roleTitle, member));
+  return [...family].some((member) => Preferences.holdsPhrase(roleTitle, member));
 }
 
 /**

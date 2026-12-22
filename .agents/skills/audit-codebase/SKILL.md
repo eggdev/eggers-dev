@@ -7,8 +7,8 @@ description: Investigate codebase security, correctness, performance, accessibil
 
 Inputs: requested scope, suspected risks, project intent and current code.
 Output: confirmed findings, rejected suspicions and explicit coverage gaps.
-GitHub Issues own findings; see
-[task records](../deliver/references/task-records.md).
+The task's configured tracker owns findings; use
+[local task records](../deliver/references/task-records.md) when no writable tracker exists.
 
 ## Investigate
 
@@ -27,6 +27,10 @@ GitHub Issues own findings; see
 5. Stop and tell the owner immediately when a reachable defect breaks a hard
    invariant now. Preserve evidence; do not perform an unrequested live exploit.
 
+For a design audit or UI migration, follow [design adoption](../../../docs/contributing/design-adoption.md).
+Trace each suspected conflict to the shared component and a real entry point.
+Report declared guarantees, untested assumptions and verified behavior separately.
+
 ## Record each finding
 
 Use severity by impact: critical breaks a hard invariant now; high can break it
@@ -38,10 +42,10 @@ user and impact, proposed fix, regression check and false-positive condition.
 A finding without a reproducible runtime path may still have concrete source
 evidence; label what was and was not exercised.
 
-File findings as GitHub issues within existing authorization. The repository is
-public, so an issue holds facts and no secrets or exploit details. Filing and
-label creation are separate writes, not mandatory audit side effects. Keep a
-local result when filing is unavailable or unrequested.
+Use the configured tracker within existing authorization. External publication
+and label creation are separate writes, not mandatory audit side effects.
+Keep a local result when publication is unavailable or unrequested. Do not
+hardcode GitHub when the project uses Linear.
 
 ## Handoff
 

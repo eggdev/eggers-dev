@@ -21,7 +21,7 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
   to the `Internal` entrypoint of the API Worker. The API has no host name of
   its own. `Internal` serves only the paths under `/public/`, which need no
   actor, and refuses each other path. See
-  [`read-public.ts`](../../../apps/app/lib/public-page/read-public.ts).
+  [`read-public.ts`](../../../apps/web/lib/public-page/read-public.ts).
 - The browser opens the sync socket on the page's own origin, at
   `eggers.dev/sync`, posts to the Home chat at `eggers.dev/studio/chat`, and reads company openings
   at `eggers.dev/studio/boards/openings`.

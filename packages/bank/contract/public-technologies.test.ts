@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 
 import type { Project, ProjectTechnology, Role, TechnologyStatus } from '@repo/bank/contract/bank';
-import { technologyIdOf } from '@repo/bank/contract/bank';
-import { publicTechnologySummaryOf, summaryLimits } from '@repo/bank/contract/public-technologies';
+import * as Bank from '@repo/bank/contract/bank';
+import * as PublicTechnologies from '@repo/bank/contract/public-technologies';
 
 const at = (day: number) => `2026-11-${String(day).padStart(2, '0')}T12:00:00.000Z`;
 
@@ -23,7 +23,7 @@ function chip(
   status: TechnologyStatus = 'confirmed',
 ): ProjectTechnology {
   return {
-    id: technologyIdOf(projectId, key),
+    id: Bank.technologyIdOf(projectId, key),
     projectId,
     key,
     name,
@@ -57,7 +57,7 @@ const technologies = [
 ];
 
 test('the summary counts only confirmed technologies of public projects, with the latest of each, the active first', () => {
-  const summary = publicTechnologySummaryOf(roles, projects, technologies);
+  const summary = PublicTechnologies.publicTechnologySummaryOf(roles, projects, technologies);
   expect(summary.technologies).toEqual([
     {
       key: 'nextjs',
@@ -93,7 +93,7 @@ test('a technology names every active project among its latest, and an untitled 
   const many = ['p1', 'p2', 'p3', 'p4'].map((id, day) =>
     project(id, '', day + 2, { active: true, name: id === 'p4' ? ' ' : `Project ${id}` }),
   );
-  const summary = publicTechnologySummaryOf(
+  const summary = PublicTechnologies.publicTechnologySummaryOf(
     [],
     [...many, project('p5', '', 9)],
     [...many, project('p5', '', 9)].map((item) => chip(item.id, 'react', 'React')),
@@ -103,11 +103,11 @@ test('a technology names every active project among its latest, and an untitled 
   expect(react?.latest).toHaveLength(4);
   expect(react?.latest.every((item) => item.active)).toBe(true);
   expect(react?.latest.map((item) => item.name)).toContain('Untitled');
-  expect(summary.latestProjects).toHaveLength(summaryLimits.latestProjects);
+  expect(summary.latestProjects).toHaveLength(PublicTechnologies.summaryLimits.latestProjects);
 });
 
 test('a bank with no confirmed technology gives an empty summary', () => {
-  expect(publicTechnologySummaryOf(roles, projects, [])).toEqual({
+  expect(PublicTechnologies.publicTechnologySummaryOf(roles, projects, [])).toEqual({
     technologies: [],
     latestProjects: [],
   });

@@ -1,7 +1,7 @@
-import { resumeLimits } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
-import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
-import { basisOf, mixProblem, quotesFact } from '@repo/jobs/contract/resume-grounding';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import type { groundingOf } from '@repo/jobs/contract/resume-grounding';
 import { Schema } from 'effect';
 
@@ -69,7 +69,7 @@ export function lengthProblem(
   text: string,
   most: { words: number; characters: number } = bulletLength,
 ) {
-  const words = normalized(text).split(' ').filter(Boolean).length;
+  const words = ResumeClaims.normalized(text).split(' ').filter(Boolean).length;
   if (words > most.words) {
     return `This line has ${String(words)} words, past the ${String(most.words)} it may hold.`;
   }
@@ -95,14 +95,14 @@ export function judged(draft: Draft, grounding: Grounding): Judged {
   if (!sources) {
     return { draft, kind: 'refused', reason: 'This line names a fact that is not in the bank.' };
   }
-  const mixed = mixProblem(draft, grounding);
+  const mixed = ResumeGrounding.mixProblem(draft, grounding);
   if (mixed) {
     return { draft, kind: 'refused', reason: mixed };
   }
-  if (quotesFact(draft.text, draft.factIds, grounding.factTexts)) {
+  if (ResumeGrounding.quotesFact(draft.text, draft.factIds, grounding.factTexts)) {
     return { draft, sources, kind: 'quote' };
   }
-  const problem = claimProblem(draft.text, sources);
+  const problem = ResumeClaims.claimProblem(draft.text, sources);
   return problem ? { draft, kind: 'refused', reason: problem } : { draft, sources, kind: 'reword' };
 }
 
@@ -116,11 +116,13 @@ export function editedLine(verdict: Exclude<Judged, { kind: 'refused' }>, ground
   if (verdict.kind === 'reword') {
     return { ...draft, checking: true };
   }
-  const factIds = draft.factIds.filter((id) => quotesFact(draft.text, [id], grounding.factTexts));
+  const factIds = draft.factIds.filter((id) =>
+    ResumeGrounding.quotesFact(draft.text, [id], grounding.factTexts),
+  );
   return {
     ...draft,
     factIds,
-    basis: basisOf(grounding.sourcesOf({ ...draft, factIds }) ?? []),
+    basis: ResumeGrounding.basisOf(grounding.sourcesOf({ ...draft, factIds }) ?? []),
   };
 }
 
@@ -196,7 +198,7 @@ export function verdictsOf(answer: typeof CheckAnswer.Type, count: number) {
   const verdicts = new Map<number, string | null>();
   for (const check of answer.checks) {
     if (Number.isInteger(check.line) && check.line >= 1 && check.line <= count) {
-      const phrase = normalized(check.phrase).slice(0, 200);
+      const phrase = ResumeClaims.normalized(check.phrase).slice(0, 200);
       const reason = phrase
         ? `The facts behind this line do not say “${phrase}”.`
         : 'This line states more than the facts behind it.';
@@ -216,9 +218,9 @@ const properNounContinuation = /^[A-Z][a-z-]+(?:[.!?]?$|\s+(?:of\s+)?[A-Z][a-z-]
 
 /** Sentences of a Summary entry or profile field, used identically by fallback selection and caps. */
 export function summarySentencesOf(text: string): ReadonlyArray<string> {
-  const clean = normalized(text);
+  const clean = ResumeClaims.normalized(text);
   const segments = [...summarySegmenter.segment(clean)];
-  const out: Array<string> = [];
+  const out: string[] = [];
   let start = 0;
   for (const [at, { segment, index }] of segments.entries()) {
     const end = index + segment.length;
@@ -265,7 +267,7 @@ export function fallbackOf(
     return text ? { part: 'Summary', text, factIds: [] } : null;
   }
   for (const id of draft.factIds) {
-    const text = normalized(grounding.factTexts.get(id) ?? '');
+    const text = ResumeClaims.normalized(grounding.factTexts.get(id) ?? '');
     if (text && !used.has(text)) {
       return { part: draft.part, text, factIds: [id] };
     }
@@ -286,7 +288,7 @@ export function storedLines(
   grounding: Grounding,
   profile: ResumeProfile,
 ): ReadonlyArray<ResumeLine> {
-  const out: Array<ResumeLine> = [];
+  const out: ResumeLine[] = [];
   const used = new Map<string, number>();
   const keep = (line: ResumeLine) => {
     used.set(line.text, out.length);
@@ -294,17 +296,17 @@ export function storedLines(
   };
   const refuse = (draft: Draft, reason: string) => {
     const fallback = fallbackOf(draft, grounding, profile, new Set(used.keys()));
-    const refused = { text: draft.text, reason: reason.slice(0, resumeLimits.reason) };
+    const refused = { text: draft.text, reason: reason.slice(0, Resume.resumeLimits.reason) };
     if (fallback) {
       const sources = grounding.sourcesOf(fallback) ?? [];
-      keep({ ...fallback, refused, basis: basisOf(sources) });
+      keep({ ...fallback, refused, basis: ResumeGrounding.basisOf(sources) });
       return;
     }
     if (draft.part === 'Summary') {
       return;
     }
     const twin = draft.factIds
-      .map((id) => used.get(normalized(grounding.factTexts.get(id) ?? '')))
+      .map((id) => used.get(ResumeClaims.normalized(grounding.factTexts.get(id) ?? '')))
       .find((at) => at !== undefined);
     const line = twin === undefined ? undefined : out[twin];
     if (twin !== undefined && line && !line.refused) {
@@ -320,7 +322,7 @@ export function storedLines(
     if (reason !== null) {
       refuse(line.draft, reason);
     } else if (!used.has(line.draft.text)) {
-      keep({ ...line.draft, basis: basisOf(line.sources) });
+      keep({ ...line.draft, basis: ResumeGrounding.basisOf(line.sources) });
     }
   }
   return out;

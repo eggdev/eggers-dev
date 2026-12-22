@@ -1,9 +1,9 @@
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as ContractRecord from '@repo/sync/contract/record';
 import type { Pool } from '@repo/sync/runtime/pool';
 import type { EventLog } from '@repo/sync/service/event-log';
-import { pick } from '@repo/sync/testing/seeded';
+import * as Seeded from '@repo/sync/testing/seeded';
 import type { Random } from '@repo/sync/testing/seeded';
 import type { Change, SyncMessage } from '@repo/sync/types/protocol';
 import { Effect } from 'effect';
@@ -15,11 +15,11 @@ import type { Context } from 'effect';
  * card holds, so a test compares the pool with it at the end.
  */
 
-export const randomCard = record('Card', {
+export const randomCard = ContractRecord.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-export const randomCards = defineContract('cards', {
+export const randomCards = Define.defineContract('cards', {
   records: [randomCard],
   commands: [],
   loads: [],
@@ -46,9 +46,9 @@ export function applyMessage(pool: Pool, message: SyncMessage): void {
 }
 
 /** Each card of the pool as `<id> <title>`, in order. */
-export function held(pool: Pool): Array<string> {
+export function held(pool: Pool): string[] {
   return (pool.snapshot().tables['Card'] ?? [])
-    .map((row) => `${row.id} ${String(row.title)}`)
+    .map((row) => `${row.id} ${String(row['title'])}`)
     .toSorted();
 }
 
@@ -64,7 +64,7 @@ export function randomLog(random: Random) {
   let transactions = 0;
   const someGroups = () => {
     const chosen = groups.filter(() => random() < 0.35);
-    return chosen.length ? chosen : [pick(random, groups)];
+    return chosen.length ? chosen : [Seeded.pick(random, groups)];
   };
   function change(): Change {
     const roll = random();
@@ -81,7 +81,7 @@ export function randomLog(random: Random) {
         groups: chosen,
       };
     }
-    const id = pick(random, ids);
+    const id = Seeded.pick(random, ids);
     const card = cards.get(id) ?? { groups: [], title: '', deleted: true };
     if (roll < 0.55 && !card.deleted) {
       cards.set(id, { ...card, deleted: true });

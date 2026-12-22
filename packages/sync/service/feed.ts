@@ -1,4 +1,4 @@
-import { userGroup } from '@repo/sync/contract/engine-groups';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
 import type { EventLog } from '@repo/sync/service/event-log';
 import type { Granted } from '@repo/sync/service/sync-groups';
 import { seenDelta } from '@repo/sync/service/visible';
@@ -210,14 +210,14 @@ export function feed(log: Context.Service.Shape<typeof EventLog>, connection: Co
           return Stream.empty;
         }
         watermark = delta.syncId;
-        const out: Array<SyncMessage> = [];
+        const out: SyncMessage[] = [];
         const seen = seenDelta(delta, loaded);
         if (seen) {
           position = delta.syncId;
           out.push({ _tag: 'Deltas', deltas: [seen] });
         }
         out.push(...moveToAccepted());
-        const own = userGroup.of(connection.userId);
+        const own = EngineGroups.userGroup.of(connection.userId);
         return delta.changes.some((change) => change.groups.includes(own))
           ? Stream.concat(Stream.fromIterable(out), regrant())
           : Stream.fromIterable(out);

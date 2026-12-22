@@ -1,33 +1,27 @@
-import { linkOf, monthProblem, notALink, yearProblem } from '@repo/bank/contract/checks';
-import { editCertification } from '@repo/bank/contract/credentials';
-import {
-  certificationChange,
-  certificationToRecord,
-  certificationToRow,
-  findCertification,
-  saveCertification,
-} from '@repo/bank/repo/credentials';
+import * as Checks from '@repo/bank/contract/checks';
+import * as Credentials from '@repo/bank/contract/credentials';
+import * as CredentialRepo from '@repo/bank/repo/credentials';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
 /** Writes the fields of a certification that the input names, with the checks of a new one. */
-export const editCertificationServer = serverChange(editCertification, {
+export const editCertificationServer = serverChange(Credentials.editCertification, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const stored = yield* findCertification(db, actor.organizationId, input.id);
+      const stored = yield* CredentialRepo.findCertification(db, actor.organizationId, input.id);
       if (!stored) {
         return yield* refuse('not-found', 'This certification is not in your bank.');
       }
-      const current = certificationToRecord(stored);
+      const current = CredentialRepo.certificationToRecord(stored);
       const year = input.year ?? current.year;
       const expires = input.expires ?? current.expires;
-      const problem = yearProblem(year) ?? monthProblem(expires);
+      const problem = Checks.yearProblem(year) ?? Checks.monthProblem(expires);
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
-      const link = linkOf(input.link ?? current.link);
+      const link = Checks.linkOf(input.link ?? current.link);
       if (link === undefined) {
-        return yield* refuse('invalid-value', notALink);
+        return yield* refuse('invalid-value', Checks.notALink);
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const next = {
@@ -40,8 +34,11 @@ export const editCertificationServer = serverChange(editCertification, {
         updatedAt: now,
       };
       return [
-        certificationChange(
-          yield* saveCertification(db, certificationToRow(next, actor.organizationId)),
+        CredentialRepo.certificationChange(
+          yield* CredentialRepo.saveCertification(
+            db,
+            CredentialRepo.certificationToRow(next, actor.organizationId),
+          ),
         ),
       ];
     }),

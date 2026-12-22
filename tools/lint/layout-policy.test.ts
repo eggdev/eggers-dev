@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { isExempt, readsWidth } from '@tools/lint/layout-policy.mjs';
+import * as LayoutPolicyMjs from '@tools/lint/layout-policy.mjs';
 
 const root = path.resolve(import.meta.dir, '../..');
 
@@ -18,7 +18,7 @@ const shell = 'apps/app/app/_layout+ssg.tsx';
 async function lint(
   files: Record<string, string>,
   env: Record<string, string> = {},
-): Promise<Array<string>> {
+): Promise<string[]> {
   const directory = await mkdtemp(path.join(tmpdir(), 'layout-rule-'));
   try {
     for (const [name, source] of Object.entries({
@@ -47,13 +47,13 @@ async function lint(
         'json',
         '.',
       ],
-      { cwd: directory, env: { ...process.env, ...env } },
+      { cwd: directory, env: { ...process.env, REPO_LINT_ALL: undefined, ...env } },
     );
     const result = JSON.parse(run.stdout.toString());
     return result.diagnostics
       .filter((item: { code: string }) => item.code === 'repo-layout(no-viewport-reads)')
       .map(
-        (item: { filename: string; labels: Array<{ span: { line: number } }> }) =>
+        (item: { filename: string; labels: { span: { line: number } }[] }) =>
           `${item.filename} ${item.labels[0]?.span.line}`,
       )
       .toSorted();
@@ -76,15 +76,15 @@ const widthReads = [
 ].join('\n');
 
 test('each window width read fails in a component', async () => {
-  expect(await lint({ 'features/polls/ui/card.tsx': widthReads })).toEqual(
-    Array.from({ length: 9 }, (_, index) => `features/polls/ui/card.tsx ${index + 1}`),
+  expect(await lint({ 'features/notes/ui/card.tsx': widthReads })).toEqual(
+    Array.from({ length: 9 }, (_, index) => `features/notes/ui/card.tsx ${index + 1}`),
   );
 });
 
 test('useWindowDimensions and Dimensions.get from React Native fail', async () => {
   expect(
     await lint({
-      'packages/polls/ui/list.tsx': [
+      'packages/notes/ui/list.tsx': [
         "import { Dimensions, useWindowDimensions as useSize } from 'react-native';",
         "import * as RN from 'react-native';",
         'export function List() {',
@@ -95,17 +95,17 @@ test('useWindowDimensions and Dimensions.get from React Native fail', async () =
       ].join('\n'),
     }),
   ).toEqual([
-    'packages/polls/ui/list.tsx 4',
-    'packages/polls/ui/list.tsx 5',
-    'packages/polls/ui/list.tsx 6',
-    'packages/polls/ui/list.tsx 6',
+    'packages/notes/ui/list.tsx 4',
+    'packages/notes/ui/list.tsx 5',
+    'packages/notes/ui/list.tsx 6',
+    'packages/notes/ui/list.tsx 6',
   ]);
 });
 
 test('a query that lint cannot read fails', async () => {
   expect(
     await lint({
-      'features/polls/ui/query.tsx': [
+      'features/notes/ui/query.tsx': [
         'declare const query: string;',
         'export const a = matchMedia(query);',
         `export const b = window.matchMedia(\`(min-width: \${query})\`);`,
@@ -113,16 +113,16 @@ test('a query that lint cannot read fails', async () => {
       ].join('\n'),
     }),
   ).toEqual([
-    'features/polls/ui/query.tsx 2',
-    'features/polls/ui/query.tsx 3',
-    'features/polls/ui/query.tsx 4',
+    'features/notes/ui/query.tsx 2',
+    'features/notes/ui/query.tsx 3',
+    'features/notes/ui/query.tsx 4',
   ]);
 });
 
 test('matchMedia or the window under a local name fails', async () => {
   expect(
     await lint({
-      'features/polls/ui/alias.tsx': [
+      'features/notes/ui/alias.tsx': [
         'export const a = window.matchMedia;',
         'export const b = matchMedia;',
         'export const c = window;',
@@ -133,18 +133,18 @@ test('matchMedia or the window under a local name fails', async () => {
       ].join('\n'),
     }),
   ).toEqual([
-    'features/polls/ui/alias.tsx 1',
-    'features/polls/ui/alias.tsx 2',
-    'features/polls/ui/alias.tsx 3',
-    'features/polls/ui/alias.tsx 5',
-    'features/polls/ui/alias.tsx 6',
+    'features/notes/ui/alias.tsx 1',
+    'features/notes/ui/alias.tsx 2',
+    'features/notes/ui/alias.tsx 3',
+    'features/notes/ui/alias.tsx 5',
+    'features/notes/ui/alias.tsx 6',
   ]);
 });
 
 test('a type cast, a non-null mark and bind do not hide the window or matchMedia', async () => {
   expect(
     await lint({
-      'features/polls/ui/wrapped.tsx': [
+      'features/notes/ui/wrapped.tsx': [
         'export const a = window as Window;',
         'export const b = window.matchMedia as typeof matchMedia;',
         'export const c = window.matchMedia.bind(window);',
@@ -154,13 +154,13 @@ test('a type cast, a non-null mark and bind do not hide the window or matchMedia
         "export const g = (matchMedia as typeof matchMedia)('(min-width: 600px)');",
       ].join('\n'),
     }),
-  ).toEqual(Array.from({ length: 7 }, (_, index) => `features/polls/ui/wrapped.tsx ${index + 1}`));
+  ).toEqual(Array.from({ length: 7 }, (_, index) => `features/notes/ui/wrapped.tsx ${index + 1}`));
 });
 
 test('a test for the window, and the window as an argument, pass', async () => {
   expect(
     await lint({
-      'features/polls/ui/guard.tsx': [
+      'features/notes/ui/guard.tsx': [
         "export const a = typeof window === 'undefined';",
         "export const b = typeof matchMedia === 'function';",
         "export const c = typeof window.matchMedia === 'function';",
@@ -175,17 +175,17 @@ test('the app shell, tests and testing helpers pass', async () => {
   expect(
     await lint({
       [shell]: widthReads,
-      'features/polls/ui/card.test.tsx': widthReads,
+      'features/notes/ui/card.test.tsx': widthReads,
       'packages/journeys/testing/screen.ts': widthReads,
-      'apps/app/app/polls.tsx': 'export const a = window.innerWidth;',
+      'apps/app/app/notes.tsx': 'export const a = window.innerWidth;',
     }),
-  ).toEqual(['apps/app/app/polls.tsx 1']);
+  ).toEqual(['apps/app/app/notes.tsx 1']);
 });
 
 test('queries that do not read the width, local names and other fields pass', async () => {
   expect(
     await lint({
-      'features/polls/ui/motion.tsx': [
+      'features/notes/ui/motion.tsx': [
         "export const a = matchMedia('(prefers-reduced-motion: reduce)').matches;",
         "export const b = window.matchMedia('(prefers-color-scheme: dark)');",
         "export const c = matchMedia('(hover: hover) and (pointer: fine)');",
@@ -200,9 +200,32 @@ test('queries that do not read the width, local names and other fields pass', as
         "import type { ScaledSize } from 'react-native';",
         'export type Size = ScaledSize;',
       ].join('\n'),
-      'features/polls/ui/sizes.ts': 'export const useWindowDimensions = () => 0;',
+      'features/notes/ui/sizes.ts': 'export const useWindowDimensions = () => 0;',
     }),
   ).toEqual([]);
+});
+
+test('the rule skips the files that the ratchet counts, unless REPO_LINT_ALL is set', async () => {
+  const read = 'export const width = window.innerWidth;';
+  const files = {
+    '.clutch/ratchets.json': JSON.stringify({
+      schemaVersion: 1,
+      ratchets: {
+        'no-viewport-reads': {
+          command: 'bun tools/lint/lint-counts.ts repo-layout/no-viewport-reads',
+          files: '{apps,features,packages}/**/*.{ts,tsx}',
+          counts: { 'features/notes/ui/old.tsx': 1 },
+        },
+      },
+    }),
+    'features/notes/ui/old.tsx': read,
+    'features/notes/ui/new.tsx': read,
+  };
+  expect(await lint(files)).toEqual(['features/notes/ui/new.tsx 1']);
+  expect(await lint(files, { REPO_LINT_ALL: '1' })).toEqual([
+    'features/notes/ui/new.tsx 1',
+    'features/notes/ui/old.tsx 1',
+  ]);
 });
 
 test('readsWidth finds each width feature and no other feature', () => {
@@ -218,7 +241,7 @@ test('readsWidth finds each width feature and no other feature', () => {
       '(min-height: 600px)',
       '(orientation: portrait)',
       '(min-resolution: 2dppx)',
-    ].map((query) => [query, readsWidth(query)]),
+    ].map((query) => [query, LayoutPolicyMjs.readsWidth(query)]),
   ).toEqual([
     ['(min-width: 48rem)', true],
     ['(max-width: 600px)', true],
@@ -236,17 +259,17 @@ test('readsWidth finds each width feature and no other feature', () => {
 test('isExempt holds tests and testing helpers only', () => {
   expect(
     [
-      'features/polls/ui/card.test.tsx',
-      'apps/app/e2e/polls.pw.ts',
+      'features/notes/ui/card.test.tsx',
+      'apps/app/e2e/notes.pw.ts',
       'packages/journeys/testing/screen.ts',
-      'features/polls/ui/card.tsx',
-      'apps/app/app/polls.tsx',
-    ].map((file) => [file, isExempt(file)]),
+      'features/notes/ui/card.tsx',
+      'apps/app/app/notes.tsx',
+    ].map((file) => [file, LayoutPolicyMjs.isExempt(file)]),
   ).toEqual([
-    ['features/polls/ui/card.test.tsx', true],
-    ['apps/app/e2e/polls.pw.ts', true],
+    ['features/notes/ui/card.test.tsx', true],
+    ['apps/app/e2e/notes.pw.ts', true],
     ['packages/journeys/testing/screen.ts', true],
-    ['features/polls/ui/card.tsx', false],
-    ['apps/app/app/polls.tsx', false],
+    ['features/notes/ui/card.tsx', false],
+    ['apps/app/app/notes.tsx', false],
   ]);
 });

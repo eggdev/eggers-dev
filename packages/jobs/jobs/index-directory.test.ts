@@ -1,24 +1,24 @@
 import { expect, test } from 'bun:test';
 
 import { indexDirectoryServer } from '@repo/jobs/commands/index-directory.server';
-import { directoryIndexLimits } from '@repo/jobs/contract/board-index';
-import { indexDirectoryBoards, indexDirectoryOften } from '@repo/jobs/jobs/index-directory';
-import { findBoardIndex, saveBoardIndex } from '@repo/jobs/repo/board-openings';
-import { queryBoardOpenings } from '@repo/jobs/repo/board-openings-search';
-import { bundledDirectoryBoards, directoryBoardsOf } from '@repo/jobs/service/directory-boards';
+import * as BoardIndex from '@repo/jobs/contract/board-index';
+import * as IndexDirectory from '@repo/jobs/jobs/index-directory';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { act, org, runOnce, stored } from '@repo/jobs/testing/discovery';
-import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobBoardsModule from '@repo/jobs/service/job-boards';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import { Effect, Fiber, Layer, Stream } from 'effect';
 
 function inventedDirectory(greenhouseCount: number): ReadonlyArray<DirectoryBoard> {
   const companies = [
-    ...Array.from(
+    ...globalThis.Array.from(
       { length: greenhouseCount },
       (_, i) =>
         `Company ${String(i).padStart(3, '0')}\tco${String(i).padStart(3, '0')}.example\tboard\tgreenhouse\tco${String(i).padStart(3, '0')}\thttps://job-boards.greenhouse.io/co${String(i).padStart(3, '0')}`,
@@ -26,15 +26,15 @@ function inventedDirectory(greenhouseCount: number): ReadonlyArray<DirectoryBoar
     'Otter\totter.example\tboard\tlever\totter\thttps://jobs.lever.co/otter',
     'Quill\tquill.example\tboard\tashby\tquill\thttps://jobs.ashbyhq.com/quill',
   ];
-  return directoryBoardsOf(companies.join('\n'), '');
+  return DirectoryBoards.directoryBoardsOf(companies.join('\n'), '');
 }
 
-function answerDirectory(boards: ReturnType<typeof fakeBoards>, greenhouseCount: number) {
+function answerDirectory(boards: ReturnType<typeof Jobs.fakeBoards>, greenhouseCount: number) {
   for (let i = 0; i < greenhouseCount; i += 1) {
     const slug = `co${String(i).padStart(3, '0')}`;
     boards.answer(
       `https://job-boards.greenhouse.io/${slug}`,
-      greenhouseJson(`Company ${String(i).padStart(3, '0')}`, [
+      Fixtures.greenhouseJson(`Company ${String(i).padStart(3, '0')}`, [
         {
           id: `${1000 + i}`,
           title: 'Senior Software Engineer',
@@ -52,7 +52,7 @@ function answerDirectory(boards: ReturnType<typeof fakeBoards>, greenhouseCount:
   }
   boards.answer(
     'https://jobs.lever.co/otter',
-    leverJson('otter', [
+    Fixtures.leverJson('otter', [
       {
         id: 'l-1',
         title: 'Staff Infrastructure Engineer',
@@ -63,7 +63,7 @@ function answerDirectory(boards: ReturnType<typeof fakeBoards>, greenhouseCount:
   );
   boards.answer(
     'https://jobs.ashbyhq.com/quill',
-    ashbyJson('Quill', [
+    Fixtures.ashbyJson('Quill', [
       {
         id: 'a-1',
         title: 'Product Designer',
@@ -74,59 +74,59 @@ function answerDirectory(boards: ReturnType<typeof fakeBoards>, greenhouseCount:
   );
 }
 
-const totalReads = (boards: ReturnType<typeof fakeBoards>) =>
+const totalReads = (boards: ReturnType<typeof Jobs.fakeBoards>) =>
   [...boards.reads.values()].reduce((sum, count) => sum + count, 0);
 
 test('indexDirectory sweeps 40 boards/batch with bounded concurrency, works without titleWords, and writes zero jobs_jobs rows', async () => {
-  const boards = fakeBoards('3 millis');
+  const boards = Jobs.fakeBoards('3 millis');
   const greenhouseCount = 53;
   answerDirectory(boards, greenhouseCount);
   const directory = inventedDirectory(greenhouseCount);
-  const sources = { ...noSources(), directory };
+  const sources = { ...Jobs.noSources(), directory };
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       // Triggering via command without any saved `titleWords` starts a run and ignores duplicates within 15m.
-      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
-      const firstStart = yield* findBoardIndex(db, org);
-      yield* act(indexDirectoryServer, { at: '2026-12-12T10:01:00.000Z' });
-      const secondStart = yield* findBoardIndex(db, org);
+      yield* Discovery.act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      const firstStart = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
+      yield* Discovery.act(indexDirectoryServer, { at: '2026-12-12T10:01:00.000Z' });
+      const secondStart = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
 
       // Due outbox job runs batch 1 (40 boards) and schedules batch 2 with a 10s delay.
-      yield* runDueJobs([indexDirectoryBoards]);
+      yield* JobRunner.runDueJobs([IndexDirectory.indexDirectoryBoards]);
       const afterBatch1Reads = totalReads(boards);
-      const afterBatch1 = yield* findBoardIndex(db, org);
+      const afterBatch1 = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
 
       // Immediate due sweep respects the 10s delay; explicit batch 2 finishes the remaining 15 boards.
-      yield* runDueJobs([indexDirectoryBoards]);
+      yield* JobRunner.runDueJobs([IndexDirectory.indexDirectoryBoards]);
       const dueDuringDelayReads = totalReads(boards) - afterBatch1Reads;
-      yield* runOnce(indexDirectoryBoards);
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards);
       const afterBatch2Reads = totalReads(boards) - afterBatch1Reads;
-      const afterBatch2 = yield* findBoardIndex(db, org);
+      const afterBatch2 = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
 
       // Running schedule immediately after completion performs zero extra reads.
-      yield* runOnce(indexDirectoryOften.job);
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryOften.job);
       const afterIdleOftenReads = totalReads(boards);
 
       // Advancing past 24 hours allows a fresh sweep to run on the next schedule tick.
       if (afterBatch2) {
-        yield* saveBoardIndex(db, {
+        yield* BoardOpenings.saveBoardIndex(db, {
           ...afterBatch2,
           cycleStartedAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
         });
       }
-      yield* runOnce(indexDirectoryOften.job);
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryOften.job);
       const afterDayReads = totalReads(boards) - afterIdleOftenReads;
 
-      const searched = yield* queryBoardOpenings(
+      const searched = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
-        org,
+        Discovery.org,
         { mode: 'openings', q: 'Infrastructure', softwareOnly: true },
         directory,
         Date.now(),
       );
-      const { jobs } = yield* stored;
+      const { jobs } = yield* Discovery.stored;
       return {
         firstStart,
         secondStart,
@@ -139,14 +139,14 @@ test('indexDirectory sweeps 40 boards/batch with bounded concurrency, works with
         searched,
         jobs,
       };
-    }).pipe(Effect.provide(JobsTest(boards, undefined, sources))),
+    }).pipe(Effect.provide(Jobs.JobsTest(boards, undefined, sources))),
   );
 
   expect(outcome.firstStart).toMatchObject({ running: true, problem: '' });
   expect(outcome.firstStart?.totalBoards).toBeGreaterThan(0);
   // Second command inside the stale window is a no-op (updatedAt unchanged).
   expect(outcome.secondStart?.updatedAt.getTime()).toBe(outcome.firstStart?.updatedAt.getTime());
-  expect(outcome.afterBatch1Reads).toBe(directoryIndexLimits.boardsPerRun);
+  expect(outcome.afterBatch1Reads).toBe(BoardIndex.directoryIndexLimits.boardsPerRun);
   expect(boards.peak.atOnce).toBeLessThanOrEqual(4);
   expect(outcome.afterBatch1).toMatchObject({
     running: true,
@@ -165,25 +165,25 @@ test('indexDirectory sweeps 40 boards/batch with bounded concurrency, works with
   });
   expect(outcome.afterBatch2?.sweOpenings).toBeGreaterThanOrEqual(54);
   expect(outcome.afterBatch2?.cycleFinishedAt).not.toBeNull();
-  expect(outcome.afterDayReads).toBe(directoryIndexLimits.boardsPerRun);
+  expect(outcome.afterDayReads).toBe(BoardIndex.directoryIndexLimits.boardsPerRun);
   expect(outcome.searched.openings.map((o) => o.companyName)).toEqual(['Otter']);
   expect(outcome.jobs).toHaveLength(0);
 }, 30_000);
 
 test('indexDirectory records no-answer problem when every board in a batch fails', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   boards.fail('https://jobs.ashbyhq.com/downco', 'no-answer');
-  const directory = directoryBoardsOf(
+  const directory = DirectoryBoards.directoryBoardsOf(
     'DownCo\tdownco.example\tboard\tashby\tdownco\thttps://jobs.ashbyhq.com/downco',
     '',
   );
 
   const row = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
-      yield* runOnce(indexDirectoryBoards);
-      return yield* findBoardIndex(yield* Database, org);
-    }).pipe(Effect.provide(JobsTest(boards, undefined, { ...noSources(), directory }))),
+      yield* Discovery.act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards);
+      return yield* BoardOpenings.findBoardIndex(yield* DatabaseModule.Database, Discovery.org);
+    }).pipe(Effect.provide(Jobs.JobsTest(boards, undefined, { ...Jobs.noSources(), directory }))),
   );
 
   expect(row).toMatchObject({
@@ -203,18 +203,18 @@ function deferredSignal() {
 }
 
 function pauseFirstBoardRead(
-  boards: ReturnType<typeof fakeBoards>,
+  boards: ReturnType<typeof Jobs.fakeBoards>,
   boardName: string,
   paused: { readonly resolve: () => void },
   release: { readonly promise: Promise<void> },
-): typeof boards & { readonly layer: Layer.Layer<JobBoards> } {
+): typeof boards & { readonly layer: Layer.Layer<JobBoardsModule.JobBoards> } {
   let hits = 0;
   return {
     ...boards,
     layer: Layer.unwrap(
       Effect.gen(function* () {
-        const inner = yield* JobBoards;
-        return Layer.succeed(JobBoards)({
+        const inner = yield* JobBoardsModule.JobBoards;
+        return Layer.succeed(JobBoardsModule.JobBoards)({
           readBoard: (board, keep) => {
             if (board.name === boardName) {
               hits += 1;
@@ -235,25 +235,25 @@ function pauseFirstBoardRead(
 }
 
 function setupGreenhouseDirectory(
-  boards: ReturnType<typeof fakeBoards>,
+  boards: ReturnType<typeof Jobs.fakeBoards>,
   prefix: string,
   count: number,
 ) {
-  const lines = Array.from({ length: count }, (_, i) => {
+  const lines = globalThis.Array.from({ length: count }, (_, i) => {
     const slug = `${prefix}${String(i).padStart(2, '0')}`;
     boards.answer(
       `https://job-boards.greenhouse.io/${slug}`,
-      greenhouseJson(slug, [
+      Fixtures.greenhouseJson(slug, [
         { id: `${i}`, title: 'Software Engineer', place: 'Remote', html: '<p>SWE</p>' },
       ]),
     );
     return `${slug}\t${slug}.example\tboard\tgreenhouse\t${slug}\thttps://job-boards.greenhouse.io/${slug}`;
   });
-  return directoryBoardsOf(lines.join('\n'), '');
+  return DirectoryBoards.directoryBoardsOf(lines.join('\n'), '');
 }
 
 test('two overlapping indexDirectory workers cannot regress a finished ~done cycle back to batch 1 cursor', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const directory = setupGreenhouseDirectory(boards, 'co', 41);
   const workerAPaused = deferredSignal();
   const releaseWorkerA = deferredSignal();
@@ -261,25 +261,29 @@ test('two overlapping indexDirectory workers cannot regress a finished ~done cyc
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
-      const workerAFiber = yield* Effect.forkChild(runOnce(indexDirectoryBoards, 'worker-a'));
+      const db = yield* DatabaseModule.Database;
+      yield* Discovery.act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      const workerAFiber = yield* Effect.forkChild(
+        Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'worker-a'),
+      );
       yield* Effect.promise(() => workerAPaused.promise);
 
       // Worker B completes both batches while Worker A is paused at the end of batch 1.
-      yield* runOnce(indexDirectoryBoards, 'worker-b-1');
-      yield* runOnce(indexDirectoryBoards, 'worker-b-2');
-      const midRow = yield* findBoardIndex(db, org);
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'worker-b-1');
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'worker-b-2');
+      const midRow = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
 
       releaseWorkerA.resolve();
       yield* Fiber.join(workerAFiber);
 
-      const finalRow = yield* findBoardIndex(db, org);
+      const finalRow = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
       const readsBeforeIdle = totalReads(boards);
-      yield* runOnce(indexDirectoryBoards, 'post-race-idle');
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'post-race-idle');
       const postRaceReads = totalReads(boards) - readsBeforeIdle;
       return { midRow, finalRow, postRaceReads };
-    }).pipe(Effect.provide(JobsTest(raceBoards, undefined, { ...noSources(), directory }))),
+    }).pipe(
+      Effect.provide(Jobs.JobsTest(raceBoards, undefined, { ...Jobs.noSources(), directory })),
+    ),
   );
 
   expect(outcome.midRow).toMatchObject({ cursor: '~done', running: false, indexedBoards: 41 });
@@ -294,7 +298,9 @@ test('two overlapping indexDirectory workers cannot regress a finished ~done cyc
 }, 30_000);
 
 test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and indexes them', async () => {
-  const quantinuum = bundledDirectoryBoards.find((entry) => entry.company === 'Quantinuum');
+  const quantinuum = DirectoryBoards.bundledDirectoryBoards.find(
+    (entry) => entry.company === 'Quantinuum',
+  );
   expect(quantinuum).toMatchObject({
     key: 'lever:eu:quantinuum',
     board: { provider: 'lever', name: 'quantinuum', eu: true, postingId: '' },
@@ -302,10 +308,10 @@ test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and ind
   if (!quantinuum) {
     throw new Error('Expected Quantinuum in bundledDirectoryBoards.');
   }
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   boards.answer(
     'https://jobs.eu.lever.co/quantinuum',
-    leverJson('quantinuum', [
+    Fixtures.leverJson('quantinuum', [
       {
         id: 'q-1',
         title: 'Quantum Systems Software Engineer',
@@ -317,18 +323,20 @@ test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and ind
 
   const searched = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
-      yield* runOnce(indexDirectoryBoards, 'lever-eu-run');
-      return yield* queryBoardOpenings(
+      const db = yield* DatabaseModule.Database;
+      yield* Discovery.act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'lever-eu-run');
+      return yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
-        org,
+        Discovery.org,
         { mode: 'openings', q: 'Quantum' },
         [quantinuum],
         Date.now(),
       );
     }).pipe(
-      Effect.provide(JobsTest(boards, undefined, { ...noSources(), directory: [quantinuum] })),
+      Effect.provide(
+        Jobs.JobsTest(boards, undefined, { ...Jobs.noSources(), directory: [quantinuum] }),
+      ),
     ),
   );
 
@@ -337,8 +345,8 @@ test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and ind
   ]);
 });
 
-test('indexDirectory atomically refreshes BoardIndex counts and emits deltas mid-batch before commitBatchState', async () => {
-  const boards = fakeBoards();
+test('indexDirectory publishes one update after the last read in a batch returns', async () => {
+  const boards = Jobs.fakeBoards();
   const directory = setupGreenhouseDirectory(boards, 'mid', 4);
   const fourthPaused = deferredSignal();
   const releaseFourth = deferredSignal();
@@ -346,48 +354,62 @@ test('indexDirectory atomically refreshes BoardIndex counts and emits deltas mid
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const log = yield* EventLog;
-      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
-      const fiber = yield* Effect.forkChild(runOnce(indexDirectoryBoards, 'mid-batch-run'));
+      const db = yield* DatabaseModule.Database;
+      const log = yield* EventLogModule.EventLog;
+      yield* Discovery.act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      const fiber = yield* Effect.forkChild(
+        Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'mid-batch-run'),
+      );
       yield* Effect.promise(() => fourthPaused.promise);
-      // Wait for concurrent sibling boards mid0..mid2 to finish their in-memory SQLite transactions.
-      for (let i = 0; i < 40; i += 1) {
-        const current = yield* findBoardIndex(db, org);
-        if ((current?.indexedBoards ?? 0) >= 3) {
-          break;
-        }
-        yield* Effect.sleep('10 millis');
-      }
-      const midIndex = yield* findBoardIndex(db, org);
-      const midSearch = yield* queryBoardOpenings(
+      const midIndex = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
+      const midSearch = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
-        org,
+        Discovery.org,
         { mode: 'openings' },
         directory,
         Date.now(),
       );
-      const pages = yield* Stream.runCollect(log.backlog(org, 0, new Set([`org:${org}`])));
+      const pages = yield* Stream.runCollect(
+        log.backlog(Discovery.org, 0, new Set([`org:${Discovery.org}`])),
+      );
       const midDeltas = pages.flatMap((p) => p.deltas).flatMap((d) => d.changes);
+      const midHead = yield* log.head(Discovery.org);
       releaseFourth.resolve();
       yield* Fiber.join(fiber);
-      const finalIndex = yield* findBoardIndex(db, org);
-      return { midIndex, midSearch, midDeltas, finalIndex };
-    }).pipe(Effect.provide(JobsTest(pausedBoards, undefined, { ...noSources(), directory }))),
+      const finalIndex = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
+      const finalPages = yield* Stream.runCollect(
+        log.backlog(Discovery.org, midHead, new Set([`org:${Discovery.org}`])),
+      );
+      const finalDeltas = finalPages.flatMap((page) => page.deltas);
+      return { midIndex, midSearch, midDeltas, finalIndex, finalDeltas };
+    }).pipe(
+      Effect.provide(Jobs.JobsTest(pausedBoards, undefined, { ...Jobs.noSources(), directory })),
+    ),
   );
 
-  expect(outcome.midSearch.total).toBe(3);
+  expect(outcome.midSearch.total).toBe(0);
   expect(outcome.midIndex).toMatchObject({
     running: true,
-    indexedBoards: 3,
-    totalOpenings: 3,
-    sweOpenings: 3,
+    indexedBoards: 0,
+    totalOpenings: 0,
+    sweOpenings: 0,
   });
   expect(
     outcome.midDeltas.some(
-      (c) => c.model === 'BoardIndex' && c.action === 'upsert' && c.data?.totalOpenings === 3,
+      (c) => c.model === 'BoardIndex' && c.action === 'upsert' && c.data?.['totalOpenings'] === 3,
     ),
-  ).toBe(true);
+  ).toBe(false);
+  expect(outcome.finalDeltas).toHaveLength(1);
+  expect(outcome.finalDeltas[0]?.changes).toEqual([
+    expect.objectContaining({
+      model: 'BoardIndex',
+      data: expect.objectContaining({ totalOpenings: 4 }),
+    }),
+    expect.objectContaining({
+      model: 'StudioPulse',
+      data: expect.objectContaining({ boardsRev: 2 }),
+    }),
+  ]);
   expect(outcome.finalIndex).toMatchObject({
     running: false,
     indexedBoards: 4,

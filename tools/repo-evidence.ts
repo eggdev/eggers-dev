@@ -16,16 +16,7 @@ import { parseArgs } from 'node:util';
 
 import { collectGitEvidence } from '@tools/repo-evidence-git';
 import type { GitEvidence, GitEvidenceOptions } from '@tools/repo-evidence-git';
-import {
-  IMPORTANT_FILES,
-  isSecretPath,
-  LANG_BY_EXT,
-  MAX_FILE_BYTES,
-  MAX_MATCHES_PER_CATEGORY,
-  PATTERNS,
-  SKIP_DIRS,
-  TEXT_EXTS,
-} from '@tools/repo-evidence-patterns';
+import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
 
 /*
  * Local, read-only, zero-telemetry per-project evidence collector.
@@ -62,14 +53,16 @@ type CollectRepoOptions = {
 };
 
 function isIncludedFile(relPath: string, baseName: string): boolean {
-  if (isSecretPath(relPath)) {
+  if (RepoEvidencePatterns.isSecretPath(relPath)) {
     return false;
   }
   const ext = path.extname(baseName).toLowerCase();
-  return TEXT_EXTS.has(ext) || IMPORTANT_FILES.has(baseName);
+  return (
+    RepoEvidencePatterns.TEXT_EXTS.has(ext) || RepoEvidencePatterns.IMPORTANT_FILES.has(baseName)
+  );
 }
 
-function walkFiles(root: string, current: string, out: Array<string>): void {
+function walkFiles(root: string, current: string, out: string[]): void {
   const entries = readdirSync(current, { withFileTypes: true }).toSorted((left, right) =>
     left.name.localeCompare(right.name),
   );
@@ -79,7 +72,7 @@ function walkFiles(root: string, current: string, out: Array<string>): void {
     }
     const fullPath = path.join(current, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name.toLowerCase())) {
+      if (!RepoEvidencePatterns.SKIP_DIRS.has(entry.name.toLowerCase())) {
         walkFiles(root, fullPath, out);
       }
       continue;
@@ -89,7 +82,7 @@ function walkFiles(root: string, current: string, out: Array<string>): void {
       continue;
     }
     const stats = statSync(fullPath);
-    if (stats.size > MAX_FILE_BYTES) {
+    if (stats.size > RepoEvidencePatterns.MAX_FILE_BYTES) {
       continue;
     }
     out.push(fullPath);
@@ -110,11 +103,11 @@ function readUtf8IfText(filePath: string): string | null {
 function scanFilePatterns(
   relPath: string,
   text: string,
-  matches: Map<string, Array<EvidenceMatch>>,
+  matches: Map<string, EvidenceMatch[]>,
   maxPerCategory: number,
 ): void {
   const lines = text.split('\n');
-  for (const [category, regexes] of Object.entries(PATTERNS)) {
+  for (const [category, regexes] of Object.entries(RepoEvidencePatterns.PATTERNS)) {
     const bucket = matches.get(category) ?? [];
     if (bucket.length >= maxPerCategory) {
       continue;
@@ -200,23 +193,27 @@ export function collectRepoEvidence(
   if (!existsSync(root)) {
     throw new Error(`Repository root does not exist: ${root}`);
   }
-  const maxPerCategory = options.maxMatchesPerCategory ?? MAX_MATCHES_PER_CATEGORY;
-  const files: Array<string> = [];
+  const maxPerCategory =
+    options.maxMatchesPerCategory ?? RepoEvidencePatterns.MAX_MATCHES_PER_CATEGORY;
+  const files: string[] = [];
   walkFiles(root, root, files);
 
   const languageCounts = new Map<string, number>();
-  const importantFiles: Array<string> = [];
-  const matches = new Map<string, Array<EvidenceMatch>>();
+  const importantFiles: string[] = [];
+  const matches = new Map<string, EvidenceMatch[]>();
 
   for (const fullPath of files) {
     const relPath = path.relative(root, fullPath).split(path.sep).join('/');
     const baseName = path.basename(fullPath);
     const ext = path.extname(baseName).toLowerCase();
-    const language = LANG_BY_EXT[ext];
+    const language = RepoEvidencePatterns.LANG_BY_EXT[ext];
     if (language !== undefined) {
       languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1);
     }
-    if (IMPORTANT_FILES.has(baseName) || relPath.startsWith('.github/workflows/')) {
+    if (
+      RepoEvidencePatterns.IMPORTANT_FILES.has(baseName) ||
+      relPath.startsWith('.github/workflows/')
+    ) {
       importantFiles.push(relPath);
     }
     const text = readUtf8IfText(fullPath);

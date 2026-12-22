@@ -3,38 +3,38 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import { interviewPrepLimits } from '@repo/jobs/contract/interview-prep';
-import { writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel, ModelNotConnected } from '@repo/model/testing/model';
+import * as InterviewPrep from '@repo/jobs/contract/interview-prep';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as InterviewPrep2 from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 15, 10, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `prep-test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [writeInterviewPrep];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [WriteInterviewPrep.writeInterviewPrep];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const seedBank = Effect.gen(function* () {
   yield* act(addRoleServer, {
@@ -60,7 +60,7 @@ const seedBank = Effect.gen(function* () {
 });
 
 test('interview prep enforces Hard Invariant 4, marks gaps when unbacked, auto-queues on Interviewing, and deletes with job', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       roleProblems: [
@@ -100,13 +100,25 @@ test('interview prep enforces Hard Invariant 4, marks gaps when unbacked, auto-q
         at: nextAt(),
       });
       yield* act(setStageServer, { id: 'j-clean', stage: 'Interviewing', at: nextAt() });
-      const queued = yield* findInterviewPrep(yield* Database, org, 'j-clean');
+      const queued = yield* InterviewPrep2.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-clean',
+      );
       yield* runJobs;
-      const ready = yield* findInterviewPrep(yield* Database, org, 'j-clean');
+      const ready = yield* InterviewPrep2.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-clean',
+      );
       yield* act(deleteJobServer, { id: 'j-clean' });
-      const afterDelete = yield* findInterviewPrep(yield* Database, org, 'j-clean');
+      const afterDelete = yield* InterviewPrep2.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-clean',
+      );
       return { queued, ready, afterDelete };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   expect(result.queued?.state).toBe('writing');
@@ -137,7 +149,7 @@ test('interview prep enforces Hard Invariant 4, marks gaps when unbacked, auto-q
 });
 
 test('flagged listing blocks auto-prep on Interviewing, refuses manual trigger without allowFlagged, and allows scrubbed generation with allowFlagged', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       roleProblems: [
@@ -173,7 +185,11 @@ test('flagged listing blocks auto-prep on Interviewing, refuses manual trigger w
       });
       // Auto-prep must not start when moving to Interviewing on flagged listing.
       yield* act(setStageServer, { id: 'j-flag', stage: 'Interviewing', at: nextAt() });
-      const afterStage = yield* findInterviewPrep(yield* Database, org, 'j-flag');
+      const afterStage = yield* InterviewPrep2.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-flag',
+      );
       const refused = yield* act(writeInterviewPrepServer, { id: 'j-flag', at: nextAt() }).pipe(
         Effect.result,
       );
@@ -183,9 +199,13 @@ test('flagged listing blocks auto-prep on Interviewing, refuses manual trigger w
         at: nextAt(),
       });
       yield* runJobs;
-      const ready = yield* findInterviewPrep(yield* Database, org, 'j-flag');
+      const ready = yield* InterviewPrep2.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-flag',
+      );
       return { afterStage, refused, ready };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   expect(outcome.afterStage).toBeUndefined();
@@ -212,16 +232,16 @@ test('disconnected model records failed prep without throwing', async () => {
         at: nextAt(),
       });
       yield* act(writeInterviewPrepServer, { id: 'j-offline', at: nextAt() });
-      yield* runJobs.pipe(Effect.provide(ModelNotConnected));
-      return yield* findInterviewPrep(yield* Database, org, 'j-offline');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+      yield* runJobs.pipe(Effect.provide(Model.ModelNotConnected));
+      return yield* InterviewPrep2.findInterviewPrep(yield* Database2.Database, org, 'j-offline');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(res?.state).toBe('failed');
   expect(res?.problem).toBe('not-connected');
 });
 
 test('stale interview-prep worker never overwrites a replacement prep run', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       roleProblems: [{ problem: 'Fresh problem 4 regions', evidence: 'Across 4 regions.' }],
@@ -254,13 +274,13 @@ test('stale interview-prep worker never overwrites a replacement prep run', asyn
         at: nextAt(),
       });
       yield* act(writeInterviewPrepServer, { id: 'j-stale', at: nextAt() });
-      nowMs += interviewPrepLimits.stoppedAfterMs + 1000;
+      nowMs += InterviewPrep.interviewPrepLimits.stoppedAfterMs + 1000;
       // Replacement request starts a newer run after stalled timeout
       yield* act(writeInterviewPrepServer, { id: 'j-stale', at: nextAt() });
       yield* runJobs;
-      return yield* findInterviewPrep(yield* Database, org, 'j-stale');
+      return yield* InterviewPrep2.findInterviewPrep(yield* Database2.Database, org, 'j-stale');
     }).pipe(
-      Effect.provide(JobsTest(fakeBoards(), model.layer)),
+      Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer)),
       Effect.provideService(Clock.Clock, manualClock),
     ),
   );

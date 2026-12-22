@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { listDocs, readDoc, unitsOf } from '@tools/docs-files';
+import * as DocsFiles from '@tools/docs-files';
+import { Option } from 'effect';
 
 /**
  * A doc that says a check, lint rule, test or hook enforces something must
@@ -9,8 +10,11 @@ import { listDocs, readDoc, unitsOf } from '@tools/docs-files';
  * a claim with nothing behind it is worse than no claim. Decision records are
  * point-in-time, and kickoff slots are HTML comments, so both are skipped.
  */
-const checked = (file: string) =>
+const contributorDoc = (file: string) =>
   file.startsWith('docs/') && !file.startsWith('docs/contributing/decisions/');
+
+const checked = (file: string) =>
+  contributorDoc(file) || file.startsWith('.agents/skills/') || path.basename(file) === 'AGENTS.md';
 
 const verb = String.raw`(?:rejects?|fails?|blocks?|catches|refuses?|flags)`;
 /** `check-x rejects`: a named subject. The code span before the verb must exist. */
@@ -29,7 +33,9 @@ const unnamedClaims = [
 export type Enforcers = { readonly names: ReadonlySet<string>; readonly root: string };
 
 const quotedKeys = (text: string) =>
-  [...text.matchAll(/['"]([@a-z0-9][\w@/-]*)['"]\s*:/gu)].map((match) => match[1]);
+  [...text.matchAll(/['"]([@a-z0-9][\w@/-]*)['"]\s*:/gu)].map((match) =>
+    Option.getOrThrow(Option.fromUndefinedOr(match[1])),
+  );
 
 async function readText(file: string): Promise<string> {
   const handle = Bun.file(file);
@@ -92,13 +98,13 @@ const enforcerShaped = (reference: string) =>
 export type Claim = { file: string; line: number; problem: string };
 
 /** The claims in one page that name nothing, or name an enforcer that does not exist. */
-export function findClaims(file: string, content: string, enforcers: Enforcers): Array<Claim> {
+export function findClaims(file: string, content: string, enforcers: Enforcers): Claim[] {
   if (!checked(file)) {
     return [];
   }
-  const claims: Array<Claim> = [];
-  for (const unit of unitsOf(content)) {
-    const references: Array<string> = [];
+  const claims: Claim[] = [];
+  for (const unit of DocsFiles.unitsOf(content)) {
+    const references: string[] = [];
     const masked = unit.text
       .replaceAll(/`([^`]+)`/gu, (_, code: string) => `\uE000${references.push(code) - 1}\uE000`)
       .replaceAll(/\[[^\]]*\]\(([^)\s]+)\)/gu, (_, target: string) => {
@@ -120,7 +126,11 @@ export function findClaims(file: string, content: string, enforcers: Enforcers):
           });
         }
       }
-      if (!backed && unnamedClaims.some((pattern) => pattern.test(sentence))) {
+      if (
+        contributorDoc(file) &&
+        !backed &&
+        unnamedClaims.some((pattern) => pattern.test(sentence))
+      ) {
         const quoted = sentence.replaceAll(
           /\uE000(\d+)\uE000/gu,
           (_, index: string) => `\`${references[Number(index)]}\``,
@@ -137,6 +147,7 @@ export function findClaims(file: string, content: string, enforcers: Enforcers):
 }
 
 export const principlesIndex = 'docs/principles/index.md';
+const reviewPage = 'docs/contributing/review.md';
 const reviewOnly = 'Review only';
 
 const cellsOf = (row: string) =>
@@ -150,14 +161,15 @@ const cellsOf = (row: string) =>
 /**
  * The principles index maps each principle page to what holds it. Each page
  * needs a row. Each `Held by` cell names enforcers that exist, or says
- * `Review only`.
+ * `Review only`, and the review page then links the principle.
  */
 export function findPrincipleGaps(
   pages: ReadonlyArray<string>,
   index: string,
+  review: string,
   enforcers: Enforcers,
-): Array<string> {
-  const problems: Array<string> = [];
+): string[] {
+  const problems: string[] = [];
   const rows = new Set<string>();
   let heldBy = -1;
   for (const [number, line] of index.split('\n').entries()) {
@@ -177,8 +189,16 @@ export function findPrincipleGaps(
     rows.add(page);
     const where = `${principlesIndex}:${number + 1}: ${page}`;
     const cell = heldBy === -1 ? '' : (cells[heldBy] ?? '');
-    const names = [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
-    if (cell !== reviewOnly && !names.length) {
+    const names = [...cell.matchAll(/`([^`]+)`/gu)].map((match) =>
+      Option.getOrThrow(Option.fromUndefinedOr(match[1])),
+    );
+    if (cell === reviewOnly) {
+      if (!review.includes(`principles/${page}`)) {
+        problems.push(
+          `${where} is \`${reviewOnly}\`, so ${reviewPage} needs its rule and a link to its page.`,
+        );
+      }
+    } else if (!names.length) {
       problems.push(
         `${where} has an empty \`Held by\` cell. Name the check, lint rule or test that holds it, in backticks, or write \`${reviewOnly}\`.`,
       );
@@ -197,25 +217,30 @@ export function findPrincipleGaps(
   return problems;
 }
 
-async function checkPrinciples(root: string, enforcers: Enforcers): Promise<Array<string>> {
+async function checkPrinciples(root: string, enforcers: Enforcers): Promise<string[]> {
   const index = await readText(path.join(root, principlesIndex));
   if (!index) {
     return [];
   }
-  const pages: Array<string> = [];
+  const pages: string[] = [];
   for await (const file of new Bun.Glob('*.md').scan({ cwd: path.join(root, 'docs/principles') })) {
     if (file !== 'index.md') {
       pages.push(file);
     }
   }
-  return findPrincipleGaps(pages.toSorted(), index, enforcers);
+  return findPrincipleGaps(
+    pages.toSorted(),
+    index,
+    await readText(path.join(root, reviewPage)),
+    enforcers,
+  );
 }
 
-export async function checkDocsClaims(root: string): Promise<Array<string>> {
+export async function checkDocsClaims(root: string): Promise<string[]> {
   const enforcers = await enforcersOf(root);
-  const problems: Array<string> = await checkPrinciples(root, enforcers);
-  for (const file of await listDocs(root)) {
-    for (const claim of findClaims(file, await readDoc(root, file), enforcers)) {
+  const problems: string[] = await checkPrinciples(root, enforcers);
+  for (const file of await DocsFiles.listDocs(root)) {
+    for (const claim of findClaims(file, await DocsFiles.readDoc(root, file), enforcers)) {
       problems.push(`${claim.file}:${claim.line}: ${claim.problem}`);
     }
   }
@@ -235,8 +260,6 @@ if (import.meta.main) {
     );
     process.exitCode = 1;
   } else {
-    console.log(
-      'Each enforcement claim in docs/ names a check, lint rule, test or hook that exists.',
-    );
+    console.log('Docs claims and named enforcers in agent guidance passed the reference check.');
   }
 }

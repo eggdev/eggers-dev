@@ -10,17 +10,11 @@ import type {
   UsageStats,
 } from '@repo/bank/contract/agent-stats';
 import { readAgentStats } from '@repo/bank/contract/agent-stats-check';
-import { emptyGithubCache, ghSearch, paced, readGithub } from '@tools/agent-stats/github';
+import * as Github from '@tools/agent-stats/github';
 import type { GithubCache, Search } from '@tools/agent-stats/github';
-import { readRawLogs } from '@tools/agent-stats/raw-logs';
-import { dayIn, openT3, readT3Runs } from '@tools/agent-stats/t3-runs';
-import {
-  checkDistinctHosts,
-  mergedUsage,
-  readUsageSummary,
-  usageCacheOf,
-  usageStatsOf,
-} from '@tools/agent-stats/usage';
+import * as RawLogs from '@tools/agent-stats/raw-logs';
+import * as T3Runs from '@tools/agent-stats/t3-runs';
+import * as Usage from '@tools/agent-stats/usage';
 import type { MachineRead } from '@tools/agent-stats/usage';
 
 /*
@@ -87,9 +81,9 @@ function collectT3(options: CollectOptions, asOf: string): T3Stats {
   if (!existsSync(file)) {
     throw new Error(`T3 Code's database is not at ${file}.`);
   }
-  const db = openT3(file);
+  const db = T3Runs.openT3(file);
   try {
-    return readT3Runs(db, asOf, options.timeZone, log);
+    return T3Runs.readT3Runs(db, asOf, options.timeZone, log);
   } finally {
     db.close();
   }
@@ -102,21 +96,26 @@ async function collectUsage(
   asOf: string,
   today: string,
 ): Promise<UsageStats> {
-  const reads: Array<MachineRead> = [];
+  const reads: MachineRead[] = [];
   const local = path.join(options.t3Home, summaryFile);
   if (existsSync(local)) {
-    reads.push(readUsageSummary(await Bun.file(local).text(), options.label));
+    reads.push(Usage.readUsageSummary(await Bun.file(local).text(), options.label));
   } else {
     const hostFile = path.join(options.t3Home, 'usage-host-id');
     const stored = existsSync(hostFile) ? await Bun.file(hostFile).text() : options.label;
     const hostId = stored.trim();
     deps.log(`No T3 Code usage summary at ${local}. Counting the session logs of this machine.`);
-    reads.push(await readRawLogs(options.home, hostId, options.label, options.timeZone, today));
+    reads.push(
+      await RawLogs.readRawLogs(options.home, hostId, options.label, options.timeZone, today),
+    );
   }
   for (const machine of options.ssh) {
     try {
       reads.push(
-        readUsageSummary(await deps.sshRead(machine.host, `~/.t3/${summaryFile}`), machine.label),
+        Usage.readUsageSummary(
+          await deps.sshRead(machine.host, `~/.t3/${summaryFile}`),
+          machine.label,
+        ),
       );
     } catch (error) {
       deps.log(
@@ -124,11 +123,14 @@ async function collectUsage(
       );
     }
   }
-  checkDistinctHosts(reads);
+  Usage.checkDistinctHosts(reads);
   const cacheFile = path.join(options.cacheDir, 'usage-days.json');
-  const cache = mergedUsage(usageCacheOf(await readJson<unknown>(cacheFile, null)), reads);
+  const cache = Usage.mergedUsage(
+    Usage.usageCacheOf(await readJson<unknown>(cacheFile, null)),
+    reads,
+  );
   await Bun.write(cacheFile, JSON.stringify(cache));
-  return usageStatsOf(cache, asOf, today);
+  return Usage.usageStatsOf(cache, asOf, today);
 }
 
 /** The GitHub attribution, through the cache of complete months. */
@@ -139,11 +141,11 @@ async function collectGithub(
 ): Promise<GithubStats> {
   const login = options.githubLogin || (await deps.githubLogin());
   const cacheFile = path.join(options.cacheDir, 'github.json');
-  const { stats, cache } = await readGithub(
+  const { stats, cache } = await Github.readGithub(
     deps.search,
     login,
     asOf,
-    await readJson<GithubCache>(cacheFile, emptyGithubCache),
+    await readJson<GithubCache>(cacheFile, Github.emptyGithubCache),
   );
   await Bun.write(cacheFile, JSON.stringify(cache));
   return stats;
@@ -161,7 +163,7 @@ const sourceOf = (problem: string, document: AgentStatsDocument) =>
  */
 function checkedDocument(
   document: AgentStatsDocument,
-  failed: Array<string>,
+  failed: string[],
   deps: Pick<CollectDeps, 'now' | 'log'>,
 ): AgentStatsDocument {
   const left = new Set<(typeof sources)[number]>();
@@ -201,9 +203,9 @@ export async function collect(
 ): Promise<{ readonly document: AgentStatsDocument; readonly failed: ReadonlyArray<string> }> {
   mkdirSync(options.cacheDir, { recursive: true });
   const asOf = new Date(deps.now()).toISOString();
-  const local = dayIn(deps.now(), options.timeZone);
+  const local = T3Runs.dayIn(deps.now(), options.timeZone);
   const today = local < asOf.slice(0, 10) ? local : asOf.slice(0, 10);
-  const failed: Array<string> = [];
+  const failed: string[] = [];
   async function attempt<T>(
     name: 'github' | 't3' | 'usage',
     run: () => Promise<T> | T,
@@ -238,8 +240,8 @@ export async function upload(
   env: Readonly<Record<string, string | undefined>>,
   send: typeof fetch = fetch,
 ): Promise<{ readonly status: number; readonly body: string }> {
-  const id = env.CF_ACCESS_CLIENT_ID ?? '';
-  const secret = env.CF_ACCESS_CLIENT_SECRET ?? '';
+  const id = env['CF_ACCESS_CLIENT_ID'] ?? '';
+  const secret = env['CF_ACCESS_CLIENT_SECRET'] ?? '';
   if (id === '' || secret === '') {
     throw new Error(
       'CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are not set. Run the collector through op-env-run, or pass --dry-run.',
@@ -283,7 +285,7 @@ if (import.meta.main) {
       cache: {
         type: 'string',
         default: path.join(
-          process.env.XDG_CACHE_HOME ?? path.join(homedir(), '.cache'),
+          process.env['XDG_CACHE_HOME'] ?? path.join(homedir(), '.cache'),
           'eggers-dev/agent-stats',
         ),
       },
@@ -310,7 +312,7 @@ if (import.meta.main) {
     },
     {
       now: Date.now,
-      search: paced(ghSearch, { now: Date.now, sleep: (ms) => Bun.sleep(ms) }),
+      search: Github.paced(Github.ghSearch, { now: Date.now, sleep: (ms) => Bun.sleep(ms) }),
       sshRead: (host, file) =>
         runCommand(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, `cat ${file}`]),
       githubLogin: async () => {

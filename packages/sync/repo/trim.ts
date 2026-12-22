@@ -1,76 +1,74 @@
-import { syncEvents, syncRecords, syncTransactions } from '@repo/sync/repo/schema';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { eq, min, sql } from 'drizzle-orm';
+import * as Database from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
-/** The oldest sync ID that the log of an organization still holds, or 0 when it holds none. */
-export function oldestOf(db: DrizzleDatabase, organizationId: string) {
+/** The oldest sync ID that the log of an organization still holds, or 0 when empty. */
+export function oldestOf(db: SqlDatabase, organizationId: string): Effect.Effect<number, unknown> {
   return db
-    .select({ oldest: min(syncEvents.syncId) })
-    .from(syncEvents)
-    .where(eq(syncEvents.organizationId, organizationId))
-    .pipe(Effect.map((rows) => rows[0]?.oldest ?? 0));
+    .unsafe<{ readonly oldest: unknown }>(
+      `SELECT MIN(sync_id) AS oldest FROM sync_events WHERE organization_id = ?`,
+      [organizationId],
+    )
+    .pipe(
+      Effect.map((rows) =>
+        rows[0]?.oldest === null || rows[0]?.oldest === undefined
+          ? 0
+          : Database.asNumber(rows[0].oldest),
+      ),
+    );
 }
 
 /**
- * The bound of the trim in each organization: `upto`, the newest event
- * written at or before `before`, and `head`, its newest event. "At" counts:
- * an event of the same millisecond as the cut is no newer than it, so a
- * trim right after a commit sees that commit as written before it.
+ * Trims the event log up to the newest event at or before `before` while
+ * retaining each organization's head event and preserving trimmed transaction
+ * IDs in `sync_transactions`.
  */
-const bound = (before: Date) =>
-  sql`bound as (
-    select organization_id,
-      max(sync_id) filter (where created_at <= ${before.getTime()}) as upto,
-      max(sync_id) as head
-    from ${syncEvents}
-    group by organization_id
-  )`;
-
-/**
- * Trims the log of each organization. It deletes each event up to the newest
- * one written at or before `before`, so the log keeps one run of sync IDs with no
- * gap. A cut by time alone could leave a gap if an event got its time before
- * an older sync ID committed. The newest event of each organization stays,
- * so its head stays right. In the same transaction, it first moves the
- * transaction ID of each event it deletes to `sync_transactions`, so a
- * transaction that a client sends again still applies once. SQLite has no
- * delete in a CTE, so the move and the delete are two statements over one
- * bound. Then it deletes each record marked deleted whose last change is
- * older than the oldest event kept. A client that missed that delete is
- * behind the log, and loads again from 0.
- */
-export function trimLog(db: DrizzleDatabase, before: Date) {
-  return db.transaction((tx) =>
+export function trimLog(db: SqlDatabase, before: Date) {
+  const cutoff = Database.toMs(before);
+  return db.withTransaction(
     Effect.gen(function* () {
-      yield* tx.run(
-        sql`with ${bound(before)}
-          insert into ${syncTransactions} (organization_id, transaction_id, sync_id, created_at)
-          select event.organization_id, event.transaction_id, event.sync_id, event.created_at
-          from ${syncEvents} as event
-            join bound on bound.organization_id = event.organization_id
-          where event.sync_id <= bound.upto
-            and event.sync_id < bound.head
-            and event.transaction_id is not null
-          on conflict do nothing`,
+      yield* db.unsafe(
+        `WITH bound AS (
+           SELECT organization_id,
+             MAX(sync_id) FILTER (WHERE created_at <= ?) AS upto,
+             MAX(sync_id) AS head
+           FROM sync_events
+           GROUP BY organization_id
+         )
+         INSERT INTO sync_transactions (organization_id, transaction_id, sync_id, created_at)
+         SELECT event.organization_id, event.transaction_id, event.sync_id, event.created_at
+         FROM sync_events AS event
+         JOIN bound ON bound.organization_id = event.organization_id
+         WHERE event.sync_id <= bound.upto
+           AND event.sync_id < bound.head
+           AND event.transaction_id IS NOT NULL
+         ON CONFLICT DO NOTHING`,
+        [cutoff],
       );
-      yield* tx.run(
-        sql`with ${bound(before)}
-          delete from ${syncEvents}
-          where exists (
-            select 1 from bound
-            where bound.organization_id = ${syncEvents}.organization_id
-              and ${syncEvents}.sync_id <= bound.upto
-              and ${syncEvents}.sync_id < bound.head
-          )`,
+      yield* db.unsafe(
+        `WITH bound AS (
+           SELECT organization_id,
+             MAX(sync_id) FILTER (WHERE created_at <= ?) AS upto,
+             MAX(sync_id) AS head
+           FROM sync_events
+           GROUP BY organization_id
+         )
+         DELETE FROM sync_events
+         WHERE EXISTS (
+           SELECT 1 FROM bound
+           WHERE bound.organization_id = sync_events.organization_id
+             AND sync_events.sync_id <= bound.upto
+             AND sync_events.sync_id < bound.head
+         )`,
+        [cutoff],
       );
-      yield* tx.run(
-        sql`delete from ${syncRecords}
-          where ${syncRecords}.deleted = 1
-            and ${syncRecords}.sync_id < (
-              select min(event.sync_id) from ${syncEvents} as event
-              where event.organization_id = ${syncRecords}.organization_id
-            )`,
+      yield* db.unsafe(
+        `DELETE FROM sync_records
+         WHERE deleted = 1
+           AND sync_id < (
+             SELECT MIN(event.sync_id) FROM sync_events AS event
+             WHERE event.organization_id = sync_records.organization_id
+           )`,
       );
     }),
   );

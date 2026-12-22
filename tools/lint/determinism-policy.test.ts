@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { isClientApp } from '@tools/apps';
+import * as Apps from '@tools/apps';
 import type { Manifest } from '@tools/apps';
-import { isClientManifest } from '@tools/lint/determinism-policy.mjs';
+import * as DeterminismPolicyMjs from '@tools/lint/determinism-policy.mjs';
 
 const root = path.resolve(import.meta.dir, '../..');
 
@@ -14,11 +14,12 @@ const root = path.resolve(import.meta.dir, '../..');
  * plugin's `isClientManifest` and `isClientApp` of tools/apps.ts. The last
  * three rows are the shapes where two copies of the rule once differed.
  */
-const agreeing: Array<Manifest> = [
+const agreeing: Manifest[] = [
   { dependencies: { react: '19.2.3' } },
   { dependencies: { 'react-native': '0.86.3' } },
   { dependencies: { expo: '~57.0.30', react: '19.2.3' } },
   { dependencies: { effect: '4.0.7' } },
+  { dependencies: { effect: '4.2.0' }, nx: { tags: ['platform:web'] } },
   { devDependencies: { react: '19.2.3' } },
   {},
   { dependencies: { expo: '~57.0.30' } },
@@ -28,9 +29,9 @@ const agreeing: Array<Manifest> = [
 
 test('the lint plugin and the shared rule agree on each client-app manifest', () => {
   for (const manifest of agreeing) {
-    expect({ manifest, plugin: isClientManifest(manifest) }).toEqual({
+    expect({ manifest, plugin: DeterminismPolicyMjs.isClientManifest(manifest) }).toEqual({
       manifest,
-      plugin: isClientApp(manifest),
+      plugin: Apps.isClientApp(manifest),
     });
   }
 });
@@ -42,7 +43,7 @@ const commandLineApp = JSON.stringify({ dependencies: { yaml: '2.0.0' } });
 async function lint(
   files: Record<string, string>,
   env: Record<string, string> = {},
-): Promise<Array<string>> {
+): Promise<string[]> {
   const directory = await mkdtemp(path.join(tmpdir(), 'determinism-rule-'));
   try {
     for (const [name, source] of Object.entries(files)) {
@@ -70,7 +71,7 @@ async function lint(
         'json',
         '.',
       ],
-      { cwd: directory, env: { ...process.env, ...env } },
+      { cwd: directory, env: { ...process.env, REPO_LINT_ALL: undefined, ...env } },
     );
     const result = JSON.parse(run.stdout.toString());
     return result.diagnostics
@@ -92,8 +93,8 @@ const sixForms = [
 ].join('\n');
 
 test('each of the six forbidden forms fails in a feature screen', async () => {
-  expect(await lint({ 'features/polls/screens/x.tsx': sixForms })).toEqual(
-    Array.from({ length: 6 }, () => 'features/polls/screens/x.tsx no-ambient-time'),
+  expect(await lint({ 'features/notes/screens/x.tsx': sixForms })).toEqual(
+    Array.from({ length: 6 }, () => 'features/notes/screens/x.tsx no-ambient-time'),
   );
 });
 
@@ -101,24 +102,24 @@ test('the clock and random IDs fail in commands, contract and ui, and in apps th
   const clock = 'export const at = Date.now();';
   expect(
     await lint({
-      'packages/polls/commands/rename-note.ts': clock,
-      'packages/polls/contract/polls.ts': clock,
-      'packages/polls/ui/use-polls.ts': clock,
+      'packages/notes/commands/rename-note.ts': clock,
+      'packages/notes/contract/notes.ts': clock,
+      'packages/notes/ui/use-notes.ts': clock,
       'apps/web/package.json': webApp,
       'apps/web/src/main.tsx': clock,
     }),
   ).toEqual([
     'apps/web/src/main.tsx no-ambient-time',
-    'packages/polls/commands/rename-note.ts no-ambient-time',
-    'packages/polls/contract/polls.ts no-ambient-time',
-    'packages/polls/ui/use-polls.ts no-ambient-time',
+    'packages/notes/commands/rename-note.ts no-ambient-time',
+    'packages/notes/contract/notes.ts no-ambient-time',
+    'packages/notes/ui/use-notes.ts no-ambient-time',
   ]);
 });
 
 test('the global objects and bracket access fail too', async () => {
   expect(
     await lint({
-      'features/polls/screens/globals.tsx': [
+      'features/notes/screens/globals.tsx': [
         'export const a = globalThis.crypto.randomUUID();',
         'export const b = window.crypto.randomUUID();',
         'export const c = self.crypto.getRandomValues(new Uint8Array(4));',
@@ -127,29 +128,38 @@ test('the global objects and bracket access fail too', async () => {
         "export const f = Math['random']();",
       ].join('\n'),
     }),
-  ).toEqual(Array.from({ length: 6 }, () => 'features/polls/screens/globals.tsx no-ambient-time'));
+  ).toEqual(Array.from({ length: 6 }, () => 'features/notes/screens/globals.tsx no-ambient-time'));
 });
 
-test('the server, the pool, tests, testing helpers and server apps pass', async () => {
+test('product server code fails on ambient time and randomness, while pool defaults, tests, testing helpers and CLI apps pass', async () => {
+  const clock = 'export const at = Date.now(); export const id = crypto.randomBytes(16);';
   expect(
     await lint({
-      'packages/polls/commands/rename-note.server.ts': sixForms,
-      'packages/polls/service/polls.ts': sixForms,
+      'packages/notes/commands/rename-note.server.ts': clock,
+      'packages/notes/service/notes.ts': clock,
       'packages/sync/runtime/pool.ts': sixForms,
-      'packages/polls/commands/rename-note.test.ts': sixForms,
-      'packages/polls/testing/x.ts': sixForms,
+      'packages/sync/runtime/tools.server.ts': sixForms,
+      'packages/notes/commands/rename-note.test.ts': sixForms,
+      'packages/notes/testing/x.ts': sixForms,
       'apps/api/package.json': serverApp,
-      'apps/api/src/main.ts': sixForms,
+      'apps/api/src/main.ts': clock,
       'apps/cli/package.json': commandLineApp,
       'apps/cli/src/main.ts': sixForms,
     }),
-  ).toEqual([]);
+  ).toEqual([
+    'apps/api/src/main.ts no-ambient-time',
+    'apps/api/src/main.ts no-ambient-time',
+    'packages/notes/commands/rename-note.server.ts no-ambient-time',
+    'packages/notes/commands/rename-note.server.ts no-ambient-time',
+    'packages/notes/service/notes.ts no-ambient-time',
+    'packages/notes/service/notes.ts no-ambient-time',
+  ]);
 });
 
 test('a date with an argument, a string that names a call, and a comment pass', async () => {
   expect(
     await lint({
-      'features/polls/screens/dates.tsx': [
+      'features/notes/screens/dates.tsx': [
         'declare const value: number;',
         'export const at = new Date(value);',
         "export const day = new Date('2026-01-01');",
@@ -158,4 +168,27 @@ test('a date with an argument, a string that names a call, and a comment pass', 
       ].join('\n'),
     }),
   ).toEqual([]);
+});
+
+test('the rule skips the files that the ratchet counts, unless REPO_LINT_ALL is set', async () => {
+  const clock = 'export const at = Date.now();';
+  const files = {
+    '.clutch/ratchets.json': JSON.stringify({
+      schemaVersion: 1,
+      ratchets: {
+        'no-ambient-time': {
+          command: 'bun tools/lint/lint-counts.ts repo-determinism/no-ambient-time',
+          files: '{apps,features,packages}/**/*.{ts,tsx}',
+          counts: { 'features/notes/screens/old.tsx': 1 },
+        },
+      },
+    }),
+    'features/notes/screens/old.tsx': clock,
+    'features/notes/screens/new.tsx': clock,
+  };
+  expect(await lint(files)).toEqual(['features/notes/screens/new.tsx no-ambient-time']);
+  expect(await lint(files, { REPO_LINT_ALL: '1' })).toEqual([
+    'features/notes/screens/new.tsx no-ambient-time',
+    'features/notes/screens/old.tsx no-ambient-time',
+  ]);
 });

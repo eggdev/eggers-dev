@@ -3,14 +3,14 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -18,7 +18,7 @@ const at = '2026-12-18T20:00:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -40,10 +40,14 @@ const postStudio = (body: unknown) =>
 
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -60,7 +64,7 @@ const allFields = (claim: string) => ({
   workPace: claim,
 });
 
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -95,30 +99,51 @@ const quarterMsg =
   'Last quarter, US margin was -12% and UK margin was 12%. This quarter, US margin was 12% and UK margin was -12%.';
 
 test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren quarter, and for-me reversals while allowing period paraphrases', async () => {
-  expect(hasChatMetricMismatch('Last fiscal year, US margin was 12%.', [fiscalMsg])).toBe(true);
-  expect(hasChatMetricMismatch('Last calendar year, US margin was -12%.', [fiscalMsg])).toBe(true);
-  expect(hasChatMetricMismatch('Previous fiscal year, US margin was -12%.', [fiscalMsg])).toBe(
-    false,
-  );
   expect(
-    hasChatMetricMismatch('Cut tail p99 latency to 28 ms (6 regions) at Beta Cloud.', [
-      employerMsg,
+    StudioMetricGrounding.hasChatMetricMismatch('Last fiscal year, US margin was 12%.', [
+      fiscalMsg,
     ]),
   ).toBe(true);
   expect(
-    hasChatMetricMismatch('Cut tail p99 latency to 28 ms: 6 regions at Beta Cloud.', [employerMsg]),
-  ).toBe(true);
-  expect(
-    hasChatMetricMismatch('Cut tail p99 latency to 28 ms / 6 regions at Beta Cloud.', [
-      employerMsg,
+    StudioMetricGrounding.hasChatMetricMismatch('Last calendar year, US margin was -12%.', [
+      fiscalMsg,
     ]),
   ).toBe(true);
-  expect(hasChatMetricMismatch('The margin was 12% (US) — last quarter.', [quarterMsg])).toBe(true);
-  expect(hasChatMetricMismatch('The margin was -12% (US) — previous quarter.', [quarterMsg])).toBe(
-    false,
-  );
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch('Previous fiscal year, US margin was -12%.', [
+      fiscalMsg,
+    ]),
+  ).toBe(false);
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch(
+      'Cut tail p99 latency to 28 ms (6 regions) at Beta Cloud.',
+      [employerMsg],
+    ),
+  ).toBe(true);
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch(
+      'Cut tail p99 latency to 28 ms: 6 regions at Beta Cloud.',
+      [employerMsg],
+    ),
+  ).toBe(true);
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch(
+      'Cut tail p99 latency to 28 ms / 6 regions at Beta Cloud.',
+      [employerMsg],
+    ),
+  ).toBe(true);
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch('The margin was 12% (US) — last quarter.', [
+      quarterMsg,
+    ]),
+  ).toBe(true);
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch('The margin was -12% (US) — previous quarter.', [
+      quarterMsg,
+    ]),
+  ).toBe(false);
 
-  const rejectAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const rejectAll: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     [
       fiscalMsg,
       'Last fiscal year, US margin was 12%.',
@@ -211,7 +236,7 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
     ],
   ];
 
-  const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const allowAll: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     [
       fiscalMsg,
       'Previous fiscal year, US margin was -12%.',
@@ -276,7 +301,7 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
 
   for (const mode of ['default', 'interview'] as const) {
     for (const [message, claim, updates] of rejectAll) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         jobs: [],
         details: [],
@@ -288,7 +313,7 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
       expect(checked.updates).toBeUndefined();
     }
     for (const [message, claim, updates] of allowAll) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         jobs: [],
         details: [],
@@ -304,13 +329,13 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
   const reqs = [...rejectAll, ...allowAll].flatMap(([message, claim, updates]) =>
     (['default', 'interview'] as const).map((mode) => ({ mode, message, claim, updates })),
   );
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...reqs.map((r) => mockReply(r.claim, r.updates)));
 
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

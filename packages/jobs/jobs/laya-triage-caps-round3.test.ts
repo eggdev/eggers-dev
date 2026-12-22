@@ -3,39 +3,39 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { blankFit, checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
-import { findFit, ratingsSince, saveFit } from '@repo/jobs/repo/fits';
-import { saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as DeepAttempts from '@repo/jobs/repo/deep-attempts';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as JobsModule from '@repo/jobs/testing/jobs';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 13, 19, 0, seq++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `r3c:${seq++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -57,9 +57,9 @@ const seedBank = Effect.gen(function* () {
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.9,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -78,7 +78,7 @@ function layaEvaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.95, data_ml_ai: 0.05 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (title.includes('apply-fit')) {
     return choice('software_engineering', { software_engineering: 0.94, data_ml_ai: 0.06 }, 0.92);
   }
@@ -93,17 +93,24 @@ function layaEvaluator(state: DecisionState) {
 }
 
 test('daily deep cap counts repeated failed Saved upgrades on the exact same job and blocks once at 100', async () => {
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       { id: '401', title: 'Maybe One Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
     ]),
   );
-  const decision = fakeDecisionModel(layaEvaluator);
-  const allJobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-  const runJobs = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+  const decision = Decision.fakeDecisionModel(layaEvaluator);
+  const allJobs = [
+    PullBoards.pullBoards,
+    readPosting,
+    RateJob.rateJobs,
+    RateJob.rateNewJobs,
+    RateJob.checkModel,
+    WriteResume.writeResumes,
+  ];
+  const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
   const drain = Effect.gen(function* () {
     for (let step = 0; step < 8; step += 1) {
       if ((yield* runJobs) === 0) {
@@ -113,16 +120,16 @@ test('daily deep cap counts repeated failed Saved upgrades on the exact same job
   });
 
   const runSameJobTest = (preSeedCount: number) => {
-    const model = fakeModel();
+    const model = Model.fakeModel();
     model.answer({ problem: 'unreadable' }, { problem: 'unreadable' });
     return Effect.runPromise(
       Effect.gen(function* () {
-        const db = yield* Database;
+        const db = yield* SyncDb.Database;
         yield* seedBank;
         const nowDate = new Date();
         for (let i = 0; i < preSeedCount; i += 1) {
-          yield* saveFit(db, {
-            ...blankFit(org, `pre-${i}`, nowDate),
+          yield* Fits.saveFit(db, {
+            ...RateJob.blankFit(org, `pre-${i}`, nowDate),
             state: 'rated',
             depth: 'deep',
             score: 7,
@@ -142,18 +149,21 @@ test('daily deep cap counts repeated failed Saved upgrades on the exact same job
         const job401 = 'pull:greenhouse:ottermile:401';
         yield* act(setStageServer, { id: job401, stage: 'Saved' });
         yield* drain;
-        const afterFirstSave = yield* ratingsSince(db, org, sinceDay);
+        const afterFirstSave = yield* Fits.ratingsSince(db, org, sinceDay);
 
         yield* act(setStageServer, { id: job401, stage: 'Found' });
         yield* act(setStageServer, { id: job401, stage: 'Saved' });
         yield* drain;
-        const afterSecondSave = yield* ratingsSince(db, org, sinceDay);
+        const afterSecondSave = yield* Fits.ratingsSince(db, org, sinceDay);
 
-        expect(yield* findFit(db, org, job401)).toMatchObject({ state: 'rated', depth: 'quick' });
+        expect(yield* Fits.findFit(db, org, job401)).toMatchObject({
+          state: 'rated',
+          depth: 'quick',
+        });
         const callsAfterTwo = model.requests.length;
         boards.answer(
           board,
-          greenhouseJson('ottermile', [
+          Fixtures.greenhouseJson('ottermile', [
             { id: '401', title: 'Maybe One Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
             { id: '402', title: 'Apply-Fit Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
           ]),
@@ -166,7 +176,11 @@ test('daily deep cap counts repeated failed Saved upgrades on the exact same job
           callsAfterTwo,
           callsAfterPull: model.requests.length - callsAfterTwo,
         };
-      }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+      }).pipe(
+        Effect.provide(
+          JobsModule.JobsTest(boards, model.layer, JobsModule.noSources(), decision.layer),
+        ),
+      ),
     );
   };
 
@@ -179,11 +193,11 @@ test('daily deep cap counts repeated failed Saved upgrades on the exact same job
 
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       { id: '401', title: 'Maybe One Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
     ]),
   );
-  expect(await runSameJobTest(ratedPerDay - 1)).toEqual({
+  expect(await runSameJobTest(RateJob.ratedPerDay - 1)).toEqual({
     afterFirstSave: 100,
     afterSecondSave: 101,
     callsAfterTwo: 2,
@@ -192,15 +206,15 @@ test('daily deep cap counts repeated failed Saved upgrades on the exact same job
 });
 
 test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId, requestedAt) do not inflate count', async () => {
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   const boardUrl = 'https://job-boards.greenhouse.io/dupledger';
   boards.answer(
     boardUrl,
-    greenhouseJson('dupledger', [
+    Fixtures.greenhouseJson('dupledger', [
       { id: '70000', title: 'Software Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
     ]),
   );
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       score: 8,
@@ -215,9 +229,16 @@ test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId
       promptAlerts: [],
     },
   });
-  const decision = fakeDecisionModel(layaEvaluator);
-  const allJobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-  const runJobs = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+  const decision = Decision.fakeDecisionModel(layaEvaluator);
+  const allJobs = [
+    PullBoards.pullBoards,
+    readPosting,
+    RateJob.rateJobs,
+    RateJob.rateNewJobs,
+    RateJob.checkModel,
+    WriteResume.writeResumes,
+  ];
+  const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
   const drain = Effect.gen(function* () {
     for (let step = 0; step < 6; step += 1) {
       if ((yield* runJobs) === 0) {
@@ -228,12 +249,12 @@ test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedBank;
       const nowDate = new Date();
       const legacyAt = new Date(nowDate.getTime() - 60_000);
-      yield* saveJob(db, {
-        ...unappliedJob,
+      yield* Jobs.saveJob(db, {
+        ...Jobs.unappliedJob,
         id: 'pre-0',
         organizationId: org,
         company: 'LegacyCo',
@@ -251,9 +272,9 @@ test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId
         foundAt: legacyAt,
         updatedAt: legacyAt,
       });
-      for (let i = 0; i < ratedPerDay - 1; i += 1) {
-        yield* saveFit(db, {
-          ...blankFit(org, `pre-${i}`, legacyAt),
+      for (let i = 0; i < RateJob.ratedPerDay - 1; i += 1) {
+        yield* Fits.saveFit(db, {
+          ...RateJob.blankFit(org, `pre-${i}`, legacyAt),
           state: 'rated',
           depth: 'deep',
           score: 7,
@@ -269,16 +290,16 @@ test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId
       const sinceDay = new Date(nowDate.getTime() - 86_400_000);
       yield* act(rateJobServer, { id: 'pre-0' });
       yield* drain;
-      const countBeforeDup = yield* ratingsSince(db, org, sinceDay);
-      const fit = yield* findFit(db, org, 'pre-0');
+      const countBeforeDup = yield* Fits.ratingsSince(db, org, sinceDay);
+      const fit = yield* Fits.findFit(db, org, 'pre-0');
       const dupAt = fit?.deepRequestedAt ?? fit?.requestedAt ?? nowDate;
-      yield* recordDeepAttempt(db, {
+      yield* DeepAttempts.recordDeepAttempt(db, {
         organizationId: org,
         id: 'dup-attempt-different-id',
         jobId: 'pre-0',
         requestedAt: dupAt,
       });
-      const countAfterDup = yield* ratingsSince(db, org, sinceDay);
+      const countAfterDup = yield* Fits.ratingsSince(db, org, sinceDay);
       const callsBeforePull = model.requests.length;
       yield* act(addCompanyServer, { id: 'c1', name: 'DupLedger', boardUrl });
       yield* act(pullNowServer, {});
@@ -288,7 +309,11 @@ test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId
         countAfterDup,
         callsAfterPull: model.requests.length - callsBeforePull,
       };
-    }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+    }).pipe(
+      Effect.provide(
+        JobsModule.JobsTest(boards, model.layer, JobsModule.noSources(), decision.layer),
+      ),
+    ),
   );
   expect(out).toEqual({ countBeforeDup: 100, countAfterDup: 100, callsAfterPull: 0 });
 });

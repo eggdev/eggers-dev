@@ -1,11 +1,6 @@
-import {
-  checkCertification,
-  checkEducation,
-  checkProject,
-  checkRole,
-} from '@repo/bank/contract/import-items';
+import * as ImportItems from '@repo/bank/contract/import-items';
 import type { ImportTier } from '@repo/bank/contract/import-items';
-import { isFields, reader } from '@repo/bank/contract/import-reader';
+import * as ImportReader from '@repo/bank/contract/import-reader';
 import type { RoleKind } from '@repo/bank/contract/role-kind';
 
 /*
@@ -131,7 +126,7 @@ export function fencesOf(
   text: string,
 ): ReadonlyArray<{ readonly language: string; readonly body: string }> {
   const lines = text.split(/\r?\n/u);
-  const fences: Array<{ language: string; body: string }> = [];
+  const fences: { language: string; body: string }[] = [];
   let open: { readonly language: string; readonly from: number } | undefined;
   for (const [index, line] of lines.entries()) {
     const match = delimiter.exec(line);
@@ -197,25 +192,28 @@ export function readImport(text: string): ImportRead {
       problem: `This is not valid JSON.${detail} Paste the whole block, from the first { to the last }.`,
     };
   }
-  if (!isFields(parsed)) {
+  if (!ImportReader.isFields(parsed)) {
     return {
       ok: false,
       problem: 'This is not a bank-import block. A block is one object in { }.',
     };
   }
-  const version = versionProblem(parsed.version);
+  const version = versionProblem(parsed['version']);
   if (version) {
     return { ok: false, problem: version };
   }
-  const read = reader(parsed);
+  const read = ImportReader.reader(parsed);
   const source = read.text('source');
-  const role = parsed.role === undefined || parsed.role === null ? null : checkRole(parsed.role);
+  const role =
+    parsed['role'] === undefined || parsed['role'] === null
+      ? null
+      : ImportItems.checkRole(parsed['role']);
   const block = {
     source,
     role,
-    projects: read.list('projects').map(checkProject),
-    education: read.list('education').map(checkEducation),
-    certifications: read.list('certifications').map(checkCertification),
+    projects: read.list('projects').map(ImportItems.checkProject),
+    education: read.list('education').map(ImportItems.checkEducation),
+    certifications: read.list('certifications').map(ImportItems.checkCertification),
   };
   const [problem] = read.problems;
   if (problem) {

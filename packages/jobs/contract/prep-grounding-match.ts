@@ -1,21 +1,10 @@
-import {
-  bucketForCandidate,
-  candMatchInfoOf,
-  createCandMatchCache,
-  createExactHashState,
-  hasSingletonMatch,
-} from '@repo/jobs/contract/prep-grounding-hash';
-import { collectCandStemScope, indexUniqueSources } from '@repo/jobs/contract/prep-grounding-index';
+import * as PrepGroundingHash from '@repo/jobs/contract/prep-grounding-hash';
+import * as PrepGroundingIndex from '@repo/jobs/contract/prep-grounding-index';
 import type { UniqueSrc } from '@repo/jobs/contract/prep-grounding-index';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import {
-  hasMandatoryListConflict,
-  pushArr,
-  reduceGidLists,
-  sharesAny,
-} from '@repo/jobs/contract/prep-grounding-reduce';
+import * as PrepGroundingReduce from '@repo/jobs/contract/prep-grounding-reduce';
 import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
-import { qualKindOf, unitTagsOf } from '@repo/jobs/contract/prep-grounding-tails';
+import * as PrepGroundingTails from '@repo/jobs/contract/prep-grounding-tails';
 import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-grounding-tails';
 
 /**
@@ -23,12 +12,12 @@ import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-ground
  * scale linearly without quadratic candidate-by-source or prefix rescans.
  */
 
-const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
+const nounTagsOf = (occ: NumberOccurrence): string[] =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
 
 function recordStem(sum: GroupSummary, s: string, target: Set<string>): void {
   sum.all.add(s);
-  const k = qualKindOf(s);
+  const k = PrepGroundingTails.qualKindOf(s);
   if (k === 'period') {
     sum.periods.add(s);
   } else if (k === 'region') {
@@ -81,7 +70,7 @@ function summarizeGroups(occs: ReadonlyArray<GroupedOccurrence>): Map<number, Gr
     sum.metrics.push({
       digits: occ.digits,
       rel: occ.rel,
-      units: new Set(unitTagsOf(occ)),
+      units: new Set(PrepGroundingTails.unitTagsOf(occ)),
       nouns: new Set(nounTagsOf(occ)),
       subjects,
     });
@@ -91,16 +80,21 @@ function summarizeGroups(occs: ReadonlyArray<GroupedOccurrence>): Map<number, Gr
 
 const groupsConflict = (a: GroupSummary, b: GroupSummary): boolean =>
   a.id !== b.id &&
-  ((a.periods.size > 0 && b.periods.size > 0 && !sharesAny(a.periods, b.periods)) ||
-    (a.regions.size > 0 && b.regions.size > 0 && !sharesAny(a.regions, b.regions)) ||
+  ((a.periods.size > 0 &&
+    b.periods.size > 0 &&
+    !PrepGroundingReduce.sharesAny(a.periods, b.periods)) ||
+    (a.regions.size > 0 &&
+      b.regions.size > 0 &&
+      !PrepGroundingReduce.sharesAny(a.regions, b.regions)) ||
     ([...a.tails].some((s) => !b.all.has(s)) && [...b.tails].some((s) => !a.all.has(s))) ||
     a.metrics.some((ma) =>
       b.metrics.some(
         (mb) =>
           ma.digits !== mb.digits &&
           ma.rel === mb.rel &&
-          sharesAny(ma.units, mb.units) &&
-          (sharesAny(ma.subjects, mb.subjects) || sharesAny(ma.nouns, mb.nouns)),
+          PrepGroundingReduce.sharesAny(ma.units, mb.units) &&
+          (PrepGroundingReduce.sharesAny(ma.subjects, mb.subjects) ||
+            PrepGroundingReduce.sharesAny(ma.nouns, mb.nouns)),
       ),
     ));
 
@@ -117,8 +111,8 @@ const canAssign = (
       canAssign(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>): Array<GidList> {
-  const out: Array<GidList> = [];
+function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>): GidList[] {
+  const out: GidList[] = [];
   for (const srcs of entries) {
     const set = new Set<number>();
     for (const u of srcs) {
@@ -184,23 +178,32 @@ export function hasIncompatibleClaimGroup(
   knownStems: ReadonlySet<string>,
   matches: (cand: GroupedOccurrence, src: GroupedOccurrence) => boolean,
 ): boolean {
-  const hashState = createExactHashState();
-  const candCache = createCandMatchCache();
-  const index = indexUniqueSources(sourceOccs, collectCandStemScope(candOccs), hashState);
+  const hashState = PrepGroundingHash.createExactHashState();
+  const candCache = PrepGroundingHash.createCandMatchCache();
+  const index = PrepGroundingIndex.indexUniqueSources(
+    sourceOccs,
+    PrepGroundingIndex.collectCandStemScope(candOccs),
+    hashState,
+  );
   const repCacheByDigit = new Map<string, Map<ReadonlySet<string>, string | undefined>>();
   const matchCache = new Map<string, ReadonlyArray<UniqueSrc>>();
   const singletonOk = new Map<string, boolean>();
   const groupCounts = countByGroup(candOccs);
-  const byClaim = new Map<number, Array<ReadonlyArray<UniqueSrc>>>();
+  const byClaim = new Map<number, ReadonlyArray<UniqueSrc>[]>();
   const seenByClaim = new Map<number, Set<string>>();
   for (const cand of candOccs) {
-    const info = candMatchInfoOf(cand, knownStems, hashState, candCache);
+    const info = PrepGroundingHash.candMatchInfoOf(cand, knownStems, hashState, candCache);
     if (cand.qualifier !== undefined || (groupCounts.get(cand.groupId) ?? 0) <= 1) {
       const cachedList = matchCache.get(info.sig);
       let ok = cachedList ? cachedList.length > 0 : singletonOk.get(info.sig);
       if (ok === undefined) {
-        ok = hasSingletonMatch(cand, info, knownStems, index, repCacheByDigit, (u) =>
-          matches(cand, u.sample),
+        ok = PrepGroundingHash.hasSingletonMatch(
+          cand,
+          info,
+          knownStems,
+          index,
+          repCacheByDigit,
+          (u) => matches(cand, u.sample),
         );
         singletonOk.set(info.sig, ok);
       }
@@ -211,9 +214,13 @@ export function hasIncompatibleClaimGroup(
     }
     let matched = matchCache.get(info.sig);
     if (!matched) {
-      matched = bucketForCandidate(cand, info, knownStems, index, repCacheByDigit).filter((u) =>
-        matches(cand, u.sample),
-      );
+      matched = PrepGroundingHash.bucketForCandidate(
+        cand,
+        info,
+        knownStems,
+        index,
+        repCacheByDigit,
+      ).filter((u) => matches(cand, u.sample));
       matchCache.set(info.sig, matched);
     }
     if (matched.length === 0) {
@@ -226,7 +233,7 @@ export function hasIncompatibleClaimGroup(
     }
     if (!seen.has(info.sig)) {
       seen.add(info.sig);
-      pushArr(byClaim, cand.groupId, matched);
+      PrepGroundingReduce.pushArr(byClaim, cand.groupId, matched);
     }
   }
   let summaries: Map<number, GroupSummary> | undefined;
@@ -251,8 +258,8 @@ export function hasIncompatibleClaimGroup(
       continue;
     }
     summaries ??= summarizeGroups(sourceOccs);
-    const reduced = reduceGidLists(gidLists, summaries);
-    if (hasMandatoryListConflict(reduced, summaries)) {
+    const reduced = PrepGroundingReduce.reduceGidLists(gidLists, summaries);
+    if (PrepGroundingReduce.hasMandatoryListConflict(reduced, summaries)) {
       return true;
     }
     const raw = reduced.map((l) => l.ids);

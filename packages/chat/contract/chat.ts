@@ -1,6 +1,6 @@
-import { publicChatLimits } from '@repo/chat/contract/public-chat';
-import { defineContract } from '@repo/sync/contract/define';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as PublicChat from '@repo/chat/contract/public-chat';
+import * as Define from '@repo/sync/contract/define';
+import * as Fields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { route } from '@repo/sync/contract/route';
 
@@ -11,15 +11,15 @@ import { route } from '@repo/sync/contract/route';
  * command: the server only reads, and nothing keeps a message.
  */
 
-const turn = shape({
-  question: text({ max: publicChatLimits.question, min: 1 }),
-  answer: text({ max: publicChatLimits.answer, min: 1 }),
+const turn = Fields.shape({
+  question: Fields.text({ max: PublicChat.publicChatLimits.question, min: 1 }),
+  answer: Fields.text({ max: PublicChat.publicChatLimits.answer, min: 1 }),
 });
 
 /** The body of one question: the question, and the earlier turns of the talk, oldest first. */
 export const publicQuestionFields = {
-  question: text({ max: publicChatLimits.question, min: 1 }),
-  turns: list(turn),
+  question: Fields.text({ max: PublicChat.publicChatLimits.question, min: 1 }),
+  turns: Fields.list(turn),
 } as const;
 
 /**
@@ -51,7 +51,7 @@ export const studioChatLimits = {
   message: 4000,
   /** The most earlier turns that one message carries. */
   turns: 12,
-  /** The most jobs that the studio sends, the newest first. */
+  /** The most recent jobs to include in the prompt. */
   jobs: 60,
   /** The most jobs whose whole stored detail one message carries: the jobs it names. */
   details: 3,
@@ -63,40 +63,49 @@ export const studioChatLimits = {
   profileContext: 1200,
 } as const;
 
-const message = text({ max: studioChatLimits.message, min: 1 });
+const message = Fields.text({ max: studioChatLimits.message, min: 1 });
 
 /**
  * The body of one message to the Home chat: the message, the earlier turns
- * of the talk, oldest first, and the newest jobs, so the reply can speak of
- * them. `score` is -1 for a job with no rating. `details` holds the whole
- * stored detail of each job that the message names: its posting and its fit.
+ * of the talk, oldest first, and optional job context. A job with no rating
+ * has a score of -1. The server fills in any omitted jobs or details.
  */
+const jobSummary = Fields.shape({
+  title: Fields.text({ max: 300 }),
+  company: Fields.text({ max: 200 }),
+  stage: Fields.text({ max: 40 }),
+  score: 'integer',
+});
+const jobDetail = Fields.shape({
+  title: Fields.text({ max: 300 }),
+  company: Fields.text({ max: 200 }),
+  place: Fields.text({ max: 300 }),
+  url: Fields.text({ max: 2000 }),
+  posting: Fields.text({ max: studioChatLimits.posting }),
+  fit: Fields.text({ max: 4000 }),
+});
+
 export const studioMessageFields = {
   message,
-  turns: list(shape({ said: message, answer: text({ max: studioChatLimits.message }) })),
-  jobs: list(
-    shape({
-      title: text({ max: 300 }),
-      company: text({ max: 200 }),
-      stage: text({ max: 40 }),
-      score: 'integer',
-    }),
+  turns: Fields.list(
+    Fields.shape({ said: message, answer: Fields.text({ max: studioChatLimits.message }) }),
   ),
-  details: list(
-    shape({
-      title: text({ max: 300 }),
-      company: text({ max: 200 }),
-      place: text({ max: 300 }),
-      url: text({ max: 2000 }),
-      posting: text({ max: studioChatLimits.posting }),
-      fit: text({ max: 4000 }),
-    }),
-  ),
-  mode: optional(oneOf('default', 'interview')),
-  coachGaps: optional(list(text({ max: 240 }))),
-  profileContext: optional(text({ max: studioChatLimits.profileContext })),
+  jobs: Fields.optional(Fields.list(jobSummary)),
+  details: Fields.optional(Fields.list(jobDetail)),
+  jobId: Fields.optional(Fields.text({ min: 1, max: 300 })),
+  mode: Fields.optional(Fields.oneOf('default', 'interview')),
+  coachGaps: Fields.optional(Fields.list(Fields.text({ max: 240 }))),
+  profileContext: Fields.optional(Fields.text({ max: studioChatLimits.profileContext })),
 } as const;
-export type StudioMessage = TypeOf<typeof studioMessageFields>;
+
+/** Omitted context is filled from the actor's organization. */
+export type StudioChatInput = TypeOf<typeof studioMessageFields>;
+
+/** The resolved context supplied to the model. */
+export type StudioMessage = StudioChatInput & {
+  readonly jobs: NonNullable<StudioChatInput['jobs']>;
+  readonly details: NonNullable<StudioChatInput['details']>;
+};
 
 /**
  * The Home chat. The studio posts the owner's message, and the server answers
@@ -134,7 +143,7 @@ export type ModelSpendBody = {
   readonly refused: boolean;
 };
 
-export const chatContract = defineContract('chat', {
+export const chatContract = Define.defineContract('chat', {
   records: [],
   commands: [],
   loads: [],

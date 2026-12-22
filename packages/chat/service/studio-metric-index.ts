@@ -1,7 +1,7 @@
-import { chatSrcExactKeyOf } from '@repo/chat/service/studio-metric-hash';
+import * as StudioMetricHash from '@repo/chat/service/studio-metric-hash';
 import type { ChatBucketIndex, ChatExactHashState } from '@repo/chat/service/studio-metric-hash';
-import { pushArr, sortedUnique } from '@repo/chat/service/studio-metric-reduce';
-import { chatOccHasAnyStem } from '@repo/chat/service/studio-metric-rel';
+import * as StudioMetricReduce from '@repo/chat/service/studio-metric-reduce';
+import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
 import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tails';
 
 /**
@@ -11,7 +11,7 @@ import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tai
 
 export type UniqueChatSrc = {
   readonly sample: GroupedChatOccurrence;
-  readonly groupIds: Array<number>;
+  readonly groupIds: number[];
   readonly groupIdSet: Set<number>;
 };
 
@@ -38,7 +38,7 @@ const chatExtraIdOf = (extra: ReadonlySet<string> | undefined, cache: ChatExtraI
   if (hit !== undefined) {
     return hit;
   }
-  const key = sortedUnique(extra);
+  const key = StudioMetricReduce.sortedUnique(extra);
   let id = cache.byKey.get(key);
   if (id === undefined) {
     id = cache.nextId;
@@ -50,7 +50,7 @@ const chatExtraIdOf = (extra: ReadonlySet<string> | undefined, cache: ChatExtraI
 };
 
 const chatOccSig = (occ: GroupedChatOccurrence, extraIds: ChatExtraIdCache): string =>
-  `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedUnique(occ.aliasPairs)}\0${sortedUnique(occ.nounPairs)}\0${sortedUnique(occ.subjectStems)}\0${sortedUnique(occ.tailStems)}\0${chatExtraIdOf(occ.extraTail, extraIds)}`;
+  `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${StudioMetricReduce.sortedUnique(occ.aliasPairs)}\0${StudioMetricReduce.sortedUnique(occ.nounPairs)}\0${StudioMetricReduce.sortedUnique(occ.subjectStems)}\0${StudioMetricReduce.sortedUnique(occ.tailStems)}\0${chatExtraIdOf(occ.extraTail, extraIds)}`;
 
 const addToChatSet = (dst: Set<string>, xs: Iterable<string>, also?: Set<string>): void => {
   for (const s of xs) {
@@ -88,10 +88,10 @@ export function collectChatCandStemScope(
 function dedupChatSourceEntries(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
   candDigits: ReadonlySet<string>,
-): Array<UniqueChatSrc> {
+): UniqueChatSrc[] {
   const extraIds: ChatExtraIdCache = { bySet: new Map(), byKey: new Map(), nextId: 1 };
   const bySig = new Map<string, UniqueChatSrc>();
-  const out: Array<UniqueChatSrc> = [];
+  const out: UniqueChatSrc[] = [];
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
@@ -119,8 +119,8 @@ function dedupChatSourceEntries(
 const getActiveChatExtra = (
   extra: ReadonlySet<string>,
   scope: ChatCandStemScope,
-  cache: Map<ReadonlySet<string>, Array<string>>,
-): Array<string> => {
+  cache: Map<ReadonlySet<string>, string[]>,
+): string[] => {
   const hit = cache.get(extra);
   if (hit) {
     return hit;
@@ -133,8 +133,8 @@ const getActiveChatExtra = (
 function activeChatExtraForEntry(
   src: GroupedChatOccurrence,
   scope: ChatCandStemScope,
-  cache: Map<ReadonlySet<string>, Array<string>>,
-): Array<string> {
+  cache: Map<ReadonlySet<string>, string[]>,
+): string[] {
   if (!src.extraTail || src.extraTail.size === 0) {
     return [];
   }
@@ -154,11 +154,11 @@ function recordChatExtraBucket(
   active: ReadonlyArray<string>,
   entry: UniqueChatSrc,
   scope: ChatCandStemScope,
-  activeCache: Map<ReadonlySet<string>, Array<string>>,
+  activeCache: Map<ReadonlySet<string>, string[]>,
   seenExtraSets: Set<ReadonlySet<string>>,
-  extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>,
-  extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>,
-  extraSetsByStem: Map<string, Array<ReadonlySet<string>>>,
+  extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, UniqueChatSrc[]>>,
+  extraSetsByDigit: Map<string, ReadonlySet<string>[]>,
+  extraSetsByStem: Map<string, ReadonlySet<string>[]>,
   stemFreq: Map<string, number>,
   extraWeight: number,
 ): void {
@@ -166,16 +166,16 @@ function recordChatExtraBucket(
   if (!extra || active.length === 0) {
     return;
   }
-  const byDigit = extraBySetAndDigit.get(extra) ?? new Map<string, Array<UniqueChatSrc>>();
+  const byDigit = extraBySetAndDigit.get(extra) ?? new Map<string, UniqueChatSrc[]>();
   extraBySetAndDigit.set(extra, byDigit);
   if (!byDigit.has(src.digits)) {
-    pushArr(extraSetsByDigit, src.digits, extra);
+    StudioMetricReduce.pushArr(extraSetsByDigit, src.digits, extra);
   }
-  pushArr(byDigit, src.digits, entry);
+  StudioMetricReduce.pushArr(byDigit, src.digits, entry);
   if (!seenExtraSets.has(extra)) {
     seenExtraSets.add(extra);
     for (const s of getActiveChatExtra(extra, scope, activeCache)) {
-      pushArr(extraSetsByStem, s, extra);
+      StudioMetricReduce.pushArr(extraSetsByStem, s, extra);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + extraWeight);
     }
   }
@@ -187,7 +187,7 @@ function recordChatOwnStems(
   active: ReadonlyArray<string>,
   inlineExtra: boolean,
   candAllStems: ReadonlySet<string>,
-  byDigitOwnStem: Map<string, Array<UniqueChatSrc>>,
+  byDigitOwnStem: Map<string, UniqueChatSrc[]>,
   stemFreq: Map<string, number>,
 ): void {
   for (const s of new Set([
@@ -196,7 +196,7 @@ function recordChatOwnStems(
     ...(inlineExtra ? active : []),
   ])) {
     if (inlineExtra || !src.extraTail?.has(s) || !candAllStems.has(s)) {
-      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+      StudioMetricReduce.pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
   }
@@ -208,14 +208,14 @@ export function indexUniqueChatSources(
   scope: ChatCandStemScope,
   hashState: ChatExactHashState,
 ): ChatSrcIndex {
-  const emptyByDigits = new Map<string, Array<UniqueChatSrc>>();
-  const byDigitOwnStem = new Map<string, Array<UniqueChatSrc>>();
-  const extraBySetAndDigit = new Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>();
-  const extraSetsByStem = new Map<string, Array<ReadonlySet<string>>>();
-  const extraSetsByDigit = new Map<string, Array<ReadonlySet<string>>>();
-  const exactByDigitHash = new Map<string, Array<UniqueChatSrc>>();
+  const emptyByDigits = new Map<string, UniqueChatSrc[]>();
+  const byDigitOwnStem = new Map<string, UniqueChatSrc[]>();
+  const extraBySetAndDigit = new Map<ReadonlySet<string>, Map<string, UniqueChatSrc[]>>();
+  const extraSetsByStem = new Map<string, ReadonlySet<string>[]>();
+  const extraSetsByDigit = new Map<string, ReadonlySet<string>[]>();
+  const exactByDigitHash = new Map<string, UniqueChatSrc[]>();
   const seenExtraSets = new Set<ReadonlySet<string>>();
-  const activeCache = new Map<ReadonlySet<string>, Array<string>>();
+  const activeCache = new Map<ReadonlySet<string>, string[]>();
   const stemFreq = new Map<string, number>();
   const uniqueEntries = dedupChatSourceEntries(sourceOccs, scope.candDigits);
   const entryActives = uniqueEntries.map((e) =>
@@ -230,11 +230,15 @@ export function indexUniqueChatSources(
   }
   for (const [idx, entry] of uniqueEntries.entries()) {
     const src = entry.sample;
-    if (!chatOccHasAnyStem(src)) {
-      pushArr(emptyByDigits, src.digits, entry);
+    if (!StudioMetricRel.chatOccHasAnyStem(src)) {
+      StudioMetricReduce.pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
-    pushArr(exactByDigitHash, chatSrcExactKeyOf(src, hashState), entry);
+    StudioMetricReduce.pushArr(
+      exactByDigitHash,
+      StudioMetricHash.chatSrcExactKeyOf(src, hashState),
+      entry,
+    );
     const active = entryActives[idx] ?? [];
     const inlineExtra =
       active.length <= 64 ||

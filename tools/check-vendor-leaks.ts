@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { parseRegistry, readRegistry } from '@tools/lint/import-policy.mjs';
+import * as ImportPolicyMjs from '@tools/lint/import-policy.mjs';
+import { Option } from 'effect';
 
 /**
  * No public section shows a vendor. Lint keeps vendor imports out of public
@@ -9,16 +10,16 @@ import { parseRegistry, readRegistry } from '@tools/lint/import-policy.mjs';
  * declaration. This check builds each product package's declarations and
  * reads the public ones. See docs/principles/generic-platform.md.
  */
-export const publicSections = ['types', 'contract', 'commands', 'service', 'ui'];
+export const publicSections = ['types', 'contract', 'commands', 'service', 'workflows', 'ui'];
 const specifier = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]/gu;
 
 /** The folders under `packages/` with the Nx tag `type:package`. */
-export async function productPackages(root: string): Promise<Array<string>> {
-  const names: Array<string> = [];
+export async function productPackages(root: string): Promise<string[]> {
+  const names: string[] = [];
   for await (const file of new Bun.Glob('packages/*/package.json').scan({ cwd: root })) {
     const manifest = await Bun.file(path.join(root, file)).json();
     if ((manifest.nx?.tags ?? []).includes('type:package')) {
-      names.push(file.split('/')[1]);
+      names.push(Option.getOrThrow(Option.fromUndefinedOr(file.split('/')[1])));
     }
   }
   return names.toSorted();
@@ -31,15 +32,16 @@ function sourceOf(root: string, name: string, declaration: string): string {
 }
 
 /** Reads the built public declarations of each product package and names each vendor they show. */
-export async function findVendorLeaks(root: string): Promise<Array<string>> {
-  const { vendors } = parseRegistry(readRegistry(root) ?? {});
-  const problems: Array<string> = [];
+export async function findVendorLeaks(root: string): Promise<string[]> {
+  const { vendors } = ImportPolicyMjs.parseRegistry(ImportPolicyMjs.readRegistry(root) ?? {});
+  const problems: string[] = [];
   for (const name of await productPackages(root)) {
     const out = path.join(root, 'packages', name, 'out-tsc/lib');
     const pattern = `{${publicSections.join(',')}}/**/*.d.ts`;
     for await (const declaration of new Bun.Glob(pattern).scan({ cwd: out })) {
       const text = await Bun.file(path.join(out, declaration)).text();
-      for (const [, value] of text.matchAll(specifier)) {
+      for (const match of text.matchAll(specifier)) {
+        const value = Option.getOrThrow(Option.fromUndefinedOr(match[1]));
         const vendor = vendors.find((rule: { pattern: RegExp }) => rule.pattern.test(value));
         if (vendor) {
           problems.push(
@@ -53,16 +55,16 @@ export async function findVendorLeaks(root: string): Promise<Array<string>> {
 }
 
 /** Builds the declarations of each product package, then reads them. */
-export async function checkVendorLeaks(root: string): Promise<Array<string>> {
+export async function checkVendorLeaks(root: string): Promise<string[]> {
   const names = await productPackages(root);
   const projects = names.map((name) => `packages/${name}/tsconfig.lib.json`);
   if (projects.length) {
     const build = Bun.spawnSync(
-      [path.join(root, 'node_modules/.bin/tsgo'), '--build', ...projects],
+      [path.join(root, 'node_modules/.bin/tsrs'), '--build', ...projects],
       { cwd: root },
     );
     if (build.exitCode !== 0) {
-      return [`tsgo --build failed. Run \`mise exec -- bun run check\` for the type errors.`];
+      return [`tsrs --build failed. Run \`mise exec -- bun run check\` for the type errors.`];
     }
   }
   return findVendorLeaks(root);

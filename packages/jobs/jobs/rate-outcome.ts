@@ -1,29 +1,25 @@
 import type { FitDepth } from '@repo/jobs/contract/fit-checks';
-import { noChecks } from '@repo/jobs/contract/fit-checks';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { FitStop } from '@repo/jobs/contract/hard-stops';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import { allAvoidTermsOf } from '@repo/jobs/contract/prompt-guard';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import {
-  claimAutoRating,
-  commitFitOutcome,
-  commitJobAlerts,
-  releaseAutoProblem,
-} from '@repo/jobs/jobs/job-alerts';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { askDeepFit } from '@repo/jobs/jobs/rate-deep';
 import { screenSinglePosting } from '@repo/jobs/jobs/screen-single';
-import { queueResume } from '@repo/jobs/jobs/write-resume';
-import { recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
-import { storedChecks } from '@repo/jobs/repo/fits';
-import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
-import { bankPromptOf } from '@repo/jobs/service/fit';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as DeepAttempts from '@repo/jobs/repo/deep-attempts';
+import * as Fits from '@repo/jobs/repo/fits';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Fit from '@repo/jobs/service/fit';
 import type { BankRecords, CheckedFit } from '@repo/jobs/service/fit';
-import { sanitizeCheckedFit } from '@repo/jobs/service/prompt-guard';
-import { Model } from '@repo/model/service/model';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
+import * as ModelModule from '@repo/model/service/model';
+import * as DatabaseModule from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import type { Outbox } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -52,7 +48,7 @@ function finishedRow(
   if (outcome.state === 'stopped') {
     return {
       ...base,
-      ...storedChecks(noChecks),
+      ...Fits.storedChecks(FitChecks.noChecks),
       ...done,
       depth: 'deep',
       confidence: 0,
@@ -67,7 +63,7 @@ function finishedRow(
   }
   return {
     ...base,
-    ...storedChecks(outcome.fit),
+    ...Fits.storedChecks(outcome.fit),
     ...done,
     depth: outcome.depth,
     confidence: outcome.confidence,
@@ -87,11 +83,11 @@ export function commitFitResult(params: {
   readonly makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow;
   readonly alerts?: ReadonlyArray<PromptAlert>;
   readonly expectedListing?: ListingSnapshot;
-  readonly expectedRequestedAt?: number;
+  readonly expectedRequestedAt?: number | undefined;
   readonly allowQuickUpgrade?: boolean;
-  readonly onQuickSaved?: (tx: DrizzleDatabase) => Effect.Effect<void, unknown, Outbox>;
+  readonly onQuickSaved?: (tx: SqlDatabase) => Effect.Effect<void, unknown, Outbox>;
 }) {
-  return commitFitOutcome(
+  return JobAlerts.commitFitOutcome(
     params.organizationId,
     params.jobId,
     params.key,
@@ -112,7 +108,13 @@ export function commitFitResult(params: {
     (tx, savedJob) => {
       if (params.outcome.state === 'rated' && savedJob.stage === 'Saved') {
         if (params.outcome.depth === 'deep' && savedJob.promptAlerts.length === 0) {
-          return queueResume(tx, params.organizationId, params.jobId, `${params.key}:resume`, true);
+          return WriteResume.queueResume(
+            tx,
+            params.organizationId,
+            params.jobId,
+            `${params.key}:resume`,
+            true,
+          );
         }
         if (params.outcome.depth === 'quick' && params.onQuickSaved) {
           return params.onQuickSaved(tx).pipe(Effect.as([]));
@@ -132,8 +134,8 @@ function abandonAutoFit(p: {
   readonly expectedRequestedAt: number | undefined;
 }) {
   return p.expectedRequestedAt === undefined
-    ? commitJobAlerts(p.organizationId, p.jobId, [], `${p.key}:alerts`, p.expectedListing)
-    : releaseAutoProblem(
+    ? JobAlerts.commitJobAlerts(p.organizationId, p.jobId, [], `${p.key}:alerts`, p.expectedListing)
+    : JobAlerts.releaseAutoProblem(
         p.organizationId,
         p.jobId,
         `${p.key}:end`,
@@ -143,7 +145,7 @@ function abandonAutoFit(p: {
 }
 
 type QuickFitParams = FitRunBase & {
-  readonly onQuickSaved?: (tx: DrizzleDatabase) => Effect.Effect<void, unknown, Outbox>;
+  readonly onQuickSaved?: (tx: SqlDatabase) => Effect.Effect<void, unknown, Outbox>;
 };
 
 /** Runs quick Laya career screening for one auto-queued job without claiming LLM capacity. */
@@ -155,7 +157,7 @@ export function runQuickFit(params: QuickFitParams) {
       return;
     }
     if (expectedRequestedAt === undefined) {
-      const claim = yield* claimAutoRating(
+      const claim = yield* JobAlerts.claimAutoRating(
         params.organizationId,
         params.jobId,
         params.key,
@@ -182,7 +184,7 @@ export function runQuickFit(params: QuickFitParams) {
       return;
     }
     const fit: CheckedFit = {
-      ...noChecks,
+      ...FitChecks.noChecks,
       score: verdict.score,
       recommendation: verdict.recommendation,
       summary: verdict.summary,
@@ -198,7 +200,10 @@ export function runQuickFit(params: QuickFitParams) {
       asked: false,
       outcome: {
         state: 'rated',
-        fit: sanitizeCheckedFit(fit, allAvoidTermsOf(params.preAlerts)),
+        fit: PromptGuardModule.sanitizeCheckedFit(
+          fit,
+          PromptGuard.allAvoidTermsOf(params.preAlerts),
+        ),
         depth: 'quick',
         confidence: verdict.confidence,
         bankVersion: params.bankVersion,
@@ -253,8 +258,8 @@ type DeepFitParams = FitRunBase & {
 /** Validates, claims, executes, and commits (or restores) one deep fit rating. */
 export function runDeepFit(params: DeepFitParams) {
   return Effect.gen(function* () {
-    const model = yield* Model;
-    const prompt = bankPromptOf(params.bank, params.preferences);
+    const model = yield* ModelModule.Model;
+    const prompt = Fit.bankPromptOf(params.bank, params.preferences);
     const problem = deepProblemOf(params.rawJob, model.connected, prompt.factIdOf.size);
     let { expectedRequestedAt } = params;
     const finish = (outcome: FitOutcome, alerts: ReadonlyArray<PromptAlert> = []) =>
@@ -272,7 +277,7 @@ export function runDeepFit(params: DeepFitParams) {
       return;
     }
     if (expectedRequestedAt === undefined) {
-      const claim = yield* claimAutoRating(
+      const claim = yield* JobAlerts.claimAutoRating(
         params.organizationId,
         params.jobId,
         params.key,
@@ -287,7 +292,7 @@ export function runDeepFit(params: DeepFitParams) {
       }
       expectedRequestedAt = claim.requestedAt;
     } else if (params.asked) {
-      yield* recordDeepAttempt(yield* Database, {
+      yield* DeepAttempts.recordDeepAttempt(yield* DatabaseModule.Database, {
         organizationId: params.organizationId,
         id: `${params.key}:attempt`,
         jobId: params.jobId,

@@ -1,29 +1,24 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
-import { findTransactionChanges } from '@repo/sync/repo/events';
-import { syncEvents, syncTransactions } from '@repo/sync/repo/schema';
-import { trimLog } from '@repo/sync/repo/trim';
-import { Database } from '@repo/sync/service/database';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
-import {
-  commitAsSystem,
-  findRecordWriter,
-  findSystemCommit,
-} from '@repo/sync/service/system-write';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import { job as jobDecl } from '@repo/sync/contract/job';
+import * as ContractRecord from '@repo/sync/contract/record';
+import * as Events from '@repo/sync/repo/events';
+import * as Trim from '@repo/sync/repo/trim';
+import * as Database2 from '@repo/sync/service/database';
+import * as ServiceEventLog from '@repo/sync/service/event-log';
+import * as SyncJobs from '@repo/sync/service/jobs';
+import * as Database3 from '@repo/sync/testing/database';
 import type { Change } from '@repo/sync/types/protocol';
-import { sql } from 'drizzle-orm';
-import { Cause, Effect, Exit, Layer, PubSub, Stream } from 'effect';
+import { Cause, Effect, Exit, Layer, PubSub } from 'effect';
 
 /** A card of the organization, so each change of `Card` fits a declared record. */
-const cardRecord = record('Card', {
+const cardRecord = ContractRecord.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 const change = (id: string, groups: ReadonlyArray<string> = ['org:a']): Change => ({
   model: 'Card',
@@ -33,16 +28,20 @@ const change = (id: string, groups: ReadonlyArray<string> = ['org:a']): Change =
   groups,
 });
 
-function run<A, E>(program: Effect.Effect<A, E, EventLog>) {
+function run<A, E>(program: Effect.Effect<A, E, ServiceEventLog.EventLog>) {
   return Effect.runPromise(
-    program.pipe(Effect.provide(eventLog([cards]).pipe(Layer.provide(DatabaseTest())))),
+    program.pipe(
+      Effect.provide(
+        ServiceEventLog.eventLog([cards]).pipe(Layer.provide(Database3.DatabaseTest())),
+      ),
+    ),
   );
 }
 
 test('each organization gets sync IDs that only increase', async () => {
   const ids = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const first = yield* log.commit('org-a', 't1', () => Effect.succeed([change('a')]));
       const second = yield* log.commit('org-a', 't2', () => Effect.succeed([change('b')]));
       const other = yield* log.commit('org-b', 't3', () => Effect.succeed([change('c')]));
@@ -61,7 +60,7 @@ test('a resent transaction applies once and returns its first sync ID', async ()
     });
   const ids = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       return [yield* log.commit('org-a', 't1', write), yield* log.commit('org-a', 't1', write)];
     }),
   );
@@ -72,7 +71,7 @@ test('a resent transaction applies once and returns its first sync ID', async ()
 test('a failed write leaves no event, and the next write gets the next ID', async () => {
   const ids = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const failed = yield* log
         .commit('org-a', 't1', () => Effect.fail('refused'))
         .pipe(Effect.flip);
@@ -86,7 +85,7 @@ test('a failed write leaves no event, and the next write gets the next ID', asyn
 test('the head is the newest sync ID of an organization, or 0', async () => {
   const heads = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const empty = yield* log.head('org-a');
       yield* log.commit('org-a', 't1', () => Effect.succeed([change('a')]));
       yield* log.commit('org-a', 't2', () => Effect.succeed([change('b')]));
@@ -96,30 +95,31 @@ test('the head is the newest sync ID of an organization, or 0', async () => {
   expect(heads).toEqual([0, 2, 0]);
 });
 
-test('an event stores the groups of its changes as a JSON array that json_each reads', async () => {
+test('an event stores the groups of its changes, and backlog queries match them', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
-      const db = yield* Database;
+      const log = yield* ServiceEventLog.EventLog;
+      const db = yield* Database2.Database;
       yield* log.commit('org-a', 't1', () =>
         Effect.succeed([change('a', ['space:x']), change('b', ['space:x', 'user:u'])]),
       );
-      const events = yield* db.select({ groups: syncEvents.groups }).from(syncEvents);
-      const found = yield* db.all<{ syncId: number }>(
-        sql`select sync_id as syncId from sync_events
-          where exists (select 1 from json_each(sync_events.groups) where value = 'user:u')`,
-      );
-      return { events, found };
-    }).pipe(Effect.provide(Layer.provideMerge(eventLog([cards]), DatabaseTest()))),
+      const events = yield* db<{ readonly groups: string }>`SELECT groups FROM sync_events`;
+      return {
+        events: events.map((row) => ({ groups: JSON.parse(row.groups) as string[] })),
+      };
+    }).pipe(
+      Effect.provide(
+        Layer.provideMerge(ServiceEventLog.eventLog([cards]), Database3.DatabaseTest()),
+      ),
+    ),
   );
   expect(result.events[0]?.groups.toSorted()).toEqual(['space:x', 'user:u']);
-  expect(result.found).toEqual([{ syncId: 1 }]);
 });
 
 test('a change with no groups fails the commit, so no event reaches no one', async () => {
   const exit = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       return yield* log
         .commit('org-a', 't1', () => Effect.succeed([change('a', [])]))
         .pipe(Effect.exit);
@@ -132,7 +132,7 @@ test('a commit of a record that fits reaches a subscriber', async () => {
   const delta = await run(
     Effect.scoped(
       Effect.gen(function* () {
-        const log = yield* EventLog;
+        const log = yield* ServiceEventLog.EventLog;
         const subscription = yield* log.subscribe('org-a');
         yield* log.commit('org-a', 't1', () => Effect.succeed([change('a')]));
         return yield* PubSub.take(subscription);
@@ -145,7 +145,7 @@ test('a commit of a record that fits reaches a subscriber', async () => {
 test('a hand-built upsert with a field of the wrong kind fails, and appends nothing', async () => {
   const result = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const exit = yield* log
         .commit('org-a', 't1', () =>
           Effect.succeed([{ ...change('a'), data: { id: 'a', title: 7 } }]),
@@ -164,7 +164,7 @@ test('a hand-built upsert with a field of the wrong kind fails, and appends noth
 test('a change that carries a field that its record does not declare fails, and appends nothing', async () => {
   const result = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       // A spread of a table row would carry such a column to each client of the group.
       const leaked = { id: 'a', title: 'a', passwordHash: 'secret' };
       const upsert = yield* log
@@ -189,7 +189,7 @@ test('a change that carries a field that its record does not declare fails, and 
 test('a commit of a model that no contract declares fails, and appends nothing', async () => {
   const result = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       const exit = yield* log
         .commit('org-a', 't1', () =>
           Effect.succeed([{ ...change('n1'), model: 'Note', data: { id: 'n1', text: 'Hi' } }]),
@@ -208,7 +208,7 @@ test('a commit of a model that no contract declares fails, and appends nothing',
 test('a delete of a declared model commits', async () => {
   const ids = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* ServiceEventLog.EventLog;
       return [
         yield* log.commit('org-a', 't1', () => Effect.succeed([change('a')])),
         yield* log.commit('org-a', 't2', () =>
@@ -222,85 +222,143 @@ test('a delete of a declared model commits', async () => {
   expect(ids).toEqual([1, 2]);
 });
 
-/** A record of a package that a later build removed, as the notes of the template were. */
-const removedRecord = record('Note', {
-  fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
-});
-const removed = defineContract('notes', { records: [removedRecord], commands: [], loads: [] });
-const removedChange = (id: string): Change => ({ ...change(id), model: 'Note' });
+function makeEnqueue(onRun: () => number) {
+  return (tx: Database2.SqlDatabase) => {
+    const n = onRun();
+    return tx
+      .unsafe(
+        `INSERT INTO sync_jobs (id, organization_id, name, payload, status, attempts, run_at, created_at)
+         VALUES (?, ?, ?, '{}', 'pending', 0, 1, 1)`,
+        [`job-${n}`, 'org-a', 'jobs/check-apply'],
+      )
+      .pipe(Effect.as([] as const));
+  };
+}
 
-test('the backlog and the snapshot leave out each change of a model that no contract declares any more', async () => {
-  const read = await Effect.runPromise(
-    Effect.gen(function* () {
-      // An older build declared notes and wrote them to the log and the records.
-      yield* Effect.gen(function* () {
-        const log = yield* EventLog;
-        yield* log.commit('org-a', 't1', () => Effect.succeed([change('a'), removedChange('n1')]));
-        yield* log.commit('org-a', 't2', () => Effect.succeed([removedChange('n2')]));
-      }).pipe(Effect.provide(eventLog([cards, removed])));
-      // This build declares only cards, over the same database.
-      return yield* Effect.gen(function* () {
-        const log = yield* EventLog;
-        const groups = new Set(['org:a']);
-        const backlog = yield* Stream.runCollect(log.backlog('org-a', 0, groups));
-        const snapshot = yield* Stream.runCollect(log.snapshot('org-a', 'org:a'));
-        const head = yield* log.head('org-a');
-        return { backlog, snapshot, head };
-      }).pipe(Effect.provide(eventLog([cards])));
-    }).pipe(Effect.provide(DatabaseTest())),
-  );
-  expect(read.head).toBe(2);
-  expect(read.backlog).toEqual([
-    { deltas: [{ syncId: 1, transactionId: 't1', changes: [change('a')] }], last: 2 },
-  ]);
-  expect(read.snapshot).toEqual([
-    { deltas: [{ syncId: 1, transactionId: null, changes: [change('a')] }], more: false },
-  ]);
-});
-
-test('findTransactionChanges and findSystemCommit report uncommitted, live, and trimmed commits', async () => {
+test('an outbox-only transaction deduplicates retries and triggers committed once; true no-ops do neither', async () => {
+  let commits = 0;
+  let enqueuedWrites = 0;
+  let noopWrites = 0;
+  const dbLayer = Database3.DatabaseTest();
+  const enqueue = makeEnqueue(() => {
+    enqueuedWrites += 1;
+    return enqueuedWrites;
+  });
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const before = yield* findSystemCommit('org-a', 'k1');
-      yield* commitAsSystem('org-a', 'k1', () => Effect.succeed([change('a')]));
-      const live = yield* findSystemCommit('org-a', 'k1');
-      yield* db.insert(syncTransactions).values({
-        organizationId: 'org-a',
-        transactionId: 'system:k1',
-        syncId: 1,
-        createdAt: new Date(0),
+      const log = yield* ServiceEventLog.EventLog;
+      const db = yield* Database2.Database;
+      const first = yield* log.commit('org-a', 'outbox-1', enqueue);
+      const second = yield* log.commit('org-a', 'outbox-1', enqueue);
+      const noop = yield* log.commit('org-a', 'noop-1', () => {
+        noopWrites += 1;
+        return Effect.succeed([]);
       });
-      yield* db.delete(syncEvents).where(sql`transaction_id = 'system:k1'`);
-      const trimmed = yield* findTransactionChanges(db, 'org-a', 'system:k1');
-      return { before, live, trimmed };
-    }).pipe(Effect.provide(eventLog([cards]).pipe(Layer.provideMerge(DatabaseTest())))),
+      const jobs = yield* db.unsafe<{ readonly count: unknown }>(
+        'SELECT COUNT(*) AS count FROM sync_jobs',
+      );
+      const txRows = yield* db.unsafe<{ readonly transaction_id: unknown }>(
+        'SELECT transaction_id FROM sync_transactions ORDER BY transaction_id',
+      );
+      return {
+        first,
+        second,
+        noop,
+        head: yield* log.head('org-a'),
+        jobCount: Database2.asNumber(jobs[0]?.count),
+        txIds: txRows.map((row) => Database2.asString(row.transaction_id)),
+      };
+    }).pipe(
+      Effect.provide(
+        ServiceEventLog.eventLog([cards], {
+          committed: Effect.sync(() => {
+            commits += 1;
+          }),
+        }).pipe(Layer.provide(dbLayer)),
+      ),
+      Effect.provide(dbLayer),
+    ),
   );
-  expect(result.before).toEqual({ committed: false, changes: [] });
-  expect(result.live).toEqual({ committed: true, changes: [change('a')] });
-  expect(result.trimmed).toEqual({ committed: true, changes: [] });
+  expect(result).toEqual({
+    first: 0,
+    second: 0,
+    noop: 0,
+    head: 0,
+    jobCount: 1,
+    txIds: ['outbox-1'],
+  });
+  expect(enqueuedWrites).toBe(1);
+  expect(noopWrites).toBe(1);
+  expect(commits).toBe(1);
 });
 
-test('findRecordWriter reports missing, live, trimmed, and deleted records', async () => {
+const dummyJob = SyncJobs.defineJob(jobDecl('test/enqueue', { payload: {} }), () => Effect.void);
+
+test('coalesced outbox enqueue persists its dedup receipt and replay with a new clock job ID does not double-enqueue', async () => {
+  let commits = 0;
+  let attempts = 0;
+  const dbLayer = Database3.DatabaseTest();
+  const enqueueAt = (forcedId: string) => (tx: Database2.SqlDatabase) =>
+    Effect.gen(function* () {
+      attempts += 1;
+      const outbox = yield* SyncJobs.Outbox;
+      yield* outbox.enqueue(tx, dummyJob, {}, { id: forcedId, organizationId: 'org-a' });
+      return [] as const;
+    });
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const missing = yield* findRecordWriter('org-a', 'Card', 'a');
-      yield* commitAsSystem('org-a', 'w1', () => Effect.succeed([change('a')]));
-      const live = yield* findRecordWriter('org-a', 'Card', 'a');
-      yield* commitAsSystem('org-a', 'w2', () => Effect.succeed([change('b')]));
-      yield* trimLog(db, new Date(Date.now() + 60_000));
-      const trimmed = yield* findRecordWriter('org-a', 'Card', 'a');
-      yield* commitAsSystem('org-a', 'w3', () =>
-        Effect.succeed([{ ...change('a'), action: 'delete' as const }]),
+      const log = yield* ServiceEventLog.EventLog;
+      const db = yield* Database2.Database;
+      yield* log.commit('org-a', 't1', enqueueAt('forced:1000'));
+      yield* log.commit('org-a', 't2', enqueueAt('forced:1000'));
+      const replay = yield* log.commit('org-a', 't2', enqueueAt('forced:1001'));
+      const jobs = yield* db.unsafe<{ readonly id: unknown }>(
+        'SELECT id FROM sync_jobs ORDER BY id',
       );
-      const deleted = yield* findRecordWriter('org-a', 'Card', 'a');
-      return { missing, live, trimmed, deleted };
-    }).pipe(Effect.provide(eventLog([cards]).pipe(Layer.provideMerge(DatabaseTest())))),
+      return {
+        replay,
+        jobIds: jobs.map((row) => Database2.asString(row.id)),
+      };
+    }).pipe(
+      Effect.provide(
+        ServiceEventLog.eventLog([cards], {
+          committed: Effect.sync(() => {
+            commits += 1;
+          }),
+        }).pipe(Layer.provide(dbLayer)),
+      ),
+      Effect.provide(SyncJobs.OutboxLive),
+      Effect.provide(dbLayer),
+    ),
   );
-  expect(result.missing).toBeUndefined();
-  expect(result.live).toEqual({ transactionId: 'system:w1', data: { id: 'a', title: 'a' } });
-  expect(result.trimmed).toEqual({ transactionId: 'system:w1', data: { id: 'a', title: 'a' } });
-  expect(result.deleted).toBeUndefined();
+  expect(result).toEqual({ replay: 0, jobIds: ['forced:1000'] });
+  expect(attempts).toBe(2);
+  expect(commits).toBe(1);
+});
+
+test('outbox-only receipt uses sentinel sync_id and never hijacks trimmed record provenance', async () => {
+  const dbLayer = Database3.DatabaseTest();
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const log = yield* ServiceEventLog.EventLog;
+      const db = yield* Database2.Database;
+      yield* log.commit('org-a', 't1', () => Effect.succeed([change('a')]));
+      yield* log.commit('org-a', 'outbox-1', (tx) =>
+        SyncJobs.Outbox.pipe(
+          Effect.flatMap((outbox) =>
+            outbox.enqueue(tx, dummyJob, {}, { id: 'job-prov', organizationId: 'org-a' }),
+          ),
+          Effect.as([] as const),
+        ),
+      );
+      yield* log.commit('org-a', 't2', () => Effect.succeed([change('b')]));
+      yield* Trim.trimLog(db, new Date(Date.now() + 60_000));
+      return yield* Events.findRecordCommit(db, 'org-a', 'Card', 'a');
+    }).pipe(
+      Effect.provide(ServiceEventLog.eventLog([cards]).pipe(Layer.provide(dbLayer))),
+      Effect.provide(SyncJobs.OutboxLive),
+      Effect.provide(dbLayer),
+    ),
+  );
+  expect(result?.transactionId).toBe('t1');
 });

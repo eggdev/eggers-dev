@@ -1,6 +1,6 @@
 import { xSettings } from '@repo/jobs/config/x';
-import { sourceLimits } from '@repo/jobs/contract/sources';
-import { readJson } from '@repo/jobs/service/job-boards';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as JobBoards from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer, Option, Redacted, Schema } from 'effect';
 
@@ -52,7 +52,7 @@ function term(word: string) {
   return /[^\p{L}\p{N}]/u.test(clean) ? `"${clean}"` : clean;
 }
 
-const fits = (query: string) => query.length <= sourceLimits.xQueryLength;
+const fits = (query: string) => query.length <= Sources.sourceLimits.xQueryLength;
 
 /**
  * The query of a search from the preferences: any title word, a hiring
@@ -168,7 +168,7 @@ export const XPostsLive = Layer.unwrap(
         search: (query, maxResults, sinceId) =>
           token === ''
             ? Effect.fail(new BoardUnread({ problem: 'unreadable', detail: 'X has no token.' }))
-            : readJson(searchUrl(query, maxResults, sinceId), {
+            : JobBoards.readJson(searchUrl(query, maxResults, sinceId), {
                 authorization: `Bearer ${token}`,
               }).pipe(
                 Effect.flatMap((json) => {

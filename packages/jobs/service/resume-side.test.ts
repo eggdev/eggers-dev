@@ -2,20 +2,8 @@ import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import {
-  basisOf,
-  groundedLine,
-  groundingOf,
-  mixesParents,
-  mixesSideAndJob,
-  sideSource,
-} from '@repo/jobs/contract/resume-grounding';
-import {
-  checkInstructions,
-  judged,
-  resumeInstructions,
-  storedLines,
-} from '@repo/jobs/service/resume';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as Resume from '@repo/jobs/service/resume';
 
 const at = '2026-11-01T00:00:00.000Z';
 const role = (id: string, employer: string, fields: Partial<Role> = {}): Role => ({
@@ -67,11 +55,13 @@ const asJob = bankWith(role('r-orbit', 'Orbit'));
 const asSide = bankWith(role('r-orbit', 'Orbit', { kind: 'side' }));
 
 test('a side role adds a source that says it is no employer, and a job adds none', () => {
-  const side = groundingOf(asSide).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? [];
-  expect(side).toContain(sideSource('Orbit'));
-  const job = groundingOf(asJob).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? [];
+  const side =
+    ResumeGrounding.groundingOf(asSide).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? [];
+  expect(side).toContain(ResumeGrounding.sideSource('Orbit'));
+  const job =
+    ResumeGrounding.groundingOf(asJob).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? [];
   expect(job.join(' ')).not.toContain('side project');
-  expect(checkInstructions).toContain('side project of the person');
+  expect(Resume.checkInstructions).toContain('side project of the person');
 });
 
 test('a reworded line about a role goes stale when the role turns into a side project, or back; a quote stays', () => {
@@ -79,50 +69,57 @@ test('a reworded line about a role goes stale when the role turns into a side pr
     part: 'Action',
     text: 'Built a scheduler as an Engineer at Orbit',
     factIds: ['f-orbit'],
-    basis: basisOf(groundingOf(asJob).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? []),
+    basis: ResumeGrounding.basisOf(
+      ResumeGrounding.groundingOf(asJob).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? [],
+    ),
   };
-  expect(groundedLine(reworded, groundingOf(asJob))).toBe(true);
-  expect(groundedLine(reworded, groundingOf(asSide))).toBe(false);
+  expect(ResumeGrounding.groundedLine(reworded, ResumeGrounding.groundingOf(asJob))).toBe(true);
+  expect(ResumeGrounding.groundedLine(reworded, ResumeGrounding.groundingOf(asSide))).toBe(false);
   const sideLine: ResumeLine = {
     ...reworded,
     text: 'Built a scheduler for Orbit',
-    basis: basisOf(groundingOf(asSide).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? []),
+    basis: ResumeGrounding.basisOf(
+      ResumeGrounding.groundingOf(asSide).sourcesOf({ part: 'Action', factIds: ['f-orbit'] }) ?? [],
+    ),
   };
-  expect(groundedLine(sideLine, groundingOf(asSide))).toBe(true);
-  expect(groundedLine(sideLine, groundingOf(asJob))).toBe(false);
+  expect(ResumeGrounding.groundedLine(sideLine, ResumeGrounding.groundingOf(asSide))).toBe(true);
+  expect(ResumeGrounding.groundedLine(sideLine, ResumeGrounding.groundingOf(asJob))).toBe(false);
   const quote: ResumeLine = {
     part: 'Action',
     text: 'Built a scheduler that runs 900 jobs a day.',
     factIds: ['f-orbit'],
   };
-  expect(groundedLine(quote, groundingOf(asJob))).toBe(true);
-  expect(groundedLine(quote, groundingOf(asSide))).toBe(true);
+  expect(ResumeGrounding.groundedLine(quote, ResumeGrounding.groundingOf(asJob))).toBe(true);
+  expect(ResumeGrounding.groundedLine(quote, ResumeGrounding.groundingOf(asSide))).toBe(true);
 });
 
 test('a bullet that cites a job and a side project is refused, and its first fact takes its place', () => {
-  const grounding = groundingOf(asSide);
+  const grounding = ResumeGrounding.groundingOf(asSide);
   const draft = {
     part: 'Result' as const,
     text: 'Cut the queue backlog by 40 percent',
     factIds: ['f-job', 'f-orbit'],
   };
-  const verdict = judged(draft, grounding);
-  expect(verdict).toEqual({ draft, kind: 'refused', reason: mixesSideAndJob });
-  const [stored] = storedLines([verdict], () => null, grounding, { headline: '', pitch: '' });
+  const verdict = Resume.judged(draft, grounding);
+  expect(verdict).toEqual({ draft, kind: 'refused', reason: ResumeGrounding.mixesSideAndJob });
+  const [stored] = Resume.storedLines([verdict], () => null, grounding, {
+    headline: '',
+    pitch: '',
+  });
   expect(stored).toMatchObject({
     text: 'Cut the queue backlog by 40 percent.',
     factIds: ['f-job'],
-    refused: { reason: mixesSideAndJob },
+    refused: { reason: ResumeGrounding.mixesSideAndJob },
   });
   // While Orbit is a job the two facts belong to two roles, which no bullet joins either, and a stored line that mixes them hides.
-  expect(judged(draft, groundingOf(asJob))).toEqual({
+  expect(Resume.judged(draft, ResumeGrounding.groundingOf(asJob))).toEqual({
     draft,
     kind: 'refused',
-    reason: mixesParents,
+    reason: ResumeGrounding.mixesParents,
   });
-  expect(groundedLine(draft, grounding)).toBe(false);
-  expect(groundedLine(draft, groundingOf(asJob))).toBe(false);
-  expect(resumeInstructions).toContain(
+  expect(ResumeGrounding.groundedLine(draft, grounding)).toBe(false);
+  expect(ResumeGrounding.groundedLine(draft, ResumeGrounding.groundingOf(asJob))).toBe(false);
+  expect(Resume.resumeInstructions).toContain(
     'Never join facts of two roles, or of a role and a side project',
   );
 });
@@ -150,26 +147,26 @@ const twoRoles = {
 };
 
 test('a bullet keeps to the facts of one role or one project of no role; a summary line may join roles', () => {
-  const grounding = groundingOf(twoRoles);
+  const grounding = ResumeGrounding.groundingOf(twoRoles);
   // The older role's AWS work would read as work at the current employer, and the pooled sources would let "AWS" pass.
   const pooled = {
     part: 'Action' as const,
     text: 'Ran production services on AWS',
     factIds: ['f-azure', 'f-aws'],
   };
-  expect(judged(pooled, grounding)).toEqual({
+  expect(Resume.judged(pooled, grounding)).toEqual({
     draft: pooled,
     kind: 'refused',
-    reason: mixesParents,
+    reason: ResumeGrounding.mixesParents,
   });
-  const [fallback] = storedLines([judged(pooled, grounding)], () => null, grounding, {
+  const [fallback] = Resume.storedLines([Resume.judged(pooled, grounding)], () => null, grounding, {
     headline: '',
     pitch: '',
   });
   expect(fallback).toMatchObject({
     text: 'Ran production services on Azure with AKS and Functions.',
     factIds: ['f-azure'],
-    refused: { reason: mixesParents },
+    refused: { reason: ResumeGrounding.mixesParents },
   });
   // A job's fact with a project of no role would put project work under Experience.
   const withTalk = {
@@ -177,24 +174,27 @@ test('a bullet keeps to the facts of one role or one project of no role; a summa
     text: 'Cut the queue backlog by 40 percent.',
     factIds: ['f-queue', 'f-talk'],
   };
-  expect(judged(withTalk, grounding)).toMatchObject({ kind: 'refused', reason: mixesParents });
-  expect(groundedLine(withTalk, grounding)).toBe(false);
+  expect(Resume.judged(withTalk, grounding)).toMatchObject({
+    kind: 'refused',
+    reason: ResumeGrounding.mixesParents,
+  });
+  expect(ResumeGrounding.groundedLine(withTalk, grounding)).toBe(false);
   // Two projects of one role may share a bullet.
   const oneRole = { ...withTalk, factIds: ['f-queue', 'f-azure'] };
-  expect(judged(oneRole, grounding).kind).toBe('quote');
-  expect(groundedLine(oneRole, grounding)).toBe(true);
+  expect(Resume.judged(oneRole, grounding).kind).toBe('quote');
+  expect(ResumeGrounding.groundedLine(oneRole, grounding)).toBe(true);
   // A summary line sits under no role, so it may join them.
   const summary = {
     part: 'Summary' as const,
     text: 'Cut the queue backlog by 40 percent.',
     factIds: ['f-queue', 'f-aws'],
   };
-  expect(judged(summary, grounding).kind).toBe('quote');
+  expect(Resume.judged(summary, grounding).kind).toBe('quote');
 });
 
 test('writer and verifier instructions enforce two-lane framing and honest award/maturity rules', () => {
-  expect(resumeInstructions).toContain('Staff/Principal IC targets');
-  expect(resumeInstructions).toContain('Director/Head targets');
-  expect(resumeInstructions).toContain('Preserve award nominations vs wins verbatim');
-  expect(checkInstructions).toContain('awards, credits and maturity');
+  expect(Resume.resumeInstructions).toContain('Staff/Principal IC targets');
+  expect(Resume.resumeInstructions).toContain('Director/Head targets');
+  expect(Resume.resumeInstructions).toContain('Preserve award nominations vs wins verbatim');
+  expect(Resume.checkInstructions).toContain('awards, credits and maturity');
 });

@@ -1,5 +1,5 @@
-import { eventsSince, headOf } from '@repo/sync/repo/events';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Events from '@repo/sync/repo/events';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import type { Delta } from '@repo/sync/types/protocol';
 import { Deferred, Effect, PubSub, Queue, Schedule } from 'effect';
 import type { Scope } from 'effect';
@@ -42,7 +42,7 @@ function logLostWake(organizationId: string, deltas: ReadonlyArray<Delta>) {
  * announce the same events.
  */
 function readFrom(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   pageSize: number,
   organizationId: string,
   reader: Reader,
@@ -51,7 +51,7 @@ function readFrom(
   return Effect.gen(function* () {
     let full = true;
     while (full) {
-      const page = yield* eventsSince(db, organizationId, mark.last, pageSize);
+      const page = yield* Events.eventsSince(db, organizationId, mark.last, pageSize);
       if (reader.timed && !reader.heard && page.deltas.length > 0) {
         yield* logLostWake(organizationId, page.deltas);
       }
@@ -73,7 +73,7 @@ function readFrom(
  * at its next read, because it reads from its mark. `reread` is the read of
  * the timer: when it finds events that no wake announced, it logs a warning.
  */
-export function liveDeltas(db: DrizzleDatabase, pageSize: number) {
+export function liveDeltas(db: SqlDatabase, pageSize: number) {
   return Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const readers = new Map<string, Reader>();
@@ -105,7 +105,7 @@ export function liveDeltas(db: DrizzleDatabase, pageSize: number) {
         // reader that never starts. When the head cannot be read, the reader
         // goes, each waiting connection fails, and the next one tries again.
         readers.set(organizationId, reader);
-        const head = headOf(db, organizationId).pipe(
+        const head = Events.headOf(db, organizationId).pipe(
           Effect.tapCause((cause) =>
             Effect.andThen(
               Effect.sync(() => readers.delete(organizationId)),

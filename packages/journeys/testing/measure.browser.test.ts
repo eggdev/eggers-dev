@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import { chromium } from '@playwright/test';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
-import { startMeasure } from '@repo/journeys/testing/measure';
+import * as Measure from '@repo/journeys/testing/measure';
 import type { MeasureInfo } from '@repo/journeys/testing/measure';
 
 /**
@@ -29,7 +29,7 @@ const page = `
     <select aria-label="Plan"><option>Free</option><option>Pro</option></select>
     <form id="search" onsubmit="event.preventDefault()"><input aria-label="Search"></form>
     <div id="blank" style="width: 300px; height: 300px; margin-top: 20px"></div>
-    <div contenteditable="true" aria-label="Comments" style="min-height: 40px"></div>
+    <div contenteditable="true" aria-label="Notes" style="min-height: 40px"></div>
     <div role="link" tabindex="0" aria-label="Docs">Docs</div>
     <div role="button" tabindex="0" aria-label="Next" onkeydown="if (event.key === 'Enter' || event.key === ' ') this.dataset.done = 'yes'">Next</div>
   </main>`;
@@ -38,7 +38,7 @@ const page = `
 async function measured(options: BrowserContextOptions = {}) {
   const context = await browser.newContext(options);
   const info: MeasureInfo = { file: import.meta.path, project: { name: 'Desktop' }, retry: 0 };
-  const measure = await startMeasure(context, info);
+  const measure = await Measure.startMeasure(context, info);
   // A real document load, so the init script runs before the page, as in a journey.
   await context.route('https://app.test/', (route) =>
     route.fulfill({ contentType: 'text/html', body: page }),
@@ -135,10 +135,10 @@ test('Space or Enter on a WAI-ARIA button, which fires no click, counts once eac
 
 test('typing Space or Enter in an editor, or Space on a role=link, counts no activation', async () => {
   const { context, tab, clicks } = await measured();
-  await tab.getByLabel('Comments').click();
+  await tab.getByLabel('Notes').click();
   const before = await clicks();
-  await tab.getByLabel('Comments').pressSequentially('hello world and more');
-  await tab.getByLabel('Comments').press('Enter');
+  await tab.getByLabel('Notes').pressSequentially('hello world and more');
+  await tab.getByLabel('Notes').press('Enter');
   expect(await clicks()).toBe(before);
   await tab.getByRole('link', { name: 'Docs' }).press(' ');
   expect(await clicks()).toBe(before);

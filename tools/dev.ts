@@ -1,20 +1,17 @@
-import {
-  readFileSync,
-  readdirSync,
-  existsSync,
-  mkdirSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { isServerApp } from '@tools/apps';
+import * as Apps from '@tools/apps';
+import * as DevLock from '@tools/dev-lock';
+import * as DevProxy from '@tools/dev-proxy';
+import type { TailnetStatus } from '@tools/dev-proxy';
+import * as DevRun from '@tools/dev-run';
+import * as BuildMachine from '@tools/native/build-machine';
 
 /**
  * The one way to start the dev servers: `mise exec -- bun run dev`. Each app
  * with an Nx `dev` target runs through portless, at a stable name such as
- * `http://<project>.localhost:1355`. A server that already answers is used
+ * `https://<project>.localhost:1355`. A server that already answers is used
  * again, and only a missing one starts. A lock file stops two runs from
  * starting the same server. `--check` prints the state and exits 1 when a
  * server is down. `--stop` stops the servers that a run in this checkout
@@ -28,16 +25,28 @@ export type DevApp = {
   readonly health: string;
 };
 
-/** Plain HTTP on port 1355 needs no sudo and no trusted certificate. */
-export const portlessDefaults = { PORTLESS_PORT: '1355', PORTLESS_HTTPS: '0' };
+export const portlessDefaults = { PORTLESS_PORT: '1355', PORTLESS_HTTPS: '1' };
+
+/** Reads `--only <folder,...>` when present, or null to select every dev app. */
+export function onlyFolders(argv: ReadonlyArray<string>): ReadonlySet<string> | null {
+  const index = argv.indexOf('--only');
+  const raw = index === -1 ? undefined : argv[index + 1];
+  if (!raw) {
+    return null;
+  }
+  const entries = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return entries.length > 0 ? new Set(entries) : null;
+}
 
 /**
  * The apps under `apps/` with an Nx `dev` target. The `web` app gets the bare
  * project name. Any other app gets `<app>.<project>`. A server app, tagged
- * `platform:server`, answers `/health`. Any other app answers `/`. A server
- * app comes first, because the first page of a client app can read from it.
+ * `platform:server`, answers `/health`. Any other app answers `/`.
  */
-export function devApps(root: string): Array<DevApp> {
+export function devApps(root: string, only: ReadonlySet<string> | null = null): DevApp[] {
   const project = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8')).name;
   const apps = path.join(root, 'apps');
   if (!existsSync(apps)) {
@@ -55,72 +64,25 @@ export function devApps(root: string): Array<DevApp> {
       if (!command) {
         return [];
       }
-      const server = isServerApp(manifest);
+      const folder = `apps/${entry.name}`;
+      if (only && !only.has(folder)) {
+        return [];
+      }
+      const server = Apps.isServerApp(manifest);
       return [
         {
-          folder: `apps/${entry.name}`,
+          folder,
           name: entry.name === 'web' ? project : `${entry.name}.${project}`,
           command: command.split(/\s+/u),
           health: server ? '/health' : '/',
         },
       ];
     })
-    .toSorted((a, b) => Number(a.health === '/') - Number(b.health === '/'));
-}
-
-/**
- * Whether the app at `url` answers its health path. The request goes to the
- * proxy on 127.0.0.1 with the app's host name, so no DNS lookup is needed.
- */
-export async function isUp(url: string, health: string): Promise<boolean> {
-  const target = new URL(url);
-  try {
-    const response = await fetch(`${target.protocol}//127.0.0.1:${target.port}${health}`, {
-      // A dev server such as Vite answers `/` only for a request that accepts HTML.
-      headers: { host: target.host, accept: 'text/html,application/json' },
-      signal: AbortSignal.timeout(2000),
-    });
-    return response.status >= 200 && response.status < 400;
-  } catch {
-    return false;
-  }
-}
-
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Takes the lock file. When a live process holds it, waits for that process to
- * finish its starts. A lock from a process that has ended is taken over.
- */
-export async function acquireLock(file: string, timeoutMs = 120_000): Promise<() => void> {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const until = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      writeFileSync(file, String(process.pid), { flag: 'wx' });
-      return () => {
-        if (existsSync(file)) {
-          unlinkSync(file);
-        }
-      };
-    } catch {
-      const holder = Number(readFileSync(file, 'utf-8'));
-      if (!isAlive(holder)) {
-        unlinkSync(file);
-      } else if (Date.now() > until) {
-        throw new Error(`Another dev run (PID ${holder}) holds ${file}. Wait for it, or stop it.`);
-      } else {
-        await Bun.sleep(250);
-      }
-    }
-  }
+    .toSorted(
+      (a, b) =>
+        Number(b.health === '/health') - Number(a.health === '/health') ||
+        a.folder.localeCompare(b.folder),
+    );
 }
 
 function pick(env: NodeJS.ProcessEnv, keys: ReadonlyArray<string>): Record<string, string> {
@@ -132,20 +94,6 @@ const portlessEnv = () => ({
   ...portlessDefaults,
   ...pick(process.env, Object.keys(portlessDefaults)),
 });
-
-/**
- * `env` with `tools/localhost-names.mjs` loaded into each Node process that
- * starts from it, so Node resolves a name under `localhost` on a machine whose
- * resolver does not. The dev servers and the journeys both need it: the server
- * render of the web app reads the API by its name, and so does a journey.
- */
-export function withLocalhostNames(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const load = `--import=${pathToFileURL(path.join(import.meta.dirname, 'localhost-names.mjs')).href}`;
-  const options = env.NODE_OPTIONS ?? '';
-  return options.includes(load)
-    ? env
-    : { ...env, NODE_OPTIONS: options ? `${options} ${load}` : load };
-}
 
 /** The URL that portless gives a name, with the worktree prefix it adds in a linked worktree. */
 export function urlOf(root: string, name: string): string {
@@ -160,150 +108,250 @@ export function urlOf(root: string, name: string): string {
   return url;
 }
 
-/** The record of a run that started servers, so `--stop` finds that run and only that run. */
-export const runRecordPath = (root: string) => path.join(root, '.data/dev-run.json');
-
-type RunRecord = { readonly pid: number; readonly children: ReadonlyArray<number> };
-
-function writeRunRecord(root: string, children: ReadonlyArray<Bun.Subprocess>) {
-  mkdirSync(path.dirname(runRecordPath(root)), { recursive: true });
-  const record: RunRecord = { pid: process.pid, children: children.map((child) => child.pid) };
-  writeFileSync(runRecordPath(root), JSON.stringify(record));
-}
-
-function removeRunRecord(root: string) {
-  try {
-    unlinkSync(runRecordPath(root));
-  } catch {
-    // Already gone.
-  }
-}
-
-/** The command line of `pid`, or an empty string when no process has it. */
-export function commandOf(pid: number): string {
-  const run = Bun.spawnSync(['ps', '-p', String(pid), '-o', 'command='], { stdout: 'pipe' });
-  return run.exitCode === 0 ? run.stdout.toString().trim() : '';
-}
-
-/**
- * Stops the run that `.data/dev-run.json` names: SIGTERM to the dev run, which
- * stops each server it started, then SIGKILL to any server left after
- * `timeoutMs`. It checks each process's command line first, so a reused PID
- * is never signalled. Returns false when no record names a live run.
- */
-export async function stopRun(
-  root: string,
-  { timeoutMs = 10_000, identify = commandOf } = {},
+async function waitUntilUp(
+  url: string,
+  health: string,
+  child: Bun.Subprocess,
+  remember: () => void,
 ): Promise<boolean> {
-  const file = runRecordPath(root);
-  if (!existsSync(file)) {
-    return false;
-  }
-  const record = JSON.parse(readFileSync(file, 'utf-8')) as RunRecord;
-  const ours = (pid: number, marker: string) => identify(pid).includes(marker);
-  const runner = ours(record.pid, 'tools/dev.ts');
-  const servers = () => record.children.filter((pid) => ours(pid, 'portless'));
-  if (!runner && servers().length === 0) {
-    removeRunRecord(root);
-    return false;
-  }
-  if (runner) {
-    process.kill(record.pid, 'SIGTERM');
-  }
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until && (ours(record.pid, 'tools/dev.ts') || servers().length > 0)) {
-    await Bun.sleep(100);
-  }
-  for (const pid of servers()) {
-    process.kill(pid, 'SIGKILL');
-  }
-  removeRunRecord(root);
-  return true;
-}
-
-async function waitUntilUp(url: string, health: string, child: Bun.Subprocess): Promise<void> {
   const until = Date.now() + 120_000;
   while (Date.now() < until) {
-    if (child.exitCode !== null) {
-      throw new Error(`${url} stopped while it started (exit ${child.exitCode}).`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      return false;
     }
-    if (await isUp(url, health)) {
-      return;
+    remember();
+    if (await DevProxy.isUp(url, health)) {
+      return true;
     }
     await Bun.sleep(500);
   }
   throw new Error(`${url} did not answer ${health} within 120 seconds.`);
 }
 
+/** Portless get returns only the local URL. List associates Serve URLs with active routes. */
+function sharedUrls(root: string): Map<string, string> {
+  const { FORCE_COLOR: _forceColor, ...env } = process.env;
+  const result = Bun.spawnSync([portless(root), 'list'], {
+    cwd: root,
+    env: { ...env, ...portlessEnv(), NO_COLOR: '1' },
+  });
+  const urls = new Map<string, string>();
+  let local: string | undefined;
+  for (const line of result.stdout.toString().split('\n')) {
+    const route = /^\s*(https?:\/\/\S+)\s+->/u.exec(line)?.[1];
+    if (route) {
+      local = route;
+    } else {
+      const tailnet = /^\s*tailscale:\s+(https:\/\/\S+)/u.exec(line)?.[1];
+      if (local && tailnet) {
+        urls.set(local, tailnet);
+      }
+    }
+  }
+  return urls;
+}
+
+async function ensureProxy(root: string) {
+  // Auto-start in portless run tries to install its CA even without a TTY.
+  // Start explicitly so system trust remains a separate human action.
+  const proxy = Bun.spawn([portless(root), 'proxy', 'start', '--skip-trust'], {
+    cwd: root,
+    env: { ...process.env, ...portlessEnv() },
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+  if ((await proxy.exited) !== 0) {
+    throw new Error('Could not start the local portless proxy.');
+  }
+}
+
+async function prepareProxy(
+  root: string,
+  urls: Map<string, string>,
+  status: ReadonlyArray<{ app: DevApp; up: boolean }>,
+) {
+  const firstUrl = urls.values().next().value;
+  if (!firstUrl || status.every(({ up }) => up)) {
+    return;
+  }
+  const running = await DevProxy.proxyIsRunning(firstUrl);
+  if (
+    !running &&
+    firstUrl.startsWith('http:') &&
+    (await DevProxy.proxyIsRunning(firstUrl.replace(/^http:/u, 'https:')))
+  ) {
+    throw new Error(
+      'The running portless proxy uses HTTPS but the local state reports HTTP. Check PORTLESS_STATE_DIR.',
+    );
+  }
+  if (!running) {
+    await ensureProxy(root);
+    for (const { app } of status) {
+      urls.set(app.name, urlOf(root, app.name));
+    }
+  } else if (
+    new URL(firstUrl).protocol === 'http:' &&
+    !['0', 'false'].includes(portlessEnv().PORTLESS_HTTPS ?? '')
+  ) {
+    throw new Error(
+      'The shared portless proxy is using HTTP. Restart it with HTTPS when no other checkout needs it.',
+    );
+  }
+  await DevProxy.verifyProxyCA(urls.values().next().value ?? firstUrl);
+}
+
+function startApp(
+  root: string,
+  app: DevApp,
+  apps: ReadonlyArray<DevApp>,
+  urls: Map<string, string>,
+  tailnet: TailnetStatus,
+) {
+  const urlFor = (folder: string) =>
+    urls.get(apps.find((candidate) => candidate.folder === folder)?.name ?? '');
+  // Each client app proxies the sync socket to the API, and the API accepts
+  // the origin of each client app. The socket of a native app goes to the
+  // API directly and carries the origin of the API itself, so the API
+  // accepts its own origin too, also at the device port where a pool device
+  // reaches it. See docs/contributing/setup/native.md#the-dev-server-link.
+  const api = urlFor('apps/api');
+  const origins = [
+    ...apps.filter((other) => other.health === '/').map((other) => urls.get(other.name)),
+    api,
+    ...(api ? [BuildMachine.deviceUrl(api, BuildMachine.devicePortOf())] : []),
+    ...(process.env['SYNC_ORIGINS']?.split(',') ?? []),
+  ].join(',');
+  const links = pick(
+    { DEV_API_URL: urlFor('apps/api'), SYNC_ORIGINS: origins },
+    app.folder === 'apps/api' ? ['SYNC_ORIGINS'] : ['DEV_API_URL', 'SYNC_ORIGINS'],
+  );
+  return Bun.spawn([portless(root), 'run', '--name', app.name, ...app.command], {
+    cwd: path.join(root, app.folder),
+    env: {
+      ...process.env,
+      ...portlessEnv(),
+      ...links,
+      PORTLESS_TAILSCALE: 'host' in tailnet ? '1' : '0',
+      // Clutch uses private Serve, never public Funnel.
+      PORTLESS_FUNNEL: '0',
+      DEV_TAILNET_HOST: 'host' in tailnet ? tailnet.host : '',
+    },
+    // A terminal Ctrl+C should reach only the launcher.
+    detached: true,
+    stdout: 'inherit',
+    stderr: 'host' in tailnet ? 'pipe' : 'inherit',
+  });
+}
+
+async function startMissing(
+  root: string,
+  status: ReadonlyArray<{ app: DevApp; up: boolean }>,
+  urls: Map<string, string>,
+  children: Bun.Subprocess[],
+  stopped: () => boolean,
+  log: (status: string, app: DevApp, shared: ReadonlyMap<string, string>) => void,
+) {
+  let sharing: TailnetStatus | undefined;
+  const apps = status.map(({ app }) => app);
+  const remember = () => DevRun.writeRunRecord(root, children);
+  for (const { app, up } of status) {
+    if (stopped()) {
+      return;
+    }
+    if (up) {
+      log('reused', app, sharedUrls(root));
+      continue;
+    }
+    if (!sharing) {
+      sharing = DevProxy.tailnetStatus(process.env['PORTLESS_TAILSCALE']);
+      if ('reason' in sharing) {
+        console.log(`Local only: ${sharing.reason}.`);
+      }
+    }
+    const url = urls.get(app.name) ?? '';
+    for (;;) {
+      const child = startApp(root, app, apps, urls, sharing);
+      children.push(child);
+      const diagnostic = child.stderr ? DevProxy.serveDiagnostics(child.stderr) : undefined;
+      if (await waitUntilUp(url, app.health, child, remember)) {
+        remember();
+        log('started', app, sharedUrls(root));
+        break;
+      }
+      if (stopped()) {
+        return;
+      }
+      const reason = diagnostic?.() ?? '';
+      // Only a Tailscale or Serve error falls back to local; any other crash stops the run.
+      if (!('host' in sharing) || !/\b(?:tailscale|serve)\b/iu.test(reason)) {
+        throw new Error(`${url} stopped while it started (exit ${child.exitCode}).`);
+      }
+      children.pop();
+      sharing = { reason: `Tailscale Serve refused (${reason})` };
+      console.log(`Local only: ${sharing.reason}.`);
+    }
+  }
+}
+
 async function main(root: string, check: boolean): Promise<number> {
   if (process.argv.includes('--stop')) {
-    console.log(
-      (await stopRun(root))
-        ? 'Stopped the dev servers that this checkout started.'
-        : 'No dev run in this checkout. Nothing to stop.',
-    );
-    return 0;
+    const release = await DevLock.acquireLock(path.join(root, '.data/dev.lock'));
+    try {
+      console.log(
+        (await DevRun.stopRun(root))
+          ? 'Stopped the dev servers that this checkout started.'
+          : 'No dev run in this checkout. Nothing to stop.',
+      );
+      return 0;
+    } finally {
+      release();
+    }
   }
-  const apps = devApps(root);
+  const apps = devApps(root, onlyFolders(process.argv));
   const urls = new Map(apps.map((app) => [app.name, urlOf(root, app.name)]));
-  const urlFor = (folder: string) =>
-    urls.get(apps.find((app) => app.folder === folder)?.name ?? '');
   const state = () =>
     Promise.all(
-      apps.map(async (app) => ({ app, up: await isUp(urls.get(app.name) ?? '', app.health) })),
+      apps.map(async (app) => ({
+        app,
+        up: await DevProxy.isUp(urls.get(app.name) ?? '', app.health),
+      })),
     );
+  const log = (status: string, app: DevApp, shared: ReadonlyMap<string, string>) => {
+    const local = urls.get(app.name) ?? '';
+    const remote = shared.get(local);
+    console.log(`${status.padEnd(7)}  ${local}${remote ? `  ${remote}` : ''}  (${app.folder})`);
+  };
   if (check) {
     const now = await state();
+    const shared = sharedUrls(root);
     for (const { app, up } of now) {
-      console.log(`${up ? 'up  ' : 'down'}  ${urls.get(app.name)}  (${app.folder})`);
+      log(up ? 'up' : 'down', app, shared);
     }
     return now.every(({ up }) => up) ? 0 : 1;
   }
-  const release = await acquireLock(path.join(root, '.data/dev.lock'));
-  const children: Array<Bun.Subprocess> = [];
+  const release = await DevLock.acquireLock(path.join(root, '.data/dev.lock'));
+  const children: Bun.Subprocess[] = [];
   // A stop signal reaches the servers that this run started, also while they start.
+  let stopping: Promise<void> | undefined;
   const stop = () => {
-    for (const child of children) {
-      child.kill('SIGINT');
-    }
+    stopping ??= (async () => {
+      // Serve updates replace a shared config. Let each supervisor exit before signaling the next.
+      for (const child of children) {
+        if (child.exitCode === null) {
+          await DevRun.stopOwnedChild(child);
+        }
+      }
+    })();
+    return stopping;
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   try {
-    for (const { app, up } of await state()) {
-      const url = urls.get(app.name) ?? '';
-      if (up) {
-        console.log(`reused   ${url}  (${app.folder})`);
-        continue;
-      }
-      // Each client app proxies the sync socket to the API, and the API accepts
-      // the origin of each client app. The socket of a native app goes to the
-      // API directly and carries the origin of the API itself, so the API
-      // accepts its own origin too.
-      const origins = [
-        ...apps.filter((other) => other.health === '/').map((other) => urls.get(other.name)),
-        urlFor('apps/api'),
-      ].join(',');
-      const links = pick(
-        { DEV_API_URL: urlFor('apps/api'), SYNC_ORIGINS: origins },
-        app.folder === 'apps/api' ? ['SYNC_ORIGINS'] : ['DEV_API_URL'],
-      );
-      const child = Bun.spawn([portless(root), 'run', '--name', app.name, ...app.command], {
-        cwd: path.join(root, app.folder),
-        env: { ...withLocalhostNames(), ...portlessEnv(), ...links },
-        stdout: 'inherit',
-        stderr: 'inherit',
-      });
-      children.push(child);
-      writeRunRecord(root, children);
-      await waitUntilUp(url, app.health, child);
-      console.log(`started  ${url}  (${app.folder})`);
-    }
+    await prepareProxy(root, urls, await state());
+    await startMissing(root, await state(), urls, children, () => stopping !== undefined, log);
   } catch (error) {
-    for (const child of children) {
-      child.kill();
-    }
-    removeRunRecord(root);
+    await stop();
+    DevRun.finishOwnedRun(root, children);
     throw error;
   } finally {
     release();
@@ -313,13 +361,19 @@ async function main(root: string, check: boolean): Promise<number> {
     return 0;
   }
   const codes = await Promise.all(children.map((child) => child.exited));
-  removeRunRecord(root);
+  await DevRun.finishRun(root, children);
   return codes.find((code) => code !== 0) ?? 0;
 }
 
 if (import.meta.main) {
   try {
-    process.exitCode = await main(process.cwd(), process.argv.includes('--check'));
+    if (process.argv.includes('--sweep')) {
+      for (const removed of DevRun.sweepRuns(process.cwd())) {
+        console.log(`Removed orphaned dev resources of ${removed}.`);
+      }
+    } else {
+      process.exitCode = await main(process.cwd(), process.argv.includes('--check'));
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

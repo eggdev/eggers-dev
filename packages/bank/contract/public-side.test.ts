@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { publicBankFields, publicBankOf } from '@repo/bank/contract/public';
-import { matches } from '@repo/sync/contract/fields';
+import * as PublicBank from '@repo/bank/contract/public';
+import * as ContractFields from '@repo/sync/contract/fields';
 
 const at = '2026-11-21T12:00:00.000Z';
 
@@ -46,7 +46,7 @@ const fact = (id: string, projectId: string, fields: Partial<Fact> = {}): Fact =
 const textOf = (value: unknown) => JSON.stringify(value);
 
 test('a side role goes to the side projects, apart from the work history, and a private one stays off', () => {
-  const bank = publicBankOf(
+  const bank = PublicBank.publicBankOf(
     [
       role('r1', { employer: 'NBA' }),
       role('s1', {
@@ -90,8 +90,8 @@ test('a side role goes to the side projects, apart from the work history, and a 
   }
   expect(textOf(bank)).not.toContain('Secret app');
   expect(textOf(bank)).not.toContain('Fact f2');
-  expect(matches(publicBankFields, bank)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, bank)).toBe(true);
   // A public bank from before side projects has none, and still matches.
   const { sideProjects: _, ...older } = bank;
-  expect(matches(publicBankFields, older)).toBe(true);
+  expect(ContractFields.matches(PublicBank.publicBankFields, older)).toBe(true);
 });

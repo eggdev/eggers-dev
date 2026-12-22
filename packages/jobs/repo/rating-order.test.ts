@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { ratingOrder, titleMatchOf, unratedFoundJobs } from '@repo/jobs/repo/fits';
-import { jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import type { JobRow } from '@repo/jobs/repo/schema';
-import { org, prefer } from '@repo/jobs/testing/discovery';
-import { JobsTest } from '@repo/jobs/testing/jobs';
-import { Database } from '@repo/sync/service/database';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as JobsModule from '@repo/jobs/testing/jobs';
+import * as DatabaseModule from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 const day = 24 * 60 * 60 * 1000;
@@ -14,9 +14,9 @@ const base = Date.UTC(2026, 11, 1, 12);
 function job(id: string, source: string, title: string, postedDaysAgo: number | null): JobRow {
   const at = new Date(base);
   return {
-    ...unappliedJob,
+    ...Jobs.unappliedJob,
     id,
-    organizationId: org,
+    organizationId: Discovery.org,
     company: 'Quillfeather',
     title,
     place: 'Oslo',
@@ -37,13 +37,13 @@ function job(id: string, source: string, title: string, postedDaysAgo: number | 
 
 test('a title that holds more of the title words matches better, a phrase counting its words', () => {
   const words = ['senior frontend', 'react'];
-  expect(titleMatchOf('Senior Frontend Engineer (React)', words)).toBe(3);
-  expect(titleMatchOf('Frontend Engineer', words)).toBe(0);
+  expect(Fits.titleMatchOf('Senior Frontend Engineer (React)', words)).toBe(3);
+  expect(Fits.titleMatchOf('Frontend Engineer', words)).toBe(0);
 });
 
 test('the queue rates the freshest day first, then the best title match, then the newest', () => {
   const words = ['senior frontend', 'react'];
-  const order = ratingOrder(
+  const order = Fits.ratingOrder(
     [
       job('old-best', 'catalog', 'Senior Frontend Engineer, React', 5),
       job('fresh-plain', 'hn', 'Frontend Engineer', 0.1),
@@ -59,8 +59,8 @@ test('the queue rates the freshest day first, then the best title match, then th
 test('the jobs of the pull, the catalog, Hacker News and X go to the queue; a link or a typed job does not', async () => {
   const ids = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* prefer({ titleWords: ['senior frontend'] });
-      const db = yield* Database;
+      yield* Discovery.prefer({ titleWords: ['senior frontend'] });
+      const db = yield* DatabaseModule.Database;
       for (const row of [
         job('a', 'catalog', 'Senior Frontend Engineer', 1),
         job('b', 'hn', 'Frontend Engineer', 0),
@@ -69,10 +69,10 @@ test('the jobs of the pull, the catalog, Hacker News and X go to the queue; a li
         job('e', 'link', 'Senior Frontend Engineer', 0),
         job('f', 'typed', 'Senior Frontend Engineer', 0),
       ]) {
-        jobChange(yield* saveJob(db, row));
+        Jobs.jobChange(yield* Jobs.saveJob(db, row));
       }
-      return yield* unratedFoundJobs(db, org, new Date(base - day), 10);
-    }).pipe(Effect.provide(JobsTest())),
+      return yield* Fits.unratedFoundJobs(db, Discovery.org, new Date(base - day), 10);
+    }).pipe(Effect.provide(JobsModule.JobsTest())),
   );
   expect(ids).toEqual(['c', 'b', 'a', 'd']);
 });

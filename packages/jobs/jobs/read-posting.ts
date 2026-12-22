@@ -1,19 +1,22 @@
-import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { readPostingJob } from '@repo/jobs/contract/jobs';
-import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
-import { queueCompanyApplyCheck } from '@repo/jobs/jobs/check-apply-guide';
-import { boardFields } from '@repo/jobs/jobs/pull-parts';
-import { rateJobs } from '@repo/jobs/jobs/rate-job';
-import { pacedBoardRead } from '@repo/jobs/repo/board-summaries';
-import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
-import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
-import { JobBoards } from '@repo/jobs/service/job-boards';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as CheckApplyGuide from '@repo/jobs/jobs/check-apply-guide';
+import * as PullParts from '@repo/jobs/jobs/pull-parts';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { CompanyRow, JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as JobBoardsModule from '@repo/jobs/service/job-boards';
 import type { Posting } from '@repo/jobs/service/postings';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
-import { Database } from '@repo/sync/service/database';
-import { Outbox, defineJob } from '@repo/sync/service/jobs';
-import { Clock, Effect } from 'effect';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as Jobs3 from '@repo/sync/service/jobs';
+import { Clock, Effect, Result } from 'effect';
 
 function resolvedPostingRow(params: {
   readonly current: JobRow;
@@ -21,23 +24,25 @@ function resolvedPostingRow(params: {
   readonly watched: CompanyRow | undefined;
   readonly board: Board;
   readonly holder: JobRow | undefined;
+  readonly currentFit: FitRow | undefined;
   readonly readUrl: string | null | undefined;
   readonly updatedAt: Date;
 }): JobRow {
-  const { current, posting, watched, board, holder, readUrl, updatedAt } = params;
-  const key = postingKeyOf(board, posting.postingId);
-  const fields = boardFields(posting, current.url);
+  const { current, posting, watched, board, holder, currentFit, readUrl, updatedAt } = params;
+  const key = Boards.postingKeyOf(board, posting.postingId);
+  const fields = PullParts.boardFields(posting, current.url);
   const company = current.company || watched?.name || board.name;
   const title = current.title || posting.title;
   const department = fields.department || current.department;
   const place = current.place || posting.place;
   const postingText = current.posting || posting.posting;
   const hasPosting = current.posting === '';
-  const promptAlerts = reconcilePromptAlerts(
+  const promptAlerts = PromptGuard.reconcilePromptAlerts(
     current.promptAlerts,
     { company, title, department, place, posting: postingText },
     hasPosting ? (posting.stealthAlerts ?? []) : undefined,
     hasPosting,
+    currentFit,
   );
   return {
     ...current,
@@ -66,78 +71,90 @@ function resolvedPostingRow(params: {
  * fields by hand. Reading again gives the same job, so a retry is safe. A
  * posting that it read asks for a fit rating.
  */
-export const readPosting = defineJob(readPostingJob, (payload, { organizationId, commit }) =>
-  Effect.gen(function* () {
-    if (organizationId === null) {
-      return;
-    }
-    const { jobId, readUrl } = payload;
-    const db = yield* Database;
-    const job = yield* findJob(db, organizationId, jobId);
-    const board = job ? boardOf(readUrl || job.url) : undefined;
-    if (!job || job.readState !== 'reading') {
-      return;
-    }
-    const notPosting = new BoardUnread({
-      problem: 'unreadable',
-      detail: 'The link names no posting.',
-    });
-    const boards = yield* JobBoards;
-    const read = yield* (
-      board && board.postingId !== ''
-        ? pacedBoardRead(db, board.provider, boards.readPosting(board))
-        : Effect.fail(notPosting)
-    ).pipe(Effect.result);
-    const watched = board
-      ? (yield* companiesOf(db, organizationId)).find(
-          (company) => company.boardUrl === boardUrlOf(board),
-        )
-      : undefined;
-    const outbox = yield* Outbox;
-    yield* commit((tx) =>
-      Effect.gen(function* () {
-        const current = yield* findJob(tx, organizationId, jobId);
-        if (!current || current.readState !== 'reading') {
-          return [];
-        }
-        const updatedAt = new Date(yield* Clock.currentTimeMillis);
-        if (read._tag === 'Failure' || !board) {
-          const readProblem = read._tag === 'Failure' ? read.failure.problem : 'unreadable';
-          return [
-            jobChange(
-              yield* saveJob(tx, { ...current, readState: 'failed', readProblem, updatedAt }),
-            ),
-          ];
-        }
-        const posting = read.success;
-        const key = postingKeyOf(board, posting.postingId);
-        const holder = yield* findJobByPosting(tx, organizationId, key);
-        const row = resolvedPostingRow({
-          current,
-          posting,
-          watched,
-          board,
-          holder,
-          readUrl,
-          updatedAt,
-        });
-        if (row.posting.trim() !== '') {
-          // A job read from its link is rated by itself, when the model and the bank allow it.
-          yield* outbox.enqueue(
+export const readPosting = Jobs3.defineJob(
+  Jobs.readPostingJob,
+  (payload, { organizationId, commit }) =>
+    Effect.gen(function* () {
+      if (organizationId === null) {
+        return;
+      }
+      const { jobId, readUrl } = payload;
+      const db = yield* DatabaseModule.Database;
+      const job = yield* JobsModule.findJob(db, organizationId, jobId);
+      const board = job ? Boards.boardOf(readUrl || job.url) : undefined;
+      if (!job || job.readState !== 'reading') {
+        return;
+      }
+      const notPosting = new BoardUnread({
+        problem: 'unreadable',
+        detail: 'The link names no posting.',
+      });
+      const boards = yield* JobBoardsModule.JobBoards;
+      const read = yield* (
+        board && board.postingId !== ''
+          ? BoardSummaries.pacedBoardRead(db, board.provider, boards.readPosting(board))
+          : Effect.fail(notPosting)
+      ).pipe(Effect.result);
+      const watched = board
+        ? (yield* JobsModule.companiesOf(db, organizationId)).find(
+            (company) => company.boardUrl === Boards.boardUrlOf(board),
+          )
+        : undefined;
+      const outbox = yield* Jobs3.Outbox;
+      yield* Publication.jobCommit(
+        organizationId,
+        commit,
+      )((tx) =>
+        Effect.gen(function* () {
+          const current = yield* JobsModule.findJob(tx, organizationId, jobId);
+          if (!current || current.readState !== 'reading') {
+            return [];
+          }
+          const updatedAt = new Date(yield* Clock.currentTimeMillis);
+          if (Result.isFailure(read) || !board) {
+            const readProblem = Result.isFailure(read) ? read.failure.problem : 'unreadable';
+            return [
+              JobsModule.jobChange(
+                yield* JobsModule.saveJob(tx, {
+                  ...current,
+                  readState: 'failed',
+                  readProblem,
+                  updatedAt,
+                }),
+              ),
+            ];
+          }
+          const posting = read.success;
+          const key = Boards.postingKeyOf(board, posting.postingId);
+          const holder = yield* JobsModule.findJobByPosting(tx, organizationId, key);
+          const currentFit = yield* Fits.findFit(tx, organizationId, jobId);
+          const row = resolvedPostingRow({
+            current,
+            posting,
+            watched,
+            board,
+            holder,
+            currentFit,
+            readUrl,
+            updatedAt,
+          });
+          if (row.posting.trim() !== '') {
+            // A job read from its link is rated by itself, when the model and the bank allow it.
+            yield* outbox.enqueue(
+              tx,
+              RateJob.rateJobs,
+              { jobId, asked: false },
+              { id: `jobs/rate:${organizationId}:${jobId}:read`, organizationId },
+            );
+          }
+          yield* CheckApplyGuide.queueCompanyApplyCheck(
             tx,
-            rateJobs,
-            { jobId, asked: false },
-            { id: `jobs/rate:${organizationId}:${jobId}:read`, organizationId },
+            organizationId,
+            { company: row.company, jobUrl: readUrl || row.url },
+            outbox,
           );
-        }
-        yield* queueCompanyApplyCheck(
-          tx,
-          organizationId,
-          { company: row.company, jobUrl: readUrl || row.url },
-          outbox,
-        );
-        return [jobChange(yield* saveJob(tx, row))];
-      }),
-    );
-  }),
+          return [JobsModule.jobChange(yield* JobsModule.saveJob(tx, row))];
+        }),
+      );
+    }),
 );

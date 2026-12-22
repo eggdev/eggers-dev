@@ -1,13 +1,9 @@
 import { githubSettings } from '@repo/bank/config/github';
 import type { GithubRepoRef } from '@repo/bank/contract/import-route';
-import {
-  detectManifestTechnologies,
-  selectImportantBlobs,
-  summarizeTree,
-} from '@repo/bank/service/github-manifest';
+import * as GithubManifest from '@repo/bank/service/github-manifest';
 import type { GithubFileExcerpt, GithubTreeBlob } from '@repo/bank/service/github-manifest';
-import { isGithubSecretPath, isSkippedTreePath } from '@repo/bank/service/github-secret-path';
-import { GithubUnread } from '@repo/bank/types/github-unread';
+import * as GithubSecretPath from '@repo/bank/service/github-secret-path';
+import * as GithubProblems from '@repo/bank/types/github-unread';
 import { Context, Effect, Layer, Option, Redacted, Schema } from 'effect';
 
 /** Metadata of one GitHub repository, as returned by `GET /repos/{owner}/{repo}`. */
@@ -55,7 +51,7 @@ export class GithubSource extends Context.Service<
     readonly collect: (
       repo: GithubRepoRef,
       author?: string,
-    ) => Effect.Effect<GithubEvidence, GithubUnread>;
+    ) => Effect.Effect<GithubEvidence, GithubProblems.GithubUnread>;
   }
 >()('bank/GithubSource') {}
 
@@ -114,8 +110,8 @@ const blobSchema = Schema.Struct({
   encoding: Schema.optionalKey(Schema.String),
 });
 
-const unread = (problem: GithubUnread['problem'], detail: string) =>
-  new GithubUnread({ problem, detail });
+const unread = (problem: GithubProblems.GithubUnread['problem'], detail: string) =>
+  new GithubProblems.GithubUnread({ problem, detail });
 
 /** Decodes base64 UTF-8 strictly inside Effect, skipping corrupt or binary (NUL) blobs. */
 export function decodeBase64Text(encoded: string): Effect.Effect<string | null> {
@@ -150,7 +146,7 @@ function toCommitSamples(json: unknown): ReadonlyArray<GithubCommitSample> | und
 
 function readGithubJson(url: string, token: string) {
   return Effect.gen(function* () {
-    const headers: Record<string, string> = {
+    const headers: globalThis.Record<string, string> = {
       accept: 'application/vnd.github+json',
       'x-github-api-version': '2022-11-28',
       'user-agent': userAgent,
@@ -260,7 +256,7 @@ export const GithubSourceLive = Layer.unwrap(
                   entry.type === 'blob' &&
                   regularFileModes.has(entry.mode) &&
                   shaPattern.test(entry.sha) &&
-                  !isSkippedTreePath(entry.path),
+                  !GithubSecretPath.isSkippedTreePath(entry.path),
               )
               .map((entry) => ({ path: entry.path, sha: entry.sha }));
             if (regularBlobs.length === 0) {
@@ -295,11 +291,11 @@ export const GithubSourceLive = Layer.unwrap(
                 )
                 .filter((id) => id !== ''),
             );
-            const picked = selectImportantBlobs(regularBlobs);
+            const picked = GithubManifest.selectImportantBlobs(regularBlobs);
             const fetched = yield* Effect.forEach(
               picked,
               (blob) =>
-                isGithubSecretPath(blob.path)
+                GithubSecretPath.isGithubSecretPath(blob.path)
                   ? Effect.succeed(null)
                   : readGithubJson(`${base}/git/blobs/${encodeURIComponent(blob.sha)}`, token).pipe(
                       Effect.flatMap((json): Effect.Effect<GithubFileExcerpt | null> => {
@@ -324,7 +320,7 @@ export const GithubSourceLive = Layer.unwrap(
               { concurrency: 4 },
             );
             const files = fetched.filter((item): item is GithubFileExcerpt => item !== null);
-            const { topDirectories, languages } = summarizeTree(
+            const { topDirectories, languages } = GithubManifest.summarizeTree(
               regularBlobs.map((blob) => blob.path),
             );
             const topics = meta.topics ?? [];
@@ -349,7 +345,11 @@ export const GithubSourceLive = Layer.unwrap(
               authorCommits: authorFilter === '' ? allCommits.length : filteredCommits.length,
               distinctAuthors: authorIds.size,
               authorFilter,
-              detectedTechnologies: detectManifestTechnologies(files, languages, topics),
+              detectedTechnologies: GithubManifest.detectManifestTechnologies(
+                files,
+                languages,
+                topics,
+              ),
               files,
             };
           }),

@@ -4,8 +4,8 @@
     "outDir": "out-tsc/lib",
     "tsBuildInfoFile": "out-tsc/lib/tsconfig.lib.tsbuildinfo",
     "lib": ["es2024", "dom", "dom.iterable"],
-    "jsx": "react-jsx",
-    "types": ["react-native-css/types"]
+    "types": [],
+    "exactOptionalPropertyTypes": true
   },
   "include": ["**/*.ts", "**/*.tsx"],
   "exclude": [
@@ -15,5 +15,6 @@
     "out-tsc/**",
     "node_modules/**",
     "dist/**"
-  ]
+  ],
+  "references": []
 }

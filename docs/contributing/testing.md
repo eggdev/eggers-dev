@@ -122,8 +122,6 @@ inside each test. Do not hide setup in `beforeEach`. Examples:
 - `packages/sync/testing/database.ts` gives each test its own SQLite
   database in memory, on `bun:sqlite`, migrated with the list it is given.
   It is the engine of the Durable Object, not a fake.
-- `packages/sync/testing/render-warm.tsx` renders a screen with a warm object
-  pool and fails on any network call.
 - `packages/jobs/testing/jobs.ts` gives the job boards as a Test Layer, so a
   test reads a board with no network.
 
@@ -131,17 +129,9 @@ inside each test. Do not hide setup in `beforeEach`. Examples:
 
 The server's tables live in the SQLite of one Durable Object. `bun:sqlite`
 binds 32,766 parameters in one statement and takes a row of a gigabyte. The
-object binds 100, and a row holds 2 MB. So the driver of `DatabaseTest()`
-checks each statement before `bun:sqlite` runs it. A statement with more than
-100 parameters, or a value or a row over 2 MB, dies there. It dies with the
-error that the object gives: `too many SQL variables` or `string or blob too
-big`, or with `row too big`. A unit test
-then fails where production would. `packages/sync/testing/database.test.ts`
-proves the guard. The guard finds only the statements that a test runs, so a
-test of each multi-row write gives it more rows than one statement takes.
-
-A test may wrap Drizzle's query logger, such as to hold a query. It builds on
-`limitGuard` of the same file, so the guard still runs.
+object binds 100, and a row holds 2 MB. Keep multi-row writes chunked and rows
+well under 2 MB. No automated test helper currently enforces these Durable Object
+limits on `DatabaseTest()`.
 
 The database has one writer and no second process, so no test runs two
 servers over one database.

@@ -58,7 +58,7 @@ export type ModelRequest<A> = {
   readonly instructions: string;
   readonly context: string;
   readonly question: string;
-  readonly schema: Readonly<Record<string, unknown>>;
+  readonly schema: Readonly<globalThis.Record<string, unknown>>;
   readonly decode: (json: unknown) => Option.Option<A>;
   readonly maxTokens: number;
   readonly effort: Effort;

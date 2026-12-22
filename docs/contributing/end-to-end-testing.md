@@ -79,12 +79,10 @@ a claim breaks. See [Claims](./architecture/contract.md#claims).
 The `journeys` job runs `bun tools/journeys/run.ts --ci`. The browser unit
 tests run while the dev servers start. Both must pass before Playwright runs.
 
-A trusted, same-repository PR against `main` can run a smaller set when the
-merge changes only documentation, isolated test files or journey files.
-[Selection](../../tools/journeys/ci-selection.ts) compares the actual merge
-with its first parent and verifies that parent against the event's base SHA.
-It includes the edited web journeys, all core journeys, the development checks
-for [hard invariants](./project-intent.md#hard-invariants) and each journey
+A trusted, same-repository PR against `main` runs the web journeys against
+the dev servers through `tools/journeys/run.ts`. It includes the edited web
+journeys, all core journeys, the development checks for
+[hard invariants](./project-intent.md#hard-invariants) and each journey
 that also runs on production. Production-only checks stay on the deployed site.
 
 Runtime changes, missing history, deleted journeys, unknown inputs and
@@ -301,7 +299,7 @@ read fails the run, also when no device is booted.
 
 Maestro runs on Java. On a Mac whose only JDK is the one of Homebrew, the device
 host names that JDK as `JAVA_HOME`. With no Java, the run stops with one
-sentence that names the fix. `tools/native/maestro.test.ts` holds both cases.
+sentence that names the fix. `tools/journeys/maestro.test.ts` holds both cases.
 
 An `offline` step is left out of an iOS flow. The run prints one sentence that
 says so, because a simulator shares the network of its host. The app loads

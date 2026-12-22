@@ -119,6 +119,9 @@ budgets:
   # The Home chat reply lists the first fact that the studio added. No core
   # journey is adopted, so no clicks budget applies.
   timeToValue: { event: first-fact-added, seconds: 60 }
+# First-screen module limit for the web bundle.
+bundle:
+  max_modules: 391
 # Each green push to main deploys to Cloudflare, then the journeys with a
 # `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.
 deploy:

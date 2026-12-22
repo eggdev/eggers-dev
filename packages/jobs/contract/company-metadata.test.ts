@@ -1,23 +1,19 @@
 import { expect, test } from 'bun:test';
 
-import {
-  companyMetadataMapOf,
-  companyMetadataTextOf,
-  sizeBandOf,
-} from '@repo/jobs/contract/company-metadata';
+import * as CompanyMetadata from '@repo/jobs/contract/company-metadata';
 
 test('sizeBandOf classifies verified employee counts and treats missing values as unknown', () => {
-  expect(sizeBandOf(45)).toBe('startup');
-  expect(sizeBandOf(250)).toBe('growth');
-  expect(sizeBandOf(1200)).toBe('midsize');
-  expect(sizeBandOf(8000)).toBe('enterprise');
-  expect(sizeBandOf(0)).toBe('unknown');
-  expect(sizeBandOf(null)).toBe('unknown');
-  expect(sizeBandOf()).toBe('unknown');
+  expect(CompanyMetadata.sizeBandOf(45)).toBe('startup');
+  expect(CompanyMetadata.sizeBandOf(250)).toBe('growth');
+  expect(CompanyMetadata.sizeBandOf(1200)).toBe('midsize');
+  expect(CompanyMetadata.sizeBandOf(8000)).toBe('enterprise');
+  expect(CompanyMetadata.sizeBandOf(0)).toBe('unknown');
+  expect(CompanyMetadata.sizeBandOf(null)).toBe('unknown');
+  expect(CompanyMetadata.sizeBandOf()).toBe('unknown');
 });
 
 test('companyMetadataMapOf round-trips formatted metadata rows by lowercase domain', () => {
-  const text = companyMetadataTextOf(
+  const text = CompanyMetadata.companyMetadataTextOf(
     ['Test header'],
     [
       {
@@ -40,7 +36,7 @@ test('companyMetadataMapOf round-trips formatted metadata rows by lowercase doma
       },
     ],
   );
-  const map = companyMetadataMapOf(text);
+  const map = CompanyMetadata.companyMetadataMapOf(text);
   expect(map.get('stripe.com')).toEqual({
     domain: 'stripe.com',
     sizeBand: 'enterprise',

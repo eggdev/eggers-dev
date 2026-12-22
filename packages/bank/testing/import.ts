@@ -1,9 +1,9 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
-import { readImport } from '@repo/bank/contract/import';
+import * as BankImport from '@repo/bank/contract/import';
 import type { ImportBlock } from '@repo/bank/contract/import';
 import type { ImportTarget } from '@repo/bank/contract/import-plan';
-import { bankTree } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 
 /*
  * The bank-import block of the tests: one whole block of version 1, as the
@@ -74,7 +74,7 @@ export const minedBlock = {
 
 /** The block of a JSON text that must read, or the test fails. */
 export function blockOf(text: string): ImportBlock {
-  const read = readImport(text);
+  const read = BankImport.readImport(text);
   if (!read.ok) {
     throw new Error(read.problem);
   }
@@ -155,7 +155,7 @@ export const certification = (fields: Partial<Certification>): Certification => 
 /** An import into the bank, not into one role. */
 export const onBank: ImportTarget = { kind: 'bank' };
 /** A bank with nothing in it. */
-export const empty = bankTree([], [], []);
+export const empty = Tree.bankTree([], [], []);
 /** The mined block as the owner pastes it. */
 export const mined = JSON.stringify(minedBlock);
 /** The role of the mined block, as `readImport` reads it. */
@@ -166,5 +166,5 @@ export const minedRole = {
 };
 
 /** The mined block with its role and projects changed, read. */
-export const blockWith = (fields: Record<string, unknown>) =>
+export const blockWith = (fields: globalThis.Record<string, unknown>) =>
   blockOf(JSON.stringify({ ...structuredClone(minedBlock), ...fields }));

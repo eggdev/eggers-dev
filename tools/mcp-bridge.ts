@@ -28,14 +28,14 @@ function isLocalHostname(hostname: string): boolean {
 
 /** Validates bridge configuration from environment variables without echoing secret values. */
 export function bridgeConfigOf(env: Readonly<Record<string, string | undefined>>): McpBridgeConfig {
-  const clientId = env.EGGERS_MCP_CLIENT_ID?.trim() ?? '';
-  const clientSecret = env.EGGERS_MCP_CLIENT_SECRET?.trim() ?? '';
+  const clientId = env['EGGERS_MCP_CLIENT_ID']?.trim() ?? '';
+  const clientSecret = env['EGGERS_MCP_CLIENT_SECRET']?.trim() ?? '';
   if (!clientId || !clientSecret) {
     throw new Error(
       'Set EGGERS_MCP_CLIENT_ID and EGGERS_MCP_CLIENT_SECRET (for example via op-env-run eggers-mcp -- ...).',
     );
   }
-  const rawUrl = env.EGGERS_MCP_URL?.trim() || defaultMcpUrl;
+  const rawUrl = env['EGGERS_MCP_URL']?.trim() || defaultMcpUrl;
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);

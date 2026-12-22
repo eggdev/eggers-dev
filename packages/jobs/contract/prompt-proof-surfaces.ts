@@ -27,8 +27,8 @@ const tailWordStickyRe =
   /^(sign[\p{Zs}\t\u2010-\u2013-]*offs?|(?:check|sign|log|opt|follow|back|look|pick|set|warm|pop|roll|scale|stand|write|drop|walk|lock|built)[\p{Zs}\t\u2010-\u2013-]+(?:in|out|up|off)s?|(?:one|single|two|multi)[\p{Zs}\t\u2010-\u2013-]+(?:time|use|factor|step)|[a-z]+[-\u2010-\u2013]+(?:in|out|up|off)s?|v\d+(?:\.\d+)*|[a-z0-9]+)/iu;
 export const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:the\\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\\s\\u2010\\u2011-]?off|subject(?:\\s+line)?|intro(?:duction)?|outro|postscript|first\\s+(?:line|sentence|paragraph)|last\\s+(?:line|sentence|paragraph))\\s+of\\s+)?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}[\\s\\u2010\\u2011-]+){0,6}${targetNounTailExpr}\\s+(?:(?:above|below|here|there|herein|today|now|immediately|promptly|soon|first|last|next|instead)\\s+)?)?(?:verbatim\\s+)?`;
 
-export function collectTailTokens(tail: string): { tokens: Array<string>; endPos: number } {
-  const tokens: Array<string> = [];
+export function collectTailTokens(tail: string): { tokens: string[]; endPos: number } {
+  const tokens: string[] = [];
   let pos = 0;
   for (let i = 0; i < 8; i += 1) {
     const sep = tailSepStickyRe.exec(tail.slice(pos));

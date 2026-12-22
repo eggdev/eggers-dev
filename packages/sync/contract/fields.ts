@@ -40,7 +40,7 @@ export type RecordField =
   | TextField
   | EnumField
   | { readonly kind: 'list'; readonly of: RecordField }
-  | { readonly kind: 'shape'; readonly fields: Readonly<Record<string, RecordField>> }
+  | { readonly kind: 'shape'; readonly fields: Readonly<globalThis.Record<string, RecordField>> }
   | { readonly kind: 'optional'; readonly of: RecordField };
 
 /**
@@ -51,7 +51,7 @@ export type RecordField =
 export type InputField = RecordField | 'new-id' | 'now';
 
 /** The fields of a record or of a command input, by name. */
-export type Fields = Readonly<Record<string, InputField>>;
+export type Fields = Readonly<globalThis.Record<string, InputField>>;
 
 type StampKind = 'new-id' | 'now';
 type CanBeMissing = OptionalScalar | OptionalField;
@@ -72,7 +72,7 @@ type ValueOf<Kind> = [RecordField] extends [Kind]
         : Kind extends 'array'
           ? ReadonlyArray<unknown>
           : Kind extends 'object'
-            ? Readonly<Record<string, unknown>>
+            ? Readonly<globalThis.Record<string, unknown>>
             : Kind extends `${infer Base extends Scalar}?`
               ? ValueOf<Base> | null
               : Kind extends EnumField<infer Value>
@@ -124,7 +124,7 @@ export function list<const Of extends RecordField>(of: Of): ListField<Of> {
 }
 
 /** A plain object with the fields given, each with its own kind. */
-export function shape<const F extends Readonly<Record<string, RecordField>>>(
+export function shape<const F extends Readonly<globalThis.Record<string, RecordField>>>(
   fields: F,
 ): ShapeField<F> {
   return { kind: 'shape', fields };
@@ -136,7 +136,7 @@ export function optional<const Of extends RecordField>(of: Of): OptionalField<Of
 }
 
 const isObject = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+  typeof value === 'object' && value !== null && !globalThis.Array.isArray(value);
 
 /** Whether a value has a kind with no parts: a scalar, its `?` form, `json` or a stamp. */
 function plainMatches(kind: string, value: unknown): boolean {
@@ -146,56 +146,39 @@ function plainMatches(kind: string, value: unknown): boolean {
   if (kind.endsWith('?') && (value === null || value === undefined)) {
     return true;
   }
-  switch (kind.replace('?', '')) {
+  const plainMatchers: Readonly<globalThis.Record<string, (v: unknown) => boolean>> = {
     // JSON has no NaN or Infinity, so a number that is not finite never came from a record.
-    case 'number': {
-      return Number.isFinite(value);
-    }
-    case 'integer': {
-      return Number.isInteger(value);
-    }
-    case 'array': {
-      return Array.isArray(value);
-    }
-    case 'object': {
-      return isObject(value);
-    }
-    case 'boolean': {
-      return typeof value === 'boolean';
-    }
-    // `string`, and the stamps, which travel as strings.
-    default: {
-      return typeof value === 'string';
-    }
-  }
+    number: Number.isFinite,
+    integer: Number.isInteger,
+    array: globalThis.Array.isArray,
+    object: isObject,
+    boolean: (v) => typeof v === 'boolean',
+  };
+  const matcher = plainMatchers[kind.replace('?', '')];
+  // `string`, and the stamps, which travel as strings.
+  return matcher ? matcher(value) : typeof value === 'string';
 }
 
 function kindMatches(kind: InputField, value: unknown): boolean {
   if (typeof kind !== 'object') {
     return plainMatches(kind, value);
   }
-  switch (kind.kind) {
-    case 'string': {
-      return (
-        typeof value === 'string' && value.length <= kind.max && value.length >= (kind.min ?? 0)
-      );
-    }
-    case 'enum': {
-      return typeof value === 'string' && kind.values.includes(value);
-    }
-    case 'list': {
-      return Array.isArray(value) && value.every((item) => kindMatches(kind.of, item));
-    }
-    case 'shape': {
-      return (
-        isObject(value) &&
-        Object.entries(kind.fields).every(([name, of]) => kindMatches(of, Reflect.get(value, name)))
-      );
-    }
-    case 'optional': {
-      return value === null || value === undefined || kindMatches(kind.of, value);
-    }
+  if (kind.kind === 'string') {
+    return typeof value === 'string' && value.length <= kind.max && value.length >= (kind.min ?? 0);
   }
+  if (kind.kind === 'enum') {
+    return typeof value === 'string' && kind.values.includes(value);
+  }
+  if (kind.kind === 'list') {
+    return globalThis.Array.isArray(value) && value.every((item) => kindMatches(kind.of, item));
+  }
+  if (kind.kind === 'shape') {
+    return (
+      isObject(value) &&
+      Object.entries(kind.fields).every(([name, of]) => kindMatches(of, Reflect.get(value, name)))
+    );
+  }
+  return value === null || value === undefined || kindMatches(kind.of, value);
 }
 
 /**
@@ -240,10 +223,10 @@ export type Stamps = { readonly newId: () => string; readonly now: () => string 
  */
 export function stamped(
   fields: Fields,
-  input: Readonly<Record<string, unknown>>,
+  input: Readonly<globalThis.Record<string, unknown>>,
   stamps: Stamps,
-): Readonly<Record<string, unknown>> {
-  const filled: Record<string, unknown> = { ...input };
+): Readonly<globalThis.Record<string, unknown>> {
+  const filled: globalThis.Record<string, unknown> = { ...input };
   for (const [name, kind] of Object.entries(fields)) {
     if (filled[name] === undefined && kind === 'new-id') {
       filled[name] = stamps.newId();

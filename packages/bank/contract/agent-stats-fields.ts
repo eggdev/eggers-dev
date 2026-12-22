@@ -1,4 +1,4 @@
-import { agentKeys, agentStatsLimits } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type { AgentKey } from '@repo/bank/contract/agent-stats';
 
 /*
@@ -7,7 +7,7 @@ import type { AgentKey } from '@repo/bank/contract/agent-stats';
  * `RefusedError` with the path of the field and its problem.
  */
 
-export type Fields = Readonly<Record<string, unknown>>;
+export type Fields = Readonly<globalThis.Record<string, unknown>>;
 
 export class RefusedError extends Error {
   override name = 'RefusedError';
@@ -18,7 +18,7 @@ export function refuse(path: string, problem: string): never {
 }
 
 export const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+  typeof value === 'object' && value !== null && !globalThis.Array.isArray(value);
 
 /** The fields of an object that has exactly `keys`. */
 export function object(value: unknown, path: string, keys: ReadonlyArray<string>): Fields {
@@ -42,8 +42,8 @@ export function list<T>(
   path: string,
   most: number,
   read: (item: unknown, path: string) => T,
-): Array<T> {
-  if (!Array.isArray(value)) {
+): T[] {
+  if (!globalThis.Array.isArray(value)) {
     return refuse(path, 'is not a list.');
   }
   if (value.length > most) {
@@ -52,7 +52,11 @@ export function list<T>(
   return value.map((item: unknown, index) => read(item, `${path}[${String(index)}]`));
 }
 
-export function count(value: unknown, path: string, most: number = agentStatsLimits.count): number {
+export function count(
+  value: unknown,
+  path: string,
+  most: number = AgentStats.agentStatsLimits.count,
+): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > most) {
     return refuse(path, `is not a whole number from 0 to ${String(most)}.`);
   }
@@ -85,7 +89,7 @@ export function day(value: unknown, path: string, asOf: string, empty = false): 
     typeof value !== 'string' ||
     !dayPattern.test(value) ||
     Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ||
-    value < agentStatsLimits.earliest ||
+    value < AgentStats.agentStatsLimits.earliest ||
     value > asOf.slice(0, 10)
   ) {
     return refuse(path, 'is not a day as YYYY-MM-DD, on or before the day of the document.');
@@ -97,7 +101,7 @@ export function month(value: unknown, path: string, asOf: string): string {
   if (
     typeof value !== 'string' ||
     !monthPattern.test(value) ||
-    value < agentStatsLimits.earliest.slice(0, 7) ||
+    value < AgentStats.agentStatsLimits.earliest.slice(0, 7) ||
     value > asOf.slice(0, 7)
   ) {
     return refuse(path, 'is not a month as YYYY-MM, on or before the month of the document.');
@@ -123,13 +127,10 @@ export function sourceTime(value: unknown, path: string, asOf: string): string {
 }
 
 export const isAgent = (value: unknown): value is AgentKey =>
-  agentKeys.some((key) => key === value);
+  AgentStats.agentKeys.some((key) => key === value);
 
 /** Reads the agent of each item, and refuses an agent named twice. */
-export function agents<T extends { readonly agent: AgentKey }>(
-  items: Array<T>,
-  path: string,
-): Array<T> {
+export function agents<T extends { readonly agent: AgentKey }>(items: T[], path: string): T[] {
   const seen = new Set<AgentKey>();
   for (const [index, item] of items.entries()) {
     if (seen.has(item.agent)) {
@@ -141,14 +142,11 @@ export function agents<T extends { readonly agent: AgentKey }>(
 }
 
 export function agent(value: unknown, path: string): AgentKey {
-  return isAgent(value) ? value : refuse(path, `is not one of ${agentKeys.join(', ')}.`);
+  return isAgent(value) ? value : refuse(path, `is not one of ${AgentStats.agentKeys.join(', ')}.`);
 }
 
 /** Refuses a month named twice. */
-export function months<T extends { readonly month: string }>(
-  items: Array<T>,
-  path: string,
-): Array<T> {
+export function months<T extends { readonly month: string }>(items: T[], path: string): T[] {
   const seen = new Set<string>();
   for (const [index, item] of items.entries()) {
     if (seen.has(item.month)) {

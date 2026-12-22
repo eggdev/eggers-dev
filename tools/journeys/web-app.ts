@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { isWebApp, manifestOf } from '@tools/apps';
-import { devApps } from '@tools/dev';
+import * as Apps from '@tools/apps';
+import * as Dev from '@tools/dev';
 import type { DevApp } from '@tools/dev';
 import { parse } from 'yaml';
 
@@ -28,7 +28,7 @@ function configuredWebApp(root: string): string | undefined {
 
 /** The web app, or the message that says why there is none. */
 export function webAppOf(root: string): DevApp | string {
-  const apps = devApps(root);
+  const apps = Dev.devApps(root);
   const configured = configuredWebApp(root);
   if (configured !== undefined) {
     const app = apps.find((item) => item.folder === configured);
@@ -38,7 +38,7 @@ export function webAppOf(root: string): DevApp | string {
     );
   }
   const candidates = apps.filter((app) =>
-    isWebApp(manifestOf(root, app.folder.replace(/^apps\//u, ''))),
+    Apps.isWebApp(Apps.manifestOf(root, app.folder.replace(/^apps\//u, ''))),
   );
   const [only] = candidates;
   if (candidates.length === 1 && only) {

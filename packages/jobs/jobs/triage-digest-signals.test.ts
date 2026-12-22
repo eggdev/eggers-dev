@@ -1,58 +1,64 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { setSourceServer } from '@repo/jobs/commands/set-source.server';
-import { ghostSignalOf } from '@repo/jobs/contract/job-signals';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { readScreened, saveScreenedBatch, screenedRowOf } from '@repo/jobs/repo/screened';
-import { saveSource } from '@repo/jobs/repo/sources';
-import { findTriageDigest, saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { runOnce, sourceRow } from '@repo/jobs/testing/discovery';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as JobSignals from '@repo/jobs/contract/job-signals';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as Sources from '@repo/jobs/repo/sources';
+import * as TriageDigest from '@repo/jobs/repo/triage-digest';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 17, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `digest-test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [pullBoards, readCatalog, rateJobs, rateNewJobs, checkModel];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  PullBoards.pullBoards,
+  ReadCatalog.readCatalog,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, and promotes ATS & HN near-misses cleanly', async () => {
   const digest = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       const nowMs = yield* Clock.currentTimeMillis;
       const at = new Date(nowMs);
-      yield* saveScreenedAndRefreshDigest(
+      yield* TriageDigest.saveScreenedAndRefreshDigest(
         db,
         org,
         [
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'greenhouse:acme:10',
             contentHash: 'h1',
@@ -65,7 +71,7 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
             url: 'https://boards.greenhouse.io/acme/jobs/10',
             screenedAt: at,
           }),
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'hn:999',
             contentHash: 'h2',
@@ -78,7 +84,7 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
             url: ['javascript', ':alert(1)'].join(''),
             screenedAt: at,
           }),
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'greenhouse:evil:99',
             contentHash: 'h3',
@@ -94,7 +100,7 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
         ],
         at,
       );
-      const before = yield* findTriageDigest(db, org);
+      const before = yield* TriageDigest.findTriageDigest(db, org);
       yield* act(editPreferencesServer, { titleWords: ['engineer'], at: nextAt() });
       yield* act(addJobServer, {
         id: 'promoted-gh',
@@ -108,8 +114,8 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
         posting: '',
         at: nextAt(),
       });
-      yield* saveScreenedBatch(db, [
-        screenedRowOf({
+      yield* Screened.saveScreenedBatch(db, [
+        Screened.screenedRowOf({
           organizationId: org,
           postingKey: 'hn:1001',
           contentHash: 'h4',
@@ -133,10 +139,10 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
         posting: 'Backend APIs in TypeScript.',
         at: nextAt(),
       });
-      const remainingScreened = yield* readScreened(db, org);
-      const after = yield* findTriageDigest(db, org);
+      const remainingScreened = yield* Screened.readScreened(db, org);
+      const after = yield* TriageDigest.findTriageDigest(db, org);
       return { before, after, remainingScreened };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), Model.fakeModel().layer))),
   );
 
   expect(digest.before?.rejectedCount).toBe(2);
@@ -150,12 +156,18 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
 });
 
 test('pullBoards & readCatalog increment repostCount on relist and ghostSignalOf flags reposted & 60d+ roles', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs2.fakeBoards();
   const posting = { id: '1', title: 'Platform Engineer', place: 'Remote', html: '<p>Go</p>' };
-  boards.answer('https://boards.greenhouse.io/fernwick', greenhouseJson('fernwick', [posting]));
-  boards.answer('https://boards.greenhouse.io/catboard', greenhouseJson('catboard', [posting]));
+  boards.answer(
+    'https://boards.greenhouse.io/fernwick',
+    Fixtures.greenhouseJson('fernwick', [posting]),
+  );
+  boards.answer(
+    'https://boards.greenhouse.io/catboard',
+    Fixtures.greenhouseJson('catboard', [posting]),
+  );
 
-  const catalog = catalogOf('greenhouse\tcatboard\tCatBoard');
+  const catalog = Catalog.catalogOf('greenhouse\tcatboard\tCatBoard');
   const res = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(editPreferencesServer, { titleWords: ['engineer'], at: nextAt() });
@@ -168,7 +180,10 @@ test('pullBoards & readCatalog increment repostCount on relist and ghostSignalOf
       yield* runJobs;
       const pullAnswers = [[], [posting], [], [posting]];
       for (const list of pullAnswers) {
-        boards.answer('https://boards.greenhouse.io/fernwick', greenhouseJson('fernwick', list));
+        boards.answer(
+          'https://boards.greenhouse.io/fernwick',
+          Fixtures.greenhouseJson('fernwick', list),
+        );
         yield* act(pullNowServer, { at: nextAt() });
         yield* runJobs;
       }
@@ -178,18 +193,33 @@ test('pullBoards & readCatalog increment repostCount on relist and ghostSignalOf
       for (let cycle = 0; cycle < catalogAnswers.length; cycle += 1) {
         boards.answer(
           'https://boards.greenhouse.io/catboard',
-          greenhouseJson('catboard', catalogAnswers[cycle] ?? []),
+          Fixtures.greenhouseJson('catboard', catalogAnswers[cycle] ?? []),
         );
         if (cycle > 0) {
-          const src = yield* sourceRow('catalog');
-          yield* saveSource(yield* Database, { ...src, cycleStartedAt: new Date(0) });
+          const src = yield* Discovery.sourceRow('catalog');
+          yield* Sources.saveSource(yield* Database2.Database, {
+            ...src,
+            cycleStartedAt: new Date(0),
+          });
         }
-        yield* runOnce(readCatalog);
+        yield* Discovery.runOnce(ReadCatalog.readCatalog);
       }
-      const pullJob = yield* findJob(yield* Database, org, 'pull:greenhouse:fernwick:1');
-      const catJob = yield* findJob(yield* Database, org, 'catalog:greenhouse:catboard:1');
+      const pullJob = yield* Jobs.findJob(
+        yield* Database2.Database,
+        org,
+        'pull:greenhouse:fernwick:1',
+      );
+      const catJob = yield* Jobs.findJob(
+        yield* Database2.Database,
+        org,
+        'catalog:greenhouse:catboard:1',
+      );
       return { pullJob, catJob };
-    }).pipe(Effect.provide(JobsTest(boards, fakeModel().layer, { ...noSources(), catalog }))),
+    }).pipe(
+      Effect.provide(
+        Jobs2.JobsTest(boards, Model.fakeModel().layer, { ...Jobs2.noSources(), catalog }),
+      ),
+    ),
   );
 
   expect(res.pullJob?.listed).toBe(true);
@@ -197,13 +227,13 @@ test('pullBoards & readCatalog increment repostCount on relist and ghostSignalOf
   expect(res.catJob?.listed).toBe(true);
   expect(res.catJob?.repostCount).toBe(1);
   expect(
-    ghostSignalOf(
+    JobSignals.ghostSignalOf(
       { listed: true, postedAt: '', stage: 'Found', repostCount: res.pullJob?.repostCount ?? 0 },
       Date.UTC(2026, 11, 17),
     )?.kind,
   ).toBe('reposted');
   expect(
-    ghostSignalOf(
+    JobSignals.ghostSignalOf(
       {
         listed: true,
         postedAt: '2026-09-01T00:00:00.000Z',

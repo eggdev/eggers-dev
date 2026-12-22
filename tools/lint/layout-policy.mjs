@@ -12,6 +12,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+/** The ratchet in `.clutch/ratchets.json` that holds old call sites. */
+export const ratchetName = 'no-viewport-reads';
+
 /** The global objects that hold the window's fields: `window.innerWidth`, `globalThis.matchMedia`. */
 const globals = new Set(['window', 'globalThis', 'self']);
 /** Window fields that hold a width. */
@@ -166,6 +169,27 @@ function fieldReads(reference, owner) {
   return [];
 }
 
+const ratchets = new Map();
+/**
+ * The files of a repository that the ratchet holds, read once a run. Their
+ * old call sites stay counted by `clutch ratchet check`, which runs this rule
+ * with `REPO_LINT_ALL=1`. See
+ * docs/contributing/setup/lint-rules.md#ratchet-a-rule.
+ */
+function ratchetedFiles(repositoryRoot) {
+  if (process.env.REPO_LINT_ALL === '1') {
+    return new Set();
+  }
+  if (!ratchets.has(repositoryRoot)) {
+    const file = path.join(repositoryRoot, '.clutch/ratchets.json');
+    const counts = existsSync(file)
+      ? (JSON.parse(readFileSync(file, 'utf-8')).ratchets?.[ratchetName]?.counts ?? {})
+      : {};
+    ratchets.set(repositoryRoot, new Set(Object.keys(counts)));
+  }
+  return ratchets.get(repositoryRoot);
+}
+
 const noViewportReads = {
   meta: {
     type: 'problem',
@@ -178,11 +202,11 @@ const noViewportReads = {
     ],
     messages: {
       width:
-        '`{{read}}` reads the window width. A component responds to its container: use `@container` and container variants such as `@md:`. Only the app shell reads the window width. See docs/principles/mobile-first.md.',
+        '`{{read}}` reads the window width. Use `@container` and container variants such as `@md:`, because a component responds to its container wherever it sits. Only the app shell reads the window width. See docs/principles/mobile-first.md.',
       query:
-        '`matchMedia` needs a string literal, so lint can tell whether the query reads the window width. See docs/principles/mobile-first.md.',
+        '`matchMedia` takes a computed query. Pass the query as a string literal, so lint can tell whether it reads the window width. See docs/principles/mobile-first.md.',
       alias:
-        '`{{name}}` under a local name hides what it reads from lint. Read the window through `window`, and call `matchMedia` with a string literal. See docs/principles/mobile-first.md.',
+        '`{{name}}` under a local name hides what it reads from lint. Read the window through `window`, and call `matchMedia` with a string literal, so lint sees each read. See docs/principles/mobile-first.md.',
     },
   },
   create(context) {
@@ -190,7 +214,7 @@ const noViewportReads = {
     const repositoryRoot = repositoryOf(filename);
     const file = path.relative(repositoryRoot, filename).split(path.sep).join('/');
     const shell = new Set(context.options[0]?.shell);
-    if (shell.has(file) || isExempt(file)) {
+    if (shell.has(file) || isExempt(file) || ratchetedFiles(repositoryRoot).has(file)) {
       return {};
     }
     const report = (node, read) => context.report({ node, messageId: 'width', data: { read } });
@@ -287,7 +311,82 @@ const noViewportReads = {
   },
 };
 
+const functionBoundary = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+]);
+
+function isCardCall(node) {
+  if (node?.type !== 'CallExpression') {
+    return false;
+  }
+  if (node.callee.type === 'Identifier') {
+    return node.callee.name === 'Card' || node.callee.name === 'card';
+  }
+  return (
+    node.callee.type === 'MemberExpression' &&
+    !node.callee.computed &&
+    (node.callee.property.name === 'Card' || node.callee.property.name === 'card')
+  );
+}
+
+function insideCardCall(call) {
+  let previous = call;
+  for (let current = call.parent; current; previous = current, current = current.parent) {
+    if (functionBoundary.has(current.type)) {
+      return false;
+    }
+    if (current.type === 'CallExpression' && current.callee !== previous) {
+      if (isCardCall(current)) {
+        return true;
+      }
+      let base = current.callee;
+      while (base?.type === 'MemberExpression') {
+        if (isCardCall(base.object)) {
+          return true;
+        }
+        base = base.object?.callee;
+      }
+    }
+  }
+  return false;
+}
+
+const isGalleryOrSystem = (file) =>
+  file.startsWith('packages/design-system/') ||
+  /^apps\/[^/]+\/src\/gallery(?:\/.*|-[^/]+)?\.[cm]?[jt]sx?$/u.test(file);
+
+const noNestedCards = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      nested:
+        'Nested card inside a card adds competing elevation and borders. Use dividers, inset groups, or flat sections inside a card, so hierarchy stays clear without double borders. See docs/principles/visual-hierarchy.md.',
+    },
+  },
+  create(context) {
+    const filename = path.resolve(context.filename ?? context.getFilename());
+    const repositoryRoot = repositoryOf(filename);
+    const file = path.relative(repositoryRoot, filename).split(path.sep).join('/');
+    if (isExempt(file) || isGalleryOrSystem(file)) {
+      return {};
+    }
+    return {
+      CallExpression(node) {
+        if (isCardCall(node) && insideCardCall(node)) {
+          context.report({ node, messageId: 'nested' });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'repo-layout' },
-  rules: { 'no-viewport-reads': noViewportReads },
+  rules: {
+    'no-viewport-reads': noViewportReads,
+    'no-nested-cards': noNestedCards,
+  },
 };

@@ -1,28 +1,28 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { readJobs } from '@repo/jobs/repo/jobs';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
 import type { FakePosting } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { askForScheduledJobs, runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect, Layer } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 const fernwick = 'https://boards.greenhouse.io/fernwick';
 const ottermile = 'https://jobs.lever.co/ottermile';
 
@@ -51,23 +51,29 @@ const nextAt = () => new Date(Date.UTC(2026, 10, 21, 12, 0, stamp++)).toISOStrin
 /** Runs a command the way the sync server does: its server change inside a commit. */
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  PullBoards.pullBoards,
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const stored = Effect.gen(function* () {
-  return yield* readJobs(yield* Database, org);
+  return yield* Jobs.readJobs(yield* Database2.Database, org);
 });
 
 test('a pull keeps the postings that suit, never duplicates one, keeps a closed job closed and never brings back a deleted one', async () => {
-  const boards = fakeBoards();
-  boards.answer(fernwick, greenhouseJson('fernwick', [platform, data, sales]));
+  const boards = Jobs2.fakeBoards();
+  boards.answer(fernwick, Fixtures.greenhouseJson('fernwick', [platform, data, sales]));
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(editPreferencesServer, { titleWords: ['engineer'], at: nextAt() });
@@ -89,7 +95,7 @@ test('a pull keeps the postings that suit, never duplicates one, keeps a closed 
       yield* runJobs;
       const second = yield* stored;
       return { first, running, second };
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(result.first.jobs.map((job) => [job.title, job.stage, job.source]).toSorted()).toEqual([
     ['Data Engineer', 'Found', 'pull'],
@@ -112,8 +118,8 @@ test('a pull keeps the postings that suit, never duplicates one, keeps a closed 
 });
 
 test('a posting that leaves its board is no longer listed, and comes back listed', async () => {
-  const boards = fakeBoards();
-  boards.answer(ottermile, leverJson('ottermile', [platform, data]));
+  const boards = Jobs2.fakeBoards();
+  boards.answer(ottermile, Fixtures.leverJson('ottermile', [platform, data]));
   const [gone, back] = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(addCompanyServer, {
@@ -123,15 +129,15 @@ test('a posting that leaves its board is no longer listed, and comes back listed
         at: nextAt(),
       });
       yield* runJobs;
-      boards.answer(ottermile, leverJson('ottermile', [platform]));
+      boards.answer(ottermile, Fixtures.leverJson('ottermile', [platform]));
       yield* act(pullNowServer, { at: nextAt() });
       yield* runJobs;
       const afterGone = yield* stored;
-      boards.answer(ottermile, leverJson('ottermile', [platform, data]));
+      boards.answer(ottermile, Fixtures.leverJson('ottermile', [platform, data]));
       yield* act(pullNowServer, { at: nextAt() });
       yield* runJobs;
       return [afterGone, yield* stored] as const;
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(gone.jobs.map((job) => [job.title, job.listed]).toSorted()).toEqual([
     ['Data Engineer', false],
@@ -142,9 +148,9 @@ test('a posting that leaves its board is no longer listed, and comes back listed
 });
 
 test('a board that cannot be read says why, keeps its jobs, and does not stop the other boards', async () => {
-  const boards = fakeBoards();
-  boards.answer(fernwick, greenhouseJson('fernwick', [platform]));
-  boards.answer(ottermile, leverJson('ottermile', [data]));
+  const boards = Jobs2.fakeBoards();
+  boards.answer(fernwick, Fixtures.greenhouseJson('fernwick', [platform]));
+  boards.answer(ottermile, Fixtures.leverJson('ottermile', [data]));
   const after = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(addCompanyServer, {
@@ -161,11 +167,11 @@ test('a board that cannot be read says why, keeps its jobs, and does not stop th
       });
       yield* runJobs;
       boards.fail(fernwick, 'no-answer');
-      boards.answer(ottermile, leverJson('ottermile', [data, sales]));
+      boards.answer(ottermile, Fixtures.leverJson('ottermile', [data, sales]));
       yield* act(pullNowServer, { at: nextAt() });
       yield* runJobs;
       return yield* stored;
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   const [fern, otter] = after.companies;
   expect(fern).toMatchObject({ lastProblem: 'no-answer', lastPostingCount: 1, lastKeptCount: 1 });
@@ -179,7 +185,7 @@ test('a board that cannot be read says why, keeps its jobs, and does not stop th
 });
 
 test('a link that is gone, and an answer of the wrong shape, each name their problem', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs2.fakeBoards();
   boards.answer(fernwick, { jobs: 'not a list' });
   const after = await Effect.runPromise(
     Effect.gen(function* () {
@@ -197,14 +203,14 @@ test('a link that is gone, and an answer of the wrong shape, each name their pro
       });
       yield* runJobs;
       return yield* stored;
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(after.companies.map((company) => company.lastProblem)).toEqual(['unreadable', 'gone']);
 });
 
 test('the hourly schedule pulls each organization that watches a company, once an hour', async () => {
-  const boards = fakeBoards();
-  boards.answer('https://jobs.ashbyhq.com/brindle', ashbyJson('brindle', [platform]));
+  const boards = Jobs2.fakeBoards();
+  boards.answer('https://jobs.ashbyhq.com/brindle', Fixtures.ashbyJson('brindle', [platform]));
   const after = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(addCompanyServer, {
@@ -218,11 +224,11 @@ test('the hourly schedule pulls each organization that watches a company, once a
       yield* runJobs;
       yield* act(deleteJobServer, { id: 'pull:ashby:brindle:101' });
       // Two asks in one hour are one job.
-      yield* askForScheduledJobs([pullBoardsHourly]);
-      yield* askForScheduledJobs([pullBoardsHourly]);
+      yield* JobRunnerServer.askForScheduledJobs([PullBoards.pullBoardsHourly]);
+      yield* JobRunnerServer.askForScheduledJobs([PullBoards.pullBoardsHourly]);
       const ran = yield* runJobs;
       return { ran, state: yield* stored };
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(after.ran).toBe(1);
   expect(boards.reads.get('ashby:brindle')).toBe(2);
@@ -231,8 +237,8 @@ test('the hourly schedule pulls each organization that watches a company, once a
 });
 
 test('a job added from a posting link is read by the server; a typed job keeps what the owner typed', async () => {
-  const boards = fakeBoards();
-  boards.answer(fernwick, greenhouseJson('fernwick', [platform]));
+  const boards = Jobs2.fakeBoards();
+  boards.answer(fernwick, Fixtures.greenhouseJson('fernwick', [platform]));
   const after = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(addJobServer, {
@@ -263,7 +269,7 @@ test('a job added from a posting link is read by the server; a typed job keeps w
       });
       yield* runJobs;
       return { reading, state: yield* stored };
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   const byId = new Map(after.state.jobs.map((job) => [job.id, job]));
   expect(after.reading).toBe('reading');
@@ -282,7 +288,7 @@ test('a job added from a posting link is read by the server; a typed job keeps w
 });
 
 test('the server refuses an unsupported board, a second watch of one board, and a duplicate posting', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs2.fakeBoards();
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
       const unsupported = yield* act(addCompanyServer, {
@@ -316,7 +322,7 @@ test('the server refuses an unsupported board, a second watch of one board, and 
           ? String(error.reason)
           : '',
       );
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(outcome[0]).toContain('Greenhouse, Lever or Ashby');
   expect(outcome[1]).toContain('You watch this job board already.');
@@ -324,15 +330,15 @@ test('the server refuses an unsupported board, a second watch of one board, and 
 });
 
 test('a large board commits in parts under the row limit of the log', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs2.fakeBoards();
   // 150 postings at the cap of 20,000 characters: some 3 MB, past the 2 MB of one row.
-  const many = Array.from({ length: 150 }, (_, index) => ({
+  const many = globalThis.Array.from({ length: 150 }, (_, index) => ({
     id: String(1000 + index),
     title: `Platform Engineer ${index}`,
     place: 'Remote',
     html: `<p>${'Run the platform. '.repeat(1200)}</p>`,
   }));
-  boards.answer(fernwick, greenhouseJson('fernwick', many));
+  boards.answer(fernwick, Fixtures.greenhouseJson('fernwick', many));
   const after = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(addCompanyServer, {
@@ -343,7 +349,7 @@ test('a large board commits in parts under the row limit of the log', async () =
       });
       yield* runJobs;
       return yield* stored;
-    }).pipe(Effect.provide(JobsTest(boards))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(after.companies[0]).toMatchObject({
     lastProblem: '',
@@ -356,16 +362,16 @@ test('a large board commits in parts under the row limit of the log', async () =
 }, 60_000);
 
 test('a pull that fails for one company keeps its problem, and the other companies go on', async () => {
-  const boards = fakeBoards();
-  boards.answer(fernwick, greenhouseJson('fernwick', [platform]));
-  boards.answer(ottermile, leverJson('ottermile', [data]));
+  const boards = Jobs2.fakeBoards();
+  boards.answer(fernwick, Fixtures.greenhouseJson('fernwick', [platform]));
+  boards.answer(ottermile, Fixtures.leverJson('ottermile', [data]));
   // The read of one board dies, as a fault past the read would.
   const live = Effect.runSync(
     Effect.gen(function* () {
-      return yield* JobBoards;
+      return yield* JobBoards2.JobBoards;
     }).pipe(Effect.provide(boards.layer)),
   );
-  const dying = Layer.succeed(JobBoards)({
+  const dying = Layer.succeed(JobBoards2.JobBoards)({
     readBoard: (board) =>
       board.provider === 'lever'
         ? Effect.die(new Error('The parser broke.'))
@@ -388,7 +394,7 @@ test('a pull that fails for one company keeps its problem, and the other compani
       });
       yield* runJobs;
       return yield* stored;
-    }).pipe(Effect.provide(JobsTest({ ...boards, layer: dying }))),
+    }).pipe(Effect.provide(Jobs2.JobsTest({ ...boards, layer: dying }))),
   );
   const [fern, otter] = after.companies;
   expect(fern).toMatchObject({ lastProblem: '', lastPostingCount: 1 });

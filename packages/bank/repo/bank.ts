@@ -1,27 +1,163 @@
-import { factSourceOf } from '@repo/bank/contract/agent-stats';
-import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
+import * as Bank from '@repo/bank/contract/bank';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { roleKindOf } from '@repo/bank/contract/role-kind';
-import {
-  certificationToRecord,
-  educationToRecord,
-  readCertifications,
-  readEducation,
-} from '@repo/bank/repo/credentials';
-import { bankFacts, bankProjects, bankRoles } from '@repo/bank/repo/schema';
-import type { FactRow, ProjectRow, RoleRow } from '@repo/bank/repo/schema';
-import { readTechnologies, technologyToRecord } from '@repo/bank/repo/technologies';
-import { deleteChange, upsertChange } from '@repo/sync/contract/change';
-import { inJson } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as CredentialRepo from '@repo/bank/repo/credentials';
+import * as TechnologyRepo from '@repo/bank/repo/technologies';
+import * as Change from '@repo/sync/contract/change';
+import * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
 
-/*
- * The rows of the bank, and the records and changes that leave the server.
- * The table shapes stay inside this package.
- */
+export type RoleRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly kind: NonNullable<Role['kind']>;
+  readonly employer: string;
+  readonly website: string;
+  readonly title: string;
+  readonly standardTitle: string;
+  readonly location: string;
+  readonly legalName: string;
+  readonly resumeRole: NonNullable<Role['resumeRole']>;
+  readonly start: string;
+  readonly end: string;
+  readonly private: boolean;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+type SqlRoleRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly kind: NonNullable<Role['kind']>;
+  readonly employer: string;
+  readonly website: string;
+  readonly title: string;
+  readonly standard_title: string;
+  readonly location: string;
+  readonly legal_name: string;
+  readonly resume_role: NonNullable<Role['resumeRole']>;
+  readonly start: string;
+  readonly end: string;
+  readonly is_private: number;
+  readonly created_at: number;
+  readonly updated_at: number;
+};
+
+function decodeRole(row: SqlRoleRow): RoleRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    kind: row.kind,
+    employer: row.employer,
+    website: row.website,
+    title: row.title,
+    standardTitle: row.standard_title,
+    location: row.location,
+    legalName: row.legal_name,
+    resumeRole: row.resume_role,
+    start: row.start,
+    end: row.end,
+    private: SyncDb.fromIntBool(row.is_private),
+    createdAt: SyncDb.fromMs(row.created_at),
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
+
+export type ProjectRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly roleId: string;
+  readonly name: string;
+  readonly context: string;
+  readonly action: string;
+  readonly result: string;
+  readonly learning: string;
+  readonly teamSize: string;
+  readonly partners: string;
+  readonly reach: string;
+  readonly active: boolean;
+  readonly private: boolean;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+type SqlProjectRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly role_id: string;
+  readonly name: string;
+  readonly context: string;
+  readonly action: string;
+  readonly result: string;
+  readonly learning: string;
+  readonly team_size: string;
+  readonly partners: string;
+  readonly reach: string;
+  readonly is_active: number;
+  readonly is_private: number;
+  readonly created_at: number;
+  readonly updated_at: number;
+};
+
+function decodeProject(row: SqlProjectRow): ProjectRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    roleId: row.role_id,
+    name: row.name,
+    context: row.context,
+    action: row.action,
+    result: row.result,
+    learning: row.learning,
+    teamSize: row.team_size,
+    partners: row.partners,
+    reach: row.reach,
+    active: SyncDb.fromIntBool(row.is_active),
+    private: SyncDb.fromIntBool(row.is_private),
+    createdAt: SyncDb.fromMs(row.created_at),
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
+
+export type FactRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly projectId: string;
+  readonly text: string;
+  readonly source: NonNullable<Fact['source']>;
+  readonly tier: NonNullable<Fact['tier']>;
+  readonly private: boolean;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+type SqlFactRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly project_id: string;
+  readonly text: string;
+  readonly source: NonNullable<Fact['source']>;
+  readonly tier: NonNullable<Fact['tier']>;
+  readonly is_private: number;
+  readonly created_at: number;
+  readonly updated_at: number;
+};
+
+function decodeFact(row: SqlFactRow): FactRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    projectId: row.project_id,
+    text: row.text,
+    source: row.source,
+    tier: row.tier,
+    private: SyncDb.fromIntBool(row.is_private),
+    createdAt: SyncDb.fromMs(row.created_at),
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
 
 export function roleToRecord(row: RoleRow): Role {
   return {
@@ -45,7 +181,7 @@ export function roleToRecord(row: RoleRow): Role {
 export function roleToRow(record: Role, organizationId: string): RoleRow {
   return {
     ...record,
-    kind: roleKindOf(record),
+    kind: RoleKind.roleKindOf(record),
     website: record.website ?? '',
     standardTitle: record.standardTitle ?? '',
     location: record.location ?? '',
@@ -105,7 +241,7 @@ export function factToRecord(row: FactRow): Fact {
 export function factToRow(record: Fact, organizationId: string): FactRow {
   return {
     ...record,
-    source: factSourceOf(record),
+    source: AgentStats.factSourceOf(record),
     tier: record.tier ?? '',
     organizationId,
     createdAt: new Date(record.createdAt),
@@ -115,168 +251,249 @@ export function factToRow(record: Fact, organizationId: string): FactRow {
 
 /** The change that writes a role to each client of the organization. */
 export const roleChange = (row: RoleRow) =>
-  upsertChange(roleRecord, roleToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Bank.roleRecord, roleToRecord(row), { organizationId: row.organizationId });
 export const projectChange = (row: ProjectRow) =>
-  upsertChange(projectRecord, projectToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Bank.projectRecord, projectToRecord(row), {
+    organizationId: row.organizationId,
+  });
 export const factChange = (row: FactRow) =>
-  upsertChange(factRecord, factToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Bank.factRecord, factToRecord(row), { organizationId: row.organizationId });
 
 /** The change that removes a role from each client of the organization. */
 export const roleRemoval = (row: RoleRow) =>
-  deleteChange(roleRecord, roleToRecord(row), { organizationId: row.organizationId });
+  Change.deleteChange(Bank.roleRecord, roleToRecord(row), { organizationId: row.organizationId });
 export const projectRemoval = (row: ProjectRow) =>
-  deleteChange(projectRecord, projectToRecord(row), { organizationId: row.organizationId });
+  Change.deleteChange(Bank.projectRecord, projectToRecord(row), {
+    organizationId: row.organizationId,
+  });
 export const factRemoval = (row: FactRow) =>
-  deleteChange(factRecord, factToRecord(row), { organizationId: row.organizationId });
+  Change.deleteChange(Bank.factRecord, factToRecord(row), { organizationId: row.organizationId });
 
-const first = <A>(rows: ReadonlyArray<A>) => rows[0];
-
-export function findRole(db: DrizzleDatabase, organizationId: string, id: string) {
+export function findRole(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return db
-    .select()
-    .from(bankRoles)
-    .where(and(eq(bankRoles.organizationId, organizationId), eq(bankRoles.id, id)))
-    .pipe(Effect.map(first));
+    .unsafe<SqlRoleRow>(
+      `SELECT * FROM bank_roles
+      WHERE organization_id = ? AND id = ? LIMIT 1`,
+      [organizationId, id],
+    )
+    .pipe(Effect.map((rows) => (rows[0] === undefined ? undefined : decodeRole(rows[0]))));
 }
 
-export function findProject(db: DrizzleDatabase, organizationId: string, id: string) {
+/** Saves the row and preserves its original creation time on an update. */
+export function saveRole(db: SyncDb.SqlDatabase, row: RoleRow) {
   return db
-    .select()
-    .from(bankProjects)
-    .where(and(eq(bankProjects.organizationId, organizationId), eq(bankProjects.id, id)))
-    .pipe(Effect.map(first));
+    .unsafe<SqlRoleRow>(
+      `INSERT INTO bank_roles (
+        id, organization_id, kind, employer, website, title, standard_title,
+        location, legal_name, resume_role, start, end, is_private, created_at,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (organization_id, id) DO UPDATE SET
+        kind = excluded.kind, employer = excluded.employer,
+        website = excluded.website, title = excluded.title,
+        standard_title = excluded.standard_title, location = excluded.location,
+        legal_name = excluded.legal_name, resume_role = excluded.resume_role,
+        start = excluded.start, end = excluded.end,
+        is_private = excluded.is_private, updated_at = excluded.updated_at
+      RETURNING *`,
+      [
+        row.id,
+        row.organizationId,
+        row.kind,
+        row.employer,
+        row.website,
+        row.title,
+        row.standardTitle,
+        row.location,
+        row.legalName,
+        row.resumeRole,
+        row.start,
+        row.end,
+        SyncDb.toIntBool(row.private),
+        SyncDb.toMs(row.createdAt),
+        SyncDb.toMs(row.updatedAt),
+      ],
+    )
+    .pipe(Effect.flatMap(storedRow('bank_roles')), Effect.map(decodeRole));
 }
 
-export function findFact(db: DrizzleDatabase, organizationId: string, id: string) {
+export function findProject(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return db
-    .select()
-    .from(bankFacts)
-    .where(and(eq(bankFacts.organizationId, organizationId), eq(bankFacts.id, id)))
-    .pipe(Effect.map(first));
+    .unsafe<SqlProjectRow>(
+      `SELECT * FROM bank_projects
+      WHERE organization_id = ? AND id = ? LIMIT 1`,
+      [organizationId, id],
+    )
+    .pipe(Effect.map((rows) => (rows[0] === undefined ? undefined : decodeProject(rows[0]))));
 }
 
-/** Writes a whole role: it inserts the row, or replaces each field. */
-export function saveRole(db: DrizzleDatabase, row: RoleRow) {
-  const { id: _id, organizationId: _organizationId, createdAt: _createdAt, ...fields } = row;
+export function saveProject(db: SyncDb.SqlDatabase, row: ProjectRow) {
   return db
-    .insert(bankRoles)
-    .values(row)
-    .onConflictDoUpdate({ target: [bankRoles.organizationId, bankRoles.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(bankRoles))));
+    .unsafe<SqlProjectRow>(
+      `INSERT INTO bank_projects (
+        id, organization_id, role_id, name, context, action, result,
+        learning, team_size, partners, reach, is_active, is_private, created_at,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (organization_id, id) DO UPDATE SET
+        role_id = excluded.role_id, name = excluded.name,
+        context = excluded.context, action = excluded.action,
+        result = excluded.result, learning = excluded.learning,
+        team_size = excluded.team_size, partners = excluded.partners,
+        reach = excluded.reach, is_active = excluded.is_active,
+        is_private = excluded.is_private, updated_at = excluded.updated_at
+      RETURNING *`,
+      [
+        row.id,
+        row.organizationId,
+        row.roleId,
+        row.name,
+        row.context,
+        row.action,
+        row.result,
+        row.learning,
+        row.teamSize,
+        row.partners,
+        row.reach,
+        SyncDb.toIntBool(row.active),
+        SyncDb.toIntBool(row.private),
+        SyncDb.toMs(row.createdAt),
+        SyncDb.toMs(row.updatedAt),
+      ],
+    )
+    .pipe(Effect.flatMap(storedRow('bank_projects')), Effect.map(decodeProject));
 }
 
-/** Writes a whole project: it inserts the row, or replaces each field. */
-export function saveProject(db: DrizzleDatabase, row: ProjectRow) {
-  const { id: _id, organizationId: _organizationId, createdAt: _createdAt, ...fields } = row;
+export function findFact(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return db
-    .insert(bankProjects)
-    .values(row)
-    .onConflictDoUpdate({ target: [bankProjects.organizationId, bankProjects.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(bankProjects))));
+    .unsafe<SqlFactRow>(
+      `SELECT * FROM bank_facts
+      WHERE organization_id = ? AND id = ? LIMIT 1`,
+      [organizationId, id],
+    )
+    .pipe(Effect.map((rows) => (rows[0] === undefined ? undefined : decodeFact(rows[0]))));
 }
 
-/** Writes a whole fact: it inserts the row, or replaces each field. */
-export function saveFact(db: DrizzleDatabase, row: FactRow) {
-  const { id: _id, organizationId: _organizationId, createdAt: _createdAt, ...fields } = row;
+export function saveFact(db: SyncDb.SqlDatabase, row: FactRow) {
   return db
-    .insert(bankFacts)
-    .values(row)
-    .onConflictDoUpdate({ target: [bankFacts.organizationId, bankFacts.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(bankFacts))));
+    .unsafe<SqlFactRow>(
+      `INSERT INTO bank_facts (
+        id, organization_id, project_id, text, source, tier, is_private,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (organization_id, id) DO UPDATE SET
+        project_id = excluded.project_id, text = excluded.text,
+        source = excluded.source, tier = excluded.tier,
+        is_private = excluded.is_private, updated_at = excluded.updated_at
+      RETURNING *`,
+      [
+        row.id,
+        row.organizationId,
+        row.projectId,
+        row.text,
+        row.source,
+        row.tier,
+        SyncDb.toIntBool(row.private),
+        SyncDb.toMs(row.createdAt),
+        SyncDb.toMs(row.updatedAt),
+      ],
+    )
+    .pipe(Effect.flatMap(storedRow('bank_facts')), Effect.map(decodeFact));
 }
 
-/** Deletes the roles with these IDs, and returns the rows it deleted. */
 export function deleteRoles(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   ids: ReadonlyArray<string>,
 ) {
-  if (ids.length === 0) {
-    return Effect.succeed<Array<RoleRow>>([]);
-  }
   return db
-    .delete(bankRoles)
-    .where(and(eq(bankRoles.organizationId, organizationId), inJson(bankRoles.id, ids)))
-    .returning();
+    .unsafe<SqlRoleRow>(
+      `DELETE FROM bank_roles
+      WHERE organization_id = ? AND id IN (SELECT value FROM json_each(?)) RETURNING *`,
+      [organizationId, SyncDb.jsonListParam(ids)],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeRole)));
 }
 
-/** Deletes the projects with these IDs, and returns the rows it deleted. */
 export function deleteProjects(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   ids: ReadonlyArray<string>,
 ) {
-  if (ids.length === 0) {
-    return Effect.succeed<Array<ProjectRow>>([]);
-  }
   return db
-    .delete(bankProjects)
-    .where(and(eq(bankProjects.organizationId, organizationId), inJson(bankProjects.id, ids)))
-    .returning();
+    .unsafe<SqlProjectRow>(
+      `DELETE FROM bank_projects
+      WHERE organization_id = ? AND id IN (SELECT value FROM json_each(?)) RETURNING *`,
+      [organizationId, SyncDb.jsonListParam(ids)],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeProject)));
 }
 
-/** Deletes each fact of these projects, and returns the rows it deleted. */
 export function deleteFactsOf(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   projectIds: ReadonlyArray<string>,
 ) {
-  if (projectIds.length === 0) {
-    return Effect.succeed<Array<FactRow>>([]);
-  }
   return db
-    .delete(bankFacts)
-    .where(
-      and(eq(bankFacts.organizationId, organizationId), inJson(bankFacts.projectId, projectIds)),
+    .unsafe<SqlFactRow>(
+      `DELETE FROM bank_facts
+      WHERE organization_id = ? AND project_id IN (SELECT value FROM json_each(?)) RETURNING *`,
+      [organizationId, SyncDb.jsonListParam(projectIds)],
     )
-    .returning();
+    .pipe(Effect.map((rows) => rows.map(decodeFact)));
 }
 
-/** Deletes one fact, and returns the row it deleted, if there was one. */
-export function deleteFactRow(db: DrizzleDatabase, organizationId: string, id: string) {
+export function deleteFactRow(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return db
-    .delete(bankFacts)
-    .where(and(eq(bankFacts.organizationId, organizationId), eq(bankFacts.id, id)))
-    .returning();
+    .unsafe<SqlFactRow>(
+      `DELETE FROM bank_facts
+      WHERE organization_id = ? AND id = ? RETURNING *`,
+      [organizationId, id],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeFact)));
 }
 
-/** The IDs of the projects of a role. */
-export function projectIdsOf(db: DrizzleDatabase, organizationId: string, roleId: string) {
+export function projectIdsOf(db: SyncDb.SqlDatabase, organizationId: string, roleId: string) {
   return db
-    .select({ id: bankProjects.id })
-    .from(bankProjects)
-    .where(and(eq(bankProjects.organizationId, organizationId), eq(bankProjects.roleId, roleId)))
+    .unsafe<{ readonly id: string }>(
+      `SELECT id FROM bank_projects WHERE organization_id = ? AND role_id = ?`,
+      [organizationId, roleId],
+    )
     .pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
-/** The facts of one project. */
-export function factsOfProject(db: DrizzleDatabase, organizationId: string, projectId: string) {
+export function factsOfProject(db: SyncDb.SqlDatabase, organizationId: string, projectId: string) {
   return db
-    .select()
-    .from(bankFacts)
-    .where(and(eq(bankFacts.organizationId, organizationId), eq(bankFacts.projectId, projectId)));
+    .unsafe<SqlFactRow>(
+      `SELECT * FROM bank_facts
+      WHERE organization_id = ? AND project_id = ?`,
+      [organizationId, projectId],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeFact)));
 }
 
 /** Every role, project, fact, technology, school and certification of an organization, as records. */
-export function readBank(db: DrizzleDatabase, organizationId: string) {
+export function readBank(db: SyncDb.SqlDatabase, organizationId: string) {
   return Effect.all({
-    roles: db.select().from(bankRoles).where(eq(bankRoles.organizationId, organizationId)),
-    projects: db.select().from(bankProjects).where(eq(bankProjects.organizationId, organizationId)),
-    facts: db.select().from(bankFacts).where(eq(bankFacts.organizationId, organizationId)),
-    technologies: readTechnologies(db, organizationId),
-    education: readEducation(db, organizationId),
-    certifications: readCertifications(db, organizationId),
-  }).pipe(
-    Effect.map(({ roles, projects, facts, technologies, education, certifications }) => ({
-      roles: roles.map(roleToRecord),
-      projects: projects.map(projectToRecord),
-      facts: facts.map(factToRecord),
-      technologies: technologies.map(technologyToRecord),
-      education: education.map(educationToRecord),
-      certifications: certifications.map(certificationToRecord),
-    })),
-  );
+    roles: db
+      .unsafe<SqlRoleRow>(`SELECT * FROM bank_roles WHERE organization_id = ?`, [organizationId])
+      .pipe(Effect.map((rows) => rows.map((row) => roleToRecord(decodeRole(row))))),
+    projects: db
+      .unsafe<SqlProjectRow>(`SELECT * FROM bank_projects WHERE organization_id = ?`, [
+        organizationId,
+      ])
+      .pipe(Effect.map((rows) => rows.map((row) => projectToRecord(decodeProject(row))))),
+    facts: db
+      .unsafe<SqlFactRow>(`SELECT * FROM bank_facts WHERE organization_id = ?`, [organizationId])
+      .pipe(Effect.map((rows) => rows.map((row) => factToRecord(decodeFact(row))))),
+    technologies: TechnologyRepo.readTechnologies(db, organizationId).pipe(
+      Effect.map((rows) => rows.map(TechnologyRepo.technologyToRecord)),
+    ),
+    education: CredentialRepo.readEducation(db, organizationId).pipe(
+      Effect.map((rows) => rows.map(CredentialRepo.educationToRecord)),
+    ),
+    certifications: CredentialRepo.readCertifications(db, organizationId).pipe(
+      Effect.map((rows) => rows.map(CredentialRepo.certificationToRecord)),
+    ),
+  });
 }

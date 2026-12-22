@@ -1,13 +1,14 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
+import * as Catalog from '@repo/journeys/types/catalog';
+import type { coreJourneys } from '@repo/journeys/types/catalog';
+import ts from 'typescript';
 import { parse } from 'yaml';
 
 /**
  * A journey proves one user goal through the real entry point. It lives in
- * `features/<feature>/journeys/`: `<id>.pw.ts` runs in a browser with
- * Playwright, and `<id>.maestro.yaml` runs on a device with Maestro. A
- * `<id>.journey.ts` file is one journey in data form: it runs in a browser,
+ * `features/<feature>/journeys/<id>.journey.ts` runs in a browser,
  * and the native runner compiles it to a Maestro flow. Its
  * header follows the journey specification in
  * `.agents/skills/setup-verification/references/journey-specification.md`.
@@ -21,31 +22,8 @@ export type Journey = {
   readonly platform: 'web' | 'native';
 };
 
-/** The suffix of each journey file, and the platforms that run it. */
-const kinds = [
-  ['.pw.ts', ['web']],
-  ['.maestro.yaml', ['native']],
-  ['.journey.ts', ['web', 'native']],
-] as const;
-
 /** Whether a journey is in data form: one `<id>.journey.ts` file that runs on each platform. */
 export const isDataJourney = (journey: Journey) => journey.file.endsWith('.journey.ts');
-
-/**
- * The core journeys that every product has, as `docs/contributing/journeys/core.md`
- * names them. A journey whose header has `Core: <name>` proves one of them.
- * The CLI keeps the same list in `apps/cli/src/clutch-config/core-journeys.ts`.
- */
-export const coreJourneys = [
-  'sign-up',
-  'sign-in',
-  'onboarding',
-  'profile-management',
-  'billing-and-checkout',
-  'roles-and-access',
-  'account-security',
-  'contact-support',
-] as const;
 
 /**
  * The outcomes that each core journey proves, its failure states included, as
@@ -89,7 +67,7 @@ export const coreFailureStates: Readonly<
 export function requiredOutcomes(
   name: (typeof coreJourneys)[number],
   without: ReadonlyArray<string> = [],
-): Array<string> {
+): string[] {
   const leftOut = new Set(coreFailureStates[name].filter((state) => without.includes(state)));
   return [...new Set(['signed-up', ...coreOutcomes[name]])].filter(
     (outcome) => !leftOut.has(outcome),
@@ -116,7 +94,7 @@ export function coreWithout(root: string, name: string): ReadonlyArray<string> {
 export const inboxCommandOf = (root: string) => journeyConfig(root)?.journeys?.inbox;
 
 /**
- * The devices that each selected web journey runs on: the three widths of
+ * The devices that each web journey runs on, on every PR: the three widths of
  * docs/principles/mobile-first.md#three-widths. `width` names the screenshot
  * baselines of each one. See docs/contributing/end-to-end-testing.md#devices.
  */
@@ -126,6 +104,28 @@ export const webDevices = [
   { name: 'Desktop', width: 'desktop', viewport: { width: 1440, height: 900 } },
 ] as const;
 
+const primaryWebDevice = webDevices[0];
+
+/** Active web devices: Phone by default, or all three with JOURNEY_ALL_DEVICES=1 / JOURNEY_DEVICES. */
+export function activeWebDevices(
+  env: Record<string, string | undefined> = process.env,
+): ReadonlyArray<(typeof webDevices)[number]> {
+  if (env['JOURNEY_ALL_DEVICES'] === '1') {
+    return webDevices;
+  }
+  const named = env['JOURNEY_DEVICES']
+    ?.split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  if (named?.length) {
+    const matched = webDevices.filter((device) => named.includes(device.name.toLowerCase()));
+    if (matched.length > 0) {
+      return matched;
+    }
+  }
+  return [primaryWebDevice];
+}
+
 /** The verify config that registers each journey as a flow. */
 export const verificationFile = '.agents/skills/verify/verification.json';
 
@@ -134,8 +134,12 @@ const defaultBudgetSeconds = 60;
 
 /** The flow command that runs a journey. */
 export const journeyCommand = (id: string) => ['mise', 'exec', '--', 'bun', 'run', 'journey', id];
+export const nativeJourneyCommands = (id: string) => [
+  ['mise', 'exec', '--', 'bun', 'run', 'native:build', '--platform', 'ios', '--install'],
+  ['mise', 'exec', '--', 'bun', 'run', 'journey', '--native', 'ios', id],
+];
 
-function folders(root: string, parent: string): Array<string> {
+function folders(root: string, parent: string): string[] {
   const folder = path.join(root, parent);
   return existsSync(folder)
     ? readdirSync(folder, { withFileTypes: true })
@@ -145,14 +149,14 @@ function folders(root: string, parent: string): Array<string> {
 }
 
 /** Each journey file in each feature. */
-export function journeys(root: string): Array<Journey> {
+export function journeys(root: string): Journey[] {
   return folders(root, 'features').flatMap((feature) => {
     const folder = path.join(root, 'features', feature, 'journeys');
     if (!existsSync(folder)) {
       return [];
     }
     return readdirSync(folder).flatMap((name) => {
-      const kind = kinds.find(([suffix]) => name.endsWith(suffix));
+      const kind = Catalog.journeyKinds.find(([suffix]) => name.endsWith(suffix));
       if (kind === undefined) {
         return [];
       }
@@ -168,7 +172,7 @@ export function journeys(root: string): Array<Journey> {
 }
 
 /** The header lines of a journey, without the comment marks. */
-export function headerOf(source: string): Array<string> {
+export function headerOf(source: string): string[] {
   const lines = source.split('\n');
   if (lines[0]?.trim() === '/**') {
     const end = lines.findIndex((line) => line.trim() === '*/');
@@ -178,16 +182,6 @@ export function headerOf(source: string): Array<string> {
   return lines
     .slice(0, comments === -1 ? lines.length : comments)
     .map((line) => line.replace(/^# ?/u, '').trimEnd());
-}
-
-/** The lines of a journey after its header: the code that runs. */
-export function bodyOf(source: string): string {
-  const lines = source.split('\n');
-  if (lines[0]?.trim() === '/**') {
-    return lines.slice(lines.findIndex((line) => line.trim() === '*/') + 1).join('\n');
-  }
-  const comments = lines.findIndex((line) => !line.startsWith('#'));
-  return comments === -1 ? '' : lines.slice(comments).join('\n');
 }
 
 /** The value of a `Name: value` line in a journey header. */
@@ -201,4 +195,59 @@ export function budgetOf(root: string, journey: Journey): number {
   const value = fieldOf(headerOf(readFileSync(path.join(root, journey.file), 'utf-8')), 'Budget');
   const seconds = Number(value?.replace(/\s*s$/u, ''));
   return Number.isInteger(seconds) && seconds > 0 ? seconds : defaultBudgetSeconds;
+}
+
+/** Find contract builders through import/local aliases, including calls nested in wrappers. */
+export function hasContractSteps(source: ts.SourceFile): boolean {
+  const names = new Map<string, string>();
+  const aliases: ts.VariableDeclaration[] = [];
+  function collect(node: ts.Node) {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === '@repo/journeys/testing/steps'
+    ) {
+      const bindings = node.importClause?.namedBindings;
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const item of bindings.elements) {
+          names.set(item.name.text, (item.propertyName ?? item.name).text);
+        }
+      } else if (bindings && ts.isNamespaceImport(bindings)) {
+        names.set(bindings.name.text, '*');
+      }
+    }
+    if (ts.isVariableDeclaration(node)) {
+      aliases.push(node);
+    }
+    ts.forEachChild(node, collect);
+  }
+  collect(source);
+  function nameOf(node: ts.Node): string | undefined {
+    if (ts.isIdentifier(node)) {
+      return names.get(node.text);
+    }
+    if (ts.isParenthesizedExpression(node)) {
+      return nameOf(node.expression);
+    }
+    return ts.isPropertyAccessExpression(node) && nameOf(node.expression) === '*'
+      ? node.name.text
+      : undefined;
+  }
+  for (let size = -1; size !== names.size;) {
+    ({ size } = names);
+    for (const item of aliases) {
+      const name = item.initializer && nameOf(item.initializer);
+      if (name && ts.isIdentifier(item.name) && !names.has(item.name.text)) {
+        names.set(item.name.text, name);
+      }
+    }
+  }
+  const contractBuilders = new Set(['tool', 'holds', 'serverHolds']);
+  function usesContract(node: ts.Node): boolean {
+    return (
+      (ts.isCallExpression(node) && contractBuilders.has(nameOf(node.expression) ?? '')) ||
+      (ts.forEachChild(node, usesContract) ?? false)
+    );
+  }
+  return usesContract(source);
 }

@@ -1,9 +1,9 @@
-import { fitProblems } from '@repo/jobs/contract/problems';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as Problems from '@repo/jobs/contract/problems';
+import { jobsServerGroup } from '@repo/jobs/contract/server-group';
+import * as Command from '@repo/sync/contract/command';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /**
@@ -25,32 +25,32 @@ export const interviewPrepLimits = {
   stoppedAfterMs: 5 * 60 * 1000,
 } as const;
 
-export const interviewPrepProblemField = shape({
-  problem: text({ max: interviewPrepLimits.problem }),
-  evidence: text({ max: interviewPrepLimits.evidence }),
+export const interviewPrepProblemField = Fields.shape({
+  problem: Fields.text({ max: interviewPrepLimits.problem }),
+  evidence: Fields.text({ max: interviewPrepLimits.evidence }),
 });
 
-export const interviewPrepQuestionField = shape({
-  question: text({ max: interviewPrepLimits.question }),
-  answer: text({ max: interviewPrepLimits.answer }),
-  factIds: list('string'),
-  gap: optional(text({ max: interviewPrepLimits.gap })),
-  basis: optional(text({ max: 16 })),
+export const interviewPrepQuestionField = Fields.shape({
+  question: Fields.text({ max: interviewPrepLimits.question }),
+  answer: Fields.text({ max: interviewPrepLimits.answer }),
+  factIds: Fields.list('string'),
+  gap: Fields.optional(Fields.text({ max: interviewPrepLimits.gap })),
+  basis: Fields.optional(Fields.text({ max: 16 })),
 });
 
-export const interviewPrepRecord = record('InterviewPrep', {
+export const interviewPrepRecord = Record.record('InterviewPrep', {
   fields: {
     id: 'string',
-    state: oneOf('writing', 'ready', 'failed'),
-    problem: oneOf(...fitProblems),
-    roleProblems: list(interviewPrepProblemField),
-    questions: list(interviewPrepQuestionField),
-    hiringManagerNote: text({ max: interviewPrepLimits.note }),
-    hiringManagerFactIds: list('string'),
+    state: Fields.oneOf('writing', 'ready', 'failed'),
+    problem: Fields.oneOf(...Problems.fitProblems),
+    roleProblems: Fields.list(interviewPrepProblemField),
+    questions: Fields.list(interviewPrepQuestionField),
+    hiringManagerNote: Fields.text({ max: interviewPrepLimits.note }),
+    hiringManagerFactIds: Fields.list('string'),
     bankVersion: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 
 export type InterviewPrep = RowOf<typeof interviewPrepRecord>;
@@ -58,7 +58,7 @@ export type InterviewPrepProblem = InterviewPrep['roleProblems'][number];
 export type InterviewPrepQuestion = InterviewPrep['questions'][number];
 
 /** Asks the server to generate grounded interview prep for one job. */
-export const writeInterviewPrep = command('jobs/write-interview-prep', {
+export const writeInterviewPrep = Command.command('jobs/write-interview-prep', {
   input: { id: 'string', allowFlagged: 'boolean?', at: 'now' },
   waits: 'server',
   access: 'organization',

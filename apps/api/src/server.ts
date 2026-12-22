@@ -1,17 +1,17 @@
-import { SyncGroupsFromAccess } from '@repo/access/service/access';
+import * as Access from '@repo/access/service/access';
 import type { ServicesOf } from '@repo/sync/commands/server-change.server';
 import { HttpRoutes } from '@repo/sync/runtime/http-routes.server';
-import { jobAlarm, JobRunner } from '@repo/sync/runtime/job-runner.server';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import { syncSchedules } from '@repo/sync/runtime/jobs.server';
 import { migrateSync } from '@repo/sync/runtime/migrate.server';
 import { SyncServer } from '@repo/sync/runtime/server.server';
-import { Database } from '@repo/sync/service/database';
-import { eventLog } from '@repo/sync/service/event-log';
-import { OutboxLive } from '@repo/sync/service/jobs';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog from '@repo/sync/service/event-log';
+import * as Jobs from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import type { RouteServicesOf } from '@repo/sync/service/routes';
-import { serverOf } from '@repo/sync/service/server-package.server';
-import { SessionsLive } from '@repo/sync/service/sessions';
+import * as ServerPackageServer from '@repo/sync/service/server-package.server';
+import * as Sessions2 from '@repo/sync/service/sessions';
 import type { Sessions } from '@repo/sync/service/sessions';
 import type { Wake } from '@repo/sync/service/wake';
 import { Effect, Layer } from 'effect';
@@ -21,7 +21,8 @@ import { RpcSerialization } from 'effect/rpc';
 import { McpRoute } from '@/mcp/route';
 import { packages } from '@/packages';
 
-const { contracts, serverChanges, jobs, schedules, routes, migrations } = serverOf(packages);
+const { contracts, serverChanges, jobs, schedules, routes, migrations } =
+  ServerPackageServer.serverOf(packages);
 
 /** The schedules of the sync engine and the packages. */
 const allSchedules = [...syncSchedules, ...schedules];
@@ -29,12 +30,12 @@ const allSchedules = [...syncSchedules, ...schedules];
 /** The services of every job and every scheduled job, so the job runner fits each package. */
 type JobServices =
   | JobServicesOf<typeof jobs>
-  | JobServicesOf<Array<(typeof allSchedules)[number]['job']>>;
+  | JobServicesOf<(typeof allSchedules)[number]['job'][]>;
 
 /** Runs the migrations of the sync engine, then of each package, before the server takes a request. */
 const migrated = Layer.effectDiscard(
   Effect.gen(function* () {
-    const db = yield* Database;
+    const db = yield* Database2.Database;
     for (const migrate of [migrateSync, ...migrations]) {
       yield* migrate(db);
     }
@@ -68,15 +69,15 @@ const httpRoutes = Layer.mergeAll(
  * and the packages. The driver also gives the wake of the event log and the
  * sessions.
  */
-export function api<E, R>(database: Layer.Layer<Database | Wake, E, R>) {
+export function api<E, R>(database: Layer.Layer<Database2.Database | Wake, E, R>) {
   return HttpRouter.serve(httpRoutes).pipe(
     Layer.provide(RpcSerialization.layerJson),
-    Layer.provideMerge(JobRunner<JobServices>(jobs, allSchedules, contracts)),
-    Layer.provide(eventLog(contracts)),
-    Layer.provide(OutboxLive),
-    Layer.provide(SyncGroupsFromAccess),
+    Layer.provideMerge(JobRunnerServer.JobRunner<JobServices>(jobs, allSchedules, contracts)),
+    Layer.provide(EventLog.eventLog(contracts)),
+    Layer.provide(Jobs.OutboxLive),
+    Layer.provide(Access.SyncGroupsFromAccess),
     // The app keeps `Sessions`, so a sign-out can end a user's sockets.
-    Layer.provideMerge(SessionsLive),
+    Layer.provideMerge(Sessions2.SessionsLive),
     // One wake for the event log and the sessions.
     Layer.provide(Layer.provideMerge(migrated, database)),
   );
@@ -91,15 +92,17 @@ export function api<E, R>(database: Layer.Layer<Database | Wake, E, R>) {
  * hibernation API, and `committed` runs after each commit that appended.
  */
 export function spaceApi<E, R>(
-  database: Layer.Layer<Database | Wake, E, R>,
+  database: Layer.Layer<Database2.Database | Wake, E, R>,
   host: { readonly sessions: Layer.Layer<Sessions>; readonly committed: Effect.Effect<void> },
 ) {
   return httpRoutes.pipe(
     Layer.provide(RpcSerialization.layerJson),
-    Layer.provideMerge(jobAlarm<JobServices>(jobs, allSchedules, contracts)),
-    Layer.provide(eventLog(contracts, { rereadEvery: 'never', committed: host.committed })),
-    Layer.provide(OutboxLive),
-    Layer.provide(SyncGroupsFromAccess),
+    Layer.provideMerge(JobRunnerServer.jobAlarm<JobServices>(jobs, allSchedules, contracts)),
+    Layer.provide(
+      EventLog.eventLog(contracts, { rereadEvery: 'never', committed: host.committed }),
+    ),
+    Layer.provide(Jobs.OutboxLive),
+    Layer.provide(Access.SyncGroupsFromAccess),
     Layer.provideMerge(host.sessions),
     Layer.provide(Layer.provideMerge(migrated, database)),
   );

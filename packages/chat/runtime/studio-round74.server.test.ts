@@ -3,21 +3,21 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 const at = '2026-12-31T00:00:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -38,9 +38,13 @@ const postStudio = (body: unknown) =>
     );
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -55,7 +59,7 @@ const allFields = (claim: string) => ({
   careerDirection: claim,
   workPace: claim,
 });
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -90,12 +94,12 @@ const acmeBetaUsAnd =
 const acmeBetaUsWhile =
   'My build automation and release team has also cut tail p99 latency to 28 ms in US at Acme Cloud, while I reduced latency from 150 ms to 46 ms across 6 regions in US at Beta Cloud.';
 const base = 'Reduce API latency and increase API throughput.';
-const rj = (m: string, c: string, extra: Record<string, unknown> = {}) =>
+const rj = (m: string, c: string, extra: globalThis.Record<string, unknown> = {}) =>
   [m, c, { ...allFields(c), ...extra }] as const;
 const makeTagged = (prefix: string, n: number) =>
-  `Latency 46 ms, platform. ${Array.from({ length: n }, (_, i) => `Latency 46 ms, platform, ${prefix}${i}. `).join('')}`;
+  `Latency 46 ms, platform. ${globalThis.Array.from({ length: n }, (_, i) => `Latency 46 ms, platform, ${prefix}${i}. `).join('')}`;
 const makeMultiTagged = (n: number) =>
-  Array.from(
+  globalThis.Array.from(
     { length: n },
     (_, i) => `Latency 46 ms and throughput 12 rps, platform, tag${i}.`,
   ).join(' ');
@@ -103,12 +107,12 @@ const makeMultiTagged = (n: number) =>
 test('Round-74 chat grounding enforces VP/NP, coord scopes, extended negations, and linear tagged self-comparisons', async () => {
   const tagged = makeTagged('tag', 800);
   const t0 = performance.now();
-  expect(hasChatMetricMismatch(tagged, [tagged])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(tagged, [tagged])).toBe(false);
   expect(performance.now() - t0).toBeLessThan(150);
 
   const multi = makeMultiTagged(800);
   const t1 = performance.now();
-  expect(hasChatMetricMismatch(multi, [multi])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(multi, [multi])).toBe(false);
   expect(performance.now() - t1).toBeLessThan(200);
 
   const rejectAll = [
@@ -188,7 +192,7 @@ test('Round-74 chat grounding enforces VP/NP, coord scopes, extended negations, 
 
   for (const [msg, claim, updates] of rejectAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -202,7 +206,7 @@ test('Round-74 chat grounding enforces VP/NP, coord scopes, extended negations, 
   }
   for (const [msg, claim, updates] of allowAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -225,12 +229,12 @@ test('Round-74 chat grounding enforces VP/NP, coord scopes, extended negations, 
       { mode: 'interview' as const, msg, claim, updates },
     ]),
   ];
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...httpReqs.map((r) => mockReply(r.claim, r.updates)));
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

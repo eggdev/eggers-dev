@@ -1,5 +1,5 @@
 import type { ResumeDocument } from '@repo/jobs/contract/resume-document';
-import { resumeHeadings, skillLine } from '@repo/jobs/contract/resume-format';
+import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 
 /**
  * The resume as a PDF of text, written from its structure: one column, the
@@ -48,7 +48,7 @@ const widths = {
 type Face = keyof typeof widths;
 
 /** The WinAnsiEncoding code of each character outside Latin-1, such as "•" and "–". */
-const winAnsi: Readonly<Record<number, number>> = {
+const winAnsi: Readonly<globalThis.Record<number, number>> = {
   '338': 140,
   '339': 156,
   '352': 138,
@@ -79,7 +79,7 @@ const winAnsi: Readonly<Record<number, number>> = {
 };
 
 /** Characters that WinAnsiEncoding lacks, as text it has. */
-const plainer: Readonly<Record<string, string>> = {
+const plainer: Readonly<globalThis.Record<string, string>> = {
   '→': '->',
   '←': '<-',
   '≥': '>=',
@@ -108,9 +108,9 @@ const widthOf = (codes: ReadonlyArray<number>, face: Face, size: number) =>
   (codes.reduce((sum, code) => sum + (widths[face][code - 32] ?? 500), 0) * size) / 1000;
 
 /** The lines of a text that fit a width, broken at spaces, and inside a word only when it is wider than a line. */
-function wrap(text: string, face: Face, size: number, width: number): ReadonlyArray<Array<number>> {
-  const lines: Array<Array<number>> = [];
-  let line: Array<number> = [];
+function wrap(text: string, face: Face, size: number, width: number): ReadonlyArray<number[]> {
+  const lines: number[][] = [];
+  let line: number[] = [];
   for (const word of text.split(' ').filter(Boolean)) {
     let codes = codesOf(word);
     const joined = line.length > 0 ? [...line, 32, ...codes] : codes;
@@ -149,11 +149,11 @@ const pdfString = (codes: ReadonlyArray<number>) =>
 
 /** US Letter, with a margin of three quarters of an inch, in points. */
 const page = { width: 612, height: 792, margin: 54 } as const;
-const fontNames: Readonly<Record<Face, string>> = { regular: 'F1', bold: 'F2' };
+const fontNames: Readonly<globalThis.Record<Face, string>> = { regular: 'F1', bold: 'F2' };
 
 /** The pages of the resume as content streams, written from the top down. */
 function contentOf(document: ResumeDocument): ReadonlyArray<string> {
-  const pages: Array<Array<string>> = [[]];
+  const pages: string[][] = [[]];
   const width = page.width - 2 * page.margin;
   let y = page.height - page.margin;
   const room = (height: number) => {
@@ -206,11 +206,11 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
   paragraph(document.name, 'bold', 18, 0, 20);
   paragraph(document.contact.join('  |  '), 'regular', 9.5, 0, 13);
   if (document.summary.length > 0) {
-    heading(resumeHeadings.summary);
+    heading(ResumeFormat.resumeHeadings.summary);
     paragraphs(document.summary);
   }
   if (document.experience.length > 0) {
-    heading(resumeHeadings.experience);
+    heading(ResumeFormat.resumeHeadings.experience);
     for (const [at, role] of document.experience.entries()) {
       room(40);
       y -= at > 0 ? 6 : 0;
@@ -224,7 +224,7 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
     }
   }
   if (document.projects.length > 0) {
-    heading(resumeHeadings.projects);
+    heading(ResumeFormat.resumeHeadings.projects);
     for (const [at, project] of document.projects.entries()) {
       room(30);
       y -= at > 0 ? 6 : 0;
@@ -238,7 +238,7 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
     }
   }
   if (document.education.length > 0) {
-    heading(resumeHeadings.education);
+    heading(ResumeFormat.resumeHeadings.education);
     for (const [at, school] of document.education.entries()) {
       room(30);
       y -= at > 0 ? 6 : 0;
@@ -249,12 +249,12 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
     }
   }
   if (document.certifications.length > 0) {
-    heading(resumeHeadings.certifications);
+    heading(ResumeFormat.resumeHeadings.certifications);
     paragraphs(document.certifications);
   }
   if (document.skills.length > 0) {
-    heading(resumeHeadings.skills);
-    paragraphs(document.skills.map(skillLine));
+    heading(ResumeFormat.resumeHeadings.skills);
+    paragraphs(document.skills.map(ResumeFormat.skillLine));
   }
   return pages.map((lines) => lines.join('\n'));
 }
@@ -265,7 +265,7 @@ const infoString = (text: string) => pdfString(codesOf(text));
 /** The resume as the bytes of a PDF file. */
 export function resumePdf(document: ResumeDocument): Uint8Array {
   const streams = contentOf(document);
-  const objects: Array<string> = [];
+  const objects: string[] = [];
   const add = (body: string) => {
     objects.push(body);
     return objects.length;

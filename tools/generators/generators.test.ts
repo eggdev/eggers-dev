@@ -1,181 +1,54 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { symlink } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { Tree } from '@nx/devkit';
-import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
-import { checkContract } from '@tools/check-contract';
-import { checkDb } from '@tools/check-db';
-import { checkJourneys } from '@tools/check-journeys';
+import * as CheckContract from '@tools/check-contract';
+import * as CheckDb from '@tools/check-db';
+import * as CheckDesignContext from '@tools/check-design-context';
+import * as CheckJourneys from '@tools/check-journeys';
 import { checkStructure } from '@tools/check-structure';
-import { addCommand } from '@tools/generators/command/generator.ts';
-import { addFeature } from '@tools/generators/feature/generator.ts';
-import { addJob } from '@tools/generators/job/generator.ts';
-import { addPackage, parseSections } from '@tools/generators/package/generator.ts';
-import { recordGenerator } from '@tools/generators/record/generator.ts';
-import { verificationFile } from '@tools/journeys/journeys';
-
-const root = path.resolve(import.meta.dir, '../..');
-
-/** A tree with the files that the generators read from a real workspace. */
-async function workspace(): Promise<Tree> {
-  const tree = createTreeWithEmptyWorkspace();
-  for (const file of [
-    'docs/contributing/architecture/primitives.yaml',
-    'oxlint.config.ts',
-    'apps/app/app/index+ssr.tsx',
-    'apps/app/app/_layout+ssg.tsx',
-    'tools/server-rendered-routes.yaml',
-    'apps/app/package.json',
-    'apps/app/vite.config.ts',
-    'apps/api/package.json',
-  ]) {
-    tree.write(file, await readFile(path.join(root, file), 'utf-8'));
-  }
-  tree.write(verificationFile, JSON.stringify({ name: 'acme', flows: {} }));
-  for (const name of [
-    'effect',
-    'react',
-    '@types/react',
-    'react-native-css',
-    'drizzle-orm',
-    'drizzle-kit',
-  ]) {
-    tree.write(`node_modules/${name}/package.json`, JSON.stringify({ version: '1.0.0' }));
-  }
-  return tree;
-}
-
-/**
- * Writes each created or changed source file of the tree into a new folder in
- * `parent`, then runs `check` there. A folder in the repository reads its aliases.
- */
-async function inFolder<T>(
-  tree: Tree,
-  check: (folder: string) => Promise<T> | T,
-  parent = tmpdir(),
-): Promise<T> {
-  await mkdir(parent, { recursive: true });
-  const folder = await mkdtemp(path.join(parent, 'generated-'));
-  try {
-    for (const change of tree.listChanges()) {
-      if (change.type !== 'DELETE' && !change.path.startsWith('node_modules/')) {
-        await mkdir(path.join(folder, path.dirname(change.path)), { recursive: true });
-        await writeFile(path.join(folder, change.path), change.content ?? '');
-      }
-    }
-    return await check(folder);
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
-}
-
-/** Each oxlint diagnostic in the generated source files, as `path rule`, with the real config. */
-function lintFolder(folder: string): Array<string> {
-  const run = Bun.spawnSync([
-    path.join(root, 'node_modules/.bin/oxlint'),
-    '-c',
-    path.join(root, 'oxlint.config.ts'),
-    '--format',
-    'json',
-    path.join(folder, 'packages'),
-    path.join(folder, 'features'),
-    path.join(folder, 'apps'),
-  ]);
-  const result = JSON.parse(run.stdout.toString());
-  return result.diagnostics.map(
-    (item: { code: string; filename: string }) =>
-      `${path.relative(folder, item.filename)} ${item.code}`,
-  );
-}
-
-/**
- * Typechecks one generated package against the real contract code. The
- * package's files are written into a fresh folder under `.data/`, and the
- * `@repo/*` paths reach the repository's packages, so the generated code
- * meets the real helpers. It lists each `error TS` block of the output, so an
- * empty list means the package compiles.
- */
-async function typeErrorsOf(tree: Tree, packageName: string): Promise<Array<string>> {
-  // A fresh checkout has no `.data/` yet.
-  await mkdir(path.join(root, '.data'), { recursive: true });
-  const folder = await mkdtemp(path.join(root, '.data', 'generated-types-'));
-  try {
-    for (const change of tree.listChanges()) {
-      if (change.type !== 'DELETE' && change.path.startsWith(`packages/${packageName}/`)) {
-        await mkdir(path.join(folder, path.dirname(change.path)), { recursive: true });
-        await writeFile(path.join(folder, change.path), change.content ?? '');
-      }
-    }
-    await writeFile(
-      path.join(folder, 'tsconfig.json'),
-      JSON.stringify({
-        extends: path.join(root, 'tsconfig.base.json'),
-        compilerOptions: {
-          noEmit: true,
-          composite: false,
-          emitDeclarationOnly: false,
-          declarationMap: false,
-          jsx: 'react-jsx',
-          lib: ['es2024', 'dom', 'dom.iterable'],
-          paths: {
-            [`@repo/${packageName}/*`]: [path.join(folder, `packages/${packageName}/*`)],
-            '@repo/*': [path.join(root, 'packages/*')],
-          },
-        },
-        include: [`packages/${packageName}/**/*.ts`, `packages/${packageName}/**/*.tsx`],
-        exclude: [`packages/${packageName}/**/*.test.ts`, `packages/${packageName}/**/*.test.tsx`],
-      }),
-    );
-    const run = Bun.spawnSync([
-      path.join(root, 'node_modules/.bin/tsgo'),
-      '-p',
-      path.join(folder, 'tsconfig.json'),
-      // Plain output: colors would split the `error TS` text that this helper reads.
-      '--pretty',
-      'false',
-    ]);
-    return run.stdout
-      .toString()
-      .split(/\n(?=\S)/u)
-      .filter((block) => block.includes('error TS'));
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
-}
+import * as GeneratorTs from '@tools/generators/command/generator.ts';
+import * as FeatureGeneratorTs from '@tools/generators/feature/generator.ts';
+import * as JobGeneratorTs from '@tools/generators/job/generator.ts';
+import * as PackageGeneratorTs from '@tools/generators/package/generator.ts';
+import * as RecordGeneratorTs from '@tools/generators/record/generator.ts';
+import * as Workspace from '@tools/generators/testing/workspace';
 
 test('a package, a command and a feature pass lint, the structure check and the typecheck', async () => {
-  const tree = await workspace();
-  addPackage(tree, {
+  const tree = await Workspace.workspace();
+  PackageGeneratorTs.addPackage(tree, {
     name: 'billing',
     sections: 'contract,commands,repo,jobs,runtime,ui,testing',
     record: 'invoice',
     group: 'org',
   });
-  addCommand(tree, {
+  GeneratorTs.addCommand(tree, {
     package: 'billing',
     name: 'archive-invoice',
     record: 'invoice',
     waits: 'server',
     access: 'group',
   });
-  addCommand(tree, {
+  GeneratorTs.addCommand(tree, {
     package: 'billing',
     name: 'open-invoice',
     record: 'invoice',
     waits: 'local',
     access: 'organization',
   });
-  addJob(tree, { package: 'billing', name: 'send-invoice' });
-  addFeature(tree, { name: 'billing' });
+  JobGeneratorTs.addJob(tree, { package: 'billing', name: 'send-invoice' });
+  FeatureGeneratorTs.addFeature(tree, { name: 'billing' });
   const contract = tree.read('packages/billing/contract/billing.ts', 'utf-8') ?? '';
   expect(contract).toContain(
-    "export const archiveInvoice = command('billing/archive-invoice', {\n  input: { id: 'string', at: 'now' },\n  waits: 'server',\n  access: 'group',\n  refuses: [],\n});",
+    "export const archiveInvoice = CommandContract.command('billing/archive-invoice', {\n  input: { id: 'string', at: 'now' },\n  waits: 'server',\n  access: 'group',\n  refuses: [],\n});",
   );
   expect(contract).toContain('records: [invoiceRecord],');
   expect(contract).toContain('commands: [archiveInvoice, openInvoice],');
-  expect(contract).toContain("import { command } from '@repo/sync/contract/command';");
+  expect(contract).toContain("import * as CommandContract from '@repo/sync/contract/command';");
+  expect(tree.read('packages/billing/contract/presentation.ts', 'utf-8')).toContain(
+    'export const invoicePresentation = Presentation.presentation(Contract.invoiceRecord,',
+  );
   expect(tree.exists('packages/billing/commands/archive-invoice.server.ts')).toBe(true);
   expect(tree.exists('packages/billing/commands/archive-invoice.ts')).toBe(false);
   expect(tree.exists('packages/billing/commands/open-invoice.ts')).toBe(true);
@@ -186,18 +59,18 @@ test('a package, a command and a feature pass lint, the structure check and the 
     'group:',
   );
   expect(tree.read('packages/billing/commands/open-invoice.ts', 'utf-8')).toContain(
-    'export const openInvoiceLocal = localChange(openInvoice, (draft, input) => {',
+    'export const openInvoiceLocal = CommandContract.localChange(Contract.openInvoice, (draft, input) => {',
   );
   expect(contract).toContain(
     "export const sendInvoiceJob = job('billing/send-invoice', { payload: {} });",
   );
   expect(contract).toContain('jobs: [sendInvoiceJob],');
   expect(tree.read('packages/billing/jobs/send-invoice.ts', 'utf-8')).toContain(
-    'export const sendInvoice = defineJob(sendInvoiceJob, () => Effect.void);',
+    'export const sendInvoice = Jobs.defineJob(Contract.sendInvoiceJob, () => Effect.void);',
   );
   // The runtime files list the package. The sync generator writes each app's list, so no app file changes here.
   expect(tree.read('packages/billing/runtime/client.ts', 'utf-8')).toContain(
-    'export const billingClient = clientPackage(billingContract, [openInvoiceLocal]);',
+    'export const billingClient = Define.clientPackage(Contract.billingContract, [openInvoiceLocal]);',
   );
   // Each package with a contract proves its claims, so check-contract passes on a new package.
   expect(tree.read('packages/billing/runtime/contract-claims.test.ts', 'utf-8')).toContain(
@@ -205,62 +78,132 @@ test('a package, a command and a feature pass lint, the structure check and the 
   );
   const server = tree.read('packages/billing/runtime/server.server.ts', 'utf-8') ?? '';
   expect(server).toContain(
-    'export const billingServer = serverPackage(billingContract, {\n  changes: [archiveInvoiceServer, openInvoiceServer],\n  jobs: [sendInvoice],\n  routes: [],\n  migrate: migrateBilling,\n});',
+    'export const billingServer = ServerPackage.serverPackage(Contract.billingContract, {\n  changes: [archiveInvoiceServer, openInvoiceServer],\n  jobs: [sendInvoice],\n  routes: [],\n  migrate: migrateBilling,\n});',
   );
   expect(tree.listChanges().map((change) => change.path)).not.toContain('apps/api/src/packages.ts');
-  expect(tree.listChanges().map((change) => change.path)).not.toContain('apps/app/lib/packages.ts');
+  expect(tree.listChanges().map((change) => change.path)).not.toContain('apps/web/lib/packages.ts');
   expect(tree.read('packages/billing/repo/schema.ts', 'utf-8')).toContain(
-    "export const invoiceRecords = sqliteTable('invoice', {",
+    'export const InvoiceDbRow = Schema.Struct({',
   );
   expect(tree.exists('packages/billing/repo/invoice.test.ts')).toBe(true);
-  expect(tree.children('packages/billing/repo/migrations')).toEqual(['.gitkeep']);
-  expect(tree.read('apps/app/app/billing.tsx', 'utf-8')).toContain(
-    "import { BillingScreen } from '@features/billing/screens/billing-screen';",
+  expect(tree.children('packages/billing/repo/migrations').toSorted()).toEqual([
+    '.gitkeep',
+    '0001_invoice.sql',
+  ]);
+  expect(tree.read('packages/application/ui/routes.ts', 'utf-8')).toContain(
+    "Billing: Route.make('/billing')",
   );
-  expect(tree.read('apps/app/app/billing.tsx', 'utf-8')).toContain(
-    'export default function BillingRoute() {',
+  const hasNative = existsSync(path.join(Workspace.root, 'apps/native/package.json'));
+  const platforms = hasNative ? (['web', 'native'] as const) : (['web'] as const);
+  for (const platform of platforms) {
+    expect(tree.exists(`apps/${platform}/src/routes.ts`)).toBe(false);
+    const screen = tree.read(`features/billing/${platform}/billing-screen.ts`, 'utf-8');
+    expect(screen).toContain('...BillingModel.billingLogic');
+    expect(screen).toContain('Workspace.collection(h,');
+    expect(screen).toContain("title: 'Billing'");
+    expect(screen).toContain('emptyState(h,');
+    expect(screen).toContain('Workspace.row(h,');
+    expect(screen).toContain('Workspace.detail(h,');
+    expect(screen).toContain('textField(h,');
+    expect(screen).not.toContain('Morning handoff');
+  }
+  expect(tree.read('apps/web/src/app.ts', 'utf-8')).toContain(
+    "import('@features/billing/web/billing-screen')",
+  );
+  // The lazy screen holds its space while its code loads, with no loading text.
+  const webApp = tree.read('apps/web/src/app.ts', 'utf-8') ?? '';
+  expect(webApp).toContain("import { skeleton } from '@repo/design-system/ui/web/skeleton';");
+  expect(webApp).toContain('fallback: () => skeleton(h, { height: 96 })');
+  expect(webApp).not.toContain("'Loading…'");
+  if (hasNative) {
+    expect(tree.read('apps/native/src/app.ts', 'utf-8')).toContain(
+      "import { BillingScreen } from '@features/billing/native/billing-screen'",
+    );
+  }
+  for (const app of platforms) {
+    expect(
+      JSON.parse(tree.read(`apps/${app}/package.json`, 'utf-8') ?? '{}').dependencies,
+    ).toMatchObject({ '@features/billing': 'workspace:*' });
+  }
+  expect(tree.read('features/billing/gate.ts', 'utf-8')).toContain(
+    'router.push(Routes.WebRoute.Billing())',
   );
   expect(
-    JSON.parse(tree.read('apps/app/package.json', 'utf-8') ?? '{}').dependencies,
-  ).toMatchObject({ '@features/billing': 'workspace:*' });
+    JSON.parse(tree.read('features/billing/package.json', 'utf-8') ?? '{}').dependencies,
+  ).toHaveProperty('@repo/application', 'workspace:*');
   expect(tree.read('features/billing/journeys/billing-open.journey.ts', 'utf-8')).toContain(
-    "open('/billing'),",
+    "Steps.tap(Steps.link('Billing')),",
   );
   expect(tree.exists('features/billing/journeys/billing-open.pw.ts')).toBe(false);
   expect(tree.read('oxlint.config.ts', 'utf-8')).toContain(
-    "'/billing': { gate: 'features/billing/gate.ts', routes: 'apps/app/app/billing.tsx' }",
+    hasNative
+      ? "'/billing': { gate: 'features/billing/gate.ts', routes: ['apps/native/src/app.ts', 'apps/web/src/app.ts'], constructors: ['Routes.WebRoute.Billing'] }"
+      : "'/billing': { gate: 'features/billing/gate.ts', routes: ['apps/web/src/app.ts'], constructors: ['Routes.WebRoute.Billing'] }",
   );
   const registry = tree.read('docs/contributing/architecture/primitives.yaml', 'utf-8') ?? '';
   expect(registry).toContain('  - id: billing\n');
   expect(registry).toContain('  - id: billing-feature\n');
-  await inFolder(tree, (folder) => {
-    expect(lintFolder(folder)).toEqual([]);
+  await Workspace.inFolder(tree, (folder) => {
+    expect(Workspace.lintFolder(folder)).toEqual([]);
     expect(checkStructure(folder)).toEqual([]);
-    expect(checkJourneys(folder)).toEqual([]);
+    expect(CheckJourneys.checkJourneys(folder)).toEqual([]);
+    expect(CheckDesignContext.checkDesignContext(folder)).toEqual([]);
   });
-  expect(await typeErrorsOf(tree, 'billing')).toEqual([]);
+  expect(await Workspace.typeErrorsOf(tree, 'billing')).toEqual([]);
+  expect(await Workspace.typeErrorsOf(tree, 'billing', 'features')).toEqual([]);
+  if (hasNative) {
+    await Workspace.inFolder(
+      tree,
+      async (folder) => {
+        await symlink(path.join(Workspace.root, 'node_modules'), path.join(folder, 'node_modules'));
+        await symlink(
+          path.join(Workspace.root, 'packages/design-system'),
+          path.join(folder, 'packages/design-system'),
+        );
+        await symlink(
+          path.join(Workspace.root, 'packages/sync'),
+          path.join(folder, 'packages/sync'),
+        );
+        // Vite resolves feature imports and the real platform dependencies from this temporary workspace.
+        const run = Bun.spawnSync(
+          [
+            path.join(Workspace.root, 'node_modules/.bin/vitest'),
+            'run',
+            '--config',
+            path.join(folder, 'features/billing/vitest.config.ts'),
+          ],
+          { cwd: Workspace.root },
+        );
+        expect({
+          code: run.exitCode,
+          output: run.stdout.toString() + run.stderr.toString(),
+        }).toMatchObject({ code: 0 });
+      },
+      path.join(Workspace.root, '.data'),
+    );
+  }
 }, 120_000);
 
 test('a package needs contract/ or types/, and names only known sections', () => {
-  expect(parseSections('ui,types')).toEqual(['types', 'ui']);
-  expect(parseSections('contract,commands')).toEqual(['contract', 'commands']);
-  expect(() => parseSections('ui')).toThrow(
+  expect(PackageGeneratorTs.parseSections('ui,types')).toEqual(['types', 'ui']);
+  expect(PackageGeneratorTs.parseSections('contract,commands')).toEqual(['contract', 'commands']);
+  expect(() => PackageGeneratorTs.parseSections('ui')).toThrow(
     'A package needs `contract/` or `types/`: the section that says what it offers.',
   );
-  expect(() => parseSections('types,lib')).toThrow('Unknown sections: lib.');
+  expect(() => PackageGeneratorTs.parseSections('types,lib')).toThrow('Unknown sections: lib.');
 });
 
 test('a command needs its record in the contract, and a name that is taken fails', async () => {
-  const tree = await workspace();
-  addPackage(tree, {
+  const tree = await Workspace.workspace();
+  PackageGeneratorTs.addPackage(tree, {
     name: 'billing',
     sections: 'contract,commands',
     record: 'invoice',
     group: 'org',
   });
-  addPackage(tree, { name: 'drafts', sections: 'contract,commands' });
+  PackageGeneratorTs.addPackage(tree, { name: 'drafts', sections: 'contract,commands' });
   expect(() =>
-    addCommand(tree, {
+    GeneratorTs.addCommand(tree, {
       package: 'drafts',
       name: 'pay',
       record: 'invoice',
@@ -268,7 +211,7 @@ test('a command needs its record in the contract, and a name that is taken fails
       access: 'organization',
     }),
   ).toThrow('packages/drafts/contract/drafts.ts does not declare `invoiceRecord`.');
-  addCommand(tree, {
+  GeneratorTs.addCommand(tree, {
     package: 'billing',
     name: 'pay',
     record: 'invoice',
@@ -276,7 +219,7 @@ test('a command needs its record in the contract, and a name that is taken fails
     access: 'organization',
   });
   expect(() =>
-    addCommand(tree, {
+    GeneratorTs.addCommand(tree, {
       package: 'billing',
       name: 'pay',
       record: 'invoice',
@@ -284,20 +227,20 @@ test('a command needs its record in the contract, and a name that is taken fails
       access: 'organization',
     }),
   ).toThrow('packages/billing/contract/billing.ts already declares `pay`.');
-  expect(() => addPackage(tree, { name: 'billing', sections: 'types' })).toThrow(
+  expect(() => PackageGeneratorTs.addPackage(tree, { name: 'billing', sections: 'types' })).toThrow(
     'packages/billing already exists.',
   );
-  expect(() => addFeature(tree, { name: 'studio' })).toThrow(
-    'already has the primitive `studio-feature`',
+  expect(() => FeatureGeneratorTs.addFeature(tree, { name: 'home' })).toThrow(
+    'route Home already exists',
   );
 });
 
 test('each package with a contract gets a test that proves its claims, so check-contract passes', async () => {
-  const tree = await workspace();
+  const tree = await Workspace.workspace();
   // Neither package asks for `runtime/`, and each one still gets a client half and a proof.
-  addPackage(tree, { name: 'demo-pad', sections: 'contract,commands' });
-  addPackage(tree, { name: 'drafts', sections: 'contract' });
-  addPackage(tree, { name: 'email', sections: 'types' });
+  PackageGeneratorTs.addPackage(tree, { name: 'demo-pad', sections: 'contract,commands' });
+  PackageGeneratorTs.addPackage(tree, { name: 'drafts', sections: 'contract' });
+  PackageGeneratorTs.addPackage(tree, { name: 'email', sections: 'types' });
   for (const [name, client] of [
     ['demo-pad', 'demoPadClient'],
     ['drafts', 'draftsClient'],
@@ -306,66 +249,137 @@ test('each package with a contract gets a test that proves its claims, so check-
     const proof = tree.read(`packages/${name}/runtime/contract-claims.test.ts`, 'utf-8') ?? '';
     expect(proof).toContain(`import { ${client} } from '@repo/${name}/runtime/client';`);
     expect(proof).toContain(`proveClaims(${client})`);
+    // The proof imports `@repo/sync/testing`, so the spec config references sync's.
+    const spec = JSON.parse(tree.read(`packages/${name}/tsconfig.spec.json`, 'utf-8') ?? '{}');
+    expect(spec.references).toContainEqual({ path: '../sync/tsconfig.spec.json' });
   }
   expect(tree.exists('packages/email/runtime')).toBe(false);
-  const findings = await inFolder(
+  const findings = await Workspace.inFolder(
     tree,
-    (folder) => checkContract(folder, { engineRoot: root, baseCommit: null }),
-    path.join(root, '.data'),
+    (folder) =>
+      CheckContract.checkContract(folder, { engineRoot: Workspace.root, baseCommit: null }),
+    path.join(Workspace.root, '.data'),
   );
   expect(findings.map((finding) => finding.id)).not.toContain('check-contract/claims-not-proven');
 });
 
 test('a package owns no record until --record names one, and repo/ needs runtime/ and a record', async () => {
-  const tree = await workspace();
-  addPackage(tree, { name: 'email', sections: 'types,service,testing' });
+  const tree = await Workspace.workspace();
+  PackageGeneratorTs.addPackage(tree, { name: 'email', sections: 'types,service,testing' });
   expect(tree.children('packages/email/types')).toEqual(['.gitkeep']);
   expect(tree.children('packages/email/service')).toEqual(['.gitkeep']);
   expect(tree.exists('packages/email/repo')).toBe(false);
   expect(tree.exists('packages/email/contract')).toBe(false);
   expect(() =>
-    addPackage(tree, { name: 'ledger', sections: 'contract,repo', record: 'entry', group: 'org' }),
+    PackageGeneratorTs.addPackage(tree, {
+      name: 'ledger',
+      sections: 'contract,repo',
+      record: 'entry',
+      group: 'org',
+    }),
   ).toThrow('A package with `repo/` needs `runtime/`.');
-  expect(() => addPackage(tree, { name: 'ledger', sections: 'contract', record: 'entry' })).toThrow(
-    'A record needs its sync group.',
-  );
-  expect(() => addPackage(tree, { name: 'ledger', sections: 'contract,repo,runtime' })).toThrow(
-    'Name the first one with `--record=<name>`.',
-  );
-  expect(() => addPackage(tree, { name: 'ledger', sections: 'types,commands' })).toThrow(
-    'A package with `commands/` needs `contract/`',
-  );
   expect(() =>
-    addPackage(tree, { name: 'ledger', sections: 'types', record: 'entry', group: 'org' }),
+    PackageGeneratorTs.addPackage(tree, { name: 'ledger', sections: 'contract', record: 'entry' }),
+  ).toThrow('A record needs its sync group.');
+  expect(() =>
+    PackageGeneratorTs.addPackage(tree, { name: 'ledger', sections: 'contract,repo,runtime' }),
+  ).toThrow('Name the first one with `--record=<name>`.');
+  expect(() =>
+    PackageGeneratorTs.addPackage(tree, { name: 'ledger', sections: 'types,commands' }),
+  ).toThrow('A package with `commands/` needs `contract/`');
+  expect(() =>
+    PackageGeneratorTs.addPackage(tree, {
+      name: 'ledger',
+      sections: 'types',
+      record: 'entry',
+      group: 'org',
+    }),
   ).toThrow('A record is declared in `contract/`.');
-  await inFolder(tree, (folder) => expect(checkStructure(folder)).toEqual([]));
+  await Workspace.inFolder(tree, (folder) => expect(checkStructure(folder)).toEqual([]));
 });
 
-test('a record gets a table only in a package with repo/, and only drizzle-kit writes migrations', async () => {
-  const tree = await workspace();
-  addPackage(tree, {
+test('a record gets a table and SQL migration only in a package with repo/', async () => {
+  const tree = await Workspace.workspace();
+  PackageGeneratorTs.addPackage(tree, {
     name: 'ledger',
     sections: 'contract,repo,runtime',
     record: 'entry',
     group: 'org',
   });
-  addPackage(tree, { name: 'drafts', sections: 'contract' });
-  recordGenerator(tree, { package: 'ledger', name: 'account', group: 'org' });
-  recordGenerator(tree, { package: 'drafts', name: 'draft', group: 'org' });
+  PackageGeneratorTs.addPackage(tree, { name: 'drafts', sections: 'contract' });
+  RecordGeneratorTs.recordGenerator(tree, { package: 'ledger', name: 'account', group: 'org' });
+  RecordGeneratorTs.recordGenerator(tree, { package: 'drafts', name: 'draft', group: 'org' });
   expect(tree.read('packages/ledger/repo/schema.ts', 'utf-8')).toContain(
-    "export const accountRecords = sqliteTable('account', {",
+    'export const AccountDbRow = Schema.Struct({',
   );
   expect(tree.exists('packages/ledger/repo/account.ts')).toBe(true);
+  expect(tree.exists('packages/ledger/repo/migrations/0001_entry.sql')).toBe(true);
+  expect(tree.exists('packages/ledger/repo/migrations/0002_account.sql')).toBe(true);
   expect(tree.exists('packages/drafts/repo')).toBe(false);
-  expect(await typeErrorsOf(tree, 'ledger')).toEqual([]);
-  await inFolder(tree, async (folder) => {
-    expect(lintFolder(folder)).toEqual([]);
+  expect(await Workspace.typeErrorsOf(tree, 'ledger')).toEqual([]);
+  await Workspace.inFolder(tree, (folder) => {
+    expect(Workspace.lintFolder(folder)).toEqual([]);
     expect(checkStructure(folder)).toEqual([]);
-    await symlink(path.join(root, 'node_modules'), path.join(folder, 'node_modules'));
-    const problems = checkDb(folder);
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toEndWith(
-      'Run `mise exec -- bun nx run @repo/ledger:db-generate`, and commit the migration.',
-    );
+    expect(CheckDb.checkDb(folder)).toEqual([]);
   });
 }, 120_000);
+
+test('feature route keys and URLs cannot collide or partially mutate the workspace', async () => {
+  for (const name of ['home', 'not-found']) {
+    const tree = await Workspace.workspace();
+    const before = tree.listChanges();
+    expect(() => FeatureGeneratorTs.addFeature(tree, { name })).toThrow('already exists');
+    expect(tree.listChanges()).toEqual(before);
+  }
+  const tree = await Workspace.workspace();
+  const file = 'packages/application/ui/routes.ts';
+  tree.write(
+    file,
+    (tree.read(file, 'utf-8') ?? '').replace(
+      'Route.union({',
+      "Route.union({\n  ExistingBilling: Route.make('/billing'),",
+    ),
+  );
+  const before = tree.listChanges();
+  expect(() => FeatureGeneratorTs.addFeature(tree, { name: 'billing' })).toThrow(
+    'route /billing already exists',
+  );
+  expect(tree.listChanges()).toEqual(before);
+});
+
+test('a second feature appends a reachable destination to each host without replacing the first', async () => {
+  const tree = await Workspace.workspace();
+  FeatureGeneratorTs.addFeature(tree, { name: 'site-visits' });
+  FeatureGeneratorTs.addFeature(tree, { name: 'invoices' });
+  const platforms = existsSync(path.join(Workspace.root, 'apps/native/package.json'))
+    ? (['web', 'native'] as const)
+    : (['web'] as const);
+  for (const platform of platforms) {
+    const app = tree.read(`apps/${platform}/src/app.ts`, 'utf-8') ?? '';
+    const first = "label: 'Site visits', href: Routes.WebRoute.SiteVisits.href()";
+    const second = "label: 'Invoices', href: Routes.WebRoute.Invoices.href()";
+    expect(app.split(first)).toHaveLength(2);
+    expect(app.split(second)).toHaveLength(2);
+    expect(app.indexOf(second)).toBeGreaterThan(app.indexOf(first));
+    expect(app).toContain('SiteVisits: () => SiteVisitsScreen(');
+    expect(app).toContain('Invoices: () => InvoicesScreen(');
+    expect(app).not.toContain('records: [{');
+  }
+  expect(tree.read('apps/web/src/app.ts', 'utf-8')?.split('import { skeleton }')).toHaveLength(2);
+  expect(await Workspace.typeErrorsOf(tree, 'site-visits', 'features')).toEqual([]);
+}, 60_000);
+
+test('an app without the shared destinations array still gets its route and keeps its own navigation', async () => {
+  const tree = await Workspace.workspace();
+  const file = 'apps/web/src/app.ts';
+  const legacy = (tree.read(file, 'utf-8') ?? '').replaceAll('destinations', 'customNavigation');
+  tree.write(file, legacy);
+  FeatureGeneratorTs.addFeature(tree, { name: 'site-visits' });
+  const app = tree.read(file, 'utf-8') ?? '';
+  expect(app).toContain('SiteVisits: () => SiteVisitsScreen(');
+  expect(app).not.toContain('Routes.WebRoute.SiteVisits.href()');
+  expect(app).toContain('const customNavigation');
+  expect(tree.read('features/site-visits/journeys/site-visits-open.journey.ts', 'utf-8')).toContain(
+    "Steps.open('/site-visits'),",
+  );
+});

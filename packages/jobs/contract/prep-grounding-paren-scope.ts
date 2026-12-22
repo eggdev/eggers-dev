@@ -97,8 +97,8 @@ export function collapseMetricFreeParens<TOcc>(
   occsList: ReadonlyArray<ReadonlyArray<TOcc>>,
   inParen: ReadonlyArray<boolean>,
   parenHasMetric: ReadonlyArray<boolean>,
-): Array<CollapsedParenClause<TOcc>> {
-  const out: Array<CollapsedParenClause<TOcc>> = [];
+): CollapsedParenClause<TOcc>[] {
+  const out: CollapsedParenClause<TOcc>[] = [];
   for (let p = 0; p < clauses.length; p += 1) {
     const isParen = inParen[p] ?? false;
     const hasMetric = parenHasMetric[p] ?? false;

@@ -21,7 +21,7 @@ export type Board = {
 };
 
 /** The name of each provider, as the screen shows it. */
-export const providerNames: Record<Provider, string> = {
+export const providerNames: globalThis.Record<Provider, string> = {
   greenhouse: 'Greenhouse',
   lever: 'Lever',
   ashby: 'Ashby',
@@ -38,7 +38,7 @@ export function isPostingId(id: string): boolean {
   return id !== '.' && id !== '..' && /^[A-Za-z0-9._-]{1,100}$/u.test(id);
 }
 
-const hosts: Record<string, { readonly provider: Provider; readonly eu: boolean }> = {
+const hosts: globalThis.Record<string, { readonly provider: Provider; readonly eu: boolean }> = {
   'boards.greenhouse.io': { provider: 'greenhouse', eu: false },
   'job-boards.greenhouse.io': { provider: 'greenhouse', eu: false },
   'jobs.lever.co': { provider: 'lever', eu: false },
@@ -108,19 +108,15 @@ export function boardOf(link: string): Board | undefined {
   return { ...known, name, postingId };
 }
 
+const boardUrls: Readonly<globalThis.Record<Board['provider'], (board: Board) => string>> = {
+  greenhouse: (board) => `https://job-boards.greenhouse.io/${board.name}`,
+  lever: (board) => `https://${board.eu ? 'jobs.eu.lever.co' : 'jobs.lever.co'}/${board.name}`,
+  ashby: (board) => `https://jobs.ashbyhq.com/${board.name}`,
+};
+
 /** The link of a board as the studio stores it: the board page itself, over https. */
 export function boardUrlOf(board: Board): string {
-  switch (board.provider) {
-    case 'greenhouse': {
-      return `https://job-boards.greenhouse.io/${board.name}`;
-    }
-    case 'lever': {
-      return `https://${board.eu ? 'jobs.eu.lever.co' : 'jobs.lever.co'}/${board.name}`;
-    }
-    case 'ashby': {
-      return `https://jobs.ashbyhq.com/${board.name}`;
-    }
-  }
+  return boardUrls[board.provider](board);
 }
 
 /** The provider link that lets Jobs read one posting, including on employer-hosted careers sites. */
@@ -144,7 +140,7 @@ export function boardLinkProblem(link: string): string | undefined {
 }
 
 /** The sentence of each problem of a read, for the screen. */
-export const problemSentences: Record<Exclude<ReadProblem, ''>, string> = {
+export const problemSentences: globalThis.Record<Exclude<ReadProblem, ''>, string> = {
   'no-answer': 'The job board did not answer.',
   gone: 'The job board link no longer exists.',
   unreadable: 'The job board sent something this studio cannot read.',

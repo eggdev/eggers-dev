@@ -1,52 +1,22 @@
-import {
-  addClauseToIndex,
-  bestOverlapOf,
-  computeMetricLabelTails,
-  hasInlineMetricLabel,
-  isSmuggledFrom,
-  keyOf,
-  makeIndex,
-  negatedCopulaBoundSpans,
-  projOf,
-} from '@repo/jobs/contract/prep-grounding-dir-index';
+import * as PrepGroundingDirIndex from '@repo/jobs/contract/prep-grounding-dir-index';
 import type { Dir, DirIndex, UnmatchedMap } from '@repo/jobs/contract/prep-grounding-dir-index';
-import {
-  addTokens,
-  classifyCues,
-  classifyNeutralSeg,
-  cuesInSegment,
-  decreaseDirRe,
-  dirCoordBreakRe,
-  dirCoordDelimRe,
-  increaseDirRe,
-  isCoordActionLead,
-  isZeroProjConflict,
-  leadOrNorRe,
-  makeNeutralState,
-  metricClauseSplitGlobalRe,
-  negStripRe,
-  neutralLookupOf,
-  nonActionLeadRe,
-  orNorSplitRe,
-  orNorTestRe,
-  recordNeutral,
-  rejoinBoundSoParts,
-} from '@repo/jobs/contract/prep-grounding-dir-lex';
+import * as PrepGroundingDirLex from '@repo/jobs/contract/prep-grounding-dir-lex';
 import type {
   DirClause,
   DirCue,
   NeutralLookup,
   NeutralState,
 } from '@repo/jobs/contract/prep-grounding-dir-lex';
-import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
-import { stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
+import * as PrepGroundingParen from '@repo/jobs/contract/prep-grounding-paren';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 
 /** Linear-time clause-scoped directional metric grounding with coordinated-object inheritance. */
 
 type TokFn = (text: string) => ReadonlyArray<string>;
 type DirState = { dir: Dir; neg: boolean };
-type ClauseCtx = { tokenize: TokFn; out: Array<DirClause>; neutrals?: NeutralState };
-const nKeyOf = (f: string | undefined, s: ReadonlySet<string>) => (f ? `${f}\0${keyOf(s)}` : '');
+type ClauseCtx = { tokenize: TokFn; out: DirClause[]; neutrals?: NeutralState | undefined };
+const nKeyOf = (f: string | undefined, s: ReadonlySet<string>) =>
+  f ? `${f}\0${PrepGroundingDirIndex.keyOf(s)}` : '';
 const isNeutralExempt = (c: DirClause, p: ReadonlyArray<string>, i: DirIndex, d: DirIndex) =>
   Boolean(c.firstTok) &&
   !c.isNonAction &&
@@ -55,7 +25,8 @@ const isNeutralExempt = (c: DirClause, p: ReadonlyArray<string>, i: DirIndex, d:
   !d.byToken.has(c.firstTok ?? '');
 
 function emitMixedCues(seg: string, cues: ReadonlyArray<DirCue>, ctx: ClauseCtx): void {
-  const toks = (s: string, neg?: boolean) => ctx.tokenize(neg ? s.replaceAll(negStripRe, ' ') : s);
+  const toks = (s: string, neg?: boolean) =>
+    ctx.tokenize(neg ? s.replaceAll(PrepGroundingDirLex.negStripRe, ' ') : s);
   const afterList = cues.map((c, i) =>
     toks(seg.slice(c.end, cues[i + 1]?.start ?? seg.length), c.neg),
   );
@@ -81,11 +52,12 @@ function emitHomogCues(
 ): boolean {
   const dir: Dir = hasInc ? 'increase' : 'decrease';
   const negProp = hasNeg ? { neg: true } : {};
-  const toks = (s: string) => ctx.tokenize(hasNeg ? s.replaceAll(negStripRe, ' ') : s);
+  const toks = (s: string) =>
+    ctx.tokenize(hasNeg ? s.replaceAll(PrepGroundingDirLex.negStripRe, ' ') : s);
   const single = cues.length === 1 ? cues[0] : undefined;
   const tail = single ? seg.slice(single.end) : '';
-  if (single && orNorTestRe.test(tail)) {
-    const [firstObj = '', ...restObjs] = tail.split(orNorSplitRe);
+  if (single && PrepGroundingDirLex.orNorTestRe.test(tail)) {
+    const [firstObj = '', ...restObjs] = tail.split(PrepGroundingDirLex.orNorSplitRe);
     ctx.out.push({
       dir,
       ...negProp,
@@ -93,20 +65,20 @@ function emitHomogCues(
     });
     let endedInNeutral = false;
     for (const obj of restObjs) {
-      if (dirCoordBreakRe.test(obj)) {
+      if (PrepGroundingDirLex.dirCoordBreakRe.test(obj)) {
         return true;
       }
       const objToks = toks(obj);
       const targets = new Set(objToks);
       if (targets.size > 0) {
-        const isAction = isCoordActionLead(obj);
+        const isAction = PrepGroundingDirLex.isCoordActionLead(obj);
         ctx.out.push({
           dir,
           ...negProp,
           targets,
           inherited: true,
           firstTok: objToks[0],
-          isNonAction: nonActionLeadRe.test(obj),
+          isNonAction: PrepGroundingDirLex.nonActionLeadRe.test(obj),
           isAction,
         });
         endedInNeutral = isAction;
@@ -114,7 +86,9 @@ function emitHomogCues(
     }
     return endedInNeutral;
   }
-  const stripped = seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ');
+  const stripped = seg
+    .replaceAll(PrepGroundingDirLex.increaseDirRe, ' ')
+    .replaceAll(PrepGroundingDirLex.decreaseDirRe, ' ');
   ctx.out.push({ dir, ...negProp, targets: new Set(toks(stripped)) });
   return false;
 }
@@ -126,11 +100,11 @@ function recordNoCueSeg(
   ctx: ClauseCtx,
   isLabel: boolean,
 ): { lastDir: DirState | undefined; inNeutral: boolean } {
-  const body = seg.replace(leadOrNorRe, '');
-  if (lastDir !== undefined && !dirCoordBreakRe.test(body)) {
+  const body = seg.replace(PrepGroundingDirLex.leadOrNorRe, '');
+  if (lastDir !== undefined && !PrepGroundingDirLex.dirCoordBreakRe.test(body)) {
     const toks = ctx.tokenize(body);
     const targets = new Set(toks);
-    const isAction = !isLabel && isCoordActionLead(body);
+    const isAction = !isLabel && PrepGroundingDirLex.isCoordActionLead(body);
     if (targets.size > 0) {
       ctx.out.push({
         dir: lastDir.dir,
@@ -138,7 +112,7 @@ function recordNoCueSeg(
         targets,
         inherited: true,
         firstTok: toks[0],
-        isNonAction: isLabel || nonActionLeadRe.test(body),
+        isNonAction: isLabel || PrepGroundingDirLex.nonActionLeadRe.test(body),
         isAction,
       });
     }
@@ -147,17 +121,17 @@ function recordNoCueSeg(
   if (body.trim() === '') {
     return { lastDir, inNeutral: coordNeutral };
   }
-  const neutral = isLabel ? undefined : classifyNeutralSeg(body, coordNeutral);
+  const neutral = isLabel ? undefined : PrepGroundingDirLex.classifyNeutralSeg(body, coordNeutral);
   if (!neutral) {
     if (ctx.neutrals) {
-      addTokens(ctx.neutrals.otherSourceTokens, ctx.tokenize(body));
+      PrepGroundingDirLex.addTokens(ctx.neutrals.otherSourceTokens, ctx.tokenize(body));
     }
     return { lastDir: undefined, inNeutral: false };
   }
   const toks = ctx.tokenize(neutral.normSeg);
   const targets = new Set(toks);
   if (toks[0] && targets.size > 0 && ctx.neutrals) {
-    recordNeutral(
+    PrepGroundingDirLex.recordNeutral(
       neutral.isNegNeutral ? ctx.neutrals.negNeutralKeys : ctx.neutrals.neutralKeys,
       neutral.isNegNeutral ? ctx.neutrals.negNeutralTargets : ctx.neutrals.neutralTargets,
       ctx.neutrals.otherSourceTokens,
@@ -191,19 +165,22 @@ function dirClausesOf(
   tokenize: TokFn,
   neutrals?: NeutralState,
 ): ReadonlyArray<DirClause> {
-  const out: Array<DirClause> = [];
+  const out: DirClause[] = [];
   const ctx: ClauseCtx = { tokenize, out, neutrals };
   for (const text of texts) {
-    const parts = rejoinBoundSoParts(
-      splitDelimKeepingAdverbialYet(stripListBullets(text), metricClauseSplitGlobalRe),
+    const parts = PrepGroundingDirLex.rejoinBoundSoParts(
+      PrepGroundingParen.splitDelimKeepingAdverbialYet(
+        PrepGroundingRel.stripListBullets(text),
+        PrepGroundingDirLex.metricClauseSplitGlobalRe,
+      ),
     );
-    const labelTails = computeMetricLabelTails(parts);
+    const labelTails = PrepGroundingDirIndex.computeMetricLabelTails(parts);
     let lastDir: DirState | undefined;
     let inNeutral = false;
     for (let p = 0; p < parts.length; p += 2) {
       const seg = parts[p] ?? '';
       const sep = p > 0 ? (parts[p - 1] ?? '').trim() : '';
-      const coordCont = sep !== '' && dirCoordDelimRe.test(sep);
+      const coordCont = sep !== '' && PrepGroundingDirLex.dirCoordDelimRe.test(sep);
       if (sep !== '' && !coordCont) {
         lastDir = undefined;
         inNeutral = false;
@@ -211,9 +188,12 @@ function dirClausesOf(
       const prevNeg = Boolean(
         lastDir?.neg && coordCont && (sep === ',' || sep === 'or' || sep === 'nor'),
       );
-      const rawCues = cuesInSegment(seg);
-      const negSpans = rawCues.length > 0 && /\d/u.test(seg) ? negatedCopulaBoundSpans(seg) : [];
-      const cues = classifyCues(seg, rawCues, negSpans, prevNeg);
+      const rawCues = PrepGroundingDirLex.cuesInSegment(seg);
+      const negSpans =
+        rawCues.length > 0 && /\d/u.test(seg)
+          ? PrepGroundingDirIndex.negatedCopulaBoundSpans(seg)
+          : [];
+      const cues = PrepGroundingDirLex.classifyCues(seg, rawCues, negSpans, prevNeg);
       if (cues.length === 0) {
         if (rawCues.length > 0) {
           lastDir = undefined;
@@ -224,7 +204,7 @@ function dirClausesOf(
             lastDir,
             inNeutral && coordCont,
             ctx,
-            hasInlineMetricLabel(seg) || labelTails[p] === 1,
+            PrepGroundingDirIndex.hasInlineMetricLabel(seg) || labelTails[p] === 1,
           ));
         }
         continue;
@@ -245,17 +225,23 @@ function hasOppConflict(
   cache: UnmatchedMap,
 ): boolean {
   const [same, opp] = dir === 'increase' ? pair : [pair[1], pair[0]];
-  const bestSame = bestOverlapOf(proj, same);
+  const bestSame = PrepGroundingDirIndex.bestOverlapOf(proj, same);
   if (!inh && bestSame === 0) {
     return true;
   }
   if (!opp.hasAny) {
     return false;
   }
-  const bestOpp = bestOverlapOf(proj, opp);
+  const bestOpp = PrepGroundingDirIndex.bestOverlapOf(proj, opp);
   return (
     (inh ? bestOpp > bestSame : bestOpp >= bestSame) ||
-    isSmuggledFrom(proj, same, opp, dir === 'increase' ? 'decrease' : 'increase', cache)
+    PrepGroundingDirIndex.isSmuggledFrom(
+      proj,
+      same,
+      opp,
+      dir === 'increase' ? 'decrease' : 'increase',
+      cache,
+    )
   );
 }
 
@@ -271,10 +257,10 @@ function applyInherited(
   }
   const [inc, dec] = pair;
   const preCache: UnmatchedMap = new Map();
-  const accepted: Array<DirClause> = [];
+  const accepted: DirClause[] = [];
   for (const src of srcs) {
     if (src.isAction) {
-      recordNeutral(
+      PrepGroundingDirLex.recordNeutral(
         neutralKeys,
         neutralTargets,
         otherSourceTokens,
@@ -284,10 +270,10 @@ function applyInherited(
       );
       continue;
     }
-    const proj = projOf(src.targets, inc, dec);
+    const proj = PrepGroundingDirIndex.projOf(src.targets, inc, dec);
     if (proj.length > 0 && hasOppConflict(src.dir, true, proj, pair, preCache)) {
       if (isNeutralExempt(src, proj, inc, dec)) {
-        recordNeutral(
+        PrepGroundingDirLex.recordNeutral(
           neutralKeys,
           neutralTargets,
           otherSourceTokens,
@@ -306,22 +292,25 @@ function applyInherited(
       idx.freqCache.clear();
     }
     for (const src of accepted) {
-      addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
+      PrepGroundingDirIndex.addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
     }
   }
 }
 
 function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
-  const pos: IndexPair = [makeIndex(), makeIndex()];
-  const neg: IndexPair = [makeIndex(), makeIndex()];
-  const neutrals = makeNeutralState();
-  const [posInh, negInh]: [Array<DirClause>, Array<DirClause>] = [[], []];
+  const pos: IndexPair = [PrepGroundingDirIndex.makeIndex(), PrepGroundingDirIndex.makeIndex()];
+  const neg: IndexPair = [PrepGroundingDirIndex.makeIndex(), PrepGroundingDirIndex.makeIndex()];
+  const neutrals = PrepGroundingDirLex.makeNeutralState();
+  const [posInh, negInh]: [DirClause[], DirClause[]] = [[], []];
   for (const src of dirClausesOf(sources, tokenize, neutrals)) {
     if (src.inherited) {
       (src.neg ? negInh : posInh).push(src);
     } else {
       const pair = src.neg ? neg : pos;
-      addClauseToIndex(src.dir === 'increase' ? pair[0] : pair[1], src.targets);
+      PrepGroundingDirIndex.addClauseToIndex(
+        src.dir === 'increase' ? pair[0] : pair[1],
+        src.targets,
+      );
     }
   }
   applyInherited(
@@ -350,9 +339,9 @@ function isCandConflict(
 ): boolean {
   const [inc, dec] = pair;
   const same = cand.dir === 'increase' ? inc : dec;
-  const proj = cand.targets.size === 0 ? [] : projOf(cand.targets, inc, dec);
+  const proj = cand.targets.size === 0 ? [] : PrepGroundingDirIndex.projOf(cand.targets, inc, dec);
   if (proj.length === 0) {
-    return isZeroProjConflict(cand, same.hasAny, lookup);
+    return PrepGroundingDirLex.isZeroProjConflict(cand, same.hasAny, lookup);
   }
   if (
     cand.inherited &&
@@ -383,8 +372,8 @@ export function hasDirectionConflict(
     return false;
   }
   const { pos, neg, neutrals } = indexSourceClauses(sources, tokenize);
-  const posLookup = neutralLookupOf(neutrals, false);
-  const negLookup = neutralLookupOf(neutrals, true);
+  const posLookup = PrepGroundingDirLex.neutralLookupOf(neutrals, false);
+  const negLookup = PrepGroundingDirLex.neutralLookupOf(neutrals, true);
   const [posCache, negCache, checked] = [new Map(), new Map(), new Set<string>()];
   return candClauses.some((c) =>
     isCandConflict(

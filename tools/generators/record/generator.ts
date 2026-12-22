@@ -2,13 +2,9 @@ import path from 'node:path';
 
 import type { Tree } from '@nx/devkit';
 import { generateFiles, logger, names } from '@nx/devkit';
-import {
-  addToArray,
-  declaresConstant,
-  insertBeforeContract,
-  mergeNamedImport,
-} from '@tools/generators/shared/registry.ts';
-import { addDependencies, afterWrite } from '@tools/generators/shared/workspace.ts';
+import * as RegistryTs from '@tools/generators/shared/registry.ts';
+import * as WorkspaceTs from '@tools/generators/shared/workspace.ts';
+import { Option } from 'effect';
 
 export type RecordOptions = {
   readonly package: string;
@@ -41,7 +37,10 @@ export function parseGroup(group: string): GroupChoice {
       `--group=${group} is not a group. Use \`org\`, \`user\`, or \`<kind>:<field>\` such as \`space:spaceId\`.`,
     );
   }
-  return { kind: match[1], field: match[2] };
+  return {
+    kind: Option.getOrThrow(Option.fromUndefinedOr(match[1])),
+    field: Option.getOrThrow(Option.fromUndefinedOr(match[2])),
+  };
 }
 
 /** The values that write the group of a record: its reference, the name to import, and its note. */
@@ -50,9 +49,8 @@ function groupValues(choice: GroupChoice) {
     return {
       groupField: '',
       groupKind: 'org',
-      groupRef: 'organizationGroup.ofScope',
-      groupImport: 'organizationGroup',
-      groupModule: '@repo/sync/contract/engine-groups',
+      groupRef: 'EngineGroups.organizationGroup.ofScope',
+      groupImportLine: "import * as EngineGroups from '@repo/sync/contract/engine-groups';",
       groupNote: 'Every actor in the organization gets them.',
     };
   }
@@ -60,18 +58,16 @@ function groupValues(choice: GroupChoice) {
     return {
       groupField: choice.field,
       groupKind: 'user',
-      groupRef: `userGroup.by('${choice.field}')`,
-      groupImport: 'userGroup',
-      groupModule: '@repo/sync/contract/engine-groups',
+      groupRef: `EngineGroups.userGroup.by('${choice.field}')`,
+      groupImportLine: "import * as EngineGroups from '@repo/sync/contract/engine-groups';",
       groupNote: `Only the user in \`${choice.field}\` gets each one.`,
     };
   }
   return {
     groupField: choice.field,
     groupKind: choice.kind,
-    groupRef: `defineGroup('${choice.kind}').by('${choice.field}')`,
-    groupImport: 'defineGroup',
-    groupModule: '@repo/sync/contract/groups',
+    groupRef: `Groups.defineGroup('${choice.kind}').by('${choice.field}')`,
+    groupImportLine: "import * as Groups from '@repo/sync/contract/groups';",
     groupNote: `Only actors who load the \`${choice.kind}\` group in \`${choice.field}\` get each one. Use the group of the package that owns \`${choice.kind}\` groups if it exports one.`,
   };
 }
@@ -87,7 +83,7 @@ function chosenGroup(options: RecordOptions): GroupChoice {
   return parseGroup(options.group);
 }
 
-const tableImports = "import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';\n";
+const tableImports = "import { Schema } from 'effect';\n";
 
 /** The declaration of a record in the contract: the record, and its type. */
 function recordDeclaration(
@@ -106,7 +102,7 @@ function recordDeclaration(
     ` * ${className} records in the object pool. Screens read them through the sync`,
     ` * hooks in \`@repo/sync/ui/\`. ${values.groupNote}`,
     ' */',
-    `export const ${property}Record = record('${className}', {`,
+    `export const ${property}Record = SyncRecord.record('${className}', {`,
     `  fields: { ${fields} },`,
     `  groups: [${values.groupRef}],`,
     '});',
@@ -115,10 +111,9 @@ function recordDeclaration(
 }
 
 /**
- * Writes the table of a record in `repo/schema.ts`, and the mapping between a
- * row and the public record with its round-trip test. The schema is
- * hand-written, so the table shape never becomes the interface. drizzle-kit
- * writes the migration later, from `db-generate`.
+ * Writes the row schema of a record in `repo/schema.ts`, its numbered SQLite
+ * migration in `repo/migrations/`, and the mapping between a row and the
+ * public record with its round-trip test.
  */
 export function addTable(
   tree: Tree,
@@ -129,35 +124,106 @@ export function addTable(
   const directory = `packages/${packageName}`;
   const name = names(record);
   const values = groupValues(group);
-  const groupColumn = values.groupField
-    ? [
-        `  ${values.groupField}: text('${values.groupField.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)}').notNull(),`,
-      ]
-    : [];
+  const sqlTable = name.fileName.replaceAll('-', '_');
+  const groupColumnName = values.groupField
+    ? values.groupField.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)
+    : null;
   const title = name.fileName.replaceAll('-', ' ');
-  const tableName = `${name.propertyName}Records`;
   const schemaFile = `${directory}/repo/schema.ts`;
   const table = [
     '',
-    `/** The owner records of ${title}. Each one belongs to one organization. */`,
-    `export const ${tableName} = sqliteTable('${name.fileName.replaceAll('-', '_')}', {`,
-    "  id: text('id').primaryKey().notNull(),",
-    "  organizationId: text('organization_id').notNull(),",
-    ...groupColumn,
-    "  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),",
-    "  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),",
+    `/** Raw SQLite row shape for \`${sqlTable}\`. */`,
+    `export const ${name.className}DbRow = Schema.Struct({`,
+    '  id: Schema.String,',
+    '  organization_id: Schema.String,',
+    ...(groupColumnName ? [`  ${groupColumnName}: Schema.String,`] : []),
+    '  created_at: Schema.Number,',
+    '  updated_at: Schema.Number,',
     '});',
     '',
-    `export type ${name.className}Row = typeof ${tableName}.$inferSelect;`,
+    `export type ${name.className}DbRow = typeof ${name.className}DbRow.Type;`,
+    '',
+    `/** The owner records of ${title}. Each one belongs to one organization. */`,
+    `export type ${name.className}Row = {`,
+    '  readonly id: string;',
+    '  readonly organizationId: string;',
+    ...(values.groupField ? [`  readonly ${values.groupField}: string;`] : []),
+    '  readonly createdAt: Date;',
+    '  readonly updatedAt: Date;',
+    '};',
     '',
   ].join('\n');
   tree.write(schemaFile, `${tree.read(schemaFile, 'utf-8') ?? tableImports}${table}`);
+  const migrationsDir = `${directory}/repo/migrations`;
+  const existingSql = tree
+    .children(migrationsDir)
+    .filter((entry) => /^\d{4}_.*\.sql$/u.test(entry)).length;
+  const prefix = String(existingSql + 1).padStart(4, '0');
+  const migrationSql = [
+    `CREATE TABLE IF NOT EXISTS ${sqlTable} (`,
+    '  id TEXT PRIMARY KEY,',
+    '  organization_id TEXT NOT NULL,',
+    ...(groupColumnName ? [`  ${groupColumnName} TEXT NOT NULL,`] : []),
+    '  created_at INTEGER NOT NULL,',
+    '  updated_at INTEGER NOT NULL',
+    ');',
+    '',
+  ].join('\n');
+  tree.write(`${migrationsDir}/${prefix}_${sqlTable}.sql`, migrationSql);
   generateFiles(tree, path.join(import.meta.dirname, 'table'), `${directory}/repo`, {
     ...name,
     ...values,
     packageName,
     title,
   });
+}
+
+/**
+ * Writes or appends a co-located presentation declaration in
+ * `packages/<pkg>/contract/presentation.ts` without altering `contract.json`.
+ */
+function addPresentation(tree: Tree, packageName: string, record: string) {
+  const name = names(record);
+  const title = name.fileName.replaceAll('-', ' ');
+  const presentationFile = `packages/${packageName}/contract/presentation.ts`;
+  const property = `${name.propertyName}Presentation`;
+  const declaration = [
+    `/** Presentation contract for ${title} records. Refine archetype, lead fields, and deleted chrome for this domain. */`,
+    `export const ${property} = Presentation.presentation(Contract.${name.propertyName}Record, {`,
+    "  archetype: 'triage-stream',",
+    "  lead: ['id'],",
+    "  secondary: ['updatedAt'],",
+    '  directEdits: [],',
+    "  chromeDeleted: ['row card borders', 'inline delete buttons'],",
+    '  detailOpensAs: {',
+    "    web: 'side detail pane',",
+    "    native: 'detent form sheet',",
+    '  },',
+    "  specimen: 'sheet-dismissal',",
+    '  chromeBudget: {',
+    '    desktopMaxRatio: 0.25,',
+    '    mobileMaxRatio: 0.2,',
+    '  },',
+    '});',
+  ].join('\n');
+  if (!tree.exists(presentationFile)) {
+    tree.write(
+      presentationFile,
+      [
+        `import * as Contract from '@repo/${packageName}/contract/${packageName}';`,
+        "import * as Presentation from '@repo/sync/contract/presentation';",
+        '',
+        declaration,
+        '',
+      ].join('\n'),
+    );
+    return;
+  }
+  const source = tree.read(presentationFile, 'utf-8') ?? '';
+  if (RegistryTs.declaresConstant(source, property)) {
+    return;
+  }
+  tree.write(presentationFile, `${source.trimEnd()}\n\n${declaration}\n`);
 }
 
 /**
@@ -180,24 +246,25 @@ export function addRecord(tree: Tree, options: RecordOptions): GroupChoice {
   const name = names(options.name);
   const property = `${name.propertyName}Record`;
   const source = tree.read(contractFile, 'utf-8') ?? '';
-  if (declaresConstant(source, property)) {
+  if (RegistryTs.declaresConstant(source, property)) {
     throw new Error(
       `${contractFile} already declares \`${property}\`. Choose another record name.`,
     );
   }
   const group = chosenGroup(options);
   const values = groupValues(group);
-  let next = insertBeforeContract(
+  let next = RegistryTs.insertBeforeContract(
     source,
     recordDeclaration(name.className, name.propertyName, values),
   );
-  next = mergeNamedImport(next, '@repo/sync/contract/record', ['record'], false);
-  next = mergeNamedImport(next, '@repo/sync/contract/record', ['RowOf'], true);
-  next = mergeNamedImport(next, values.groupModule, [values.groupImport], false);
-  next = addToArray(next, { property: 'records' }, property);
+  next = RegistryTs.addImport(next, "import * as SyncRecord from '@repo/sync/contract/record';");
+  next = RegistryTs.mergeNamedImport(next, '@repo/sync/contract/record', ['RowOf'], true);
+  next = RegistryTs.addImport(next, values.groupImportLine);
+  next = RegistryTs.addToArray(next, { property: 'records' }, property);
   tree.write(contractFile, next);
-  addDependencies(tree, directory, { '@repo/sync': 'workspace:*' }, ['../sync']);
-  if (tree.exists(`${directory}/drizzle.config.ts`)) {
+  addPresentation(tree, options.package, options.name);
+  WorkspaceTs.addDependencies(tree, directory, { '@repo/sync': 'workspace:*' }, ['../sync']);
+  if (tree.exists(`${directory}/repo/migrations/.gitkeep`)) {
     addTable(tree, options.package, options.name, group);
   } else {
     logger.info(
@@ -210,5 +277,5 @@ export function addRecord(tree: Tree, options: RecordOptions): GroupChoice {
 /** A record in the contract, and its table when the package has `repo/`. */
 export function recordGenerator(tree: Tree, options: RecordOptions) {
   addRecord(tree, options);
-  return afterWrite(tree, true);
+  return WorkspaceTs.afterWrite(tree, true);
 }

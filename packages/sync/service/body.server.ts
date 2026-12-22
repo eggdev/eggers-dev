@@ -1,4 +1,4 @@
-import { Effect, Stream } from 'effect';
+import { Effect, Result, Stream } from 'effect';
 import type { HttpServerRequest } from 'effect/http';
 
 /** The most bytes of one request body to a route, such as a chat question with its turns. */
@@ -36,7 +36,7 @@ export function boundedText(
       }),
       Effect.result,
       Effect.map((read) => {
-        if (read._tag === 'Success') {
+        if (Result.isSuccess(read)) {
           return text + decoder.decode();
         }
         return read.failure instanceof TooLarge ? 'too-large' : '';

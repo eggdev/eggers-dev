@@ -1,5 +1,5 @@
-import { catalogEntryOf, findTechnologies } from '@repo/bank/contract/technologies';
-import { isGithubSecretPath, isSkippedTreePath } from '@repo/bank/service/github-secret-path';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as GithubSecretPath from '@repo/bank/service/github-secret-path';
 
 /** One regular file entry from the GitHub git tree, pinned to its immutable blob SHA. */
 export type GithubTreeBlob = {
@@ -15,7 +15,7 @@ export type GithubFileExcerpt = {
 
 const maxFetchedFiles = 8;
 
-const langByExt: Readonly<Record<string, string>> = {
+const langByExt: Readonly<globalThis.Record<string, string>> = {
   '.ts': 'TypeScript',
   '.tsx': 'TypeScript',
   '.js': 'JavaScript',
@@ -36,7 +36,7 @@ const langByExt: Readonly<Record<string, string>> = {
   '.sql': 'SQL',
 };
 
-const packageAliases: Readonly<Record<string, string>> = {
+const packageAliases: Readonly<globalThis.Record<string, string>> = {
   react: 'React',
   'react-native': 'React Native',
   next: 'Next.js',
@@ -44,7 +44,6 @@ const packageAliases: Readonly<Record<string, string>> = {
   tailwindcss: 'Tailwind CSS',
   typescript: 'TypeScript',
   effect: 'Effect',
-  'drizzle-orm': 'Drizzle',
   prisma: 'Prisma',
   '@prisma/client': 'Prisma',
   pg: 'PostgreSQL',
@@ -85,9 +84,11 @@ export function selectImportantBlobs(
   blobs: ReadonlyArray<GithubTreeBlob>,
 ): ReadonlyArray<GithubTreeBlob> {
   const safe = blobs.filter(
-    (entry) => !isSkippedTreePath(entry.path) && !isGithubSecretPath(entry.path),
+    (entry) =>
+      !GithubSecretPath.isSkippedTreePath(entry.path) &&
+      !GithubSecretPath.isGithubSecretPath(entry.path),
   );
-  const picked: Array<GithubTreeBlob> = [];
+  const picked: GithubTreeBlob[] = [];
   const seen = new Set<string>();
   const add = (candidate: GithubTreeBlob | undefined) => {
     if (candidate && !seen.has(candidate.path) && picked.length < maxFetchedFiles) {
@@ -129,7 +130,7 @@ export function detectManifestTechnologies(
   const found = new Map<string, string>();
   const record = (raw: string) => {
     const mapped = packageAliases[raw.toLowerCase()] ?? raw;
-    const entry = catalogEntryOf(mapped);
+    const entry = Technologies.catalogEntryOf(mapped);
     if (entry && !found.has(entry.key)) {
       found.set(entry.key, entry.name);
     }
@@ -158,7 +159,7 @@ export function detectManifestTechnologies(
         // Malformed or truncated manifest falls back to text matching below.
       }
     }
-    for (const match of findTechnologies([file.content])) {
+    for (const match of Technologies.findTechnologies([file.content])) {
       if (!found.has(match.key)) {
         found.set(match.key, match.name);
       }

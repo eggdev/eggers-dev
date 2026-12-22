@@ -1,64 +1,77 @@
-import { syncRecords } from '@repo/sync/repo/schema';
-import { overlapsJson } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Database from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import type { Delta } from '@repo/sync/types/protocol';
-import { and, asc, eq, not, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /** The key of the last record of a page. The next page starts after it. */
 export type RecordCursor = { readonly model: string; readonly recordId: string };
 
-/**
- * Up to `limit` live records of a group, after `after`, in the order of their
- * key. A deleted record is not read. A record that is also in a group of
- * `skip` is not read either, because the client gets it there. Each record
- * comes as a delta of its last change, with the sync ID of that change. The
- * order is by key, not by sync ID, so a record that changes while the pages
- * go out keeps its place. The groups of a record are a JSON array, read with
- * `json_each`, and `skip` goes in as one JSON parameter.
- */
+type SyncRecordRow = {
+  readonly model: unknown;
+  readonly record_id: unknown;
+  readonly groups: unknown;
+  readonly sync_id: unknown;
+  readonly data: unknown;
+};
+
+/** Up to `limit` live records of a group, after `after`, in key order. */
 export function liveRecords(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   group: string,
   skip: ReadonlySet<string>,
   after: RecordCursor | undefined,
   limit: number,
 ) {
+  const clauses = [
+    'organization_id = ?',
+    'deleted = 0',
+    'EXISTS (SELECT 1 FROM json_each(sync_records.groups) WHERE value = ?)',
+  ];
+  const params: unknown[] = [organizationId, group];
+  if (skip.size > 0) {
+    clauses.push(
+      'NOT EXISTS (SELECT 1 FROM json_each(sync_records.groups) WHERE value IN (SELECT value FROM json_each(?)))',
+    );
+    params.push(Database.jsonListParam(skip));
+  }
+  if (after) {
+    clauses.push('(model, record_id) > (?, ?)');
+    params.push(after.model, after.recordId);
+  }
+  params.push(limit);
+
   return db
-    .select()
-    .from(syncRecords)
-    .where(
-      and(
-        eq(syncRecords.organizationId, organizationId),
-        eq(syncRecords.deleted, false),
-        sql`exists (select 1 from json_each(${syncRecords.groups}) where value = ${group})`,
-        skip.size ? not(overlapsJson(syncRecords.groups, skip)) : undefined,
-        after
-          ? sql`(${syncRecords.model}, ${syncRecords.recordId}) > (${after.model}, ${after.recordId})`
-          : undefined,
-      ),
+    .unsafe<SyncRecordRow>(
+      `SELECT model, record_id, groups, sync_id, data FROM sync_records
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY model ASC, record_id ASC
+       LIMIT ?`,
+      params,
     )
-    .orderBy(asc(syncRecords.model), asc(syncRecords.recordId))
-    .limit(limit)
     .pipe(
       Effect.map((rows) => {
         const last = rows.at(-1);
         return {
           deltas: rows.map((row): Delta => ({
-            syncId: row.syncId,
+            syncId: Database.asNumber(row.sync_id),
             transactionId: null,
             changes: [
               {
-                model: row.model,
-                id: row.recordId,
+                model: Database.asString(row.model),
+                id: Database.asString(row.record_id),
                 action: 'upsert',
-                data: row.data,
-                groups: row.groups,
+                data:
+                  row.data === null || row.data === undefined
+                    ? null
+                    : Database.fromJson(row.data, null),
+                groups: Database.fromJson<ReadonlyArray<string>>(row.groups, []),
               },
             ],
           })),
-          last: last ? { model: last.model, recordId: last.recordId } : undefined,
+          last: last
+            ? { model: Database.asString(last.model), recordId: Database.asString(last.record_id) }
+            : undefined,
           full: rows.length === limit,
         };
       }),

@@ -1,11 +1,11 @@
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import type { SourceId } from '@repo/jobs/contract/sources';
-import { readJobs } from '@repo/jobs/repo/jobs';
-import { findSource } from '@repo/jobs/repo/sources';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Sources from '@repo/jobs/repo/sources';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { RunnableJob } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -14,7 +14,7 @@ import { Effect } from 'effect';
  * server runs it, one run of a source's job, and the stored jobs and source.
  */
 
-export const org = testActor.organizationId;
+export const org = Actor.testActor.organizationId;
 
 let stamp = 0;
 
@@ -24,9 +24,9 @@ export const nextAt = () => new Date(Date.UTC(2026, 10, 21, 12, 0, stamp++)).toI
 /** Runs a command the way the sync server does: its server change inside a commit. */
 export function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -49,11 +49,11 @@ export const prefer = (lists: object) => act(editPreferencesServer, { ...lists, 
 
 /** The jobs, the companies and the pull of the organization. */
 export const stored = Effect.gen(function* () {
-  return yield* readJobs(yield* Database, org);
+  return yield* Jobs.readJobs(yield* Database2.Database, org);
 });
 
 /** The stored row of a source. */
 export const sourceRow = (id: SourceId) =>
   Effect.gen(function* () {
-    return yield* findSource(yield* Database, org, id, new Date());
+    return yield* Sources.findSource(yield* Database2.Database, org, id, new Date());
   });

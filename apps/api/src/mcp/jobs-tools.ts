@@ -1,233 +1,229 @@
 import type { Actor } from '@repo/identity/types/actor';
-import { generalResumeId } from '@repo/jobs/contract/resume';
-import {
-  readStudioCompanies,
-  readStudioJob,
-  readStudioJobs,
-  readStudioLinkedIn,
-  readStudioPreferences,
-  readStudioResume,
-} from '@repo/jobs/service/studio-jobs';
-import { Database } from '@repo/sync/service/database';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as StudioJobs from '@repo/jobs/service/studio-jobs';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 
-import {
-  changedFields,
-  definedFields,
-  nowIso,
-  optBool,
-  optInt,
-  optString,
-  rawField,
-  recordOf,
-  reqString,
-  runCommand,
-  toolErr,
-  toolOk,
-} from '@/mcp/helpers';
+import * as Helpers from '@/mcp/helpers';
 import type { CommandMap } from '@/mcp/helpers';
 import { runJobsActionTool } from '@/mcp/jobs-action-tools';
 
 export function runJobsTool<R>(
   name: string,
-  args: Record<string, unknown>,
+  args: globalThis.Record<string, unknown>,
   commands: CommandMap<R>,
   actor: Actor,
 ) {
   const { organizationId } = actor;
-  switch (name) {
-    case 'get_preferences': {
-      return Effect.gen(function* () {
-        const preferences = yield* readStudioPreferences(yield* Database, organizationId);
-        return toolOk({ preferences });
-      });
-    }
-    case 'update_preferences': {
-      return Effect.gen(function* () {
-        const db = yield* Database;
-        const before = yield* readStudioPreferences(db, organizationId);
-        const input = definedFields({
-          titleWords: rawField(args, 'titleWords'),
-          excludedWords: rawField(args, 'excludedWords'),
-          places: rawField(args, 'places'),
-          remote: optBool(args, 'remote'),
-          leftOut: rawField(args, 'leftOut'),
-          authorizedIn: rawField(args, 'authorizedIn'),
-          needsSponsorship: optBool(args, 'needsSponsorship'),
-          payFloor: optInt(args, 'payFloor'),
-          payCurrency: optString(args, 'payCurrency'),
-          workplaces: rawField(args, 'workplaces'),
-          targetProblems: optString(args, 'targetProblems'),
-          careerDirection: optString(args, 'careerDirection'),
-          workPace: optString(args, 'workPace'),
-          targetStages: rawField(args, 'targetStages'),
-          priorities: rawField(args, 'priorities'),
-          at: yield* nowIso,
+  const handlers = {
+    get_preferences: () =>
+      Effect.gen(function* () {
+        const preferences = yield* StudioJobs.readStudioPreferences(
+          yield* Database2.Database,
+          organizationId,
+        );
+        return Helpers.toolOk({ preferences });
+      }),
+    update_preferences: () =>
+      Effect.gen(function* () {
+        const db = yield* Database2.Database;
+        const before = yield* StudioJobs.readStudioPreferences(db, organizationId);
+        const input = Helpers.definedFields({
+          titleWords: Helpers.rawField(args, 'titleWords'),
+          excludedWords: Helpers.rawField(args, 'excludedWords'),
+          places: Helpers.rawField(args, 'places'),
+          remote: Helpers.optBool(args, 'remote'),
+          leftOut: Helpers.rawField(args, 'leftOut'),
+          authorizedIn: Helpers.rawField(args, 'authorizedIn'),
+          needsSponsorship: Helpers.optBool(args, 'needsSponsorship'),
+          payFloor: Helpers.optInt(args, 'payFloor'),
+          payCurrency: Helpers.optString(args, 'payCurrency'),
+          workplaces: Helpers.rawField(args, 'workplaces'),
+          targetProblems: Helpers.optString(args, 'targetProblems'),
+          careerDirection: Helpers.optString(args, 'careerDirection'),
+          workPace: Helpers.optString(args, 'workPace'),
+          targetStages: Helpers.rawField(args, 'targetStages'),
+          priorities: Helpers.rawField(args, 'priorities'),
+          at: yield* Helpers.nowIso,
         });
-        const res = yield* runCommand(commands, 'jobs/edit-preferences', input, actor);
+        const res = yield* Helpers.runCommand(commands, 'jobs/edit-preferences', input, actor);
         if (!res.ok) {
-          return toolErr(res.reason, { code: res.code });
+          return Helpers.toolErr(res.reason, { code: res.code });
         }
-        const after = yield* readStudioPreferences(db, organizationId);
-        return toolOk({
+        const after = yield* StudioJobs.readStudioPreferences(db, organizationId);
+        return Helpers.toolOk({
           syncId: res.syncId,
-          changed: changedFields(recordOf(before), recordOf(after)),
+          changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
           preferences: after,
         });
-      });
-    }
-    case 'get_linkedin': {
-      return Effect.gen(function* () {
-        const linkedin = yield* readStudioLinkedIn(yield* Database, organizationId);
-        return toolOk({ linkedin });
-      });
-    }
-    case 'update_linkedin': {
-      return Effect.gen(function* () {
-        const db = yield* Database;
-        const section = reqString(args, 'section');
-        const text = optString(args, 'text');
+      }),
+    get_linkedin: () =>
+      Effect.gen(function* () {
+        const linkedin = yield* StudioJobs.readStudioLinkedIn(
+          yield* Database2.Database,
+          organizationId,
+        );
+        return Helpers.toolOk({ linkedin });
+      }),
+    update_linkedin: () =>
+      Effect.gen(function* () {
+        const db = yield* Database2.Database;
+        const section = Helpers.reqString(args, 'section');
+        const text = Helpers.optString(args, 'text');
         if (!section || text === undefined) {
-          return toolErr('`section` and `text` are required.');
+          return Helpers.toolErr('`section` and `text` are required.');
         }
-        const before = yield* readStudioLinkedIn(db, organizationId);
-        const input = definedFields({
+        const before = yield* StudioJobs.readStudioLinkedIn(db, organizationId);
+        const input = Helpers.definedFields({
           section,
-          roleId: optString(args, 'roleId'),
+          roleId: Helpers.optString(args, 'roleId'),
           text,
-          at: yield* nowIso,
+          at: yield* Helpers.nowIso,
         });
-        const res = yield* runCommand(commands, 'jobs/edit-linkedin', input, actor);
+        const res = yield* Helpers.runCommand(commands, 'jobs/edit-linkedin', input, actor);
         if (!res.ok) {
-          return toolErr(res.reason, { code: res.code });
+          return Helpers.toolErr(res.reason, { code: res.code });
         }
-        const after = yield* readStudioLinkedIn(db, organizationId);
-        return toolOk({
+        const after = yield* StudioJobs.readStudioLinkedIn(db, organizationId);
+        return Helpers.toolOk({
           syncId: res.syncId,
-          changed: changedFields(recordOf(before), recordOf(after)),
+          changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
           linkedin: after,
         });
-      });
-    }
-    case 'generate_linkedin': {
-      return Effect.gen(function* () {
-        const res = yield* runCommand(
+      }),
+    generate_linkedin: () =>
+      Effect.gen(function* () {
+        const res = yield* Helpers.runCommand(
           commands,
           'jobs/write-linkedin',
-          { at: yield* nowIso },
+          { at: yield* Helpers.nowIso },
           actor,
         );
         return res.ok
-          ? toolOk({ queued: true, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    case 'list_companies': {
-      return Effect.gen(function* () {
-        const companies = yield* readStudioCompanies(yield* Database, organizationId);
-        return toolOk({ companies });
-      });
-    }
-    case 'check_company_apply': {
-      return Effect.gen(function* () {
-        const company = reqString(args, 'company');
+          ? Helpers.toolOk({ queued: true, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+    list_companies: () =>
+      Effect.gen(function* () {
+        const companies = yield* StudioJobs.readStudioCompanies(
+          yield* Database2.Database,
+          organizationId,
+        );
+        return Helpers.toolOk({ companies });
+      }),
+    check_company_apply: () =>
+      Effect.gen(function* () {
+        const company = Helpers.reqString(args, 'company');
         if (!company) {
-          return toolErr('`company` is required.');
+          return Helpers.toolErr('`company` is required.');
         }
-        const input = definedFields({
+        const input = Helpers.definedFields({
           company,
-          careersUrl: optString(args, 'careersUrl'),
-          jobUrl: optString(args, 'jobUrl'),
-          force: optBool(args, 'force'),
-          at: yield* nowIso,
+          careersUrl: Helpers.optString(args, 'careersUrl'),
+          jobUrl: Helpers.optString(args, 'jobUrl'),
+          force: Helpers.optBool(args, 'force'),
+          at: yield* Helpers.nowIso,
         });
-        const res = yield* runCommand(commands, 'jobs/check-company-apply', input, actor);
+        const res = yield* Helpers.runCommand(commands, 'jobs/check-company-apply', input, actor);
         return res.ok
-          ? toolOk({ queued: true, company, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    case 'manage_company': {
-      return Effect.gen(function* () {
-        const db = yield* Database;
-        const op = reqString(args, 'operation');
-        const at = yield* nowIso;
-        const beforeCompanies = yield* readStudioCompanies(db, organizationId);
+          ? Helpers.toolOk({ queued: true, company, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+    manage_company: () =>
+      Effect.gen(function* () {
+        const db = yield* Database2.Database;
+        const op = Helpers.reqString(args, 'operation');
+        const at = yield* Helpers.nowIso;
+        const beforeCompanies = yield* StudioJobs.readStudioCompanies(db, organizationId);
         if (op === 'remove') {
-          const id = reqString(args, 'id');
+          const id = Helpers.reqString(args, 'id');
           if (!id) {
-            return toolErr('`id` is required to remove a company.');
+            return Helpers.toolErr('`id` is required to remove a company.');
           }
           const before = beforeCompanies.find((item) => item.id === id) ?? null;
           if (!before) {
-            return toolOk({ deleted: false, id, note: 'Company not found.' });
+            return Helpers.toolOk({ deleted: false, id, note: 'Company not found.' });
           }
-          const res = yield* runCommand(commands, 'jobs/remove-company', { id }, actor);
+          const res = yield* Helpers.runCommand(commands, 'jobs/remove-company', { id }, actor);
           return res.ok
-            ? toolOk({ deleted: true, id, syncId: res.syncId, before })
-            : toolErr(res.reason, { code: res.code });
+            ? Helpers.toolOk({ deleted: true, id, syncId: res.syncId, before })
+            : Helpers.toolErr(res.reason, { code: res.code });
         }
         if (op !== 'add' && op !== 'edit') {
-          return toolErr('`operation` must be add, edit, or remove.');
+          return Helpers.toolErr('`operation` must be add, edit, or remove.');
         }
         const id =
-          op === 'add' ? (optString(args, 'id') ?? crypto.randomUUID()) : reqString(args, 'id');
+          op === 'add'
+            ? (Helpers.optString(args, 'id') ?? SecureRandom.uuidV4Unsafe())
+            : Helpers.reqString(args, 'id');
         if (!id) {
-          return toolErr('`id` is required to edit a company.');
+          return Helpers.toolErr('`id` is required to edit a company.');
         }
         const before = beforeCompanies.find((item) => item.id === id) ?? null;
-        const input = definedFields({
+        const input = Helpers.definedFields({
           id,
-          name: optString(args, 'name'),
-          boardUrl: optString(args, 'boardUrl'),
+          name: Helpers.optString(args, 'name'),
+          boardUrl: Helpers.optString(args, 'boardUrl'),
           at,
         });
         const command = op === 'add' ? 'jobs/add-company' : 'jobs/edit-company';
-        const res = yield* runCommand(commands, command, input, actor);
+        const res = yield* Helpers.runCommand(commands, command, input, actor);
         if (!res.ok) {
-          return toolErr(res.reason, { code: res.code });
+          return Helpers.toolErr(res.reason, { code: res.code });
         }
-        const afterCompanies = yield* readStudioCompanies(db, organizationId);
+        const afterCompanies = yield* StudioJobs.readStudioCompanies(db, organizationId);
         const after = afterCompanies.find((item) => item.id === id) ?? null;
-        return toolOk({
+        return Helpers.toolOk({
           id,
           operation: op,
           syncId: res.syncId,
-          changed: changedFields(recordOf(before), recordOf(after)),
+          changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
           company: after,
         });
-      });
-    }
-    case 'list_jobs': {
-      return Effect.gen(function* () {
-        const result = yield* readStudioJobs(yield* Database, organizationId, {
-          stage: optString(args, 'stage'),
-          company: optString(args, 'company'),
-          recommendation: optString(args, 'recommendation'),
-          limit: optInt(args, 'limit'),
+      }),
+    list_jobs: () =>
+      Effect.gen(function* () {
+        const filter = Helpers.definedFields({
+          stage: Helpers.optString(args, 'stage'),
+          company: Helpers.optString(args, 'company'),
+          recommendation: Helpers.optString(args, 'recommendation'),
+          limit: Helpers.optInt(args, 'limit'),
         });
-        return toolOk(result);
-      });
-    }
-    case 'get_job': {
-      return Effect.gen(function* () {
-        const jobId = reqString(args, 'jobId');
+        const result = yield* StudioJobs.readStudioJobs(
+          yield* Database2.Database,
+          organizationId,
+          filter,
+        );
+        return Helpers.toolOk(result);
+      }),
+    get_job: () =>
+      Effect.gen(function* () {
+        const jobId = Helpers.reqString(args, 'jobId');
         if (!jobId) {
-          return toolErr('`jobId` is required.');
+          return Helpers.toolErr('`jobId` is required.');
         }
-        const detail = yield* readStudioJob(yield* Database, organizationId, jobId);
-        return detail ? toolOk(detail) : toolErr('Job not found.', { jobId });
-      });
-    }
-    case 'get_resume': {
-      return Effect.gen(function* () {
-        const id = optString(args, 'id') ?? generalResumeId;
-        const resume = yield* readStudioResume(yield* Database, organizationId, id);
-        return toolOk({ id, resume });
-      });
-    }
-    default: {
-      return runJobsActionTool(name, args, commands, actor);
-    }
+        const detail = yield* StudioJobs.readStudioJob(
+          yield* Database2.Database,
+          organizationId,
+          jobId,
+        );
+        return detail ? Helpers.toolOk(detail) : Helpers.toolErr('Job not found.', { jobId });
+      }),
+    get_resume: () =>
+      Effect.gen(function* () {
+        const id = Helpers.optString(args, 'id') ?? Resume.generalResumeId;
+        const resume = yield* StudioJobs.readStudioResume(
+          yield* Database2.Database,
+          organizationId,
+          id,
+        );
+        return Helpers.toolOk({ id, resume });
+      }),
+  };
+  const handler = Object.entries(handlers).find(([key]) => key === name)?.[1];
+  if (handler) {
+    return handler();
   }
+  return runJobsActionTool(name, args, commands, actor);
 }

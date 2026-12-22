@@ -1,16 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { createPool } from '@repo/sync/runtime/pool';
+import * as RuntimePool from '@repo/sync/runtime/pool';
 import type { Pool } from '@repo/sync/runtime/pool';
-import { engine } from '@repo/sync/runtime/transport';
-import {
-  poolState,
-  testCommand,
-  testGroup,
-  testModel,
-  testStamps,
-} from '@repo/sync/testing/pool-state';
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Transport from '@repo/sync/runtime/transport';
+import * as PoolState from '@repo/sync/testing/pool-state';
+import * as Protocol from '@repo/sync/types/protocol';
 import type { SyncActor, SyncMessage, Transaction } from '@repo/sync/types/protocol';
 import { Deferred, Effect, Schedule, Stream } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -21,8 +15,8 @@ import { RpcTest } from 'effect/rpc';
  * confirmed the actor.
  */
 
-const card = testModel('Card', { id: 'string', title: 'string' });
-const archive = testCommand('cards/archive', { id: 'string' }, 'server');
+const card = PoolState.testModel('Card', { id: 'string', title: 'string' });
+const archive = PoolState.testCommand('cards/archive', { id: 'string' }, 'server');
 const declared = { records: [card], commands: [archive] };
 
 const ana = { userId: 'ana', organizationId: 'acme' };
@@ -36,21 +30,26 @@ function sessionStays() {
 
 /** The first message of a pull, with the actor that the server names, if any. */
 function opening(actor?: SyncActor): SyncMessage {
-  return { _tag: 'Groups', loaded: [testGroup], backfill: [], ...(actor ? { actor } : {}) };
+  return {
+    _tag: 'Groups',
+    loaded: [PoolState.testGroup],
+    backfill: [],
+    ...(actor ? { actor } : {}),
+  };
 }
 
 /** Each sentence that a pool of this file reports. */
-let reported: Array<string> = [];
+let reported: string[] = [];
 
 /** A pool with Ana's copy: one card at sync ID 9 and one waiting transaction. */
 function anasPool(): Pool {
   reported = [];
-  const pool = createPool([], declared, {
-    stamps: testStamps(),
+  const pool = RuntimePool.createPool([], declared, {
+    stamps: PoolState.testStamps(),
     report: (line) => reported.push(line),
   });
   pool.load({
-    ...poolState({
+    ...PoolState.poolState({
       lastSyncId: 9,
       tables: { Card: [{ id: 'a', title: 'Saved' }] },
       pending: [{ id: 't-ana', command: 'cards/archive', input: { id: 'a' } }],
@@ -84,7 +83,7 @@ async function run(
   script: (seen: Seen) => Effect.Effect<unknown, unknown>,
 ): Promise<Seen> {
   const seen = { pushes: new Array<ReadonlyArray<string>>(), pulls: new Array<PullCall>() };
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: ({ transactions }) =>
       Effect.sync(() => {
         seen.pushes.push(transactions.map((transaction: Transaction) => transaction.id));
@@ -98,8 +97,8 @@ async function run(
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* Effect.forkScoped(engine(pool, client, 'digest', sessionStays));
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', sessionStays));
       yield* script(seen);
     }).pipe(Effect.scoped, Effect.provide(handlers)),
   );
@@ -142,7 +141,7 @@ const lateDelta: SyncMessage = {
           id: 'old',
           action: 'upsert',
           data: { id: 'old', title: 'Old' },
-          groups: [testGroup],
+          groups: [PoolState.testGroup],
         },
       ],
     },
@@ -166,7 +165,7 @@ test('another actor drops the copy before any push, and the engine pulls again f
       }),
   );
   expect(pulls).toEqual([
-    { lastSyncId: 9, groups: [testGroup] },
+    { lastSyncId: 9, groups: [PoolState.testGroup] },
     { lastSyncId: 0, groups: [] },
   ]);
   expect(pool.ids(card)).toEqual([]);
@@ -188,7 +187,7 @@ test('a server that names no actor still opens the pushes, and the copy stays', 
 });
 
 test('after a pull ends, the engine pushes nothing until the next pull names the actor', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
   const second = Effect.runSync(Deferred.make<SyncMessage>());
   const { pushes } = await run(
     pool,

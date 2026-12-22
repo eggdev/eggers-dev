@@ -1,43 +1,10 @@
-import {
-  addFact,
-  addProject,
-  addRole,
-  deleteFact,
-  deleteProject,
-  deleteRole,
-  editFact,
-  editProject,
-  editRole,
-  factRecord,
-  projectRecord,
-  roleRecord,
-  technologyIdOf,
-  technologyRecord,
-} from '@repo/bank/contract/bank';
+import * as Bank from '@repo/bank/contract/bank';
 import type { TechnologyStatus } from '@repo/bank/contract/bank';
-import {
-  addCertification,
-  addEducation,
-  certificationRecord,
-  deleteCertification,
-  deleteEducation,
-  editCertification,
-  editEducation,
-  educationRecord,
-} from '@repo/bank/contract/credentials';
-import { roleKindOf } from '@repo/bank/contract/role-kind';
-import {
-  acceptSuggestion,
-  dismissSuggestion,
-  suggestionRecord,
-} from '@repo/bank/contract/suggestions';
-import {
-  addTechnology,
-  confirmTechnology,
-  dismissTechnology,
-  removeTechnology,
-} from '@repo/bank/contract/technology-commands';
-import { localChange } from '@repo/sync/contract/command';
+import * as Credentials from '@repo/bank/contract/credentials';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Suggestions from '@repo/bank/contract/suggestions';
+import * as TechnologyCommands from '@repo/bank/contract/technology-commands';
+import * as ContractCommand from '@repo/sync/contract/command';
 import type { Draft } from '@repo/sync/contract/command';
 
 /*
@@ -60,8 +27,8 @@ import type { Draft } from '@repo/sync/contract/command';
  * as typed too, and the server stores it whole.
  */
 
-export const addRoleLocal = localChange(addRole, (draft, input) => {
-  draft.put(roleRecord, {
+export const addRoleLocal = ContractCommand.localChange(Bank.addRole, (draft, input) => {
+  draft.put(Bank.roleRecord, {
     id: input.id,
     kind: input.kind ?? 'job',
     employer: input.employer ?? '',
@@ -79,12 +46,12 @@ export const addRoleLocal = localChange(addRole, (draft, input) => {
   });
 });
 
-export const editRoleLocal = localChange(editRole, (draft, input) => {
-  const current = draft.get(roleRecord, input.id);
+export const editRoleLocal = ContractCommand.localChange(Bank.editRole, (draft, input) => {
+  const current = draft.get(Bank.roleRecord, input.id);
   if (current) {
-    draft.put(roleRecord, {
+    draft.put(Bank.roleRecord, {
       ...current,
-      kind: input.kind ?? roleKindOf(current),
+      kind: input.kind ?? RoleKind.roleKindOf(current),
       employer: input.employer ?? current.employer,
       website: input.website ?? current.website ?? '',
       title: input.title ?? current.title,
@@ -99,12 +66,12 @@ export const editRoleLocal = localChange(editRole, (draft, input) => {
   }
 });
 
-export const deleteRoleLocal = localChange(deleteRole, (draft, input) => {
-  draft.remove(roleRecord, input.id);
+export const deleteRoleLocal = ContractCommand.localChange(Bank.deleteRole, (draft, input) => {
+  draft.remove(Bank.roleRecord, input.id);
 });
 
-export const addProjectLocal = localChange(addProject, (draft, input) => {
-  draft.put(projectRecord, {
+export const addProjectLocal = ContractCommand.localChange(Bank.addProject, (draft, input) => {
+  draft.put(Bank.projectRecord, {
     id: input.id,
     roleId: input.roleId,
     name: input.name ?? '',
@@ -122,10 +89,10 @@ export const addProjectLocal = localChange(addProject, (draft, input) => {
   });
 });
 
-export const editProjectLocal = localChange(editProject, (draft, input) => {
-  const current = draft.get(projectRecord, input.id);
+export const editProjectLocal = ContractCommand.localChange(Bank.editProject, (draft, input) => {
+  const current = draft.get(Bank.projectRecord, input.id);
   if (current) {
-    draft.put(projectRecord, {
+    draft.put(Bank.projectRecord, {
       ...current,
       roleId: input.roleId ?? current.roleId,
       name: input.name ?? current.name,
@@ -142,12 +109,15 @@ export const editProjectLocal = localChange(editProject, (draft, input) => {
   }
 });
 
-export const deleteProjectLocal = localChange(deleteProject, (draft, input) => {
-  draft.remove(projectRecord, input.id);
-});
+export const deleteProjectLocal = ContractCommand.localChange(
+  Bank.deleteProject,
+  (draft, input) => {
+    draft.remove(Bank.projectRecord, input.id);
+  },
+);
 
-export const addFactLocal = localChange(addFact, (draft, input) => {
-  draft.put(factRecord, {
+export const addFactLocal = ContractCommand.localChange(Bank.addFact, (draft, input) => {
+  draft.put(Bank.factRecord, {
     id: input.id,
     projectId: input.projectId,
     text: input.text ?? '',
@@ -158,10 +128,10 @@ export const addFactLocal = localChange(addFact, (draft, input) => {
   });
 });
 
-export const editFactLocal = localChange(editFact, (draft, input) => {
-  const current = draft.get(factRecord, input.id);
+export const editFactLocal = ContractCommand.localChange(Bank.editFact, (draft, input) => {
+  const current = draft.get(Bank.factRecord, input.id);
   if (current) {
-    draft.put(factRecord, {
+    draft.put(Bank.factRecord, {
       ...current,
       text: input.text,
       tier: input.tier ?? current.tier ?? '',
@@ -170,135 +140,171 @@ export const editFactLocal = localChange(editFact, (draft, input) => {
   }
 });
 
-export const deleteFactLocal = localChange(deleteFact, (draft, input) => {
-  draft.remove(factRecord, input.id);
+export const deleteFactLocal = ContractCommand.localChange(Bank.deleteFact, (draft, input) => {
+  draft.remove(Bank.factRecord, input.id);
 });
 
-export const addTechnologyLocal = localChange(addTechnology, (draft, input) => {
-  const id = technologyIdOf(input.projectId, input.key);
-  const current = draft.get(technologyRecord, id);
-  draft.put(technologyRecord, {
-    id,
-    projectId: input.projectId,
-    key: input.key,
-    name: current?.name ?? input.name,
-    status: 'confirmed',
-    source: 'owner',
-    evidence: current?.evidence ?? '',
-    createdAt: current?.createdAt ?? input.at,
-    updatedAt: input.at,
-  });
-});
+export const addTechnologyLocal = ContractCommand.localChange(
+  TechnologyCommands.addTechnology,
+  (draft, input) => {
+    const id = Bank.technologyIdOf(input.projectId, input.key);
+    const current = draft.get(Bank.technologyRecord, id);
+    draft.put(Bank.technologyRecord, {
+      id,
+      projectId: input.projectId,
+      key: input.key,
+      name: current?.name ?? input.name,
+      status: 'confirmed',
+      source: 'owner',
+      evidence: current?.evidence ?? '',
+      createdAt: current?.createdAt ?? input.at,
+      updatedAt: input.at,
+    });
+  },
+);
 
 /** Moves a technology from one state to another, as the server does; any other state stays. */
 function move(draft: Draft, id: string, from: TechnologyStatus, to: TechnologyStatus, at: string) {
-  const current = draft.get(technologyRecord, id);
+  const current = draft.get(Bank.technologyRecord, id);
   if (current?.status === from) {
-    draft.put(technologyRecord, { ...current, status: to, updatedAt: at });
+    draft.put(Bank.technologyRecord, { ...current, status: to, updatedAt: at });
   }
 }
 
-export const confirmTechnologyLocal = localChange(confirmTechnology, (draft, input) => {
-  move(draft, input.id, 'suggested', 'confirmed', input.at);
-});
+export const confirmTechnologyLocal = ContractCommand.localChange(
+  TechnologyCommands.confirmTechnology,
+  (draft, input) => {
+    move(draft, input.id, 'suggested', 'confirmed', input.at);
+  },
+);
 
-export const dismissTechnologyLocal = localChange(dismissTechnology, (draft, input) => {
-  move(draft, input.id, 'suggested', 'dismissed', input.at);
-});
+export const dismissTechnologyLocal = ContractCommand.localChange(
+  TechnologyCommands.dismissTechnology,
+  (draft, input) => {
+    move(draft, input.id, 'suggested', 'dismissed', input.at);
+  },
+);
 
-export const removeTechnologyLocal = localChange(removeTechnology, (draft, input) => {
-  move(draft, input.id, 'confirmed', 'dismissed', input.at);
-});
+export const removeTechnologyLocal = ContractCommand.localChange(
+  TechnologyCommands.removeTechnology,
+  (draft, input) => {
+    move(draft, input.id, 'confirmed', 'dismissed', input.at);
+  },
+);
 
-export const addEducationLocal = localChange(addEducation, (draft, input) => {
-  draft.put(educationRecord, {
-    id: input.id,
-    school: input.school ?? '',
-    degree: input.degree ?? '',
-    field: input.field ?? '',
-    start: input.start ?? '',
-    end: input.end ?? '',
-    honors: input.honors ?? '',
-    private: input.private ?? false,
-    createdAt: input.at,
-    updatedAt: input.at,
-  });
-});
-
-export const editEducationLocal = localChange(editEducation, (draft, input) => {
-  const current = draft.get(educationRecord, input.id);
-  if (current) {
-    draft.put(educationRecord, {
-      ...current,
-      school: input.school ?? current.school,
-      degree: input.degree ?? current.degree,
-      field: input.field ?? current.field,
-      start: input.start ?? current.start,
-      end: input.end ?? current.end,
-      honors: input.honors ?? current.honors,
+export const addEducationLocal = ContractCommand.localChange(
+  Credentials.addEducation,
+  (draft, input) => {
+    draft.put(Credentials.educationRecord, {
+      id: input.id,
+      school: input.school ?? '',
+      degree: input.degree ?? '',
+      field: input.field ?? '',
+      start: input.start ?? '',
+      end: input.end ?? '',
+      honors: input.honors ?? '',
+      private: input.private ?? false,
+      createdAt: input.at,
       updatedAt: input.at,
     });
-  }
-});
+  },
+);
 
-export const deleteEducationLocal = localChange(deleteEducation, (draft, input) => {
-  draft.remove(educationRecord, input.id);
-});
+export const editEducationLocal = ContractCommand.localChange(
+  Credentials.editEducation,
+  (draft, input) => {
+    const current = draft.get(Credentials.educationRecord, input.id);
+    if (current) {
+      draft.put(Credentials.educationRecord, {
+        ...current,
+        school: input.school ?? current.school,
+        degree: input.degree ?? current.degree,
+        field: input.field ?? current.field,
+        start: input.start ?? current.start,
+        end: input.end ?? current.end,
+        honors: input.honors ?? current.honors,
+        updatedAt: input.at,
+      });
+    }
+  },
+);
 
-export const addCertificationLocal = localChange(addCertification, (draft, input) => {
-  draft.put(certificationRecord, {
-    id: input.id,
-    name: input.name ?? '',
-    issuer: input.issuer ?? '',
-    year: input.year ?? '',
-    expires: input.expires ?? '',
-    link: input.link ?? '',
-    private: input.private ?? false,
-    createdAt: input.at,
-    updatedAt: input.at,
-  });
-});
+export const deleteEducationLocal = ContractCommand.localChange(
+  Credentials.deleteEducation,
+  (draft, input) => {
+    draft.remove(Credentials.educationRecord, input.id);
+  },
+);
 
-export const editCertificationLocal = localChange(editCertification, (draft, input) => {
-  const current = draft.get(certificationRecord, input.id);
-  if (current) {
-    draft.put(certificationRecord, {
-      ...current,
-      name: input.name ?? current.name,
-      issuer: input.issuer ?? current.issuer,
-      year: input.year ?? current.year,
-      expires: input.expires ?? current.expires,
-      link: input.link ?? current.link,
+export const addCertificationLocal = ContractCommand.localChange(
+  Credentials.addCertification,
+  (draft, input) => {
+    draft.put(Credentials.certificationRecord, {
+      id: input.id,
+      name: input.name ?? '',
+      issuer: input.issuer ?? '',
+      year: input.year ?? '',
+      expires: input.expires ?? '',
+      link: input.link ?? '',
+      private: input.private ?? false,
+      createdAt: input.at,
       updatedAt: input.at,
     });
-  }
-});
+  },
+);
 
-export const deleteCertificationLocal = localChange(deleteCertification, (draft, input) => {
-  draft.remove(certificationRecord, input.id);
-});
+export const editCertificationLocal = ContractCommand.localChange(
+  Credentials.editCertification,
+  (draft, input) => {
+    const current = draft.get(Credentials.certificationRecord, input.id);
+    if (current) {
+      draft.put(Credentials.certificationRecord, {
+        ...current,
+        name: input.name ?? current.name,
+        issuer: input.issuer ?? current.issuer,
+        year: input.year ?? current.year,
+        expires: input.expires ?? current.expires,
+        link: input.link ?? current.link,
+        updatedAt: input.at,
+      });
+    }
+  },
+);
+
+export const deleteCertificationLocal = ContractCommand.localChange(
+  Credentials.deleteCertification,
+  (draft, input) => {
+    draft.remove(Credentials.certificationRecord, input.id);
+  },
+);
 
 /** Puts the accepted text in its part or its fact at once, and takes the suggestion away. */
-export const acceptSuggestionLocal = localChange(acceptSuggestion, (draft, input) => {
-  const suggestion = draft.get(suggestionRecord, input.id);
-  if (!suggestion) {
-    return;
-  }
-  const text = input.text.trim();
-  if (suggestion.part === 'fact') {
-    const fact = draft.get(factRecord, suggestion.recordId);
-    if (fact) {
-      draft.put(factRecord, { ...fact, text, updatedAt: input.at });
+export const acceptSuggestionLocal = ContractCommand.localChange(
+  Suggestions.acceptSuggestion,
+  (draft, input) => {
+    const suggestion = draft.get(Suggestions.suggestionRecord, input.id);
+    if (!suggestion) {
+      return;
     }
-  } else {
-    const project = draft.get(projectRecord, suggestion.recordId);
-    if (project) {
-      draft.put(projectRecord, { ...project, [suggestion.part]: text, updatedAt: input.at });
+    const text = input.text.trim();
+    if (suggestion.part === 'fact') {
+      const fact = draft.get(Bank.factRecord, suggestion.recordId);
+      if (fact) {
+        draft.put(Bank.factRecord, { ...fact, text, updatedAt: input.at });
+      }
+    } else {
+      const project = draft.get(Bank.projectRecord, suggestion.recordId);
+      if (project) {
+        draft.put(Bank.projectRecord, { ...project, [suggestion.part]: text, updatedAt: input.at });
+      }
     }
-  }
-  draft.remove(suggestionRecord, input.id);
-});
+    draft.remove(Suggestions.suggestionRecord, input.id);
+  },
+);
 
-export const dismissSuggestionLocal = localChange(dismissSuggestion, (draft, input) => {
-  draft.remove(suggestionRecord, input.id);
-});
+export const dismissSuggestionLocal = ContractCommand.localChange(
+  Suggestions.dismissSuggestion,
+  (draft, input) => {
+    draft.remove(Suggestions.suggestionRecord, input.id);
+  },
+);

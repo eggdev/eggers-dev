@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Protocol2 from '@repo/sync/types/protocol';
 import type { SyncMessage } from '@repo/sync/types/protocol';
 import { Deferred, Effect, Fiber, Stream } from 'effect';
 import type { Scope } from 'effect';
 import { RpcClient } from 'effect/rpc';
 
-import { socketClient, syncUrl, testServer } from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 const at = '2026-10-28T12:00:00.000Z';
 
@@ -34,15 +34,15 @@ function summary(message: SyncMessage) {
 test('two users get only the records of their groups, and a space loads once its user joins', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const url = yield* syncUrl;
+      const url = yield* Socket.syncUrl;
       const asUser = <A, E>(
         userId: string,
         body: Effect.Effect<A, E, RpcClient.Protocol | Scope.Scope>,
-      ) => body.pipe(Effect.scoped, Effect.provide(socketClient(url, userId)));
+      ) => body.pipe(Effect.scoped, Effect.provide(Socket.socketClient(url, userId)));
       const push = (userId: string, transaction: object) =>
         asUser(
           userId,
-          Effect.flatMap(RpcClient.make(SyncRpcs), (rpc) =>
+          Effect.flatMap(RpcClient.make(Protocol2.SyncRpcs), (rpc) =>
             rpc.Push({ transactions: [transaction as never] }),
           ),
         );
@@ -51,7 +51,7 @@ test('two users get only the records of their groups, and a space loads once its
       return yield* asUser(
         'user-b',
         Effect.gen(function* () {
-          const rpc = yield* RpcClient.make(SyncRpcs);
+          const rpc = yield* RpcClient.make(Protocol2.SyncRpcs);
           const connected = yield* Deferred.make<boolean>();
           const sawOps = yield* Deferred.make<boolean>();
           const sawJoin = yield* Deferred.make<boolean>();
@@ -94,7 +94,7 @@ test('two users get only the records of their groups, and a space loads once its
           return { refused, messages };
         }),
       );
-    }).pipe(Effect.provide(testServer)),
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(result.refused).toMatchObject({ _tag: 'GroupNotAllowed', group: 'space:design' });
   const summaries = result.messages.map(summary);

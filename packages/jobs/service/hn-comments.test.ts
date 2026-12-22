@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { commentsOf, threadOf } from '@repo/jobs/service/hacker-news';
-import { hnCommentUrl, hnJobOf } from '@repo/jobs/service/hn-comments';
-import { hnCommentHtml } from '@repo/jobs/testing/fixtures';
+import * as HackerNews from '@repo/jobs/service/hacker-news';
+import * as HnComments from '@repo/jobs/service/hn-comments';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
 
 test('a piped first line gives the company, the title, the place, the workplace, the pay and the link', () => {
-  expect(hnJobOf(hnCommentHtml.piped)).toMatchObject({
+  expect(HnComments.hnJobOf(Fixtures.hnCommentHtml.piped)).toMatchObject({
     company: 'Quillfeather',
     titles: ['Senior Frontend Engineer'],
     place: 'Oslo, Norway',
@@ -19,7 +19,7 @@ test('a piped first line gives the company, the title, the place, the workplace,
 });
 
 test('a line with several titles lists each one, drops the YC batch and finds the email', () => {
-  const job = hnJobOf(hnCommentHtml.severalTitles);
+  const job = HnComments.hnJobOf(Fixtures.hnCommentHtml.severalTitles);
   expect(job.company).toBe('Ottermile');
   expect(job.titles).toEqual(['Staff Engineer', 'Senior Frontend Engineer']);
   expect(job.place).toBe('REMOTE (US & EU)');
@@ -30,14 +30,14 @@ test('a line with several titles lists each one, drops the YC batch and finds th
 });
 
 test('a place with a remote mark is both a place and remote, and an on-site post is not remote', () => {
-  expect(hnJobOf(hnCommentHtml.placeAndRemote)).toMatchObject({
+  expect(HnComments.hnJobOf(Fixtures.hnCommentHtml.placeAndRemote)).toMatchObject({
     company: 'Fernwick Labs',
     titles: ['Frontend Developer'],
     place: 'Berlin, Germany / REMOTE',
     remote: true,
     url: 'https://fernwick.example/careers',
   });
-  expect(hnJobOf(hnCommentHtml.onsite)).toMatchObject({
+  expect(HnComments.hnJobOf(Fixtures.hnCommentHtml.onsite)).toMatchObject({
     place: 'San Francisco',
     remote: false,
     workplace: 'On-site',
@@ -45,7 +45,7 @@ test('a place with a remote mark is both a place and remote, and an on-site post
 });
 
 test('a stack of technologies and a pay in rupees are not the place', () => {
-  expect(hnJobOf(hnCommentHtml.stackAndRupees)).toMatchObject({
+  expect(HnComments.hnJobOf(Fixtures.hnCommentHtml.stackAndRupees)).toMatchObject({
     company: 'Larchwood',
     titles: ['Senior Backend Engineer'],
     place: 'Pune, India',
@@ -54,8 +54,10 @@ test('a stack of technologies and a pay in rupees are not the place', () => {
 });
 
 test('a link in the first line is kept with https, and a line with no fields gives no company or title', () => {
-  expect(hnJobOf(hnCommentHtml.linkInLine).url).toBe('https://mossgate.example/jobs');
-  const plain = hnJobOf(hnCommentHtml.noFields);
+  expect(HnComments.hnJobOf(Fixtures.hnCommentHtml.linkInLine).url).toBe(
+    'https://mossgate.example/jobs',
+  );
+  const plain = HnComments.hnJobOf(Fixtures.hnCommentHtml.noFields);
   expect(plain).toMatchObject({ company: '', titles: [] });
   expect(plain.head).toBe(
     'We are hiring a senior frontend engineer to join our tiny team in Oslo!',
@@ -64,7 +66,7 @@ test('a link in the first line is kept with https, and a line with no fields giv
 });
 
 test('the thread is the latest "Who is hiring?" story, and only top-level comments with text count', () => {
-  const thread = threadOf({
+  const thread = HackerNews.threadOf({
     hits: [
       {
         objectID: '900',
@@ -76,9 +78,9 @@ test('the thread is the latest "Who is hiring?" story, and only top-level commen
     ],
   });
   expect(thread).toEqual({ id: '899', createdAt: 20 });
-  expect(threadOf({ hits: [] })).toBeUndefined();
-  expect(threadOf({ nothing: true })).toBeNull();
-  const page = commentsOf(
+  expect(HackerNews.threadOf({ hits: [] })).toBeUndefined();
+  expect(HackerNews.threadOf({ nothing: true })).toBeNull();
+  const page = HackerNews.commentsOf(
     { id: '899', createdAt: 20 },
     {
       nbPages: 1,
@@ -86,7 +88,7 @@ test('the thread is the latest "Who is hiring?" story, and only top-level commen
         {
           objectID: '1',
           author: 'a',
-          comment_text: hnCommentHtml.piped,
+          comment_text: Fixtures.hnCommentHtml.piped,
           created_at_i: 30,
           parent_id: 899,
         },
@@ -102,11 +104,11 @@ test('the thread is the latest "Who is hiring?" story, and only top-level commen
     },
   );
   expect(page?.comments.map((comment) => comment.id)).toEqual(['1']);
-  expect(hnCommentUrl('1')).toBe('https://news.ycombinator.com/item?id=1');
+  expect(HnComments.hnCommentUrl('1')).toBe('https://news.ycombinator.com/item?id=1');
 });
 
 test('a first line with a script or a tag keeps only its text', () => {
-  const job = hnJobOf(
+  const job = HnComments.hnJobOf(
     '<script>alert(1)</script><i>Acme</i> | Frontend Engineer <img src=x onerror="alert(2)"> | Remote<p>More.',
   );
   expect(job).toMatchObject({ company: 'Acme', titles: ['Frontend Engineer'], place: 'Remote' });

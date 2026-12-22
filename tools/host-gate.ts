@@ -160,21 +160,16 @@ export function loadAdjustedParallel(
   return baseParallel;
 }
 
-/** Only the full CI suite runs in parallel by default. Each worker owns a browser. */
-export function journeyWorkers(
-  mode: string | undefined,
+/** Limit local journeys on busy hosts. A GitHub runner shares its host's load average. */
+export function journeyWorkerEnv(
   env: Env = process.env,
   cores = availableParallelism(),
-): number {
-  const override = env['JOURNEY_WORKERS'];
-  if (override !== undefined) {
-    const count = Number(override);
-    if (!Number.isSafeInteger(count) || count < 1) {
-      throw new Error('JOURNEY_WORKERS must be a positive integer.');
-    }
-    return count;
+  load1m = loadavg()[0] ?? 0,
+): Record<string, string> {
+  if (env['GITHUB_ACTIONS'] === 'true' || env['CLUTCH_HOST_GATE'] === 'off') {
+    return {};
   }
-  return mode === '--all' && env['GITHUB_ACTIONS'] === 'true' ? Math.min(6, cores) : 1;
+  return !env['JOURNEY_WORKERS'] && load1m > cores * 0.5 ? { JOURNEY_WORKERS: '1' } : {};
 }
 
 async function defaultProbe(url: string): Promise<boolean> {

@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { Sessions } from '@repo/sync/service/sessions';
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Sessions2 from '@repo/sync/service/sessions';
+import * as Protocol from '@repo/sync/types/protocol';
 import { Deferred, Effect, Fiber, Stream } from 'effect';
 import { HttpServer } from 'effect/http';
 import { RpcClient } from 'effect/rpc';
 
-import { deltasOnly, socketClient as client, testServer as server } from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 test('the sender gets the delta of its own transaction over the socket', async () => {
   const result = await Effect.runPromise(
@@ -15,11 +15,11 @@ test('the sender gets the delta of its own transaction over the socket', async (
         Effect.succeed(`${address.replace('http', 'ws')}/sync`),
       );
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         const connected = yield* Deferred.make<boolean>();
         const reading = yield* rpc.Pull({ lastSyncId: 0, groups: [] }).pipe(
           Stream.tap(() => Deferred.succeed(connected, true)),
-          Stream.map(deltasOnly),
+          Stream.map(Socket.deltasOnly),
           Stream.filter((deltas) => deltas.length > 0),
           Stream.take(1),
           Stream.runCollect,
@@ -43,8 +43,8 @@ test('the sender gets the delta of its own transaction over the socket', async (
         });
         const [deltas] = yield* Fiber.join(reading);
         return { outcomes, deltas };
-      }).pipe(Effect.scoped, Effect.provide(client(url)));
-    }).pipe(Effect.provide(server)),
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(url)));
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(result.outcomes.map((outcome) => outcome.status)).toEqual(['accepted', 'rejected']);
   expect(result.deltas?.[0]?.transactionId).toBe('t1');
@@ -70,17 +70,17 @@ test('another client gets the first delta live, and no copy of it', async () => 
       );
       const send = (id: string) =>
         Effect.gen(function* () {
-          const rpc = yield* RpcClient.make(SyncRpcs);
+          const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
           return yield* rpc.Push({ transactions: [create(id)] });
-        }).pipe(Effect.scoped, Effect.provide(client(url)));
+        }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(url)));
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         const connected = yield* Deferred.make<boolean>();
         // Read up to a second role. Events arrive in order, so a copy of the
         // first delta would show up before the second one.
         const reading = yield* rpc.Pull({ lastSyncId: 0, groups: [] }).pipe(
           Stream.tap(() => Deferred.succeed(connected, true)),
-          Stream.map(deltasOnly),
+          Stream.map(Socket.deltasOnly),
           Stream.filter((deltas) => deltas.length > 0),
           Stream.takeUntil((deltas) => deltas.some((delta) => delta.transactionId === 't-n2')),
           Stream.runCollect,
@@ -90,8 +90,8 @@ test('another client gets the first delta live, and no copy of it', async () => 
         yield* send('n1');
         yield* send('n2');
         return yield* Fiber.join(reading).pipe(Effect.timeout('2 seconds'));
-      }).pipe(Effect.scoped, Effect.provide(client(url)));
-    }).pipe(Effect.provide(server)),
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(url)));
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(received.flat().map((delta) => delta.transactionId)).toEqual(['t-n1', 't-n2']);
 });
@@ -109,10 +109,10 @@ test('a sign-out closes each socket of the user with code 4401', async () => {
       yield* Effect.callback<true>((resume) => {
         socket.addEventListener('open', () => resume(Effect.succeed(true)));
       });
-      const sessions = yield* Sessions;
+      const sessions = yield* Sessions2.Sessions;
       const ended = yield* sessions.end('user-test');
       return { ended, code: yield* closed };
-    }).pipe(Effect.provide(server)),
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(result).toEqual({ ended: { closed: 1, othersTold: true }, code: 4401 });
 });
@@ -151,7 +151,7 @@ test('a socket request from an origin that SYNC_ORIGINS does not list gets 403',
           }),
       );
       return [refused, opened] as const;
-    }).pipe(Effect.provide(server)),
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(statuses[0]).toBe(403);
   expect(statuses[1]).toBe(true);
@@ -164,10 +164,10 @@ test('a pull from a sync ID past the log end fails with ServerBehind, as after a
         Effect.succeed(`${address.replace('http', 'ws')}/sync`),
       );
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         return yield* rpc.Pull({ lastSyncId: 99, groups: [] }).pipe(Stream.runCollect, Effect.flip);
-      }).pipe(Effect.scoped, Effect.provide(client(url)));
-    }).pipe(Effect.provide(server)),
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(url)));
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(failure).toMatchObject({ _tag: 'ServerBehind', head: 0 });
 });

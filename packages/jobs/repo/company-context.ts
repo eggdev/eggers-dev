@@ -1,13 +1,13 @@
-import { boardSummaryKeyOf } from '@repo/jobs/contract/board-summaries';
-import { boardOf } from '@repo/jobs/contract/boards';
-import { fitCheckLimits } from '@repo/jobs/contract/fit-checks';
-import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
-import { activeOpeningCondition } from '@repo/jobs/repo/board-openings';
-import { jobsBoardOpenings } from '@repo/jobs/repo/board-openings-schema';
-import type { BoardOpeningRow } from '@repo/jobs/repo/board-openings-schema';
-import type { JobRow } from '@repo/jobs/repo/schema';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq, sql } from 'drizzle-orm';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import type { BoardOpeningRow } from '@repo/jobs/repo/rows-boards';
+import * as Rows from '@repo/jobs/repo/rows-boards';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Sql from '@repo/jobs/repo/sql';
+import type * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 const providers = new Set(['greenhouse', 'lever', 'ashby']);
@@ -26,14 +26,14 @@ function postingIdFromKey(postingKey: string): string {
 }
 
 function resolveBoardId(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   job: Pick<JobRow, 'postingKey' | 'url' | 'company'>,
   now: number,
 ) {
-  const byUrl = job.url ? boardOf(job.url) : undefined;
+  const byUrl = job.url ? Boards.boardOf(job.url) : undefined;
   if (byUrl) {
-    return Effect.succeed(boardSummaryKeyOf(byUrl));
+    return Effect.succeed(BoardSummaries.boardSummaryKeyOf(byUrl));
   }
   const byKey = boardIdFromPostingKey(job.postingKey);
   if (byKey) {
@@ -44,22 +44,18 @@ function resolveBoardId(
     return Effect.succeed('');
   }
   return db
-    .selectDistinct({ boardId: jobsBoardOpenings.boardId })
-    .from(jobsBoardOpenings)
-    .where(
-      and(
-        activeOpeningCondition(organizationId, now),
-        sql`lower(trim(${jobsBoardOpenings.companyName})) = ${name}`,
-      ),
+    .unsafe<{ boardId: string }>(
+      `SELECT DISTINCT board_id AS boardId FROM jobs_board_openings
+     WHERE ${BoardOpenings.activeOpeningCondition} AND lower(trim(company_name)) = ? LIMIT 2`,
+      [organizationId, now, name],
     )
-    .limit(2)
     .pipe(Effect.map((rows) => (rows.length === 1 ? (rows[0]?.boardId ?? '') : '')));
 }
 
 const cleanLine = (value: string) => value.replaceAll(/\s+/gu, ' ').trim();
 
 function isCleanOpening(row: BoardOpeningRow): boolean {
-  const raw = scanListingForInjections({
+  const raw = PromptGuard.scanListingForInjections({
     company: row.companyName,
     title: row.title,
     department: row.department,
@@ -68,7 +64,7 @@ function isCleanOpening(row: BoardOpeningRow): boolean {
   if (raw.allAlerts.length > 0) {
     return false;
   }
-  const normalized = scanListingForInjections({
+  const normalized = PromptGuard.scanListingForInjections({
     company: cleanLine(row.companyName),
     title: cleanLine(row.title),
     department: cleanLine(row.department),
@@ -98,7 +94,7 @@ function summarizeOpeningsContext(
     .slice(0, 4)
     .map(([dept, count]) => `${dept} (${count})`);
   const seenTitles = new Set<string>();
-  const otherTitles: Array<string> = [];
+  const otherTitles: string[] = [];
   for (const row of clean) {
     if (selfPostingId && row.postingId === selfPostingId) {
       continue;
@@ -121,10 +117,12 @@ function summarizeOpeningsContext(
   ];
   const joined = parts.join('. ');
   const clipped =
-    joined.length > fitCheckLimits.hiringContext
-      ? `${joined.slice(0, fitCheckLimits.hiringContext - 1).trim()}…`
+    joined.length > FitChecks.fitCheckLimits.hiringContext
+      ? `${joined.slice(0, FitChecks.fitCheckLimits.hiringContext - 1).trim()}…`
       : joined;
-  return scanListingForInjections({ posting: clipped }).allAlerts.length > 0 ? '' : clipped;
+  return PromptGuard.scanListingForInjections({ posting: clipped }).allAlerts.length > 0
+    ? ''
+    : clipped;
 }
 
 /**
@@ -132,7 +130,7 @@ function summarizeOpeningsContext(
  * injection-bearing titles or departments) for deep fit and interview prep context.
  */
 export function companyHiringContextOf(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   job: Pick<JobRow, 'postingKey' | 'url' | 'company'>,
   now: number,
@@ -142,12 +140,12 @@ export function companyHiringContextOf(
     if (!boardId) {
       return '';
     }
-    const rows = yield* db
-      .select()
-      .from(jobsBoardOpenings)
-      .where(
-        and(activeOpeningCondition(organizationId, now), eq(jobsBoardOpenings.boardId, boardId)),
-      );
+    const rows = yield* Sql.rows(
+      db,
+      Rows.decodeBoardOpeningRow,
+      `SELECT * FROM jobs_board_openings WHERE ${BoardOpenings.activeOpeningCondition} AND board_id = ?`,
+      [organizationId, now, boardId],
+    );
     return summarizeOpeningsContext(rows, postingIdFromKey(job.postingKey));
   });
 }

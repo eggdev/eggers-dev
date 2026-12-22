@@ -1,5 +1,5 @@
 import type { Role } from '@repo/bank/contract/bank';
-import { bankLimits } from '@repo/bank/contract/limits';
+import * as Limits from '@repo/bank/contract/limits';
 
 /**
  * The checks of the bank. They are plain functions, so the studio checks a
@@ -233,7 +233,7 @@ export function roleWebsiteProblem(text: string, kind: 'job' | 'side'): string |
   if (website === undefined) {
     return notAWebsiteFor(kind);
   }
-  return website.length > bankLimits.website
-    ? `The website has ${website.length} characters with https:// before it. It takes at most ${bankLimits.website}.`
+  return website.length > Limits.bankLimits.website
+    ? `The website has ${website.length} characters with https:// before it. It takes at most ${Limits.bankLimits.website}.`
     : undefined;
 }

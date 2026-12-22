@@ -23,9 +23,14 @@ requires a missing skill, report the missing prerequisite before that pass.
 
 ## Build the chosen direction
 
+Read `DESIGN.md` and use the [interaction defaults](../../../../docs/design/interaction-defaults.md).
+A craft skill can refine the design within those decisions.
+
 | Work in front of you | Skill to read |
 | --- | --- |
 | New screen or structural layout change | `emil-design-foundations` |
+| Design system docs, variants, or token guidance | `emil-design-system-docs` |
+| Exact UI terminology in specs, copy, or reviews | `emil-design-vocabulary` |
 | Forms, validation, submission and recovery | `emil-forms-and-inputs` |
 | Reusable React component API | `emil-component-design` |
 | Text hierarchy, wrapping or font loading | `emil-typography` |

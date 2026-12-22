@@ -8,7 +8,7 @@ without assertions is not a journey.
 ## 1. Establish the goal
 
 Read the request, project intent, relevant feature contracts and the current
-feature map. Recover a relevant earlier decision when needed, then reconcile
+flow configuration. Recover a relevant earlier decision when needed, then reconcile
 it with the current contract and code. State who is acting, what they want,
 which platform matters and the result that would demonstrate success.
 
@@ -34,13 +34,19 @@ for every task.
 
 ## 3. Write an executable specification
 
+Retained web and native journeys live in
+`features/<feature>/journeys/<id>.journey.ts`, calling `journey(title, steps)`
+from `@repo/journeys/testing/journey`. The same declaration runs on both
+platforms; generated native flows are execution artifacts. `Contract:` names
+entries in `contract.json`.
+
 Fill these fields from the repository. Keep the draft in the existing task
-record until it is registered in the feature map; do not maintain two copies.
+record until it is registered in the flow configuration; do not maintain two copies.
 
 ```md
 # <stable journey ID>: <user goal>
 State: draft
-Contract: <acceptance criterion or owning product page>
+Contract: <record, command or load name from contract.json>
 Actor and platform: <anonymous/role, web/device/CLI/runtime>
 Entry: <real route, command or gesture>
 Prerequisites: <owned instance, fixture, role and capabilities>
@@ -84,8 +90,9 @@ from the actual surface; never invent a working selector from prose. Extend an
 existing test or author the bounded script selected above. Do not drive the
 result through internal setters or replace the behavior under test with a mock.
 
-For retained journeys, register the feature page, index entry and executable
-flow in the local harness using that project's registration instructions.
+Retained web and native declarations are discovered automatically. Add a
+verify flow when the local harness needs a named evidence selection. Other
+surfaces follow that project's registration instructions.
 Keep one-time exploratory scripts and their proof in the task instead.
 Reuse existing IDs when extending a flow.
 Inspect the runner's selected test list before execution: broad name filters

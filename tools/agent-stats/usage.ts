@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { agentKeys, usageWindowDays } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type {
   AgentKey,
   Tokens,
@@ -295,9 +295,9 @@ function shiftDay(day: string, by: number): string {
  * only for the same agent, and each host counts once.
  */
 export function usageStatsOf(cache: UsageCache, asOf: string, today: string): UsageStats {
-  const since = shiftDay(today, -(usageWindowDays - 1));
+  const since = shiftDay(today, -(AgentStats.usageWindowDays - 1));
   const inWindow = (day: string) => day >= since && day <= today;
-  const machines: Array<UsageMachine> = Object.entries(cache.machines)
+  const machines: UsageMachine[] = Object.entries(cache.machines)
     .filter(([, host]) => host.until >= since)
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([host, kept]) => ({
@@ -306,7 +306,7 @@ export function usageStatsOf(cache: UsageCache, asOf: string, today: string): Us
       source: kept.source,
       since: kept.since > since ? kept.since : since,
       until: kept.until < today ? kept.until : today,
-      agents: agentKeys.flatMap((agent) => {
+      agents: AgentStats.agentKeys.flatMap((agent) => {
         const tokens = summed(
           Object.entries(kept.days)
             .filter(([day]) => inWindow(day))
@@ -315,7 +315,7 @@ export function usageStatsOf(cache: UsageCache, asOf: string, today: string): Us
         return tokens.total > 0 ? [{ agent, tokens, sessions: kept.sessions[agent] ?? 0 }] : [];
       }),
     }));
-  const agents = agentKeys.flatMap((agent): Array<UsageAgent> => {
+  const agents = AgentStats.agentKeys.flatMap((agent): UsageAgent[] => {
     const byDay = new Map<string, Tokens>();
     for (const host of Object.values(cache.machines)) {
       for (const [day, ofDay] of Object.entries(host.days)) {

@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process';
 
 import type { Tree } from '@nx/devkit';
 import { installPackagesTask, readJson, updateJson, writeJson } from '@nx/devkit';
-import { isClientApp } from '@tools/apps';
+import * as Apps from '@tools/apps';
 import type { Manifest } from '@tools/apps';
 import type { ArrayTarget } from '@tools/generators/shared/registry.ts';
-import { addImport, addToArray } from '@tools/generators/shared/registry.ts';
+import * as RegistryTs from '@tools/generators/shared/registry.ts';
 import { parseDocument } from 'yaml';
 
 const registryFile = 'docs/contributing/architecture/primitives.yaml';
@@ -27,8 +27,8 @@ export function addPrimitive(tree: Tree, entry: Record<string, unknown>) {
   }
   const document = parseDocument(source);
   const ids = (document.toJS().primitives ?? []).map((primitive: { id: string }) => primitive.id);
-  if (ids.includes(entry.id)) {
-    throw new Error(`${registryFile} already has the primitive \`${String(entry.id)}\`.`);
+  if (ids.includes(entry['id'])) {
+    throw new Error(`${registryFile} already has the primitive \`${String(entry['id'])}\`.`);
   }
   const node = document.createNode(entry);
   node.spaceBefore = true;
@@ -43,8 +43,7 @@ type Project = {
   readonly dependencies: Record<string, string>;
   readonly devDependencies?: Record<string, string>;
   readonly references: ReadonlyArray<string>;
-  /** Whether the project holds `.tsx` files, so its tsconfig names the React JSX runtime. */
-  readonly react: boolean;
+  readonly native?: boolean;
 };
 
 /** The package.json and the three tsconfig files of a new package or feature. */
@@ -64,7 +63,7 @@ export function writeProject(tree: Tree, project: Project) {
         test: {
           executor: 'nx:run-commands',
           options: {
-            command: `bun tools/test-budget.ts 60 -- bun test ${project.directory} --pass-with-no-tests`,
+            command: `bun tools/test-budget.ts 60 -- bun test ${project.directory} --pass-with-no-tests${project.native ? ` --path-ignore-patterns '**/native/**' && bun tools/test-budget.ts 60 -- bun x vitest run --config ${project.directory}/vitest.config.ts` : ''}`,
           },
         },
       },
@@ -72,14 +71,12 @@ export function writeProject(tree: Tree, project: Project) {
   });
   const compilerOptions = {
     lib: ['es2024', 'dom', 'dom.iterable'],
-    ...(project.react ? { jsx: 'react-jsx' } : {}),
+    exactOptionalPropertyTypes: true,
   };
   // A feature's journeys run in Playwright, so the spec config checks them.
   const journeys = project.tag === 'type:feature';
   writeJson(tree, `${project.directory}/tsconfig.json`, {
     extends: '../../tsconfig.base.json',
-    // knip reads the JSX runtime here to see that a `.tsx` file uses React.
-    ...(project.react ? { compilerOptions: { jsx: 'react-jsx', jsxImportSource: 'react' } } : {}),
     files: [],
     references: [{ path: './tsconfig.lib.json' }, { path: './tsconfig.spec.json' }],
   });
@@ -89,8 +86,7 @@ export function writeProject(tree: Tree, project: Project) {
       outDir: 'out-tsc/lib',
       tsBuildInfoFile: 'out-tsc/lib/tsconfig.lib.tsbuildinfo',
       ...compilerOptions,
-      // A React project styles React Native components with `className`.
-      types: project.react ? ['react-native-css/types'] : [],
+      types: [],
     },
     include: ['**/*.ts', '**/*.tsx'],
     exclude: [
@@ -108,7 +104,7 @@ export function writeProject(tree: Tree, project: Project) {
     compilerOptions: {
       outDir: 'out-tsc/spec',
       tsBuildInfoFile: 'out-tsc/spec/tsconfig.spec.tsbuildinfo',
-      types: project.react ? ['bun', 'react-native-css/types'] : ['bun'],
+      types: ['bun'],
       ...compilerOptions,
     },
     include: [
@@ -127,7 +123,11 @@ export function writeProject(tree: Tree, project: Project) {
   });
 }
 
-/** Adds workspace dependencies and their tsconfig references to an existing project. */
+/**
+ * Adds workspace dependencies and their tsconfig references to an existing
+ * project. The spec config references each spec config too, so a test can
+ * import the `testing/` helpers of a dependency, such as `@repo/sync/testing/claims`.
+ */
 export function addDependencies(
   tree: Tree,
   directory: string,
@@ -138,26 +138,29 @@ export function addDependencies(
     ...manifest,
     dependencies: { ...manifest.dependencies, ...dependencies },
   }));
-  updateJson(tree, `${directory}/tsconfig.lib.json`, (config) => {
-    const known = new Set((config.references ?? []).map((item: { path: string }) => item.path));
-    const added = references
-      .map((reference) => `${reference}/tsconfig.lib.json`)
-      .filter((reference) => !known.has(reference))
-      .map((reference) => ({ path: reference }));
-    return { ...config, references: [...(config.references ?? []), ...added] };
-  });
+  for (const config of ['tsconfig.lib.json', 'tsconfig.spec.json']) {
+    updateJson(tree, `${directory}/${config}`, (json) => {
+      const known = new Set((json.references ?? []).map((item: { path: string }) => item.path));
+      const added = references
+        .map((reference) => `${reference}/${config}`)
+        .filter((reference) => !known.has(reference))
+        .map((reference) => ({ path: reference }));
+      return { ...json, references: [...(json.references ?? []), ...added] };
+    });
+  }
 }
 
 /**
- * The client apps, as `apps/<name>`, sorted. A client app is one whose package.json
- * depends on React or React Native, the rule of `isClientApp` in `tools/apps.ts`.
+ * The client apps, as `apps/<name>`, sorted. A client app has a web or native
+ * platform tag or a client framework dependency, the rule of `isClientApp` in
+ * `tools/apps.ts`.
  */
-export function clientAppDirectories(tree: Tree): Array<string> {
+export function clientAppDirectories(tree: Tree): string[] {
   return tree
     .children('apps')
     .filter((app) => {
       const manifest = `apps/${app}/package.json`;
-      return tree.exists(manifest) && isClientApp(readJson<Manifest>(tree, manifest));
+      return tree.exists(manifest) && Apps.isClientApp(readJson<Manifest>(tree, manifest));
     })
     .map((app) => `apps/${app}`)
     .toSorted();
@@ -189,7 +192,10 @@ export function register(
   if (source === null) {
     return;
   }
-  tree.write(file, addToArray(addImport(source, importLine), target, element));
+  tree.write(
+    file,
+    RegistryTs.addToArray(RegistryTs.addImport(source, importLine), target, element),
+  );
 }
 
 /** Writes a file that holds a registration list, unless it exists. A file that exists stays as it is. */

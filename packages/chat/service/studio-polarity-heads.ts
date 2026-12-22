@@ -373,11 +373,11 @@ const isCausalSoAfter = (before: string, after: string): boolean => {
         !causalSoDegreeSuffixRe.test(firstTok) &&
         causalSoNpVerbRe.test(after);
 };
-export function splitChatCausalSo(seg: string): Array<string> {
+export function splitChatCausalSo(seg: string): string[] {
   if (!/\bso\b/iu.test(seg)) {
     return [seg];
   }
-  const out: Array<string> = [];
+  const out: string[] = [];
   let pos = 0;
   for (const m of seg.matchAll(causalSoWordRe)) {
     if (m.index === 0 || m.index + 2 >= seg.length) {

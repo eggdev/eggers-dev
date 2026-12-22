@@ -1,6 +1,6 @@
-import { bankKinds } from '@repo/bank/contract/bank';
-import { roleKinds } from '@repo/bank/contract/role-kind';
-import { suggestionParts } from '@repo/bank/contract/suggestions';
+import * as Bank from '@repo/bank/contract/bank';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Suggestions from '@repo/bank/contract/suggestions';
 
 import type { ToolDefinition } from '@/mcp/protocol';
 
@@ -78,7 +78,7 @@ export const bankToolDefinitions: ReadonlyArray<ToolDefinition> = [
       properties: {
         operation: { type: 'string', enum: ['add', 'edit', 'delete'] },
         id: stringSchema,
-        kind: { type: 'string', enum: [...roleKinds] },
+        kind: { type: 'string', enum: [...RoleKind.roleKinds] },
         employer: stringSchema,
         website: stringSchema,
         title: stringSchema,
@@ -185,7 +185,7 @@ export const bankToolDefinitions: ReadonlyArray<ToolDefinition> = [
     inputSchema: {
       type: 'object',
       properties: {
-        record: { type: 'string', enum: [...bankKinds] },
+        record: { type: 'string', enum: [...Bank.bankKinds] },
         id: stringSchema,
         private: boolSchema,
       },
@@ -218,7 +218,7 @@ export const bankToolDefinitions: ReadonlyArray<ToolDefinition> = [
       properties: {
         operation: { type: 'string', enum: ['suggest', 'accept', 'dismiss'] },
         id: stringSchema,
-        part: { type: 'string', enum: [...suggestionParts] },
+        part: { type: 'string', enum: [...Suggestions.suggestionParts] },
         recordId: stringSchema,
         text: stringSchema,
       },

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { checkDocsClaims, findClaims, findPrincipleGaps } from '@tools/check-docs-claims';
+import * as CheckDocsClaims from '@tools/check-docs-claims';
 import type { Enforcers } from '@tools/check-docs-claims';
 import { inRepo } from '@tools/testing/in-repo';
 
@@ -9,12 +9,14 @@ const enforcers: Enforcers = {
     'check-file-size',
     'no-reexports',
     'repo-imports/no-reexports',
-    'guard-dev-servers',
+    'guard-guardrails',
   ]),
   root: '/nowhere',
 };
 const problems = (content: string, file = 'docs/contributing/a.md') =>
-  findClaims(file, content, enforcers).map((claim) => `${claim.line}: ${claim.problem}`);
+  CheckDocsClaims.findClaims(file, content, enforcers).map(
+    (claim) => `${claim.line}: ${claim.problem}`,
+  );
 
 test('a claim that names no enforcer fails, from a real doc that promised a missing check', () => {
   expect(
@@ -34,7 +36,7 @@ test('a named enforcer that does not exist fails, and one that exists passes', (
   ]);
   expect(problems('`check-file-size` rejects a file over its budget.\n')).toEqual([]);
   expect(problems('`repo-imports/no-reexports` rejects each `export ... from`.\n')).toEqual([]);
-  expect(problems('Codex cannot ask. `guard-dev-servers` refuses the command.\n')).toEqual([]);
+  expect(problems('Codex cannot ask. `guard-guardrails` refuses the edit.\n')).toEqual([]);
 });
 
 test('plain words for real targets back a claim, and prose that only mentions a test passes', () => {
@@ -52,17 +54,29 @@ test('decision records and kickoff slots are skipped', () => {
   expect(problems(`<!-- kickoff: ${claim} -->\n`)).toEqual([]);
 });
 
+test('agent instructions validate named checks without mistaking workflow steps for check claims', () => {
+  for (const file of ['packages/runtime/AGENTS.md', '.agents/skills/verify/SKILL.md']) {
+    expect(problems('`check-missing` rejects incomplete proof.\n', file)).toEqual([
+      '1: `check-missing` is not a check target, lint rule, test file or agent hook.',
+    ]);
+    expect(problems('`check-file-size` rejects oversized files.\n', file)).toEqual([]);
+    expect(
+      problems('Rerun a check that fails because of a transient network issue.\n', file),
+    ).toEqual([]);
+  }
+});
+
 test('the check reads targets, lint rules and hooks from the repository', async () => {
   expect(
     await inRepo(
       {
         'package.json': JSON.stringify({ nx: { targets: { 'check-file-size': {} } } }),
         'oxlint.config.ts': "export default { rules: { 'repo-imports/no-reexports': 'error' } };",
-        '.agents/hooks/guard-dev-servers.ts': '',
+        '.agents/hooks/guard-guardrails.ts': '',
         'docs/contributing/a.md':
-          '`check-file-size` rejects big files. `no-reexports` rejects re-exports. `guard-dev-servers` refuses edits.\n\nA check rejects a missing helper.\n',
+          '`check-file-size` rejects big files. `no-reexports` rejects re-exports. `guard-guardrails` refuses edits.\n\nA check rejects a missing helper.\n',
       },
-      checkDocsClaims,
+      CheckDocsClaims.checkDocsClaims,
     ),
   ).toEqual([
     'docs/contributing/a.md:3: "A check rejects a missing helper." claims enforcement but names no check, lint rule, test or hook that exists.',
@@ -71,8 +85,8 @@ test('the check reads targets, lint rules and hooks from the repository', async 
 
 const principlesTable = (rows: string) =>
   `| Principle | When to open it | Held by |\n| --- | --- | --- |\n${rows}`;
-const gaps = (pages: Array<string>, rows: string) =>
-  findPrincipleGaps(pages, principlesTable(rows), enforcers);
+const gaps = (pages: string[], rows: string, review = '') =>
+  CheckDocsClaims.findPrincipleGaps(pages, principlesTable(rows), review, enforcers);
 
 test('each principle page needs a row, and the message names the page', () => {
   expect(gaps(['a.md', 'b.md'], '| [A](./a.md) | Always | `check-file-size` |\n')).toEqual([
@@ -94,16 +108,21 @@ test('a Held by cell that is empty or names a missing check fails', () => {
 
 test('a table with no Held by column leaves each of its rows empty', () => {
   expect(
-    findPrincipleGaps(
+    CheckDocsClaims.findPrincipleGaps(
       ['a.md'],
       '| Principle | When |\n| --- | --- |\n| [A](./a.md) | Always |\n',
+      '',
       enforcers,
     ),
   ).toHaveLength(1);
 });
 
-test('a Review only principle needs no enforcer', () => {
-  expect(gaps(['a.md'], '| [A](./a.md) | Always | Review only |\n')).toEqual([]);
+test('a Review only principle needs its rule on the review page', () => {
+  const row = '| [A](./a.md) | Always | Review only |\n';
+  expect(gaps(['a.md'], row)).toEqual([
+    'docs/principles/index.md:3: a.md is `Review only`, so docs/contributing/review.md needs its rule and a link to its page.',
+  ]);
+  expect(gaps(['a.md'], row, 'See [a](../principles/a.md).')).toEqual([]);
 });
 
 test('the check reads the principles index and its pages from the repository', async () => {
@@ -117,7 +136,7 @@ test('the check reads the principles index and its pages from the repository', a
         'docs/principles/a.md': '# A\n',
         'docs/principles/new-rule.md': '# New rule\n',
       },
-      checkDocsClaims,
+      CheckDocsClaims.checkDocsClaims,
     ),
   ).toEqual([
     'docs/principles/index.md: docs/principles/new-rule.md has no row. Add one with its `Held by` cell.',

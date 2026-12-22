@@ -1,18 +1,6 @@
-import {
-  clauseSubjectStemsOf,
-  isQualifierStem,
-  isShortOrPeriodQualifier,
-} from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import {
-  appendSpanTail,
-  contDelimSepRe,
-  isFrontedSepLink,
-  isSubjectNpLead,
-  parenBreakSepRe,
-  syncClauseSpan,
-  trailSepRe,
-} from '@repo/jobs/contract/prep-grounding-verbs';
+import * as PrepGroundingVerbs from '@repo/jobs/contract/prep-grounding-verbs';
 import type { ClauseSpanCache, TailNode } from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
@@ -81,10 +69,10 @@ export function unionStems(a: StemSet, b: StemSet): StemSet {
 }
 
 export function qualKindOf(tok: string): '' | 'period' | 'region' {
-  if (!isShortOrPeriodQualifier(tok)) {
+  if (!PrepGroundingLex.isShortOrPeriodQualifier(tok)) {
     return '';
   }
-  return isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
+  return PrepGroundingLex.isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
 }
 
 export const scopeForNonQualPart = (activeScope: Set<string>, partStems: StemSet): Set<string> => {
@@ -163,7 +151,7 @@ function matchesRangeLead(clause: string, prevSubjs: ReadonlySet<string>, relRe:
     return false;
   }
   const stripped = prefix.replaceAll(rangeWordGlobalRe, ' ').replaceAll(rangeAdvGlobalRe, ' ');
-  const stems = clauseSubjectStemsOf(stripped);
+  const stems = PrepGroundingLex.clauseSubjectStemsOf(stripped);
   return [...stems].every((s) => prevSubjs.has(s));
 }
 
@@ -192,12 +180,18 @@ export function isMetricContinuation(
   if (
     !prevHadOccs ||
     state.prevClauseStart < 0 ||
-    (!contDelimSepRe.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
+    (!PrepGroundingVerbs.contDelimSepRe.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
     finiteClauseVerbRe.test(part.clause)
   ) {
     return false;
   }
-  syncClauseSpan(state.span, out, Math.max(0, state.prevClauseStart), qualKindOf, unitTagsOf);
+  PrepGroundingVerbs.syncClauseSpan(
+    state.span,
+    out,
+    Math.max(0, state.prevClauseStart),
+    qualKindOf,
+    unitTagsOf,
+  );
   const rangeCont = isRangeContinuation(part, state.span);
   if (!rangeCont && metricActionVerbRe.test(part.clause)) {
     return false;
@@ -220,7 +214,7 @@ function commaChainFeedsNextMetric(
   out: ReadonlyArray<MutableGroupedOccurrence>,
   state: SentenceScopeState,
 ): boolean {
-  const slot = isSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
+  const slot = PrepGroundingVerbs.isSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
   if (idx < state.chainUntil[slot] && state.chainClauseStart === state.prevClauseStart) {
     return state.chainVal[slot];
   }
@@ -232,7 +226,7 @@ function commaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!isFrontedSepLink(next.sep, frontedBridgeSepRe, slot === 1)) {
+    if (!PrepGroundingVerbs.isFrontedSepLink(next.sep, frontedBridgeSepRe, slot === 1)) {
       break;
     }
     const prevStart = state.prevClauseStart;
@@ -261,7 +255,7 @@ function commaChainFeedsNextMetric(
 }
 
 const isInlineParenSep = (part: ParsedClause): boolean =>
-  (part.inParen && !parenBreakSepRe.test(part.sep)) || /^[([]+$/u.test(part.sep);
+  (part.inParen && !PrepGroundingVerbs.parenBreakSepRe.test(part.sep)) || /^[([]+$/u.test(part.sep);
 
 function trailingModifierStems(
   part: ParsedClause,
@@ -279,7 +273,8 @@ function trailingModifierStems(
   const nonFeedTail =
     !feedsNextMetric &&
     (/[([]/u.test(part.sep) ||
-      (trailSepRe.test(part.sep) && (hasContLead || qualOnly || smallBareTail)) ||
+      (PrepGroundingVerbs.trailSepRe.test(part.sep) &&
+        (hasContLead || qualOnly || smallBareTail)) ||
       (coordScopeSepRe.test(part.sep) && (prevHasTail || hasContLead) && smallBareTail));
   if (!inlineParen && !nonFeedTail) {
     return new Set();
@@ -314,7 +309,7 @@ export function applyTrailingTail(
     return { qualOnly, absorbed: false };
   }
   const start = Math.max(0, state.prevClauseStart >= 0 ? state.prevClauseStart : out.length - 1);
-  syncClauseSpan(state.span, out, start, qualKindOf, unitTagsOf);
+  PrepGroundingVerbs.syncClauseSpan(state.span, out, start, qualKindOf, unitTagsOf);
   const prevHasTail = state.span.hasTail;
   const extra = trailingModifierStems(
     part,
@@ -325,7 +320,7 @@ export function applyTrailingTail(
   if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  const { attached, qualsChanged } = appendSpanTail(
+  const { attached, qualsChanged } = PrepGroundingVerbs.appendSpanTail(
     state.span,
     out,
     start,
@@ -364,8 +359,15 @@ export function propagateContinuationTail(
     return;
   }
   const start = Math.max(0, prevClauseStart);
-  syncClauseSpan(state.span, out, start, qualKindOf, unitTagsOf);
-  const { qualsChanged } = appendSpanTail(state.span, out, start, clauseStart, tail, qualKindOf);
+  PrepGroundingVerbs.syncClauseSpan(state.span, out, start, qualKindOf, unitTagsOf);
+  const { qualsChanged } = PrepGroundingVerbs.appendSpanTail(
+    state.span,
+    out,
+    start,
+    clauseStart,
+    tail,
+    qualKindOf,
+  );
   if (qualsChanged) {
     for (const s of [0, 1] as const) {
       if (state.chainSawMetric[s]) {

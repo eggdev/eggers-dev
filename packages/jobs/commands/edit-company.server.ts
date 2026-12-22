@@ -1,7 +1,7 @@
-import { askForRead, checkedBoardUrl } from '@repo/jobs/commands/company-checks.server';
-import { editCompany } from '@repo/jobs/contract/jobs';
-import { companyChange, findCompany, saveCompany } from '@repo/jobs/repo/jobs';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as CompanyChecks from '@repo/jobs/commands/company-checks.server';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -9,17 +9,22 @@ import { Clock, Effect } from 'effect';
  * checked as on the add, clears the last read, and asks for a read of the
  * new board.
  */
-export const editCompanyServer = serverChange(editCompany, {
+export const editCompanyServer = Publication.serverChange(Jobs.editCompany, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      const current = yield* findCompany(db, organizationId, input.id);
+      const current = yield* JobsModule.findCompany(db, organizationId, input.id);
       if (!current) {
         return yield* refuse('not-found', 'You do not watch this company.');
       }
       let { boardUrl } = current;
       if (input.boardUrl !== undefined && input.boardUrl !== null) {
-        const checked = yield* checkedBoardUrl(db, organizationId, input.boardUrl, input.id);
+        const checked = yield* CompanyChecks.checkedBoardUrl(
+          db,
+          organizationId,
+          input.boardUrl,
+          input.id,
+        );
         if ('problem' in checked) {
           return yield* refuse('invalid-value', checked.problem);
         }
@@ -27,7 +32,7 @@ export const editCompanyServer = serverChange(editCompany, {
       }
       const moved = boardUrl !== current.boardUrl;
       const now = new Date(yield* Clock.currentTimeMillis);
-      const row = yield* saveCompany(db, {
+      const row = yield* JobsModule.saveCompany(db, {
         ...current,
         ...(moved
           ? { lastReadAt: null, lastPostingCount: 0, lastKeptCount: 0, lastProblem: '' }
@@ -37,8 +42,8 @@ export const editCompanyServer = serverChange(editCompany, {
         updatedAt: now,
       });
       if (moved) {
-        yield* askForRead(db, organizationId, input.id, input.at);
+        yield* CompanyChecks.askForRead(db, organizationId, input.id, input.at);
       }
-      return [companyChange(row)];
+      return [JobsModule.companyChange(row)];
     }),
 });

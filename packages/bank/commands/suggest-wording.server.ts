@@ -1,7 +1,7 @@
-import { isStatsFact } from '@repo/bank/contract/agent-stats';
-import { suggestWording } from '@repo/bank/contract/suggestions';
-import { queueSuggestion } from '@repo/bank/jobs/suggest-wording';
-import { findFact } from '@repo/bank/repo/bank';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
+import * as Suggestions from '@repo/bank/contract/suggestions';
+import * as SuggestWording from '@repo/bank/jobs/suggest-wording';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Effect } from 'effect';
 
@@ -10,19 +10,19 @@ import { Effect } from 'effect';
  * after the commit. A text that is gone or empty is refused: there is
  * nothing to reword. A fact that the agent stats keep is refused.
  */
-export const suggestWordingServer = serverChange(suggestWording, {
+export const suggestWordingServer = serverChange(Suggestions.suggestWording, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       if (input.part === 'fact') {
-        const fact = yield* findFact(db, actor.organizationId, input.recordId);
-        if (fact && isStatsFact(fact)) {
+        const fact = yield* BankRepo.findFact(db, actor.organizationId, input.recordId);
+        if (fact && AgentStats.isStatsFact(fact)) {
           return yield* refuse(
             'invalid-value',
             'Your agent stats keep this fact up to date, so its words are not changed by hand. Mark it Private, or delete it.',
           );
         }
       }
-      const changes = yield* queueSuggestion(
+      const changes = yield* SuggestWording.queueSuggestion(
         db,
         actor.organizationId,
         input.part,

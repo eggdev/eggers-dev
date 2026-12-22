@@ -1,7 +1,4 @@
-import { jobsDismissed } from '@repo/jobs/repo/schema';
-import { inJson } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq } from 'drizzle-orm';
+import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /*
@@ -11,46 +8,41 @@ import { Effect } from 'effect';
 
 /** Remembers the posting of a deleted job, so a pull does not add it again. */
 export function dismissPosting(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   postingKey: string,
   at: Date,
 ) {
-  return db
-    .insert(jobsDismissed)
-    .values({ organizationId, postingKey, dismissedAt: at })
-    .onConflictDoNothing();
+  return db.unsafe(
+    `INSERT INTO jobs_dismissed (organization_id, posting_key, dismissed_at)
+     VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+    [organizationId, postingKey, SyncDb.toMs(at)],
+  );
 }
 
 /** Forgets a dismissed posting, when the owner adds it again by hand. */
-export function undismissPosting(db: DrizzleDatabase, organizationId: string, postingKey: string) {
-  return db
-    .delete(jobsDismissed)
-    .where(
-      and(
-        eq(jobsDismissed.organizationId, organizationId),
-        eq(jobsDismissed.postingKey, postingKey),
-      ),
-    );
+export function undismissPosting(
+  db: SyncDb.SqlDatabase,
+  organizationId: string,
+  postingKey: string,
+) {
+  return db.unsafe('DELETE FROM jobs_dismissed WHERE organization_id = ? AND posting_key = ?', [
+    organizationId,
+    postingKey,
+  ]);
 }
 
 /** The posting keys of the jobs that the owner deleted, among these keys. */
 export function dismissedAmong(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   postingKeys: ReadonlyArray<string>,
 ) {
-  if (postingKeys.length === 0) {
-    return Effect.succeed(new Set<string>());
-  }
   return db
-    .select({ postingKey: jobsDismissed.postingKey })
-    .from(jobsDismissed)
-    .where(
-      and(
-        eq(jobsDismissed.organizationId, organizationId),
-        inJson(jobsDismissed.postingKey, postingKeys),
-      ),
+    .unsafe<{ posting_key: string }>(
+      `SELECT posting_key FROM jobs_dismissed
+     WHERE organization_id = ? AND posting_key IN (SELECT value FROM json_each(?))`,
+      [organizationId, SyncDb.jsonListParam(postingKeys)],
     )
-    .pipe(Effect.map((rows) => new Set(rows.map((row) => row.postingKey))));
+    .pipe(Effect.map((rows) => new Set(rows.map((row) => row.posting_key))));
 }

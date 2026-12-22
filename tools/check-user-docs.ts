@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { Option } from 'effect';
+
 /**
  * Each user page in docs/users/ has frontmatter that matches the contract in
  * docs/users/README.md. README.md is the contract, so the check skips it.
@@ -16,14 +18,14 @@ const types = new Set([
   'reference',
 ]);
 
-export function findPageErrors(file: string, content: string): Array<string> {
+export function findPageErrors(file: string, content: string): string[] {
   const match = /^---\n([\s\S]*?)\n---\n/u.exec(content);
   if (!match) {
     return [`${file}: the page has no frontmatter.`];
   }
   let data: unknown;
   try {
-    data = Bun.YAML.parse(match[1]);
+    data = Bun.YAML.parse(Option.getOrThrow(Option.fromUndefinedOr(match[1])));
   } catch (error) {
     return [`${file}: the frontmatter is not valid YAML (${(error as Error).message}).`];
   }
@@ -31,7 +33,7 @@ export function findPageErrors(file: string, content: string): Array<string> {
     return [`${file}: the frontmatter is not a map of fields.`];
   }
   const fields = data as Record<string, unknown>;
-  const errors: Array<string> = [];
+  const errors: string[] = [];
   for (const field of required) {
     if (typeof fields[field] !== 'string' || !(fields[field] as string).trim()) {
       errors.push(`${file}: \`${field}\` is missing or empty.`);
@@ -42,21 +44,21 @@ export function findPageErrors(file: string, content: string): Array<string> {
       errors.push(`${file}: \`${field}\` is not a frontmatter field.`);
     }
   }
-  if (typeof fields.type === 'string' && !types.has(fields.type)) {
-    errors.push(`${file}: \`type: ${fields.type}\` is not one of ${[...types].join(', ')}.`);
+  if (typeof fields['type'] === 'string' && !types.has(fields['type'])) {
+    errors.push(`${file}: \`type: ${fields['type']}\` is not one of ${[...types].join(', ')}.`);
   }
-  if ('audience' in fields && fields.audience !== 'agents') {
+  if ('audience' in fields && fields['audience'] !== 'agents') {
     errors.push(`${file}: \`audience\` can only be \`agents\`.`);
   }
   const id = path.basename(file, '.md').replaceAll('-', '_');
-  if (typeof fields.id === 'string' && fields.id !== id) {
-    errors.push(`${file}: \`id\` is \`${fields.id}\`. The file name gives \`${id}\`.`);
+  if (typeof fields['id'] === 'string' && fields['id'] !== id) {
+    errors.push(`${file}: \`id\` is \`${fields['id']}\`. The file name gives \`${id}\`.`);
   }
   return errors;
 }
 
-export async function checkUserDocs(root: string): Promise<Array<string>> {
-  const errors: Array<string> = [];
+export async function checkUserDocs(root: string): Promise<string[]> {
+  const errors: string[] = [];
   const owners = new Map<string, string>();
   const found = await Array.fromAsync(new Bun.Glob(`${folder}/*.md`).scan({ cwd: root }));
   const files = found.toSorted();

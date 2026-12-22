@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
+import * as StudioChat from '@repo/chat/service/studio-chat';
 
 test('checkedAnswer enforces owner-stem grounding, polarity preservation, and opener protection across modes', () => {
   const createdAt = '2026-12-18T10:00:00.000Z';
-  const prompt = studioPromptOf({
+  const prompt = StudioChat.studioPromptOf({
     roles: [
       {
         id: 'r1',
@@ -45,7 +45,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
   });
 
   for (const mode of ['default', 'interview'] as const) {
-    const qualifier = checkedAnswer(
+    const qualifier = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -67,7 +67,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     );
     expect(qualifier.updates).toEqual({ howIWork: 'I prefer remote work' });
 
-    const cues = checkedAnswer(
+    const cues = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Got it.',
@@ -89,7 +89,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     );
     expect(cues.updates).toBeUndefined();
 
-    const opener = checkedAnswer(
+    const opener = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Ready.',
@@ -110,7 +110,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(opener.correct).toEqual([]);
     expect(opener.updates).toBeUndefined();
 
-    const negatedPref = checkedAnswer(
+    const negatedPref = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -133,7 +133,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(negatedPref.add).toEqual([]);
     expect(negatedPref.updates).toBeUndefined();
 
-    const mixedStages = checkedAnswer(
+    const mixedStages = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -152,7 +152,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     );
     expect(mixedStages.updates).toEqual({ targetStages: ['early'] });
 
-    const inventedQual = checkedAnswer(
+    const inventedQual = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Updated.',
@@ -172,7 +172,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(inventedQual.correct).toEqual([]);
   }
 
-  const helloRewrite = checkedAnswer(
+  const helloRewrite = StudioChat.checkedAnswer(
     prompt,
     {
       reply: 'Updated.',
@@ -191,7 +191,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
   expect(helloRewrite.correct).toEqual([]);
 
   for (const mode of ['default', 'interview'] as const) {
-    const reversed = checkedAnswer(
+    const reversed = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -213,7 +213,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(reversed.correct).toEqual([]);
     expect(reversed.updates).toBeUndefined();
 
-    const trailingReversed = checkedAnswer(
+    const trailingReversed = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -234,7 +234,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(trailingReversed.correct).toEqual([]);
     expect(trailingReversed.updates).toBeUndefined();
 
-    const cleftReversed = checkedAnswer(
+    const cleftReversed = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -313,7 +313,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I used to prefer public companies, but because of my last startup, I avoid them.',
     'I used to prefer public companies, but while working remotely, I avoid them.',
   ]) {
-    const commaListAvoid = checkedAnswer(
+    const commaListAvoid = StudioChat.checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
@@ -368,7 +368,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     ],
     ['I prefer public companies. On hybrid work, I avoid it.', { targetStages: ['public'] }],
   ] as const) {
-    const allowed = checkedAnswer(
+    const allowed = StudioChat.checkedAnswer(
       prompt,
       { reply: 'Noted.', add: [], correct: [], job: { title: '', company: '' }, updates },
       { mode: 'interview', jobs: [], details: [], turns: [], message },
@@ -376,7 +376,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(allowed.updates).toEqual(updates);
   }
 
-  const mixedControl = checkedAnswer(
+  const mixedControl = StudioChat.checkedAnswer(
     prompt,
     {
       reply: 'Noted.',

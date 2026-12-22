@@ -1,9 +1,9 @@
-import { editResume } from '@repo/jobs/contract/resume';
-import { normalized } from '@repo/jobs/contract/resume-claims';
-import { queueRun, resumeGroundingOf } from '@repo/jobs/jobs/write-resume';
-import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
-import { editedLine, judged } from '@repo/jobs/service/resume';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as ResumeModule from '@repo/jobs/service/resume';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -14,31 +14,39 @@ import { Clock, Effect } from 'effect';
  * reason. Any other reworded line is saved as `checking`, and the model's
  * check runs after the commit. The other lines stay as they are.
  */
-export const editResumeServer = serverChange(editResume, {
+export const editResumeServer = Publication.serverChange(Resume.editResume, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findResume(db, actor.organizationId, input.id);
+      const current = yield* Resumes.findResume(db, actor.organizationId, input.id);
       const adding = input.index === current?.lines.length;
       const line = current?.lines[input.index];
       if (!current || current.state === 'writing' || !(line || adding)) {
         return yield* refuse('invalid-value', 'Wait for a resume before editing it.');
       }
       const factIds = [...new Set(input.factIds ?? line?.factIds)];
-      const draft = { part: line?.part ?? 'Action', text: normalized(input.text), factIds };
+      const draft = {
+        part: line?.part ?? 'Action',
+        text: ResumeClaims.normalized(input.text),
+        factIds,
+      };
       if (draft.text === '' || (factIds.length === 0 && draft.part !== 'Summary')) {
         return yield* refuse('invalid-value', 'A line needs text and the facts behind it.');
       }
-      const { grounding } = yield* resumeGroundingOf(db, actor.organizationId, input.id);
-      const verdict = judged(draft, grounding);
+      const { grounding } = yield* WriteResume.resumeGroundingOf(
+        db,
+        actor.organizationId,
+        input.id,
+      );
+      const verdict = ResumeModule.judged(draft, grounding);
       if (verdict.kind === 'refused') {
         return yield* refuse(
           'invalid-value',
           `${verdict.reason} To add information, update the bank first.`,
         );
       }
-      const saved = editedLine(verdict, grounding);
+      const saved = ResumeModule.editedLine(verdict, grounding);
       if ('checking' in saved) {
-        yield* queueRun(
+        yield* WriteResume.queueRun(
           db,
           actor.organizationId,
           input.id,
@@ -46,8 +54,8 @@ export const editResumeServer = serverChange(editResume, {
         );
       }
       return [
-        resumeChange(
-          yield* saveResume(db, {
+        Resumes.resumeChange(
+          yield* Resumes.saveResume(db, {
             ...current,
             lines: adding
               ? [...current.lines, saved]

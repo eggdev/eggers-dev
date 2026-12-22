@@ -13,9 +13,9 @@ import { parse } from 'yaml';
 export const registry = 'tools/dependency-overrides.yaml';
 
 /** The path of each key that repeats in its object. The source must be valid JSON. */
-export function duplicateKeys(source: string): Array<string> {
+export function duplicateKeys(source: string): string[] {
   JSON.parse(source);
-  const duplicates: Array<string> = [];
+  const duplicates: string[] = [];
   let index = 0;
   const space = () => {
     while (/\s/u.test(source[index] ?? '')) {
@@ -61,7 +61,7 @@ export function duplicateKeys(source: string): Array<string> {
     } else if (open === '"') {
       string();
     } else {
-      while (index < source.length && !/[\s,}\]]/u.test(source[index])) {
+      while (index < source.length && !/[\s,}\]]/u.test(source.charAt(index))) {
         index++;
       }
     }
@@ -72,7 +72,7 @@ export function duplicateKeys(source: string): Array<string> {
 
 export type Entry = { package?: string; reason?: string; revisit?: string };
 
-export async function checkDependencyOverrides(root: string): Promise<Array<string>> {
+export async function checkDependencyOverrides(root: string): Promise<string[]> {
   const source = await Bun.file(path.join(root, 'package.json')).text();
   const errors = duplicateKeys(source).map(
     (keyPath) =>
@@ -86,7 +86,7 @@ export async function checkDependencyOverrides(root: string): Promise<Array<stri
     }
   }
   const file = path.join(root, registry);
-  const entries: Array<Entry> = existsSync(file) ? (parse(await Bun.file(file).text()) ?? []) : [];
+  const entries: Entry[] = existsSync(file) ? (parse(await Bun.file(file).text()) ?? []) : [];
   for (const [name, field] of overrides) {
     if (!entries.some((entry) => entry.package === name)) {
       errors.push(

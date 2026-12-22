@@ -1,4 +1,4 @@
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Context, Schema } from 'effect';
 import type { Effect, Stream } from 'effect';
 
@@ -32,10 +32,7 @@ export class Wake extends Context.Service<
      * Tells each other process when `tx`, a database transaction, commits.
      * A commit that succeeds sends it, and a failed one never does.
      */
-    readonly sendOnCommit: (
-      tx: DrizzleDatabase,
-      signal: WakeSignal,
-    ) => Effect.Effect<void, unknown>;
+    readonly sendOnCommit: (tx: SqlDatabase, signal: WakeSignal) => Effect.Effect<void, unknown>;
     /** Each signal from another process, from the time the stream starts. */
     readonly signals: Stream.Stream<WakeSignal>;
   }

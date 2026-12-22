@@ -1,18 +1,20 @@
 import { expect, test } from 'bun:test';
 
-import { ActorsDev } from '@repo/identity/runtime/dev.server';
+import * as DevServer from '@repo/identity/runtime/dev.server';
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
 import { ConfigProvider, Effect, Layer } from 'effect';
 
-function actorFrom(env: Record<string, string>, headers: RequestHeaders = {}) {
+function actorFrom(env: globalThis.Record<string, string>, headers: RequestHeaders = {}) {
   return Effect.runPromise(
     Effect.gen(function* () {
       const actors = yield* Actors;
       return yield* actors.fromHeaders(headers);
     }).pipe(
       Effect.provide(
-        ActorsDev.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))),
+        DevServer.ActorsDev.pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+        ),
       ),
     ),
   );

@@ -146,8 +146,7 @@ Neither install touches the other's slots.
 ## What the image holds
 
 Each job starts in a fresh container, so the image holds the tools that every
-job would download. [`build.sh`](../../../tools/ci-runner/build.sh) reads each
-version from the file that pins it:
+job would download, reading each version from the file that pins it:
 
 | What                              | Pinned in                       | Where a job finds it                                |
 | --------------------------------- | ------------------------------- | --------------------------------------------------- |
@@ -156,9 +155,7 @@ version from the file that pins it:
 | The DejaVu fonts                  | `Dockerfile`, by package name   | Fontconfig, as the default font of a screenshot     |
 | The download cache of Bun         | `bun.lock`                      | `~/.bun/install/cache`                              |
 
-[`pins.json`](../../../tools/ci-runner/pins.json) records each version but the
-lockfile. `build.sh` passes it to the build, and the image keeps a copy in
-`/etc/eggers-dev-runner/pins.json`.
+The container image records each pinned version from `mise.toml` and `bun.lock`.
 
 A job uses the image like this:
 

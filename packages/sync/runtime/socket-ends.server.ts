@@ -1,5 +1,5 @@
-import { sessionEndedCode } from '@repo/sync/types/session-ended';
-import { sessionExpiredCode } from '@repo/sync/types/session-expired';
+import * as SessionEnded from '@repo/sync/types/session-ended';
+import * as SessionExpired from '@repo/sync/types/session-expired';
 import { Context, Effect, Layer } from 'effect';
 import type { Scope } from 'effect';
 import type { RpcServer } from 'effect/rpc';
@@ -9,7 +9,9 @@ import { Socket } from 'effect/socket';
 type Protocol = Context.Service.Shape<typeof RpcServer.Protocol>;
 
 /** The close code of an ended session, or of an expired sign-in. */
-export type SessionCloseCode = typeof sessionEndedCode | typeof sessionExpiredCode;
+export type SessionCloseCode =
+  | typeof SessionEnded.sessionEndedCode
+  | typeof SessionExpired.sessionExpiredCode;
 
 /** One open socket: its close with a session code, and the RPC clients that it carries. */
 type Served = {
@@ -22,9 +24,9 @@ const ServedSocket = Context.Reference<Served | null>('sync/ServedSocket', {
   defaultValue: () => null,
 });
 
-const closeReasons: Record<SessionCloseCode, string> = {
-  [sessionEndedCode]: 'The session ended.',
-  [sessionExpiredCode]: 'The sign-in expired. Connect again.',
+const closeReasons: globalThis.Record<SessionCloseCode, string> = {
+  [SessionEnded.sessionEndedCode]: 'The session ended.',
+  [SessionExpired.sessionExpiredCode]: 'The sign-in expired. Connect again.',
 };
 
 /**

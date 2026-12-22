@@ -1,15 +1,15 @@
-import { SyncGroupsFromAccess } from '@repo/access/service/access';
-import { accessTables } from '@repo/access/testing/access';
-import { OwnerTest } from '@repo/identity/testing/actor';
-import { migrateProfile } from '@repo/profile/runtime/server.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { OutboxLive } from '@repo/sync/service/jobs';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Access from '@repo/access/service/access';
+import * as AccessTesting from '@repo/access/testing/access';
+import * as Actor from '@repo/identity/testing/actor';
+import * as ServerServer from '@repo/profile/runtime/server.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Jobs from '@repo/sync/service/jobs';
+import * as Database from '@repo/sync/testing/database';
 import { Layer } from 'effect';
 
 /** The profile table, for the test database of a package that reads the profile. */
-export function profileTables(db: DrizzleDatabase) {
-  return migrateProfile(db);
+export function profileTables(db: SqlDatabase) {
+  return ServerServer.migrateProfile(db);
 }
 
 /**
@@ -19,6 +19,6 @@ export function profileTables(db: DrizzleDatabase) {
  */
 export const ProfileTest = () =>
   Layer.provideMerge(
-    Layer.mergeAll(SyncGroupsFromAccess, OutboxLive, OwnerTest()),
-    DatabaseTest(accessTables, migrateProfile),
+    Layer.mergeAll(Access.SyncGroupsFromAccess, Jobs.OutboxLive, Actor.OwnerTest()),
+    Database.DatabaseTest(AccessTesting.accessTables, ServerServer.migrateProfile),
   );

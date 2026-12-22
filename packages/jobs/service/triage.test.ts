@@ -1,17 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import { noPreferences } from '@repo/jobs/contract/preferences';
+import * as Preferences from '@repo/jobs/contract/preferences';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import {
-  careerProfileOf,
-  evaluateTriage,
-  jobFamilies,
-  postingContentHash,
-  postingStateOf,
-  quickFitRowOf,
-  targetFamiliesOf,
-  triageQuestions,
-} from '@repo/jobs/service/triage';
+import * as Triage from '@repo/jobs/service/triage';
 import type { DecisionResult } from '@repo/model/service/decision-model';
 
 const now = new Date('2026-12-13T12:00:00.000Z');
@@ -101,7 +92,7 @@ const sampleBank: BankRecords = {
 
 function choiceResult(
   choice: string,
-  probabilities: Readonly<Record<string, number>>,
+  probabilities: Readonly<globalThis.Record<string, number>>,
   answerConfidence = 0.9,
 ): DecisionResult {
   return {
@@ -120,11 +111,11 @@ function choiceResult(
 }
 
 test('careerProfileOf returns null without career signals and builds deterministic profile versions', () => {
-  expect(careerProfileOf(emptyBank, noPreferences, null)).toBeNull();
+  expect(Triage.careerProfileOf(emptyBank, Preferences.noPreferences, null)).toBeNull();
 
-  const career = careerProfileOf(
+  const career = Triage.careerProfileOf(
     sampleBank,
-    { ...noPreferences, titleWords: ['software engineer', 'platform engineer'] },
+    { ...Preferences.noPreferences, titleWords: ['software engineer', 'platform engineer'] },
     { headline: 'Staff TypeScript & Distributed Systems Engineer', pitch: '' },
   );
   expect(career).not.toBeNull();
@@ -135,16 +126,16 @@ test('careerProfileOf returns null without career signals and builds determinist
     technologies: 'PostgreSQL, TypeScript',
   });
 
-  const changedTitle = careerProfileOf(
+  const changedTitle = Triage.careerProfileOf(
     sampleBank,
-    { ...noPreferences, titleWords: ['backend engineer'] },
+    { ...Preferences.noPreferences, titleWords: ['backend engineer'] },
     { headline: 'Staff TypeScript & Distributed Systems Engineer', pitch: '' },
   );
   expect(changedTitle?.version).not.toBe(career?.version);
 });
 
 test('postingStateOf keeps only job fields and postingContentHash detects edits', () => {
-  const state = postingStateOf({
+  const state = Triage.postingStateOf({
     title: '  Senior   Backend Engineer ',
     department: '',
     posting: 'Build APIs in TypeScript.',
@@ -155,7 +146,7 @@ test('postingStateOf keeps only job fields and postingContentHash detects edits'
   });
   expect(state).not.toHaveProperty('department');
   expect(
-    postingStateOf({
+    Triage.postingStateOf({
       title: 'Frontend Engineer',
       department: 'Product',
       posting: 'Build React UI.',
@@ -165,7 +156,7 @@ test('postingStateOf keeps only job fields and postingContentHash detects edits'
     description: 'Build React UI.',
   });
   expect(
-    postingStateOf({
+    Triage.postingStateOf({
       title: 'Intern',
       department: 'Engineering',
       posting: '',
@@ -174,19 +165,21 @@ test('postingStateOf keeps only job fields and postingContentHash detects edits'
     title: 'Intern',
     department: 'Engineering',
   });
-  expect(Object.keys(triageQuestions.job_family?.criteria ?? {})).toEqual([...jobFamilies]);
+  expect(Object.keys(Triage.triageQuestions['job_family']?.criteria ?? {})).toEqual([
+    ...Triage.jobFamilies,
+  ]);
 
-  const hashA = postingContentHash({ title: 'Engineer', posting: 'TypeScript' });
-  const hashB = postingContentHash({ title: 'Engineer', posting: 'TypeScript and Go' });
+  const hashA = Triage.postingContentHash({ title: 'Engineer', posting: 'TypeScript' });
+  const hashB = Triage.postingContentHash({ title: 'Engineer', posting: 'TypeScript and Go' });
   expect(hashA).not.toBe(hashB);
 });
 
 test('targetFamiliesOf and evaluateTriage reject off-target postings and score aligned ones cleanly', () => {
   expect(
-    targetFamiliesOf(choiceResult('other', { other: 0.95, software_engineering: 0.05 })),
+    Triage.targetFamiliesOf(choiceResult('other', { other: 0.95, software_engineering: 0.05 })),
   ).toBeNull();
 
-  const targets = targetFamiliesOf(
+  const targets = Triage.targetFamiliesOf(
     choiceResult('software_engineering', {
       software_engineering: 0.72,
       data_ml_ai: 0.24,
@@ -198,7 +191,7 @@ test('targetFamiliesOf and evaluateTriage reject off-target postings and score a
     throw new Error('Expected target families.');
   }
 
-  const offTarget = evaluateTriage(
+  const offTarget = Triage.evaluateTriage(
     choiceResult('admin_support_operations', {
       admin_support_operations: 0.99,
       software_engineering: 0,
@@ -211,7 +204,7 @@ test('targetFamiliesOf and evaluateTriage reject off-target postings and score a
   expect(offTarget.keep).toBe(false);
   expect(offTarget.recommendation).toBe('Skip');
 
-  const aligned = evaluateTriage(
+  const aligned = Triage.evaluateTriage(
     choiceResult('software_engineering', { software_engineering: 0.95 }, 0.91),
     targets,
     {
@@ -228,31 +221,31 @@ test('targetFamiliesOf and evaluateTriage reject off-target postings and score a
   expect(aligned.summary).toContain('Quick screen (91% confidence)');
   expect(aligned.summary).toContain('2 of 2 listed technologies match your bank');
 
-  const row = quickFitRowOf('org-1', 'job-1', aligned, 'v1', now);
+  const row = Triage.quickFitRowOf('org-1', 'job-1', aligned, 'v1', now);
   expect(row.depth).toBe('quick');
   expect(row.confidence).toBe(91);
   expect(row.state).toBe('rated');
 });
 
 test('careerProfileOf invalidates version on remote, payFloor, and pitch changes even when headline is set', () => {
-  const basePrefs = { ...noPreferences, titleWords: ['software engineer'] };
+  const basePrefs = { ...Preferences.noPreferences, titleWords: ['software engineer'] };
   const baseProfile = {
     headline: 'Staff Software Engineer',
     pitch: 'Distributed systems builder.',
   };
-  const base = careerProfileOf(sampleBank, basePrefs, baseProfile);
+  const base = Triage.careerProfileOf(sampleBank, basePrefs, baseProfile);
   expect(base).not.toBeNull();
-  expect(base?.state.pitch).toBe('Distributed systems builder.');
+  expect(base?.state['pitch']).toBe('Distributed systems builder.');
 
-  expect(careerProfileOf(sampleBank, basePrefs, baseProfile)?.version).toBe(base?.version);
+  expect(Triage.careerProfileOf(sampleBank, basePrefs, baseProfile)?.version).toBe(base?.version);
   expect(
-    careerProfileOf(sampleBank, { ...basePrefs, remote: true }, baseProfile)?.version,
+    Triage.careerProfileOf(sampleBank, { ...basePrefs, remote: true }, baseProfile)?.version,
   ).not.toBe(base?.version);
   expect(
-    careerProfileOf(sampleBank, { ...basePrefs, payFloor: 200_000 }, baseProfile)?.version,
+    Triage.careerProfileOf(sampleBank, { ...basePrefs, payFloor: 200_000 }, baseProfile)?.version,
   ).not.toBe(base?.version);
   expect(
-    careerProfileOf(sampleBank, basePrefs, {
+    Triage.careerProfileOf(sampleBank, basePrefs, {
       headline: 'Staff Software Engineer',
       pitch: 'ML infrastructure builder.',
     })?.version,
@@ -260,14 +253,14 @@ test('careerProfileOf invalidates version on remote, payFloor, and pitch changes
 });
 
 test('evaluateTriage summarizes off-target family accurately and fails open on empty probabilities', () => {
-  const targets = targetFamiliesOf(
+  const targets = Triage.targetFamiliesOf(
     choiceResult('software_engineering', { software_engineering: 0.95, other: 0.05 }),
   );
   if (!targets) {
     throw new Error('Expected targets.');
   }
 
-  const execAssistant = evaluateTriage(
+  const execAssistant = Triage.evaluateTriage(
     choiceResult(
       'admin_support_operations',
       { admin_support_operations: 0.9784, software_engineering: 0.0035 },
@@ -284,7 +277,7 @@ test('evaluateTriage summarizes off-target family accurately and fails open on e
   expect(execAssistant.summary).toContain('administrative, support, or operations');
   expect(execAssistant.summary).not.toContain('aligns with software engineering');
 
-  const incomplete = evaluateTriage(
+  const incomplete = Triage.evaluateTriage(
     choiceResult('software_engineering', {}, 0.9),
     targets,
     { title: 'Software Engineer', posting: 'Build distributed services.' },
@@ -294,13 +287,13 @@ test('evaluateTriage summarizes off-target family accurately and fails open on e
   expect(incomplete.keep).toBe(true);
   expect(incomplete.recommendation).toBe('Maybe');
 
-  const sweTargets = targetFamiliesOf(
+  const sweTargets = Triage.targetFamiliesOf(
     choiceResult('software_engineering', { software_engineering: 0.95, other: 0.05 }),
   );
   if (!sweTargets) {
     throw new Error('Expected SWE target set.');
   }
-  const splitRejectA = evaluateTriage(
+  const splitRejectA = Triage.evaluateTriage(
     choiceResult(
       'software_engineering',
       {
@@ -323,7 +316,7 @@ test('evaluateTriage summarizes off-target family accurately and fails open on e
   expect(splitRejectA.summary).not.toContain('looks closer to software engineering');
   expect(splitRejectA.summary).toContain('weak alignment (22%)');
 
-  const splitRejectB = evaluateTriage(
+  const splitRejectB = Triage.evaluateTriage(
     choiceResult(
       'software_engineering',
       { software_engineering: 0.2, data_ml_ai: 0.18, other: 0.62 },
@@ -338,7 +331,7 @@ test('evaluateTriage summarizes off-target family accurately and fails open on e
   expect(splitRejectB.family).toBe('other');
   expect(splitRejectB.summary).not.toContain('looks closer to software engineering');
 
-  const tiedReject = evaluateTriage(
+  const tiedReject = Triage.evaluateTriage(
     choiceResult(
       'data_ml_ai',
       {

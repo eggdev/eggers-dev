@@ -1,43 +1,43 @@
 import { expect, test } from 'bun:test';
 
 import type { Access } from '@repo/sync/contract/command';
-import { command } from '@repo/sync/contract/command';
+import * as Command from '@repo/sync/contract/command';
 import { compareManifests } from '@repo/sync/contract/compatibility';
-import { defineContract } from '@repo/sync/contract/define';
+import * as Define from '@repo/sync/contract/define';
 import type { Contract } from '@repo/sync/contract/define';
-import { list, oneOf, shape, text } from '@repo/sync/contract/fields';
+import * as Fields2 from '@repo/sync/contract/fields';
 import type { Fields } from '@repo/sync/contract/fields';
-import { defineGroup } from '@repo/sync/contract/groups';
-import { manifestOf } from '@repo/sync/contract/manifest';
-import { load, record } from '@repo/sync/contract/record';
+import * as Groups from '@repo/sync/contract/groups';
+import * as Manifest from '@repo/sync/contract/manifest';
+import * as Record from '@repo/sync/contract/record';
 
-const spaceGroup = defineGroup('space');
-const organizationGroup = defineGroup('org');
-const note = record('Note', {
+const spaceGroup = Groups.defineGroup('space');
+const organizationGroup = Groups.defineGroup('org');
+const note = Record.record('Note', {
   fields: { id: 'string', spaceId: 'string', title: 'string' },
   groups: [spaceGroup.by('spaceId')],
 });
-const renameInput = { id: 'string', title: text({ max: 200 }), at: 'now' } as const;
-const rename = command('projects/rename', {
+const renameInput = { id: 'string', title: Fields2.text({ max: 200 }), at: 'now' } as const;
+const rename = Command.command('projects/rename', {
   input: renameInput,
   waits: 'local',
   access: 'group',
   refuses: ['title-taken'],
 });
-const space = record('Space', {
+const space = Record.record('Space', {
   fields: { id: 'string', name: 'string' },
   groups: [organizationGroup.ofScope],
 });
-const projects = defineContract('projects', {
+const projects = Define.defineContract('projects', {
   records: [note],
   commands: [rename],
-  loads: [load('projects/of-role', note, spaceGroup)],
+  loads: [Record.load('projects/of-role', note, spaceGroup)],
 });
 
 /** The changes from the projects contract to one with other parts, as `door id` strings. */
 function changesTo(parts: Pick<Contract, 'records' | 'commands' | 'loads'>) {
-  const next = defineContract('projects', parts);
-  return compareManifests(manifestOf([projects]), manifestOf([next])).map(
+  const next = Define.defineContract('projects', parts);
+  return compareManifests(Manifest.manifestOf([projects]), Manifest.manifestOf([next])).map(
     (change) => `${change.door} ${change.id}`,
   );
 }
@@ -45,25 +45,25 @@ function changesTo(parts: Pick<Contract, 'records' | 'commands' | 'loads'>) {
 const base = { waits: 'local', access: 'group', refuses: ['title-taken'] } as const;
 
 /** The changes between two inputs of the rename command, as `door id` strings. */
-function inputChanges(before: Fields, after: Fields): Array<string> {
-  const old = defineContract('projects', {
+function inputChanges(before: Fields, after: Fields): string[] {
+  const old = Define.defineContract('projects', {
     records: [note],
-    commands: [command('projects/rename', { ...base, input: before })],
+    commands: [Command.command('projects/rename', { ...base, input: before })],
     loads: projects.loads,
   });
-  const next = defineContract('projects', {
+  const next = Define.defineContract('projects', {
     records: [note],
-    commands: [command('projects/rename', { ...base, input: after })],
+    commands: [Command.command('projects/rename', { ...base, input: after })],
     loads: projects.loads,
   });
-  return compareManifests(manifestOf([old]), manifestOf([next])).map(
+  return compareManifests(Manifest.manifestOf([old]), Manifest.manifestOf([next])).map(
     (change) => `${change.door} ${change.id}`,
   );
 }
 
 /** A rename command with the access and the permission given. */
 function renameAs(who: Access, permission?: string) {
-  return command('projects/rename', {
+  return Command.command('projects/rename', {
     input: renameInput,
     waits: 'local',
     access: who,
@@ -73,21 +73,23 @@ function renameAs(who: Access, permission?: string) {
 }
 
 test('the same manifest has no change', () => {
-  expect(compareManifests(manifestOf([projects]), manifestOf([projects]))).toEqual([]);
+  expect(
+    compareManifests(Manifest.manifestOf([projects]), Manifest.manifestOf([projects])),
+  ).toEqual([]);
 });
 
 test('a change that an installed build survives is two-way', () => {
-  const pinned = record('Note', {
+  const pinned = Record.record('Note', {
     fields: { id: 'string', spaceId: 'string', title: 'string', pinned: 'boolean?' },
     groups: [spaceGroup.by('spaceId')],
   });
-  const wider = command('projects/rename', {
+  const wider = Command.command('projects/rename', {
     ...base,
-    input: { id: 'string', title: text({ max: 300 }), at: 'now', note: 'string?' },
+    input: { id: 'string', title: Fields2.text({ max: 300 }), at: 'now', note: 'string?' },
     waits: 'server',
     refuses: [],
   });
-  const archive = command('projects/archive', { ...base, input: { id: 'string' } });
+  const archive = Command.command('projects/archive', { ...base, input: { id: 'string' } });
   expect(changesTo({ records: [pinned, space], commands: [wider, archive], loads: [] })).toEqual([
     'two-way command-added:projects/archive',
     'two-way command-input-added:projects/rename.note',
@@ -101,13 +103,13 @@ test('a change that an installed build survives is two-way', () => {
 });
 
 test('a change that strands an installed build is one-way', () => {
-  const moved = record('Note', {
+  const moved = Record.record('Note', {
     fields: { id: 'string', spaceId: 'string', title: 'number', rank: 'number' },
     groups: [organizationGroup.ofScope],
   });
-  const stricter = command('projects/rename', {
+  const stricter = Command.command('projects/rename', {
     ...base,
-    input: { id: 'string', title: text({ max: 100 }), at: 'now', reason: 'string' },
+    input: { id: 'string', title: Fields2.text({ max: 100 }), at: 'now', reason: 'string' },
     access: 'organization',
   });
   expect(changesTo({ records: [moved], commands: [stricter], loads: projects.loads })).toEqual([
@@ -127,15 +129,15 @@ test('a change that strands an installed build is one-way', () => {
 
 test('a record changes two-way only by an added field that may be left out', () => {
   const parts = { records: [note], commands: [rename], loads: projects.loads };
-  const withRank = record('Note', {
+  const withRank = Record.record('Note', {
     fields: { id: 'string', spaceId: 'string', title: 'string', rank: 'number' },
     groups: [spaceGroup.by('spaceId')],
   });
-  const withoutTitle = record('Note', {
+  const withoutTitle = Record.record('Note', {
     fields: { id: 'string', spaceId: 'string' },
     groups: [spaceGroup.by('spaceId')],
   });
-  const retitled = record('Note', {
+  const retitled = Record.record('Note', {
     fields: { id: 'string', spaceId: 'string', title: 'string?' },
     groups: [spaceGroup.by('spaceId')],
   });
@@ -169,40 +171,46 @@ test('a command input takes each old value in two-way changes, and fewer values 
   expect(inputChanges({ title: 'number' }, { title: 'string' })).toEqual([
     'one-way command-input-changed:projects/rename.title',
   ]);
-  expect(inputChanges({ status: oneOf('a', 'b') }, { status: oneOf('a', 'b', 'c') })).toEqual([
-    'two-way command-input-changed:projects/rename.status',
-  ]);
-  expect(inputChanges({ status: oneOf('a', 'b', 'c') }, { status: oneOf('a', 'b') })).toEqual([
-    'one-way command-input-changed:projects/rename.status',
-  ]);
   expect(
-    inputChanges({ title: text({ max: 5, min: 2 }) }, { title: text({ max: 5, min: 1 }) }),
+    inputChanges({ status: Fields2.oneOf('a', 'b') }, { status: Fields2.oneOf('a', 'b', 'c') }),
+  ).toEqual(['two-way command-input-changed:projects/rename.status']);
+  expect(
+    inputChanges({ status: Fields2.oneOf('a', 'b', 'c') }, { status: Fields2.oneOf('a', 'b') }),
+  ).toEqual(['one-way command-input-changed:projects/rename.status']);
+  expect(
+    inputChanges(
+      { title: Fields2.text({ max: 5, min: 2 }) },
+      { title: Fields2.text({ max: 5, min: 1 }) },
+    ),
   ).toEqual(['two-way command-input-changed:projects/rename.title']);
   expect(
-    inputChanges({ title: text({ max: 5, min: 2 }) }, { title: text({ max: 5, min: 3 }) }),
+    inputChanges(
+      { title: Fields2.text({ max: 5, min: 2 }) },
+      { title: Fields2.text({ max: 5, min: 3 }) },
+    ),
   ).toEqual(['one-way command-input-changed:projects/rename.title']);
-  expect(inputChanges({ title: text({ max: 5 }) }, { title: text({ max: 10 }) })).toEqual([
-    'two-way command-input-changed:projects/rename.title',
-  ]);
-  expect(inputChanges({ title: text({ max: 10 }) }, { title: text({ max: 5 }) })).toEqual([
-    'one-way command-input-changed:projects/rename.title',
-  ]);
+  expect(
+    inputChanges({ title: Fields2.text({ max: 5 }) }, { title: Fields2.text({ max: 10 }) }),
+  ).toEqual(['two-way command-input-changed:projects/rename.title']);
+  expect(
+    inputChanges({ title: Fields2.text({ max: 10 }) }, { title: Fields2.text({ max: 5 }) }),
+  ).toEqual(['one-way command-input-changed:projects/rename.title']);
 });
 
 test('a list or a shape widens when its parts widen, and a new required shape field is one-way', () => {
   expect(
     inputChanges(
-      { lines: list(shape({ label: 'string' })) },
-      { lines: list(shape({ label: 'string', note: 'string?' })) },
+      { lines: Fields2.list(Fields2.shape({ label: 'string' })) },
+      { lines: Fields2.list(Fields2.shape({ label: 'string', note: 'string?' })) },
     ),
   ).toEqual(['two-way command-input-changed:projects/rename.lines']);
   expect(
     inputChanges(
-      { lines: list(shape({ label: 'string' })) },
-      { lines: list(shape({ label: 'string', cents: 'integer' })) },
+      { lines: Fields2.list(Fields2.shape({ label: 'string' })) },
+      { lines: Fields2.list(Fields2.shape({ label: 'string', cents: 'integer' })) },
     ),
   ).toEqual(['one-way command-input-changed:projects/rename.lines']);
-  expect(inputChanges({ tags: list('string') }, { tags: list('json') })).toEqual([
+  expect(inputChanges({ tags: Fields2.list('string') }, { tags: Fields2.list('json') })).toEqual([
     'two-way command-input-changed:projects/rename.tags',
   ]);
 });
@@ -210,9 +218,9 @@ test('a list or a shape widens when its parts widen, and a new required shape fi
 test('a change of who may run a command, or of its permission, is one-way', () => {
   expect(
     compareManifests(
-      manifestOf([projects]),
-      manifestOf([
-        defineContract('projects', {
+      Manifest.manifestOf([projects]),
+      Manifest.manifestOf([
+        Define.defineContract('projects', {
           records: [note],
           commands: [renameAs('organization')],
           loads: projects.loads,
@@ -220,18 +228,18 @@ test('a change of who may run a command, or of its permission, is one-way', () =
       ]),
     ).map((change) => `${change.door} ${change.id}`),
   ).toEqual(['one-way command-access-changed:projects/rename']);
-  const before = defineContract('projects', {
+  const before = Define.defineContract('projects', {
     records: [note],
     commands: [renameAs('group')],
     loads: projects.loads,
   });
-  const after = defineContract('projects', {
+  const after = Define.defineContract('projects', {
     records: [note],
     commands: [renameAs('group', 'project:publish')],
     loads: projects.loads,
   });
   expect(
-    compareManifests(manifestOf([before]), manifestOf([after])).map(
+    compareManifests(Manifest.manifestOf([before]), Manifest.manifestOf([after])).map(
       (change) => `${change.door} ${change.id}`,
     ),
   ).toEqual(['one-way command-access-changed:projects/rename']);
@@ -242,7 +250,7 @@ test('a change of waits or refusals of a command is two-way', () => {
     changesTo({
       records: [note],
       commands: [
-        command('projects/rename', {
+        Command.command('projects/rename', {
           ...base,
           input: renameInput,
           waits: 'server',
@@ -258,7 +266,7 @@ test('a change of waits or refusals of a command is two-way', () => {
 });
 
 test('a load function that loads another record or group is two-way', () => {
-  const other = record('Tag', {
+  const other = Record.record('Tag', {
     fields: { id: 'string', title: 'string' },
     groups: [spaceGroup.by('id')],
   });
@@ -266,7 +274,7 @@ test('a load function that loads another record or group is two-way', () => {
   expect(
     changesTo({
       ...parts,
-      loads: [load('projects/of-role', other, spaceGroup)],
+      loads: [Record.load('projects/of-role', other, spaceGroup)],
     }),
   ).toEqual(['two-way load-changed:projects/of-role', 'two-way record-added:Tag']);
 });

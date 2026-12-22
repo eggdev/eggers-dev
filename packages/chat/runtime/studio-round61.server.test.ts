@@ -3,14 +3,14 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -18,7 +18,7 @@ const at = '2026-12-27T00:00:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -40,10 +40,14 @@ const postStudio = (body: unknown) =>
 
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -60,7 +64,7 @@ const allFields = (claim: string) => ({
   workPace: claim,
 });
 
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -286,20 +290,28 @@ test('Round-61 chat grounding enforces label veto, morphology verbs, exclusions,
   ];
 
   expect(
-    hasChatMetricMismatch('Latency at most 28 ms at Acme.', ['Latency <= 28 ms at Acme.']),
+    StudioMetricGrounding.hasChatMetricMismatch('Latency at most 28 ms at Acme.', [
+      'Latency <= 28 ms at Acme.',
+    ]),
   ).toBe(false);
   expect(
-    hasChatMetricMismatch('Latency at most 28 ms at Acme.', ['Latency ≤ 28 ms at Acme.']),
+    StudioMetricGrounding.hasChatMetricMismatch('Latency at most 28 ms at Acme.', [
+      'Latency ≤ 28 ms at Acme.',
+    ]),
   ).toBe(false);
-  expect(hasChatMetricMismatch('Latency under 28 ms at Acme.', ['Latency < 28 ms at Acme.'])).toBe(
-    false,
-  );
   expect(
-    hasChatMetricMismatch('Latency under 28 ms at Acme.', ['Latency at most 28 ms at Acme.']),
+    StudioMetricGrounding.hasChatMetricMismatch('Latency under 28 ms at Acme.', [
+      'Latency < 28 ms at Acme.',
+    ]),
+  ).toBe(false);
+  expect(
+    StudioMetricGrounding.hasChatMetricMismatch('Latency under 28 ms at Acme.', [
+      'Latency at most 28 ms at Acme.',
+    ]),
   ).toBe(true);
   for (const [msg, claim, updates] of rejectAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -313,7 +325,7 @@ test('Round-61 chat grounding enforces label veto, morphology verbs, exclusions,
   }
   for (const [msg, claim, updates] of allowAll) {
     for (const mode of ['default', 'interview'] as const) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         message: msg,
         turns: [],
@@ -336,13 +348,13 @@ test('Round-61 chat grounding enforces label veto, morphology verbs, exclusions,
       { mode: 'interview' as const, msg, claim, updates },
     ]),
   ];
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...httpReqs.map((r) => mockReply(r.claim, r.updates)));
 
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

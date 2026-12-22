@@ -1,11 +1,6 @@
-import {
-  editApplication,
-  followUpMostDays,
-  followUpOf,
-  isTimeOrEmpty,
-} from '@repo/jobs/contract/applications';
-import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 const dateOf = (value: string) => (value === '' ? null : new Date(value));
@@ -20,7 +15,7 @@ function followUpOfInput(
   stored: Date | null,
 ): Date | null {
   if (input.followUpInDays !== null && input.followUpInDays !== undefined) {
-    return new Date(followUpOf(input.at, input.followUpInDays));
+    return new Date(Applications.followUpOf(input.at, input.followUpInDays));
   }
   return input.followUpAt === null || input.followUpAt === undefined
     ? stored
@@ -34,24 +29,28 @@ function followUpOfInput(
  * does. The server refuses a time that is not one, and a follow-up more than
  * a year ahead.
  */
-export const editApplicationServer = serverChange(editApplication, {
+export const editApplicationServer = Publication.serverChange(Applications.editApplication, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findJob(db, actor.organizationId, input.id);
+      const current = yield* Jobs.findJob(db, actor.organizationId, input.id);
       if (!current) {
         return yield* refuse('not-found', 'This job is not in your list.');
       }
       for (const value of [input.appliedAt, input.followUpAt]) {
-        if (value !== null && value !== undefined && !isTimeOrEmpty(value)) {
+        if (value !== null && value !== undefined && !Applications.isTimeOrEmpty(value)) {
           return yield* refuse('invalid-value', 'Type a date such as 2026-12-08.');
         }
       }
       const days = input.followUpInDays;
-      if (days !== null && days !== undefined && (days < 1 || days > followUpMostDays)) {
+      if (
+        days !== null &&
+        days !== undefined &&
+        (days < 1 || days > Applications.followUpMostDays)
+      ) {
         return yield* refuse('invalid-value', 'Set the follow-up within a year.');
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const row = yield* saveJob(db, {
+      const row = yield* Jobs.saveJob(db, {
         ...current,
         appliedVia: input.appliedVia ?? current.appliedVia,
         appliedAt:
@@ -62,6 +61,6 @@ export const editApplicationServer = serverChange(editApplication, {
         notes: input.notes ?? current.notes,
         updatedAt: now,
       });
-      return [jobChange(row)];
+      return [Jobs.jobChange(row)];
     }),
 });

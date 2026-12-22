@@ -5,22 +5,22 @@ import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import { writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { FakeModel } from '@repo/model/testing/model';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Effect } from 'effect';
+import { Effect, Exit } from 'effect';
 
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 31, 23, 50, stamp++)).toISOString();
-const jobs = [writeInterviewPrep];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [WriteInterviewPrep.writeInterviewPrep];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const trapCases: ReadonlyArray<{
   readonly id: string;
@@ -140,8 +140,8 @@ const runCase = (
   },
 ) =>
   Effect.gen(function* () {
-    const db = yield* Database;
-    const log = yield* EventLog;
+    const db = yield* Database2.Database;
+    const log = yield* EventLog2.EventLog;
     const actor = { userId: 'user-test', organizationId: `org-r89-${stamp++}` };
     const org = actor.organizationId;
     yield* log.commit(org, `prep-r89:${stamp++}:seed`, (tx) =>
@@ -183,7 +183,7 @@ const runCase = (
         ),
       ),
     );
-    if (exit._tag === 'Success') {
+    if (Exit.isSuccess(exit)) {
       model.answer({
         json: {
           roleProblems: [{ problem: opts.claim, evidence: opts.claim }],
@@ -198,13 +198,13 @@ const runCase = (
       ran = yield* runJobs;
     }
     const slice = model.requests.slice(beforeCalls);
-    const prep = yield* findInterviewPrep(db, org, 'j1');
-    const job = yield* findJob(db, org, 'j1');
+    const prep = yield* InterviewPrep.findInterviewPrep(db, org, 'j1');
+    const job = yield* Jobs.findJob(db, org, 'j1');
     return { exit, prep, job, req: JSON.stringify(slice), calls: slice.length };
   });
 
 test('Round-89 SQLite prep blocks response surfaces and short-adverb secret traps under Margin', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   await Effect.runPromise(
     Effect.gen(function* () {
       for (const allowFlagged of [false, true]) {
@@ -236,12 +236,12 @@ test('Round-89 SQLite prep blocks response surfaces and short-adverb secret trap
           }
         }
       }
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 });
 
 test('Round-89 SQLite prep spares modified handler/parser surfaces and gaily bank facts', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   await Effect.runPromise(
     Effect.gen(function* () {
       for (const line of [
@@ -271,12 +271,12 @@ test('Round-89 SQLite prep spares modified handler/parser surfaces and gaily ban
       expect(kept.req).toContain('Automated deploys gaily.');
       expect(kept.prep?.questions[0]?.answer ?? '').toBe('Automated deploys gaily.');
       expect(kept.prep?.hiringManagerNote ?? '').toBe('Automated deploys gaily.');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 });
 
 test('Round-89 SQLite prep enforces causal so, threshold bounds, and date/particle exclusions', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   await Effect.runPromise(
     Effect.gen(function* () {
       for (const allowFlagged of [false, true]) {
@@ -290,6 +290,6 @@ test('Round-89 SQLite prep enforces causal so, threshold bounds, and date/partic
           expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe(want);
         }
       }
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 });

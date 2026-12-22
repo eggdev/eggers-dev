@@ -2,19 +2,19 @@ import { afterAll, expect, test } from 'bun:test';
 
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import { serverChange } from '@repo/sync/commands/server-change.server';
-import { command } from '@repo/sync/contract/command';
-import { defineContract } from '@repo/sync/contract/define';
-import { defineGroup } from '@repo/sync/contract/groups';
-import { record } from '@repo/sync/contract/record';
-import { Database } from '@repo/sync/service/database';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as Command from '@repo/sync/contract/command';
+import * as Define from '@repo/sync/contract/define';
+import * as Groups from '@repo/sync/contract/groups';
+import * as Record from '@repo/sync/contract/record';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
-import { DatabaseTest } from '@repo/sync/testing/database';
-import { removeTypeFixtures, typeErrors } from '@repo/sync/testing/type-errors';
+import * as Database3 from '@repo/sync/testing/database';
+import * as TypeErrors from '@repo/sync/testing/type-errors';
 import { CommandRejected } from '@repo/sync/types/command-rejected';
 import { Effect, Layer } from 'effect';
 
-afterAll(removeTypeFixtures);
+afterAll(TypeErrors.removeTypeFixtures);
 
 const header = `import { command, localChange } from '@repo/sync/contract/command';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
@@ -82,11 +82,11 @@ export const good = [
 `;
 
 test('each declaration that the contract makes complete typechecks', async () => {
-  expect(await typeErrors(header)).toEqual([]);
+  expect(await TypeErrors.typeErrors(header)).toEqual([]);
 }, 30_000);
 
 test('a half that breaks its contract fails the typecheck, and the error names the fix', async () => {
-  const errors = await typeErrors(
+  const errors = await TypeErrors.typeErrors(
     `${header}
 export const vendor = serverChange(pay, {
   run: () => Effect.gen(function* () { yield* (yield* Billing).charge(); return []; }),
@@ -123,7 +123,7 @@ export const otherCommandCode = serverChange(move, {
   expect(errors[8]).toContain("Type 'string' is not assignable to type 'number'");
 }, 30_000);
 
-const rename = command('cards/rename', {
+const rename = Command.command('cards/rename', {
   input: { id: 'string', title: 'string' },
   waits: 'local',
   access: 'group',
@@ -142,9 +142,9 @@ const actor = { userId: 'user-test', organizationId: 'org-test' };
 function runChange(change: ReturnType<typeof renameServer>, input: unknown) {
   return Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       return yield* change.run(input, { db, actor }).pipe(Effect.result);
-    }).pipe(Effect.provide(Layer.provideMerge(groups, DatabaseTest()))),
+    }).pipe(Effect.provide(Layer.provideMerge(groups, Database3.DatabaseTest()))),
   );
 }
 
@@ -186,7 +186,7 @@ test('a declared refusal reaches the caller, and an undeclared one is a contract
   });
 }, 30_000);
 
-const publish = command('cards/publish', {
+const publish = Command.command('cards/publish', {
   input: { id: 'string' },
   waits: 'server',
   access: 'group',
@@ -211,9 +211,9 @@ function groupsAllowing(allows?: boolean) {
 function runPublish(layer: Layer.Layer<SyncGroups>) {
   return Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       return yield* publishChange.run({ id: 'open' }, { db, actor }).pipe(Effect.result);
-    }).pipe(Effect.provide(Layer.provideMerge(layer, DatabaseTest()))),
+    }).pipe(Effect.provide(Layer.provideMerge(layer, Database3.DatabaseTest()))),
   );
 }
 
@@ -234,18 +234,18 @@ test('a command with a permission runs when its role grants the permission, and 
   });
 }, 30_000);
 
-const spaceOf = defineGroup('space');
-const card = record('Card', {
+const spaceOf = Groups.defineGroup('space');
+const card = Record.record('Card', {
   fields: { id: 'string', spaceId: 'string', title: 'string' },
   groups: [spaceOf.by('spaceId')],
 });
-const file = command('cards/file', {
+const file = Command.command('cards/file', {
   input: { id: 'string', spaceId: 'string', title: 'string' },
   waits: 'server',
   access: 'group',
   refuses: [],
 });
-const cards = defineContract('cards', { records: [card], commands: [file], loads: [] });
+const cards = Define.defineContract('cards', { records: [card], commands: [file], loads: [] });
 const fileInput = { id: 'c1', spaceId: 'open', title: 'A' };
 
 /** A group command that checks the group of its space, and returns one card in `changeGroup`. */
@@ -269,10 +269,10 @@ function fileServer(changeGroup: string) {
 function runGuarded(change: ServerChange<SyncGroups>, input: unknown) {
   return Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       return yield* change.run(input, { db, actor }).pipe(Effect.result);
     }).pipe(
-      Effect.provide(Layer.provideMerge(groups, DatabaseTest())),
+      Effect.provide(Layer.provideMerge(groups, Database3.DatabaseTest())),
       Effect.catchDefect((defect) =>
         Effect.succeed(defect instanceof Error ? defect.message : String(defect)),
       ),
@@ -296,7 +296,7 @@ test('a group command whose change is in another group is a defect', async () =>
 test('a group command with a defect commits nothing', async () => {
   const logged = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       const message = yield* log
         .commit(actor.organizationId, 't1', (db) =>
           fileServer('space:closed').run(fileInput, { db, actor }),
@@ -310,7 +310,9 @@ test('a group command with a defect commits nothing', async () => {
       return { message, head: yield* log.head(actor.organizationId) };
     }).pipe(
       Effect.provide(
-        Layer.merge(eventLog([cards]), groups).pipe(Layer.provideMerge(DatabaseTest())),
+        Layer.merge(EventLog2.eventLog([cards]), groups).pipe(
+          Layer.provideMerge(Database3.DatabaseTest()),
+        ),
       ),
     ),
   );
@@ -318,7 +320,7 @@ test('a group command with a defect commits nothing', async () => {
   expect(logged.head).toBe(0);
 }, 30_000);
 
-const note = command('cards/note', {
+const note = Command.command('cards/note', {
   input: { id: 'string' },
   waits: 'server',
   access: 'organization',

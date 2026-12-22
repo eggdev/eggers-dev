@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
-import { mockCall, notAnAlias, parseRegistry, registryFile } from '@tools/lint/import-policy.mjs';
-import { fixtureRegistry, fixtureRegistryYaml, lint } from '@tools/testing/lint-imports';
+import * as ImportPolicyMjs from '@tools/lint/import-policy.mjs';
+import * as LintImports from '@tools/testing/lint-imports';
 import { stringify } from 'yaml';
 
 test('vendor and language rules do nothing until the registry names them', async () => {
   expect(
-    await lint({
+    await LintImports.lint({
       'packages/projects/service/plans.ts':
         'import "stripe"; import "drizzle-orm"; import "react";',
     }),
@@ -15,8 +17,8 @@ test('vendor and language rules do nothing until the registry names them', async
 
 test('a vendor is imported only in the config, repo, runtime or testing of its owner', async () => {
   expect(
-    await lint({
-      [registryFile]: fixtureRegistryYaml,
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: LintImports.fixtureRegistryYaml,
       'packages/projects/service/plans.ts':
         'import "better-auth"; import "@better-auth/core"; import "better-call"; import "stripe"; import "unpdf";',
       'apps/api/src/main.ts': 'import "@automerge/automerge"; import "better-auth/plugins";',
@@ -33,8 +35,8 @@ test('a vendor is imported only in the config, repo, runtime or testing of its o
     'packages/projects/service/plans.ts vendor-owner',
   ]);
   expect(
-    await lint({
-      [registryFile]: fixtureRegistryYaml,
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: LintImports.fixtureRegistryYaml,
       'packages/identity/runtime/live.server.ts': 'import "better-auth"; import "better-call";',
       'packages/identity/testing/layer.ts': 'import "@better-auth/memory-adapter";',
       'packages/identity/test/live.test.ts': 'import "better-auth";',
@@ -47,8 +49,8 @@ test('a vendor is imported only in the config, repo, runtime or testing of its o
 
 test('drizzle-orm, one and react are imported only in their languages', async () => {
   expect(
-    await lint({
-      [registryFile]: fixtureRegistryYaml,
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: LintImports.fixtureRegistryYaml,
       'packages/projects/service/model.ts': 'import "drizzle-orm"; import "react";',
       'apps/api/src/main.ts': 'import "drizzle-orm/d1";',
       'apps/app/lib/gate.tsx': 'import "one";',
@@ -64,8 +66,8 @@ test('drizzle-orm, one and react are imported only in their languages', async ()
     'packages/projects/ui/workspace.tsx languages',
   ]);
   expect(
-    await lint({
-      [registryFile]: fixtureRegistryYaml,
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: LintImports.fixtureRegistryYaml,
       'packages/projects/repo/schema.ts': 'import "drizzle-orm/sqlite-core";',
       'packages/storage/service/d1.ts': 'import "drizzle-orm/d1";',
       'apps/app/app/_layout.tsx': 'import "one"; import "react";',
@@ -74,14 +76,14 @@ test('drizzle-orm, one and react are imported only in their languages', async ()
       'apps/app/lib/gate.tsx': 'import "react"; import "react-native";',
       'packages/projects/ui/workspace.tsx': 'import "react"; import "react-native";',
       'packages/design-system/ui/button.tsx': 'import "react-native";',
-      'features/polls/screens/list.tsx': 'import "react";',
+      'features/notes/screens/list.tsx': 'import "react";',
     }),
   ).toEqual([]);
 });
 
 test('testing/ is imported only by test files and other testing/ files', async () => {
   expect(
-    await lint({
+    await LintImports.lint({
       'packages/projects/service/plans.ts': 'import "@repo/sync/testing/fake-transport";',
       'apps/api/src/main.ts': 'import "@repo/projects/testing/project";',
     }),
@@ -90,7 +92,7 @@ test('testing/ is imported only by test files and other testing/ files', async (
     'packages/projects/service/plans.ts testing-imports',
   ]);
   expect(
-    await lint({
+    await LintImports.lint({
       'packages/projects/test/sync.test.ts': 'import "@repo/sync/testing/fake-transport";',
       'packages/projects/testing/project.ts': 'import "@repo/sync/testing/fake-transport";',
       'apps/api/browser/onboarding.pw.ts': 'import "@repo/projects/testing/project";',
@@ -100,8 +102,8 @@ test('testing/ is imported only by test files and other testing/ files', async (
 
 test('every rule reads vi.mock, jest.mock and mock.module specifiers like imports', async () => {
   expect(
-    await lint({
-      [registryFile]: fixtureRegistryYaml,
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: LintImports.fixtureRegistryYaml,
       'packages/projects/test/sync.test.ts': [
         'vi.mock("./relative");',
         'vi.mock("stripe");',
@@ -120,7 +122,7 @@ test('every rule reads vi.mock, jest.mock and mock.module specifiers like import
     'packages/projects/test/sync.test.ts vendor-owner',
   ]);
   expect(
-    mockCall({
+    ImportPolicyMjs.mockCall({
       type: 'MemberExpression',
       computed: false,
       object: { type: 'Identifier', name: 'vi' },
@@ -128,7 +130,7 @@ test('every rule reads vi.mock, jest.mock and mock.module specifiers like import
     }),
   ).toBe(true);
   expect(
-    mockCall({
+    ImportPolicyMjs.mockCall({
       type: 'MemberExpression',
       computed: false,
       object: { type: 'Identifier', name: 'vi' },
@@ -144,9 +146,9 @@ test('every rule reads vi.mock, jest.mock and mock.module specifiers like import
       '@repo/sync/service/sync',
       'stripe',
       '@apps/api/x',
-      '@features/polls',
-    ].filter(notAnAlias),
-  ).toEqual(['./x', '../x', '@repo/sync', '/abs', '@apps/api/x', '@features/polls']);
+      '@features/notes',
+    ].filter(ImportPolicyMjs.notAnAlias),
+  ).toEqual(['./x', '../x', '@repo/sync', '/abs', '@apps/api/x', '@features/notes']);
 });
 
 test('an exception lets one file import one specifier past one rule, and needs a reason', async () => {
@@ -156,10 +158,10 @@ test('an exception lets one file import one specifier past one rule, and needs a
     imports: '^stripe$',
     reason: 'The legacy webhook verifies its signature before billing exposes a service for it.',
   };
-  const withException = stringify({ ...fixtureRegistry, exceptions: [exception] });
+  const withException = stringify({ ...LintImports.fixtureRegistry, exceptions: [exception] });
   expect(
-    await lint({
-      [registryFile]: withException,
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: withException,
       'packages/projects/repo/legacy-billing.ts': 'import "stripe"; import "react";',
       'packages/projects/repo/invoices.ts': 'import "stripe";',
     }),
@@ -167,10 +169,37 @@ test('an exception lets one file import one specifier past one rule, and needs a
     'packages/projects/repo/invoices.ts vendor-owner',
     'packages/projects/repo/legacy-billing.ts languages',
   ]);
-  expect(() => parseRegistry({ exceptions: [{ ...exception, reason: ' ' }] })).toThrow(
+  expect(() =>
+    ImportPolicyMjs.parseRegistry({ exceptions: [{ ...exception, reason: ' ' }] }),
+  ).toThrow(
     'docs/contributing/architecture/primitives.yaml exceptions[0]: `reason` must say why the import cannot move behind a boundary.',
   );
-  expect(() => parseRegistry({ exceptions: [{ ...exception, rule: 'vendor' }] })).toThrow(
-    '`rule` must be one of aliases-only',
+  expect(() =>
+    ImportPolicyMjs.parseRegistry({ exceptions: [{ ...exception, rule: 'vendor' }] }),
+  ).toThrow('`rule` must be one of aliases-only');
+});
+
+test('effect/ui/kit and @effect/ui-native/kit are restricted to packages/design-system in the repository registry', async () => {
+  const realRegistry = readFileSync(
+    path.resolve(import.meta.dir, '../..', ImportPolicyMjs.registryFile),
+    'utf-8',
   );
+  expect(
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: realRegistry,
+      'features/billing/web/screen.ts': 'import { Button } from "effect/ui/kit";',
+      'features/billing/native/screen.ts': 'import { Pressable } from "@effect/ui-native/kit";',
+    }),
+  ).toEqual([
+    'features/billing/native/screen.ts languages',
+    'features/billing/web/screen.ts languages',
+  ]);
+  expect(
+    await LintImports.lint({
+      [ImportPolicyMjs.registryFile]: realRegistry,
+      'packages/design-system/ui/web/button.ts': 'import { Button } from "effect/ui/kit";',
+      'packages/design-system/ui/native/button.ts':
+        'import { Pressable } from "@effect/ui-native/kit";',
+    }),
+  ).toEqual([]);
 });

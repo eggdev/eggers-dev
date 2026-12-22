@@ -1,6 +1,6 @@
 import { Database, constants } from 'bun:sqlite';
 
-import { agentKeys, t3RecentDays } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type { AgentKey, T3Agent, T3Stats } from '@repo/bank/contract/agent-stats';
 
 /*
@@ -99,15 +99,15 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 /** The pull requests that a thread links, by URL, with whether each merged. */
 function pullRequestsOf(payload: string): ReadonlyMap<string, boolean> {
   const parsed: unknown = JSON.parse(payload);
-  const links = isRecord(parsed) ? parsed.pullRequests : undefined;
+  const links = isRecord(parsed) ? parsed['pullRequests'] : undefined;
   const found = new Map<string, boolean>();
   for (const link of Array.isArray(links) ? links : []) {
-    if (isRecord(link) && typeof link.url === 'string') {
-      const snapshot = isRecord(link.snapshot) ? link.snapshot : {};
+    if (isRecord(link) && typeof link['url'] === 'string') {
+      const snapshot = isRecord(link['snapshot']) ? link['snapshot'] : {};
       found.set(
-        link.url,
-        snapshot.state === 'merged' ||
-          (typeof snapshot.mergedAt === 'string' && snapshot.mergedAt !== ''),
+        link['url'],
+        snapshot['state'] === 'merged' ||
+          (typeof snapshot['mergedAt'] === 'string' && snapshot['mergedAt'] !== ''),
       );
     }
   }
@@ -154,7 +154,7 @@ function runsOf(db: Database, warn: (line: string) => void): ReadonlyArray<Run> 
     )
     .all();
   const unknown = new Map<string, number>();
-  const runs = rows.flatMap((row): Array<Run> => {
+  const runs = rows.flatMap((row): Run[] => {
     const instance = row.provider_instance_id ?? '';
     const agent = t3Agents[instance];
     if (!agent && !experiments.has(instance)) {
@@ -248,7 +248,7 @@ export function readT3Runs(
     const merged = [...links.values()].filter(Boolean).length;
     return { pullRequests: links.size, merged, projects: projects.size };
   };
-  const agents = agentKeys.flatMap((agent): Array<T3Agent> => {
+  const agents = AgentStats.agentKeys.flatMap((agent): T3Agent[] => {
     const own = runs.filter((run) => run.agent === agent);
     if (own.length === 0) {
       return [];
@@ -269,7 +269,7 @@ export function readT3Runs(
     ];
   });
   const allThreads = new Set(runs.map((run) => run.threadId));
-  const since = Date.parse(asOf) - t3RecentDays * 86_400_000;
+  const since = Date.parse(asOf) - AgentStats.t3RecentDays * 86_400_000;
   const recent = runs.filter((run) => run.end >= since);
   return {
     asOf,

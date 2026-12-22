@@ -9,49 +9,45 @@ import { deleteRoleServer } from '@repo/bank/commands/delete-role.server';
 import { dismissTechnologyServer } from '@repo/bank/commands/dismiss-technology.server';
 import { editProjectServer } from '@repo/bank/commands/edit-project.server';
 import { removeTechnologyServer } from '@repo/bank/commands/remove-technology.server';
-import {
-  addProject,
-  editProject,
-  projectRecord,
-  technologyIdOf,
-  technologyRecord,
-} from '@repo/bank/contract/bank';
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import {
-  addTechnology,
-  confirmTechnology,
-  dismissTechnology,
-  removeTechnology,
-} from '@repo/bank/contract/technology-commands';
-import { readBank } from '@repo/bank/repo/bank';
+import * as Bank from '@repo/bank/contract/bank';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as TechnologyCommands from '@repo/bank/contract/technology-commands';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { bankClient } from '@repo/bank/runtime/client';
-import { BankTest, suggestTechnologies } from '@repo/bank/testing/bank';
-import { testActor } from '@repo/identity/testing/actor';
-import { createPool } from '@repo/sync/runtime/pool';
-import { Database } from '@repo/sync/service/database';
+import * as BankTesting from '@repo/bank/testing/bank';
+import { runWithInput } from '@repo/bank/testing/client';
+import * as ActorTesting from '@repo/identity/testing/actor';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as SyncDb from '@repo/sync/service/database';
 import type { Outbox } from '@repo/sync/service/jobs';
 import type { SyncGroups } from '@repo/sync/service/sync-groups';
 import { Effect } from 'effect';
 
 const at = '2026-11-21T12:00:00.000Z';
-const org = testActor.organizationId;
+const org = ActorTesting.testActor.organizationId;
 
-function server<A, E>(program: Effect.Effect<A, E, Database | Outbox | SyncGroups>) {
-  return Effect.runPromise(program.pipe(Effect.provide(BankTest())));
+function server<A, E>(program: Effect.Effect<A, E, SyncDb.Database | Outbox | SyncGroups>) {
+  return Effect.runPromise(program.pipe(Effect.provide(BankTesting.BankTest())));
 }
 
 /** A role with one project whose text names Next.js and Postgres, which the server found. */
 const seed = Effect.gen(function* () {
-  const ctx = { db: yield* Database, actor: testActor };
+  const ctx = { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
   yield* addRoleServer.run({ id: 'r1', employer: 'Quillfeather Systems', at }, ctx);
   const context = 'Rebuilt the storefront on Next.js, with Postgres for orders.';
   yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Storefront', context, at }, ctx);
-  yield* suggestTechnologies(ctx.db, org, 'p1', findTechnologies([context]), new Date(at));
+  yield* BankTesting.suggestTechnologies(
+    ctx.db,
+    org,
+    'p1',
+    Technologies.findTechnologies([context]),
+    new Date(at),
+  );
   return ctx;
 });
 
-const technologies = (db: Database['Service']) =>
-  readBank(db, org).pipe(
+const technologies = (db: SyncDb.Database['Service']) =>
+  BankRepo.readBank(db, org).pipe(
     Effect.map((bank) =>
       bank.technologies.map((item) => `${item.key} ${item.status} ${item.source}`).toSorted(),
     ),
@@ -69,7 +65,7 @@ test('the owner adds a technology as confirmed, by its catalog name, or as typed
         { projectId: 'p1', key: 'temporalcloud', name: 'Temporal Cloud', at },
         ctx,
       );
-      return yield* readBank(ctx.db, org);
+      return yield* BankRepo.readBank(ctx.db, org);
     }),
   );
   const added = bank.technologies.filter((item) => item.source === 'owner');
@@ -103,8 +99,8 @@ test('a suggestion is confirmed or dismissed, a confirmed one is removed as dism
   const [moves, final] = await server(
     Effect.gen(function* () {
       const ctx = yield* seed;
-      const nextjs = technologyIdOf('p1', 'nextjs');
-      const postgres = technologyIdOf('p1', 'postgresql');
+      const nextjs = Bank.technologyIdOf('p1', 'nextjs');
+      const postgres = Bank.technologyIdOf('p1', 'postgresql');
       const counts = [
         (yield* confirmTechnologyServer.run({ id: nextjs, at }, ctx)).length,
         (yield* dismissTechnologyServer.run({ id: nextjs, at }, ctx)).length,
@@ -126,9 +122,9 @@ test('the owner may add a dismissed technology again, and it keeps its passage',
   const stored = await server(
     Effect.gen(function* () {
       const ctx = yield* seed;
-      yield* dismissTechnologyServer.run({ id: technologyIdOf('p1', 'nextjs'), at }, ctx);
+      yield* dismissTechnologyServer.run({ id: Bank.technologyIdOf('p1', 'nextjs'), at }, ctx);
       yield* addTechnologyServer.run({ projectId: 'p1', key: 'nextjs', name: 'next js', at }, ctx);
-      return yield* readBank(ctx.db, org);
+      return yield* BankRepo.readBank(ctx.db, org);
     }),
   );
   expect(stored.technologies.find((item) => item.key === 'nextjs')).toMatchObject({
@@ -153,7 +149,7 @@ test('deleting a project or a role deletes the technologies of its projects, and
       );
       const removed = yield* deleteProjectServer.run({ id: 'p1' }, ctx);
       const roleRemoved = yield* deleteRoleServer.run({ id: 'r1' }, ctx);
-      return [removed, roleRemoved, yield* readBank(ctx.db, org)];
+      return [removed, roleRemoved, yield* BankRepo.readBank(ctx.db, org)];
     }),
   );
   expect(named(project)).toEqual([
@@ -174,7 +170,7 @@ test('the switch "Actively working on" starts off, and an edit of another field 
     Effect.gen(function* () {
       const ctx = yield* seed;
       const active = () =>
-        readBank(ctx.db, org).pipe(Effect.map((bank) => bank.projects[0]?.active));
+        BankRepo.readBank(ctx.db, org).pipe(Effect.map((bank) => bank.projects[0]?.active));
       const first = yield* active();
       yield* editProjectServer.run({ id: 'p1', active: true, at }, ctx);
       const second = yield* active();
@@ -188,25 +184,25 @@ test('the switch "Actively working on" starts off, and an edit of another field 
 });
 
 test('the local changes show a technology and the switch at once, and move a technology as the server does', () => {
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
   const projectId =
-    pool.runStamped(addProject, { roleId: '', name: 'Storefront', at }).input?.id ?? '';
-  expect(pool.get(projectRecord, projectId)?.active).toBe(false);
-  pool.run(editProject, { id: projectId, active: true, at });
-  pool.run(editProject, { id: projectId, name: 'Shop', at });
-  expect(pool.get(projectRecord, projectId)?.active).toBe(true);
-  pool.run(addTechnology, { projectId, key: 'nextjs', name: 'Next.js', at });
-  const id = technologyIdOf(projectId, 'nextjs');
-  expect(pool.get(technologyRecord, id)).toMatchObject({
+    runWithInput(pool, Bank.addProject, { roleId: '', name: 'Storefront', at }).input?.id ?? '';
+  expect(pool.get(Bank.projectRecord, projectId)?.active).toBe(false);
+  pool.run(Bank.editProject, { id: projectId, active: true, at });
+  pool.run(Bank.editProject, { id: projectId, name: 'Shop', at });
+  expect(pool.get(Bank.projectRecord, projectId)?.active).toBe(true);
+  pool.run(TechnologyCommands.addTechnology, { projectId, key: 'nextjs', name: 'Next.js', at });
+  const id = Bank.technologyIdOf(projectId, 'nextjs');
+  expect(pool.get(Bank.technologyRecord, id)).toMatchObject({
     name: 'Next.js',
     status: 'confirmed',
     source: 'owner',
   });
-  pool.run(dismissTechnology, { id, at });
-  pool.run(confirmTechnology, { id, at });
-  expect(pool.get(technologyRecord, id)?.status).toBe('confirmed');
-  pool.run(removeTechnology, { id, at });
-  expect(pool.get(technologyRecord, id)?.status).toBe('dismissed');
-  pool.run(confirmTechnology, { id, at });
-  expect(pool.get(technologyRecord, id)?.status).toBe('dismissed');
+  pool.run(TechnologyCommands.dismissTechnology, { id, at });
+  pool.run(TechnologyCommands.confirmTechnology, { id, at });
+  expect(pool.get(Bank.technologyRecord, id)?.status).toBe('confirmed');
+  pool.run(TechnologyCommands.removeTechnology, { id, at });
+  expect(pool.get(Bank.technologyRecord, id)?.status).toBe('dismissed');
+  pool.run(TechnologyCommands.confirmTechnology, { id, at });
+  expect(pool.get(Bank.technologyRecord, id)?.status).toBe('dismissed');
 });

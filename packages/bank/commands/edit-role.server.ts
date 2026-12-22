@@ -1,13 +1,8 @@
-import { editRole } from '@repo/bank/contract/bank';
+import * as Bank from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
-import {
-  datesProblem,
-  notAWebsiteFor,
-  roleWebsiteOf,
-  roleWebsiteProblem,
-} from '@repo/bank/contract/checks';
-import { roleKindOf } from '@repo/bank/contract/role-kind';
-import { findRole, roleChange, roleToRecord, roleToRow, saveRole } from '@repo/bank/repo/bank';
+import * as Checks from '@repo/bank/contract/checks';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -30,20 +25,20 @@ const parserFieldsOf = (
  * results: a side project turned into a job keeps only the origin. One that
  * is not a website is refused.
  */
-export const editRoleServer = serverChange(editRole, {
+export const editRoleServer = serverChange(Bank.editRole, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const stored = yield* findRole(db, actor.organizationId, input.id);
+      const stored = yield* BankRepo.findRole(db, actor.organizationId, input.id);
       if (!stored) {
         return yield* refuse('not-found', 'This role is not in your bank.');
       }
-      const current = roleToRecord(stored);
-      const kind = input.kind ?? roleKindOf(current);
+      const current = BankRepo.roleToRecord(stored);
+      const kind = input.kind ?? RoleKind.roleKindOf(current);
       const typedWebsite = input.website ?? current.website ?? '';
-      const websiteProblem = roleWebsiteProblem(typedWebsite, kind);
-      const website = roleWebsiteOf(typedWebsite, kind);
+      const websiteProblem = Checks.roleWebsiteProblem(typedWebsite, kind);
+      const website = Checks.roleWebsiteOf(typedWebsite, kind);
       if (websiteProblem || website === undefined) {
-        return yield* refuse('invalid-value', websiteProblem ?? notAWebsiteFor(kind));
+        return yield* refuse('invalid-value', websiteProblem ?? Checks.notAWebsiteFor(kind));
       }
       const next = {
         ...current,
@@ -55,12 +50,12 @@ export const editRoleServer = serverChange(editRole, {
         start: input.start ?? current.start,
         end: input.end ?? current.end,
       };
-      const problem = datesProblem(next);
+      const problem = Checks.datesProblem(next);
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
-      const row = roleToRow({ ...next, updatedAt: now }, actor.organizationId);
-      return [roleChange(yield* saveRole(db, row))];
+      const row = BankRepo.roleToRow({ ...next, updatedAt: now }, actor.organizationId);
+      return [BankRepo.roleChange(yield* BankRepo.saveRole(db, row))];
     }),
 });

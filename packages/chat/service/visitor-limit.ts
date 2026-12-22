@@ -1,6 +1,6 @@
 import { takeQuestion } from '@repo/chat/repo/questions';
 import type { Windows } from '@repo/chat/repo/questions';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /**
@@ -44,7 +44,9 @@ const secondsUntil = (oldest: number, now: number, windowMs: number) =>
 const hashOf = (visitor: string) =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor))).pipe(
     Effect.map((digest) =>
-      Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(''),
+      globalThis.Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join(''),
     ),
   );
 
@@ -52,7 +54,7 @@ const hashOf = (visitor: string) =>
 export function visitorLimit(settings: LimitSettings = publicChatLimit) {
   return {
     /** Takes one question of `visitor` at `now`, or refuses it. */
-    take: (db: DrizzleDatabase, visitor: string, now: number) =>
+    take: (db: SqlDatabase, visitor: string, now: number) =>
       Effect.gen(function* () {
         const taken = yield* takeQuestion(db, yield* hashOf(visitor), now, settings);
         if (taken.taken) {
@@ -87,7 +89,7 @@ export function visitorKeyOf(address: string): string {
   const left = head ? head.split(':') : [];
   const right = tail ? tail.split(':') : [];
   const missing = trimmed.includes('::') ? 8 - left.length - right.length : 0;
-  const groups = [...left, ...Array.from({ length: missing }, () => '0'), ...right];
+  const groups = [...left, ...globalThis.Array.from({ length: missing }, () => '0'), ...right];
   return `${groups
     .slice(0, ipv6Groups)
     .map((group) => group.replace(/^0+(?=.)/u, ''))
@@ -100,7 +102,9 @@ export function visitorKeyOf(address: string): string {
  * that a caller sent. A request with none shares one window with every other
  * such request.
  */
-export function visitorOf(headers: Readonly<Record<string, string | undefined>>): string {
+export function visitorOf(
+  headers: Readonly<globalThis.Record<string, string | undefined>>,
+): string {
   const address = headers['x-visitor-address']?.trim();
   return address ? visitorKeyOf(address) : 'unnamed';
 }

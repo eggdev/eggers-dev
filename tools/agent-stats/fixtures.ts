@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { queryOf } from '@tools/agent-stats/github';
+import * as Github from '@tools/agent-stats/github';
 import type { Search } from '@tools/agent-stats/github';
 
 /*
@@ -219,7 +219,7 @@ export const threads = [
 export function fakeSearch(
   answers: (query: string, oldest: boolean) => { total: number; first: string },
 ) {
-  const queries: Array<string> = [];
+  const queries: string[] = [];
   const search: Search = (_kind, query, oldest) => {
     queries.push(`${oldest ? 'oldest ' : ''}${query}`);
     return Promise.resolve(answers(query, oldest));
@@ -227,7 +227,7 @@ export function fakeSearch(
   return { search, queries };
 }
 
-export const claudeCommits = queryOf('octo', 'commits', ['"co-authored-by: claude"']);
+export const claudeCommits = Github.queryOf('octo', 'commits', ['"co-authored-by: claude"']);
 
 /** Invented attribution: Claude commits in two months, PRs in one, and nothing for the others. */
 export const github = (query: string, oldest: boolean) => {

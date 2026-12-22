@@ -1,36 +1,10 @@
-import { normalizeChatRelativePeriods } from '@repo/chat/service/studio-metric-lex';
-import {
-  cleftDoubleNegRe,
-  cleftImpersonalNegRe,
-  copulaRe,
-  countRunsAtMost,
-  createCleftChecker,
-  hasPosVerbInTailBefore,
-  relOrPronRe,
-  spanHits,
-} from '@repo/chat/service/studio-polarity-cleft';
+import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
+import * as StudioPolarityCleft from '@repo/chat/service/studio-polarity-cleft';
 import type { TailPos } from '@repo/chat/service/studio-polarity-cleft';
-import {
-  finiteClauseVerbRe,
-  isFrameClause,
-  isPluralTargetClause,
-  splitClauses,
-  stripOwnerExperiencer,
-} from '@repo/chat/service/studio-polarity-frame';
+import * as StudioPolarityFrame from '@repo/chat/service/studio-polarity-frame';
 import type { FrameClauseChecks } from '@repo/chat/service/studio-polarity-frame';
-import {
-  chatCmpNegGuard,
-  chatExceedNegGuard,
-  genericEntityHeadRe,
-  isQualifiedGenericHead,
-  normalizeChatPrepCompounds,
-} from '@repo/chat/service/studio-polarity-heads';
-import {
-  collectMatchHeadStems,
-  isUnnegatedActionPartObj,
-  normalizeChatClauseEnDashes,
-  recordChatPolarityMatches,
-} from '@repo/chat/service/studio-polarity-tokens';
+import * as StudioPolarityHeads from '@repo/chat/service/studio-polarity-heads';
+import * as StudioPolarityTokens from '@repo/chat/service/studio-polarity-tokens';
 
 /**
  * Clause-level polarity analysis and coordinated-list splitting for guided
@@ -68,13 +42,13 @@ const chatCessativeVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
 
 const negationCueRe = new RegExp(
-  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${chatCmpNegGuard}|never${chatCmpNegGuard}|neither|nor|without|zero|none|yet\s+to|${chatDirectRejectExpr}|${chatCessativeVerbExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${chatExceedNegGuard}|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard})\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b`,
+  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${StudioPolarityHeads.chatCmpNegGuard}|never${StudioPolarityHeads.chatCmpNegGuard}|neither|nor|without|zero|none|yet\s+to|${chatDirectRejectExpr}|${chatCessativeVerbExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${StudioPolarityHeads.chatExceedNegGuard}|(?:isn|aren|wasn|weren)['’]t${StudioPolarityHeads.chatCmpNegGuard})\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b`,
   'iu',
 );
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
 const trailingCopulaNegRe = new RegExp(
-  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|shall|should|must|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${chatCmpNegGuard}|never${chatCmpNegGuard}|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${chatExceedNegGuard})\b`,
+  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|shall|should|must|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${StudioPolarityHeads.chatCmpNegGuard}|never${StudioPolarityHeads.chatCmpNegGuard}|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${StudioPolarityHeads.chatCmpNegGuard}|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${StudioPolarityHeads.chatExceedNegGuard})\b`,
   'iu',
 );
 const subordinatorRe =
@@ -105,23 +79,23 @@ function createSegmentNegChecker(seg: string): (start: number, end: number) => b
   const trailStarts = [...scan.matchAll(trailingCopulaNegGlobalRe)].map((m) => m.index);
   const checkLead = (s: number) => s >= firstNegWordEnd;
   const canCleft =
-    copulaRe.test(scan) &&
-    relOrPronRe.test(scan) &&
-    (firstNeg !== null || cleftImpersonalNegRe.test(scan));
+    StudioPolarityCleft.copulaRe.test(scan) &&
+    StudioPolarityCleft.relOrPronRe.test(scan) &&
+    (firstNeg !== null || StudioPolarityCleft.cleftImpersonalNegRe.test(scan));
   if (trailStarts.length === 0 && !canCleft) {
     return checkLead;
   }
-  const runs = spanHits(scan, /\S+/gu);
+  const runs = StudioPolarityCleft.spanHits(scan, /\S+/gu);
   const tail: TailPos = {
     conjEnds: [...scan.matchAll(andOrGlobalRe)].map((m) => m.index + m[0].length),
-    posSpans: spanHits(scan, positivePrefVerbGlobalRe),
+    posSpans: StudioPolarityCleft.spanHits(scan, positivePrefVerbGlobalRe),
     cIdx: 0,
     pIdx: 0,
     lastConjEnd: 0,
     latestPosStart: -1,
   };
   const checkCleft = canCleft
-    ? createCleftChecker(scan, tail, runs, negationCueRe, negationCueGlobalRe)
+    ? StudioPolarityCleft.createCleftChecker(scan, tail, runs, negationCueRe, negationCueGlobalRe)
     : undefined;
   const twCursor = { i: 0 };
   let tIdx = 0;
@@ -133,13 +107,13 @@ function createSegmentNegChecker(seg: string): (start: number, end: number) => b
       tIdx += 1;
     }
     const tStart = trailStarts[tIdx];
-    if (tStart === undefined || !countRunsAtMost(runs, twCursor, end, tStart)) {
+    if (tStart === undefined || !StudioPolarityCleft.countRunsAtMost(runs, twCursor, end, tStart)) {
       return false;
     }
     const between = scan.slice(end, tStart);
     return (
       !subordinatorRe.test(between) &&
-      !(hasPosVerbInTailBefore(tail, start) && andOrRe.test(between))
+      !(StudioPolarityCleft.hasPosVerbInTailBefore(tail, start) && andOrRe.test(between))
     );
   };
 }
@@ -159,7 +133,7 @@ const isPolarityTopicToken = (t: string): boolean =>
   !yearTokenRe.test(t);
 
 function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
-  const stems: Array<string> = [];
+  const stems: string[] = [];
   for (const match of seg.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
     if (!isPolarityTopicToken(token)) {
@@ -197,15 +171,15 @@ const intransitiveNotInterestedRe =
 const frameChecksOf = (seg: string): FrameClauseChecks => {
   const t = seg.trim();
   return {
-    hasPositivePref: positivePrefVerbRe.test(stripOwnerExperiencer(t)),
-    hasFiniteVerb: finiteClauseVerbRe.test(t),
+    hasPositivePref: positivePrefVerbRe.test(StudioPolarityFrame.stripOwnerExperiencer(t)),
+    hasFiniteVerb: StudioPolarityFrame.finiteClauseVerbRe.test(t),
     hasNegation: negationCueRe.test(t),
-    hasCancelledNeg: negatedNegVerbRe.test(t) || cleftDoubleNegRe.test(t),
+    hasCancelledNeg: negatedNegVerbRe.test(t) || StudioPolarityCleft.cleftDoubleNegRe.test(t),
   };
 };
 const hasUnnegatedCue = (seg: string) =>
   negationCueRe.test(maskCancelledNeg(seg)) &&
-  !cleftDoubleNegRe.test(seg) &&
+  !StudioPolarityCleft.cleftDoubleNegRe.test(seg) &&
   !nonReversalNegRe.test(seg);
 const isAnaphoricReversal = (seg: string) =>
   hasUnnegatedCue(seg) &&
@@ -232,12 +206,14 @@ export function polarityStemsOf(
     isTopic: isPolarityTopicToken,
     stem: stemChatWord,
   };
-  let lastPositiveStems: Array<string> = [];
+  let lastPositiveStems: string[] = [];
   let lastPositivePlural = false;
-  let lastPluralPositiveStems: Array<string> = [];
+  let lastPluralPositiveStems: string[] = [];
   for (const text of texts) {
-    for (const seg of splitClauses(
-      normalizeChatPrepCompounds(normalizeChatClauseEnDashes(text).toLowerCase()),
+    for (const seg of StudioPolarityFrame.splitClauses(
+      StudioPolarityHeads.normalizeChatPrepCompounds(
+        StudioPolarityTokens.normalizeChatClauseEnDashes(text).toLowerCase(),
+      ),
     )) {
       if (isAnaphoricReversal(seg)) {
         const usePlural =
@@ -250,24 +226,32 @@ export function polarityStemsOf(
         lastPositiveStems = [];
         lastPositivePlural = false;
         lastPluralPositiveStems =
-          usePlural || isPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
+          usePlural || StudioPolarityFrame.isPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
         continue;
       }
-      const norm = normalizeChatRelativePeriods(seg);
+      const norm = StudioMetricLex.normalizeChatRelativePeriods(seg);
       let checker: ((start: number, end: number) => boolean) | undefined;
-      const clausePos = recordChatPolarityMatches(norm, positive, negated, expandCompounds, {
-        ...optsBase,
-        isNegated: (s, e) => (checker ??= createSegmentNegChecker(norm))(s, e),
-      });
-      const frameOnly = isFrameClause(seg, frameChecksOf(seg));
+      const clausePos = StudioPolarityTokens.recordChatPolarityMatches(
+        norm,
+        positive,
+        negated,
+        expandCompounds,
+        {
+          ...optsBase,
+          isNegated: (s, e) => (checker ??= createSegmentNegChecker(norm))(s, e),
+        },
+      );
+      const frameOnly = StudioPolarityFrame.isFrameClause(seg, frameChecksOf(seg));
       if (clausePos.length > 0 && !frameOnly) {
         lastPositiveStems = clausePos;
-        lastPositivePlural = isPluralTargetClause(seg);
+        lastPositivePlural = StudioPolarityFrame.isPluralTargetClause(seg);
         lastPluralPositiveStems = lastPositivePlural ? clausePos : lastPluralPositiveStems;
       } else if (clauseTopicStemsOf(seg).length > 0 && !frameOnly) {
         lastPositiveStems = [];
         lastPositivePlural = false;
-        lastPluralPositiveStems = isPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
+        lastPluralPositiveStems = StudioPolarityFrame.isPluralTargetClause(seg)
+          ? []
+          : lastPluralPositiveStems;
       }
     }
   }
@@ -286,16 +270,22 @@ function hasNegatedUnqualifiedHead(seg: string, activeHeads: ReadonlySet<string>
   if (activeHeads.size === 0 || !hasUnnegatedCue(seg)) {
     return false;
   }
-  const norm = normalizeChatRelativePeriods(seg.toLowerCase());
+  const norm = StudioMetricLex.normalizeChatRelativePeriods(seg.toLowerCase());
   const isNegated = createSegmentNegChecker(norm);
   for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
     const end = match.index + token.length;
     if (
-      genericEntityHeadRe.test(token) &&
+      StudioPolarityHeads.genericEntityHeadRe.test(token) &&
       activeHeads.has(stemChatWord(token)) &&
       isNegated(match.index, end) &&
-      !isQualifiedGenericHead(norm, match.index, end, isPolarityTopicToken, isNegToken)
+      !StudioPolarityHeads.isQualifiedGenericHead(
+        norm,
+        match.index,
+        end,
+        isPolarityTopicToken,
+        isNegToken,
+      )
     ) {
       return true;
     }
@@ -319,7 +309,11 @@ const applyMatchHits = (seg: string, pattern: RegExp, state: MatchTrackState): b
   }
   const isNegated = createSegmentNegChecker(seg);
   const hits = rawHits.filter(
-    (m) => !(isNegated(m.index, m.index + m[0].length) && isUnnegatedActionPartObj(seg, m.index)),
+    (m) =>
+      !(
+        isNegated(m.index, m.index + m[0].length) &&
+        StudioPolarityTokens.isUnnegatedActionPartObj(seg, m.index)
+      ),
   );
   if (hits.length === 0) {
     return false;
@@ -328,12 +322,12 @@ const applyMatchHits = (seg: string, pattern: RegExp, state: MatchTrackState): b
     const end = match.index + match[0].length;
     state.active = !isNegated(match.index, end);
     state.activeHeadStems = state.active
-      ? new Set(collectMatchHeadStems(seg, match[0], end, stemChatWord))
+      ? new Set(StudioPolarityTokens.collectMatchHeadStems(seg, match[0], end, stemChatWord))
       : new Set();
   }
   state.lastClausePositive = state.active;
-  state.lastClausePlural = state.active && isPluralTargetClause(seg);
-  if (state.lastClausePlural || (!state.active && isPluralTargetClause(seg))) {
+  state.lastClausePlural = state.active && StudioPolarityFrame.isPluralTargetClause(seg);
+  if (state.lastClausePlural || (!state.active && StudioPolarityFrame.isPluralTargetClause(seg))) {
     state.lastPluralActive = state.lastClausePlural;
   }
   return true;
@@ -357,10 +351,13 @@ function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState):
     clearMatchState(state, true);
     return;
   }
-  if (clauseTopicStemsOf(seg).length > 0 && !isFrameClause(seg, frameChecksOf(seg))) {
+  if (
+    clauseTopicStemsOf(seg).length > 0 &&
+    !StudioPolarityFrame.isFrameClause(seg, frameChecksOf(seg))
+  ) {
     state.lastClausePositive = false;
     state.lastClausePlural = false;
-    if (isPluralTargetClause(seg)) {
+    if (StudioPolarityFrame.isPluralTargetClause(seg)) {
       state.lastPluralActive = false;
     }
   }
@@ -380,13 +377,13 @@ export function hasActivePositiveMatch(
     activeHeadStems: new Set(),
   };
   for (const text of texts) {
-    for (const seg of splitClauses(text)) {
+    for (const seg of StudioPolarityFrame.splitClauses(text)) {
       stepMatchSegment(seg, pattern, state);
     }
     if (alsoPositive?.(text)) {
       state.active = true;
       state.lastClausePositive = true;
-      state.lastClausePlural = isPluralTargetClause(text);
+      state.lastClausePlural = StudioPolarityFrame.isPluralTargetClause(text);
       if (state.lastClausePlural) {
         state.lastPluralActive = true;
       }

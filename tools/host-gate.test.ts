@@ -3,22 +3,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import {
-  journeyWorkers,
-  loadAdjustedParallel,
-  localNxCacheEnv,
-  withHostSlot,
-} from '@tools/host-gate';
+import * as HostGate from '@tools/host-gate';
 
 test('withHostSlot bypasses locking in GitHub Actions or when CLUTCH_HOST_GATE=off', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'host-gate-bypass-'));
   try {
     writeFileSync(path.join(dir, 'validate-0.lock'), `${process.pid}\n`);
-    const a = await withHostSlot('validate', 1, () => Promise.resolve('ci'), {
+    const a = await HostGate.withHostSlot('validate', 1, () => Promise.resolve('ci'), {
       dir,
       env: { GITHUB_ACTIONS: 'true' },
     });
-    const b = await withHostSlot('validate', 1, () => Promise.resolve('off'), {
+    const b = await HostGate.withHostSlot('validate', 1, () => Promise.resolve('off'), {
       dir,
       env: { CLUTCH_HOST_GATE: 'off' },
     });
@@ -34,7 +29,7 @@ test('withHostSlot acquires a slot, reclaims stale PID locks, waits on live lock
     writeFileSync(path.join(dir, 'validate-0.lock'), '999999\n');
     let insideLockText = '';
     await expect(
-      withHostSlot(
+      HostGate.withHostSlot(
         'validate',
         1,
         () => {
@@ -49,9 +44,9 @@ test('withHostSlot acquires a slot, reclaims stale PID locks, waits on live lock
 
     // Live lock on slot 0 causes wait once, then acquires once removed.
     writeFileSync(path.join(dir, 'journeys-0.lock'), `${process.pid}\n`);
-    const logs: Array<string> = [];
+    const logs: string[] = [];
     let waits = 0;
-    const result = await withHostSlot('journeys', 1, () => Promise.resolve(42), {
+    const result = await HostGate.withHostSlot('journeys', 1, () => Promise.resolve(42), {
       dir,
       env: {},
       log: (line) => logs.push(line),
@@ -71,30 +66,19 @@ test('withHostSlot acquires a slot, reclaims stale PID locks, waits on live lock
 });
 
 test('loadAdjustedParallel scales down only on local hosts when 1m load crosses thresholds', () => {
-  expect(loadAdjustedParallel(12, 20, 4, {})).toBe(12);
-  expect(loadAdjustedParallel(12, 20, 12, {})).toBe(6);
-  expect(loadAdjustedParallel(12, 20, 20, {})).toBe(4);
-  expect(loadAdjustedParallel(4, 20, 30, {})).toBe(2);
-  expect(loadAdjustedParallel(12, 6, 30, { GITHUB_ACTIONS: 'true' })).toBe(12);
+  expect(HostGate.loadAdjustedParallel(12, 20, 4, {})).toBe(12);
+  expect(HostGate.loadAdjustedParallel(12, 20, 12, {})).toBe(6);
+  expect(HostGate.loadAdjustedParallel(12, 20, 20, {})).toBe(4);
+  expect(HostGate.loadAdjustedParallel(4, 20, 30, {})).toBe(2);
+  expect(HostGate.loadAdjustedParallel(12, 6, 30, { GITHUB_ACTIONS: 'true' })).toBe(12);
 });
 
-test('only the full GitHub Actions suite defaults to one worker per core, at most six', () => {
-  const actions = { GITHUB_ACTIONS: 'true' };
-  expect(journeyWorkers('--all', actions, 2)).toBe(2);
-  expect(journeyWorkers('--all', actions, 6)).toBe(6);
-  expect(journeyWorkers('--all', actions, 20)).toBe(6);
-  expect(journeyWorkers('--all', { CI: '1' }, 20)).toBe(1);
-  for (const mode of ['--production', '--hunt', 'studio-open']) {
-    expect(journeyWorkers(mode, actions, 6)).toBe(1);
-  }
-});
-
-test('JOURNEY_WORKERS overrides the default and rejects invalid counts', () => {
-  expect(journeyWorkers('--all', { GITHUB_ACTIONS: 'true', JOURNEY_WORKERS: '1' }, 6)).toBe(1);
-  expect(journeyWorkers('studio-open', { JOURNEY_WORKERS: '3' }, 6)).toBe(3);
-  for (const value of ['', '0', '-1', '1.5', 'NaN', 'Infinity']) {
-    expect(() => journeyWorkers('--all', { JOURNEY_WORKERS: value })).toThrow('JOURNEY_WORKERS');
-  }
+test('only busy local hosts cap journey workers, respecting explicit overrides', () => {
+  expect(HostGate.journeyWorkerEnv({}, 20, 10)).toEqual({});
+  expect(HostGate.journeyWorkerEnv({}, 20, 12)).toEqual({ JOURNEY_WORKERS: '1' });
+  expect(HostGate.journeyWorkerEnv({ JOURNEY_WORKERS: '3' }, 20, 18)).toEqual({});
+  expect(HostGate.journeyWorkerEnv({ GITHUB_ACTIONS: 'true' }, 6, 30)).toEqual({});
+  expect(HostGate.journeyWorkerEnv({ CLUTCH_HOST_GATE: 'off' }, 6, 30)).toEqual({});
 });
 
 test('localNxCacheEnv reads token when healthy and falls back cleanly otherwise', async () => {
@@ -102,13 +86,13 @@ test('localNxCacheEnv reads token when healthy and falls back cleanly otherwise'
   try {
     const tokenFile = path.join(dir, 'token');
     mkdirSync(dir, { recursive: true });
-    expect(await localNxCacheEnv({}, { tokenFile, probe: () => Promise.resolve(true) })).toEqual(
-      {},
-    );
+    expect(
+      await HostGate.localNxCacheEnv({}, { tokenFile, probe: () => Promise.resolve(true) }),
+    ).toEqual({});
 
     writeFileSync(tokenFile, 'tok-abc\n');
     expect(
-      await localNxCacheEnv(
+      await HostGate.localNxCacheEnv(
         {},
         { tokenFile, url: 'http://127.0.0.1:4190', probe: () => Promise.resolve(true) },
       ),
@@ -116,17 +100,17 @@ test('localNxCacheEnv reads token when healthy and falls back cleanly otherwise'
       NX_SELF_HOSTED_REMOTE_CACHE_SERVER: 'http://127.0.0.1:4190',
       NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: 'tok-abc',
     });
-    expect(await localNxCacheEnv({}, { tokenFile, probe: () => Promise.resolve(false) })).toEqual(
-      {},
-    );
     expect(
-      await localNxCacheEnv(
+      await HostGate.localNxCacheEnv({}, { tokenFile, probe: () => Promise.resolve(false) }),
+    ).toEqual({});
+    expect(
+      await HostGate.localNxCacheEnv(
         { NX_SELF_HOSTED_REMOTE_CACHE_SERVER: 'http://already' },
         { tokenFile, probe: () => Promise.resolve(true) },
       ),
     ).toEqual({});
     expect(
-      await localNxCacheEnv(
+      await HostGate.localNxCacheEnv(
         { CLUTCH_LOCAL_NX_CACHE: 'off' },
         { tokenFile, probe: () => Promise.resolve(true) },
       ),

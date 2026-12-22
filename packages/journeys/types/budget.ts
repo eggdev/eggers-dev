@@ -7,7 +7,7 @@
  */
 
 /** The quality budgets of a run, from `budgets:` in clutch.yaml. */
-export type Budgets = { layoutShift: number; clicks: Record<string, number> };
+export type Budgets = { layoutShift: number; clicks: globalThis.Record<string, number> };
 
 /** The template defaults, as docs/contributing/journeys/core.md names them. */
 const defaultBudgets: Budgets = { layoutShift: 0.01, clicks: { 'sign-up': 3 } };
@@ -16,7 +16,7 @@ const defaultBudgets: Budgets = { layoutShift: 0.01, clicks: { 'sign-up': 3 } };
  * The outcome where the click budget of each core journey ends. Sign-up counts
  * from the entry. Each other journey counts from `signed-up`.
  */
-const budgetEnd: Readonly<Record<string, string>> = {
+const budgetEnd: Readonly<globalThis.Record<string, string>> = {
   'sign-up': 'signed-up',
   'sign-in': 'signed-in',
   onboarding: 'onboarded',

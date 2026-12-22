@@ -83,7 +83,7 @@ function ruleNotes(job: Job, others: ReadonlyArray<Job>, now: number): ReadonlyA
   if (!rule) {
     return [];
   }
-  const notes: Array<CompanyNote> = [{ text: rule.text, warn: false }];
+  const notes: CompanyNote[] = [{ text: rule.text, warn: false }];
   if (rule.limit) {
     const { most, days } = rule.limit;
     const used = [job, ...others].filter((item) => now - appliedTime(item) < days * day).length;

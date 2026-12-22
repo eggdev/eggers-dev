@@ -1,15 +1,15 @@
 import { afterEach, expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
-import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
+import * as HibernationServer from '@repo/sync/runtime/hibernation.server';
 import type { HibernatingSocket } from '@repo/sync/runtime/hibernation.server';
 import { SyncServer } from '@repo/sync/runtime/server.server';
-import { eventLog } from '@repo/sync/service/event-log';
-import { Sessions } from '@repo/sync/service/sessions';
+import * as EventLog from '@repo/sync/service/event-log';
+import * as Sessions2 from '@repo/sync/service/sessions';
 import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
-import { DatabaseTest } from '@repo/sync/testing/database';
-import { SessionEnded, sessionEndedCode } from '@repo/sync/types/session-ended';
+import * as Database from '@repo/sync/testing/database';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
 import { Context, Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { RpcSerialization } from 'effect/rpc';
@@ -23,7 +23,7 @@ import { RpcSerialization } from 'effect/rpc';
 
 /** A socket whose sends and close each resolve a promise, so a test waits for an event. */
 function fakeSocket() {
-  const sent: Array<unknown> = [];
+  const sent: unknown[] = [];
   const firstSend = Promise.withResolvers<unknown>();
   const closed = Promise.withResolvers<{ code: number | undefined; reason: string | undefined }>();
   const socket: HibernatingSocket = {
@@ -38,8 +38,8 @@ function fakeSocket() {
 
 /** One life of the object: its sockets and its web handler. */
 function space() {
-  const open: Array<{ socket: HibernatingSocket; tags: ReadonlyArray<string> }> = [];
-  const sockets = hibernationSockets<HibernatingSocket>({
+  const open: { socket: HibernatingSocket; tags: ReadonlyArray<string> }[] = [];
+  const sockets = HibernationServer.hibernationSockets<HibernatingSocket>({
     acceptWebSocket: (socket, tags = []) => {
       open.push({ socket, tags });
     },
@@ -50,7 +50,7 @@ function space() {
   const actors = Layer.succeed(Actors)({
     fromHeaders: (headers) =>
       headers['x-dev-user-id'] === 'ended'
-        ? Effect.die(new SessionEnded({ code: sessionEndedCode }))
+        ? Effect.die(new SessionEnded2.SessionEnded({ code: SessionEnded2.sessionEndedCode }))
         : Effect.succeed({ userId: headers['x-dev-user-id'] ?? 'nobody', organizationId: 'org' }),
   });
   const groups = Layer.succeed(SyncGroups)({
@@ -58,8 +58,8 @@ function space() {
     canUse: () => Effect.succeed(true),
   });
   const app = SyncServer<never>([], []).pipe(
-    Layer.provide(eventLog([], { rereadEvery: 'never' })),
-    Layer.provide(DatabaseTest()),
+    Layer.provide(EventLog.eventLog([], { rereadEvery: 'never' })),
+    Layer.provide(Database.DatabaseTest()),
     Layer.provide(actors),
     Layer.provide(groups),
     Layer.provide(sockets.SessionsLive),
@@ -86,14 +86,14 @@ function space() {
   const endSession = (userId: string) =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const sessions = yield* Sessions;
+        const sessions = yield* Sessions2.Sessions;
         return yield* sessions.end(userId);
       }).pipe(Effect.provide(sockets.SessionsLive)),
     );
   return { sockets, connect, endSession, dispose: web.dispose };
 }
 
-const spaces: Array<ReturnType<typeof space>> = [];
+const spaces: ReturnType<typeof space>[] = [];
 afterEach(async () => {
   await Promise.all(spaces.splice(0).map((each) => each.dispose()));
 });
@@ -113,7 +113,10 @@ test('Sessions.end closes the socket with 4401, and the route stops serving it',
   const client = object.connect('user-a');
   await client.tags;
   expect(await object.endSession('user-a')).toEqual({ closed: 1, othersTold: true });
-  expect(await client.closed).toEqual({ code: sessionEndedCode, reason: 'The session ended.' });
+  expect(await client.closed).toEqual({
+    code: SessionEnded2.sessionEndedCode,
+    reason: 'The session ended.',
+  });
   const response = await client.served;
   expect(response.status).toBe(204);
 });
@@ -124,7 +127,7 @@ test('a socket with no session upgrades through SocketUpgrade with no tag, and c
   const client = object.connect('ended');
   expect(await client.tags).toEqual([]);
   const closed = await client.closed;
-  expect(closed.code).toBe(sessionEndedCode);
+  expect(closed.code).toBe(SessionEnded2.sessionEndedCode);
   const response = await client.served;
   expect(response.status).toBe(204);
 });

@@ -1,20 +1,14 @@
 import { expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
-import { testActor } from '@repo/identity/testing/actor';
-import { SyncRpcs } from '@repo/sync/types/protocol';
-import { SessionEnded } from '@repo/sync/types/session-ended';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Protocol from '@repo/sync/types/protocol';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
 import { Deferred, Effect, Exit, Layer, Option, Stream } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc/RpcClientError';
 
-import {
-  socketClient,
-  syncUrl,
-  testServer,
-  testServerWith,
-  watchedSocketClient,
-} from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 /**
  * The end of a session over a real socket. The server names the actor of
@@ -42,14 +36,14 @@ function closeCode(url: string) {
 test('the first Groups message of a pull names the actor of the connection', async () => {
   const messages = await Effect.runPromise(
     Effect.gen(function* () {
-      const url = yield* syncUrl;
+      const url = yield* Socket.syncUrl;
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         return yield* rpc
           .Pull({ lastSyncId: 0, groups: [] })
           .pipe(Stream.take(1), Stream.runCollect);
-      }).pipe(Effect.scoped, Effect.provide(socketClient(url)));
-    }).pipe(Effect.provide(testServer)),
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(url)));
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(messages[0]).toMatchObject({
     _tag: 'Groups',
@@ -59,12 +53,12 @@ test('the first Groups message of a pull names the actor of the connection', asy
 
 test('a socket with no session opens and closes at once with code 4401', async () => {
   const noSession = Layer.succeed(Actors)({
-    fromHeaders: () => Effect.die(new SessionEnded({ code: 4401 })),
+    fromHeaders: () => Effect.die(new SessionEnded2.SessionEnded({ code: 4401 })),
   });
   const code = await Effect.runPromise(
     Effect.gen(function* () {
-      return yield* closeCode(yield* syncUrl);
-    }).pipe(Effect.provide(testServerWith(noSession))),
+      return yield* closeCode(yield* Socket.syncUrl);
+    }).pipe(Effect.provide(Socket.testServerWith(noSession))),
   );
   expect(code).toBe(4401);
 });
@@ -75,8 +69,8 @@ test('another failure of the actors is a server fault, not an ended session', as
   });
   const code = await Effect.runPromise(
     Effect.gen(function* () {
-      return yield* closeCode(yield* syncUrl);
-    }).pipe(Effect.provide(testServerWith(broken))),
+      return yield* closeCode(yield* Socket.syncUrl);
+    }).pipe(Effect.provide(Socket.testServerWith(broken))),
   );
   expect(code).not.toBe(4401);
 });
@@ -87,15 +81,15 @@ function namedThenGone(defect: unknown) {
   return Layer.succeed(Actors)({
     fromHeaders: () => {
       calls += 1;
-      return calls === 1 ? Effect.succeed(testActor) : Effect.die(defect);
+      return calls === 1 ? Effect.succeed(Actor.testActor) : Effect.die(defect);
     },
   });
 }
 
-const ended = new SessionEnded({ code: 4401 });
+const ended = new SessionEnded2.SessionEnded({ code: 4401 });
 
 /** A client of the sync calls over a socket. */
-type SyncClient = RpcClient.FromGroup<typeof SyncRpcs, RpcClientError>;
+type SyncClient = RpcClient.FromGroup<typeof Protocol.SyncRpcs, RpcClientError>;
 
 /** One call of each kind, on a socket whose upgrade named an actor. */
 const calls = {
@@ -109,13 +103,13 @@ for (const [name, call] of Object.entries(calls)) {
   test(`a ${name} whose session ended while the socket was open closes the socket with code 4401`, async () => {
     const code = await Effect.runPromise(
       Effect.gen(function* () {
-        const { client, code: closed } = yield* watchedSocketClient(yield* syncUrl);
+        const { client, code: closed } = yield* Socket.watchedSocketClient(yield* Socket.syncUrl);
         return yield* Effect.gen(function* () {
-          const rpc = yield* RpcClient.make(SyncRpcs);
+          const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
           yield* call(rpc).pipe(Effect.ignoreCause, Effect.forkScoped);
           return yield* Deferred.await(closed);
         }).pipe(Effect.scoped, Effect.provide(client));
-      }).pipe(Effect.provide(testServerWith(namedThenGone(ended)))),
+      }).pipe(Effect.provide(Socket.testServerWith(namedThenGone(ended)))),
     );
     expect(code).toBe(4401);
   });
@@ -124,9 +118,9 @@ for (const [name, call] of Object.entries(calls)) {
 test('another defect of the actors on an open socket is a server fault, and the socket stays open', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const { client, code: closed } = yield* watchedSocketClient(yield* syncUrl);
+      const { client, code: closed } = yield* Socket.watchedSocketClient(yield* Socket.syncUrl);
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         // Both calls get their answer over the socket, so it did not close.
         const pull = yield* calls.Pull(rpc).pipe(Effect.exit);
         const push = yield* calls.Push(rpc).pipe(Effect.exit);
@@ -134,7 +128,7 @@ test('another defect of the actors on an open socket is a server fault, and the 
       }).pipe(Effect.scoped, Effect.provide(client));
     }).pipe(
       Effect.provide(
-        testServerWith(namedThenGone(new Error('The sign-in vendor did not answer.'))),
+        Socket.testServerWith(namedThenGone(new Error('The sign-in vendor did not answer.'))),
       ),
     ),
   );

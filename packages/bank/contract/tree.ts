@@ -1,4 +1,4 @@
-import { isStatsFact } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 
 /**
@@ -52,11 +52,11 @@ export function bankTree(
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
 ): BankTree {
-  const factsOf = new Map<string, Array<Fact>>();
+  const factsOf = new Map<string, Fact[]>();
   for (const fact of facts.toSorted(byCreation)) {
     factsOf.set(fact.projectId, [...(factsOf.get(fact.projectId) ?? []), fact]);
   }
-  const projectsOf = new Map<string, Array<ProjectNode>>();
+  const projectsOf = new Map<string, ProjectNode[]>();
   for (const project of projects.toSorted(byCreation)) {
     const node = { project, facts: factsOf.get(project.id) ?? [] };
     projectsOf.set(project.roleId, [...(projectsOf.get(project.roleId) ?? []), node]);
@@ -111,7 +111,7 @@ export function bankVersionOf(
   technologies?: ReadonlyArray<ProjectTechnology>,
 ): string {
   const confirmed = technologies?.filter((chip) => chip.status === 'confirmed') ?? [];
-  const ownFacts = facts.filter((fact) => !isStatsFact(fact));
+  const ownFacts = facts.filter((fact) => !AgentStats.isStatsFact(fact));
   let lastChange = '';
   for (const item of [...roles, ...projects, ...ownFacts, ...confirmed]) {
     if (item.updatedAt > lastChange) {

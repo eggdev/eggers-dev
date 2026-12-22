@@ -1,17 +1,17 @@
 import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { boundedText } from '@repo/sync/service/body.server';
+import * as BodyServer from '@repo/sync/service/body.server';
 import type { Database } from '@repo/sync/service/database';
 import type { EventLog } from '@repo/sync/service/event-log';
 import type { Outbox } from '@repo/sync/service/jobs';
 import type { SyncGroups } from '@repo/sync/service/sync-groups';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Result } from 'effect';
 import { HttpRouter, HttpServerResponse } from 'effect/http';
 
 import { runBankTool } from '@/mcp/bank-tools';
 import { bankToolDefinitions } from '@/mcp/catalog-bank';
 import { jobsToolDefinitions } from '@/mcp/catalog-jobs';
-import { buildCommandMap } from '@/mcp/helpers';
+import * as Helpers from '@/mcp/helpers';
 import { runJobsTool } from '@/mcp/jobs-tools';
 import { handleMcpMessage } from '@/mcp/protocol';
 import type { ToolCallOutput } from '@/mcp/protocol';
@@ -33,7 +33,7 @@ const allTools = [...bankToolDefinitions, ...jobsToolDefinitions];
  * writes through the validated server command handlers via `settle`.
  */
 export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
-  const commands = buildCommandMap(serverChanges);
+  const commands = Helpers.buildCommandMap(serverChanges);
   return Layer.effectDiscard(
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter;
@@ -45,11 +45,11 @@ export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
           const caller = yield* (yield* ServiceTokens)
             .actorFor(request.headers, 'mcp')
             .pipe(Effect.result);
-          if (caller._tag === 'Failure') {
+          if (Result.isFailure(caller)) {
             const [status, reason] = mcpRefusals[caller.failure.reason];
             return HttpServerResponse.jsonUnsafe({ reason }, { status, headers: noStore });
           }
-          const body = yield* boundedText(request);
+          const body = yield* BodyServer.boundedText(request);
           if (body === 'too-large') {
             return HttpServerResponse.jsonUnsafe(
               { reason: 'Request body exceeds the 64 KB limit.' },

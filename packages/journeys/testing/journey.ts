@@ -1,12 +1,18 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
 import { expect } from '@playwright/test';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page, WebSocketRoute } from '@playwright/test';
 import { accessible } from '@repo/journeys/testing/a11y';
+import * as Inbox from '@repo/journeys/testing/inbox';
+import * as Measure from '@repo/journeys/testing/measure';
+import * as Motion from '@repo/journeys/testing/motion';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { outcomes } from '@repo/journeys/testing/outcome';
-import { records, settled } from '@repo/journeys/testing/pool';
+import * as Pool from '@repo/journeys/testing/pool';
 import type { PoolRow } from '@repo/journeys/testing/pool';
 import { test } from '@repo/journeys/testing/test';
-import { snap } from '@repo/journeys/testing/visual';
+import * as Visual from '@repo/journeys/testing/visual';
 import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journeys/types/steps';
 
 /**
@@ -20,11 +26,15 @@ import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journe
  */
 
 /** The devices of a run: the page of the test, and what the second device needs. */
-type Devices = { first: Page; browser: Browser; baseURL?: string };
+type Devices = { first: Page; browser: Browser; baseURL?: string; core?: boolean };
 
-function locateAny(page: Page, target: Target) {
+/** The locator of a target, on one page. */
+function locate(page: Page, target: Target) {
   if (target.kind === 'button') {
     return page.getByRole('button', { name: target.name });
+  }
+  if (target.kind === 'link') {
+    return page.getByRole('link', { name: target.name });
   }
   if (target.kind === 'heading') {
     const name = { name: target.name };
@@ -35,24 +45,11 @@ function locateAny(page: Page, target: Target) {
   }
   if (target.kind === 'field') {
     if (target.value === undefined) {
-      // The whole label, so "Fact 1" never also finds the button "Delete fact 1".
       return page.getByLabel(target.label, { exact: true });
     }
-    // The textbox with the label, and the saved value that tells two fields apart.
-    return page
-      .getByRole('textbox', { name: target.label })
-      .and(page.locator(`[value=${JSON.stringify(target.value)}]`));
+    return page.getByRole('textbox', { name: target.label, exact: true });
   }
   return page.getByText(target.text, { exact: true });
-}
-
-/**
- * The locator of a target, on one page, as the person sees it. A screen can
- * keep other screens mounted and hidden, such as the other tabs of the
- * studio, so only a visible element counts.
- */
-function locate(page: Page, target: Target) {
-  return locateAny(page, target).filter({ visible: true });
 }
 
 /** A field value of a pool record, as text. */
@@ -61,12 +58,6 @@ function valueText(row: PoolRow, field: string): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-/**
- * The head of the HTML that the server sends for a path, with the cookies of
- * the page. The browser parses the HTML and runs none of its scripts. Only
- * the fields that `expected` names are read. A sitemap parses too: its
- * `<url>` elements become plain elements, so the read counts them.
- */
 async function serverHeadOf(
   page: Page,
   path: string,
@@ -79,16 +70,22 @@ async function serverHeadOf(
       const content = (selector: string) =>
         doc.querySelector(selector)?.getAttribute('content') ?? null;
       const json = doc.querySelector('script[type="application/ld+json"]')?.textContent;
-      // A JSON-LD document is an object. `Reflect.get` throws on any other value, and fails the step.
-      const data: object | null = json ? JSON.parse(json) : null;
-      const entity: object = data ? (Reflect.get(data, 'mainEntity') ?? {}) : {};
+      const data: unknown = json ? JSON.parse(json) : null;
+      const record = typeof data === 'object' && data !== null ? data : null;
+      const entity =
+        record && typeof Reflect.get(record, 'mainEntity') === 'object'
+          ? (Reflect.get(record, 'mainEntity') as object | null)
+          : null;
       return {
         title: doc.title,
         description: content('meta[name="description"]'),
         robots: content('meta[name="robots"]'),
         canonical: doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
-        structuredData: data
-          ? { type: String(Reflect.get(data, '@type')), name: String(Reflect.get(entity, 'name')) }
+        structuredData: record
+          ? {
+              type: String(Reflect.get(record, '@type')),
+              name: entity ? String(Reflect.get(entity, 'name')) : '',
+            }
           : null,
         previewTitle: content('meta[property="og:title"]'),
         sitemapPages: doc.querySelectorAll('urlset url').length,
@@ -103,17 +100,12 @@ async function serverHeadOf(
   return { head, url: response.url() };
 }
 
-/** The expected head, with the canonical path as the absolute address on the origin of the page. */
 function absoluteHead(expected: ServerHead, url: string): ServerHead {
   return typeof expected.canonical === 'string'
     ? { ...expected, canonical: new URL(expected.canonical, url).href }
     : expected;
 }
 
-/**
- * The texts of a step that a body breaks: each one it lacks of `holds`, and
- * each one it holds of `lacks`. Empty when the body matches.
- */
 function textProblems(body: string, step: Extract<Step, { do: 'server-text' }>) {
   return [
     ...step.holds.filter((text) => !body.includes(text)).map((text) => `missing: ${text}`),
@@ -121,100 +113,210 @@ function textProblems(body: string, step: Extract<Step, { do: 'server-text' }>) 
   ];
 }
 
-/**
- * The body that the server sends for the path of a step. A path on the API
- * goes to `JOURNEY_API_URL` with the header of the development identity, so
- * it reads the organization of the run, as the server of the public page does.
- */
 async function serverBody(
   page: Page,
   step: Extract<Step, { do: 'server-text' }>,
-  organization: string,
+  organization: string | undefined,
 ): Promise<string> {
   if (!step.api) {
     const response = await page.request.get(step.path);
     return response.text();
   }
-  const origin = process.env.JOURNEY_API_URL;
+  const origin = process.env['JOURNEY_API_URL'];
   if (!origin) {
     throw new Error(
       'A server-text step on the API needs JOURNEY_API_URL. Run the journey with `bun run journey`, which sets it.',
     );
   }
   const response = await page.request.get(new URL(step.path, origin).href, {
-    headers: { 'x-dev-organization-id': organization },
+    headers: organization ? { 'x-dev-organization-id': organization } : {},
   });
   return response.text();
 }
 
-/** A step that acts on one target: a tap, a fill, a choice or a submit. */
-type Act = Extract<Step, { do: 'tap' | 'fill' | 'choose' | 'submit' }>;
+type RunIdentity = { email?: string; origin?: string; inboxUsed?: boolean };
 
-const acts = new Set<Step['do']>(['tap', 'fill', 'choose', 'submit']);
+function hasInboxCommand(): boolean {
+  const command = JSON.parse(process.env['JOURNEY_INBOX'] ?? '[]') as ReadonlyArray<string>;
+  return command.length > 0;
+}
 
-const isAct = (step: Step): step is Act => acts.has(step.do);
+type EmailStep = Extract<Step, { do: 'email' | 'inbox-code' | 'inbox-link' }>;
 
-/** Runs a step that acts on one target. */
-async function act(page: Page, step: Act): Promise<void> {
-  const target = locate(page, step.target);
-  if (step.do === 'tap') {
-    await target.click();
-  } else if (step.do === 'fill') {
-    await target.fill(step.text);
-  } else if (step.do === 'choose') {
-    await target.selectOption({ label: step.option });
-  } else {
-    await target.press('Enter');
+async function runEmail(step: EmailStep, page: Page, identity: RunIdentity, appURL?: string) {
+  if (step.do === 'email') {
+    identity.origin ??= new URL(appURL ?? page.url()).origin;
+    identity.email ??= `journey-${randomUUID()}@${step.domain}`;
+    await locate(page, step.target).fill(identity.email);
+  } else if (step.do === 'inbox-code' || step.do === 'inbox-link') {
+    if (!identity.email) {
+      throw new Error('Use email() before an inbox step.');
+    }
+    identity.inboxUsed = true;
+    const value = await Inbox.arrived(identity.email, step.do === 'inbox-code' ? 'code' : 'link');
+    await (step.do === 'inbox-code'
+      ? locate(page, step.target).fill(value)
+      : page.goto(Inbox.appInboxLink(value, identity.origin ?? 'about:blank')));
   }
+}
+
+/** Proves a motion step, and keeps its numbers in the measures. */
+async function runMotion(step: Extract<Step, { do: 'motion' }>, page: Page) {
+  const element = locate(page, step.target);
+  const report = await Motion.expectMotion(page, {
+    name: step.name,
+    element,
+    axis: step.axis,
+    ...Motion.pressOf(page, element),
+  });
+  Measure.recordMotion(page, report);
+}
+
+async function runAssertionStep(
+  page: Page,
+  step: Extract<
+    Step,
+    {
+      do:
+        | 'see'
+        | 'gone'
+        | 'main-ready'
+        | 'settled'
+        | 'holds'
+        | 'shot'
+        | 'accessible'
+        | 'server-text'
+        | 'server-head'
+        | 'outcome';
+    }
+  >,
+  organization: string | undefined,
+): Promise<void> {
+  if (step.do === 'see') {
+    const locator = locate(page, step.target);
+    const timeout = step.within === undefined ? undefined : { timeout: step.within };
+    return step.target.kind === 'field' && step.target.value !== undefined
+      ? expect(locator).toHaveValue(step.target.value, timeout)
+      : expect(locator).toBeVisible(timeout);
+  }
+  if (step.do === 'gone') {
+    const locator = locate(page, step.target);
+    await (step.target.kind === 'field' && step.target.value !== undefined
+      ? expect(locator).not.toHaveValue(step.target.value)
+      : expect(locator).toBeHidden());
+    await expect(locate(page, step.target)).toHaveCount(0);
+    return;
+  }
+  if (step.do === 'main-ready') {
+    await expect(
+      page.getByRole('main').and(page.locator(':not([aria-busy="true"])')),
+    ).toBeVisible();
+    return;
+  }
+  if (step.do === 'settled') {
+    await Pool.settled(page);
+    return;
+  }
+  if (step.do === 'holds') {
+    const rows = await Pool.records(page, step.model);
+    expect(rows.map((row) => valueText(row, step.field)).toSorted()).toEqual(
+      [...step.values].toSorted(),
+    );
+    return;
+  }
+  if (step.do === 'shot') {
+    await Visual.snap(page, step.name, step.style === undefined ? {} : { style: step.style });
+    return;
+  }
+  if (step.do === 'accessible') {
+    await accessible(page, step.name);
+    return;
+  }
+  if (step.do === 'server-text') {
+    await expect
+      .poll(async () => textProblems(await serverBody(page, step, organization), step))
+      .toEqual([]);
+    return;
+  }
+  if (step.do === 'server-head') {
+    const { url } = await serverHeadOf(page, step.path, step.head);
+    await expect
+      .poll(async () => {
+        const result = await serverHeadOf(page, step.path, step.head);
+        return result.head;
+      })
+      .toEqual(absoluteHead(step.head, url));
+    return;
+  }
+  await outcomes(page)(step.name, step.expected);
 }
 
 /** Runs one step on its page. */
 async function runStep(
-  step: Step,
+  step: Exclude<Step, EmailStep | Extract<Step, { do: 'motion' }>>,
   pageOf: (device: Device) => Promise<Page>,
-  organization: string,
+  setOffline: (page: Page, value: boolean) => Promise<void>,
+  organization: string | undefined,
 ): Promise<void> {
   const page = await pageOf(step.on ?? 'first');
   if (step.do === 'open') {
     await page.goto(step.path);
-  } else if (isAct(step)) {
-    await act(page, step);
-  } else if (step.do === 'see') {
-    await expect(locate(page, step.target)).toBeVisible(
-      step.within === undefined ? undefined : { timeout: step.within },
-    );
-  } else if (step.do === 'gone') {
-    await expect(locate(page, step.target)).toHaveCount(0);
+  } else if (step.do === 'tap') {
+    await locate(page, step.target).click();
+  } else if (step.do === 'fill') {
+    await locate(page, step.target).fill(step.text);
+  } else if (step.do === 'choose') {
+    await locate(page, step.target).selectOption({ label: step.option });
+  } else if (step.do === 'submit') {
+    await locate(page, step.target).press('Enter');
   } else if (step.do === 'offline') {
-    await page.context().setOffline(step.offline);
+    await setOffline(page, step.offline);
   } else if (step.do === 'advance') {
     await page.context().clock.fastForward(step.ms);
-  } else if (step.do === 'settled') {
-    await settled(page);
-  } else if (step.do === 'holds') {
-    const rows = await records(page, step.model);
-    const values = rows.map((row) => valueText(row, step.field));
-    expect(values.toSorted()).toEqual([...step.values].toSorted());
-  } else if (step.do === 'shot') {
-    await snap(page, step.name, step.style === undefined ? {} : { style: step.style });
-  } else if (step.do === 'accessible') {
-    await accessible(page, step.name);
-  } else if (step.do === 'server-text') {
-    await expect
-      .poll(async () => textProblems(await serverBody(page, step, organization), step))
-      .toEqual([]);
-  } else if (step.do === 'server-head') {
-    // An edit reaches the server a moment after the device shows it, so the runner reads again until it matches.
-    const { url } = await serverHeadOf(page, step.path, step.head);
-    await expect
-      .poll(async () => {
-        const { head } = await serverHeadOf(page, step.path, step.head);
-        return head;
-      })
-      .toEqual(absoluteHead(step.head, url));
   } else {
-    await outcomes(page)(step.name, step.expected);
+    await runAssertionStep(page, step, organization);
   }
+}
+
+/**
+ * Whether a socket is the hot-reload socket of the Vite dev server, which its
+ * client opens at `<base>?token=<token>`. When it closes, the client reloads
+ * the page as soon as the server answers, and a reload drops each transaction
+ * that waits for the server. No device in use has this socket.
+ */
+const hotReloadSocket = (url: URL) => url.searchParams.size === 1 && url.searchParams.has('token');
+
+/**
+ * WebKit leaves existing WebSockets open when setOffline blocks HTTP. Close
+ * both transports of each socket of the app. The hot-reload socket stays
+ * open, so an offline step never reloads the page.
+ */
+async function offlineControl(context: BrowserContext) {
+  if (context.browser()?.browserType().name() !== 'webkit') {
+    return { set: (value: boolean) => context.setOffline(value), close: () => Promise.resolve() };
+  }
+  let offline = false;
+  const sockets = new Set<WebSocketRoute>();
+  await context.routeWebSocket(
+    (url) => !hotReloadSocket(url),
+    async (socket): Promise<void> => {
+      if (offline) {
+        await socket.close();
+        return;
+      }
+      sockets.add(socket);
+      sockets.add(socket.connectToServer());
+    },
+  );
+  const set = async (value: boolean) => {
+    offline = value;
+    await context.setOffline(value);
+    if (value) {
+      await Promise.all([...sockets].map((socket) => socket.close()));
+      sockets.clear();
+    }
+  };
+  return { set, close: () => set(true) };
 }
 
 /**
@@ -227,11 +329,19 @@ export async function runSteps(steps: ReadonlyArray<Step>, devices: Devices): Pr
   // first page loads. Time still passes by itself, and `advance` moves it on.
   // Any other journey runs on real time: its network is real, and a clock that
   // jumps would fire the timers of a retry before the answer can come.
+  const networks = new Map<BrowserContext, Awaited<ReturnType<typeof offlineControl>>>();
+  const ownsNetwork = steps.some((step) => step.do === 'offline');
+  const prepareNetwork = async (context: BrowserContext) => {
+    if (ownsNetwork) {
+      networks.set(context, await offlineControl(context));
+    }
+  };
+  await prepareNetwork(first.context());
   const ownsClock = steps.some((step) => step.do === 'advance');
   if (ownsClock) {
     await first.context().clock.install();
   }
-  const organization = await ownOrganization(first.context(), baseURL);
+  const organization = devices.core ? undefined : await ownOrganization(first.context(), baseURL);
   let second: { close: () => Promise<void>; page: Page } | undefined;
   const pageOf = async (device: Device): Promise<Page> => {
     if (device === 'first') {
@@ -239,21 +349,50 @@ export async function runSteps(steps: ReadonlyArray<Step>, devices: Devices): Pr
     }
     if (second === undefined) {
       const context = await browser.newContext();
+      await prepareNetwork(context);
       if (ownsClock) {
         await context.clock.install();
       }
-      await ownOrganization(context, baseURL, organization);
+      if (!devices.core) {
+        await ownOrganization(context, baseURL, organization);
+      }
       const page = await context.newPage();
       second = { close: () => context.close(), page };
     }
     return second.page;
   };
+  const identity: RunIdentity = {};
   try {
     for (const step of steps) {
-      await runStep(step, pageOf, organization);
+      if (step.do === 'email' || step.do === 'inbox-code' || step.do === 'inbox-link') {
+        await runEmail(step, await pageOf(step.on ?? 'first'), identity, baseURL);
+        continue;
+      }
+      if (step.do === 'motion') {
+        await runMotion(step, await pageOf(step.on ?? 'first'));
+        continue;
+      }
+      await runStep(
+        step,
+        pageOf,
+        async (page, value) => {
+          const control = networks.get(page.context());
+          if (control) {
+            await control.set(value);
+          }
+        },
+        organization,
+      );
     }
   } finally {
-    await second?.close();
+    try {
+      await Promise.all([...networks.values()].map((control) => control.close()));
+      await second?.close();
+    } finally {
+      if (identity.email && (identity.inboxUsed || hasInboxCommand())) {
+        Inbox.cleanInbox(identity.email);
+      }
+    }
   }
 }
 
@@ -262,13 +401,19 @@ export async function runSteps(steps: ReadonlyArray<Step>, devices: Devices): Pr
  * with the journey test kit, unless `JOURNEY_COMPILE` is `1`.
  */
 export function journey(title: string, steps: ReadonlyArray<Step>): JourneyData {
-  if (process.env.JOURNEY_COMPILE !== '1') {
+  if (process.env['JOURNEY_COMPILE'] !== '1') {
     // The test is registered here, so its location is this file. The measures need the journey file, which is the first `.journey.ts` on the stack.
     const stack = new Error('The journey call, for its file.').stack ?? '';
     const file = /(?:file:\/\/)?([^\s()]+\.journey\.ts)/u.exec(stack)?.[1];
+    const core = file !== undefined && Measure.coreOf(readFileSync(file, 'utf-8')) !== null;
     const annotation = file === undefined ? [] : [{ type: 'journey-file', description: file }];
     test(title, { annotation }, async ({ page, browser, baseURL }) => {
-      await runSteps(steps, { first: page, browser, baseURL });
+      await runSteps(steps, {
+        core,
+        first: page,
+        browser,
+        ...(baseURL === undefined ? {} : { baseURL }),
+      });
     });
   }
   return { title, steps };

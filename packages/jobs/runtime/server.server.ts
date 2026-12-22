@@ -21,28 +21,141 @@ import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
 import { writeLinkedInServer } from '@repo/jobs/commands/write-linkedin.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { jobsContract } from '@repo/jobs/contract/jobs';
-import { checkApplyGuide } from '@repo/jobs/jobs/check-apply-guide';
-import { indexDirectoryBoards, indexDirectoryOften } from '@repo/jobs/jobs/index-directory';
-import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, checkModelOften, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { readCatalog, readCatalogOften } from '@repo/jobs/jobs/read-catalog';
-import { readHackerNews, readHackerNewsDaily } from '@repo/jobs/jobs/read-hn';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as CheckApplyGuide from '@repo/jobs/jobs/check-apply-guide';
+import * as IndexDirectory from '@repo/jobs/jobs/index-directory';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
+import * as ReadHn from '@repo/jobs/jobs/read-hn';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { readX, readXOften } from '@repo/jobs/jobs/read-x';
-import { writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { writeLinkedIn } from '@repo/jobs/jobs/write-linkedin';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
+import * as ReadX from '@repo/jobs/jobs/read-x';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as WriteLinkedin from '@repo/jobs/jobs/write-linkedin';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import { migrations } from '@repo/jobs/repo/migrations';
 import { searchBoardOpeningsRoute } from '@repo/jobs/runtime/board-search-route.server';
-import { readBoardOpeningsRoute, readPublicResumeRoute } from '@repo/jobs/runtime/routes.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { migratePackage } from '@repo/sync/service/migrations';
-import { serverPackage } from '@repo/sync/service/server-package.server';
+import { studioQueryRoutes } from '@repo/jobs/runtime/query-routes.server';
+import * as Routes from '@repo/jobs/runtime/routes.server';
+import * as SyncDb from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Migrations from '@repo/sync/service/migrations';
+import * as ServerPackage from '@repo/sync/service/server-package.server';
+import { Clock, Effect } from 'effect';
 
-/** Runs the migrations of the jobs tables. drizzle-kit writes them. */
-export function migrateJobs(db: DrizzleDatabase) {
-  return migratePackage(db, 'jobs', migrations);
+const alertBackfillName = '0016_backfill_prompt_alerts';
+
+type AlertScanRow = {
+  readonly rowid: number;
+  readonly organization_id: string;
+  readonly id: string;
+  readonly title: string;
+  readonly company: string;
+  readonly department: string;
+  readonly place: string;
+  readonly posting: string;
+  readonly prompt_alerts: string;
+  readonly summary: string | null;
+  readonly strengths: string | null;
+  readonly qualifications: string | null;
+  readonly gaps: string | null;
+  readonly skills: string | null;
+  readonly technologies: string | null;
+  readonly stops: string | null;
+};
+
+function backfillPromptAlerts(db: SqlDatabase) {
+  return Effect.gen(function* () {
+    const applied = yield* db.unsafe('SELECT 1 FROM "__migrations_jobs" WHERE name = ? LIMIT 1', [
+      alertBackfillName,
+    ]);
+    if (applied.length > 0) {
+      return;
+    }
+    let lastRowid = 0;
+    const batchSize = 200;
+    for (;;) {
+      const rows = yield* db.unsafe<AlertScanRow>(
+        `SELECT j.rowid, j.organization_id, j.id, j.title, j.company, j.department, j.place, j.posting, j.prompt_alerts,
+                f.summary, f.strengths, f.qualifications, f.gaps, f.skills, f.technologies, f.stops
+         FROM jobs_jobs j
+         LEFT JOIN jobs_fits f ON f.organization_id = j.organization_id AND f.id = j.id
+         WHERE j.rowid > ? AND j.prompt_alerts = '[]'
+         ORDER BY j.rowid ASC LIMIT ?`,
+        [lastRowid, batchSize],
+      );
+      if (rows.length === 0) {
+        break;
+      }
+      lastRowid = SyncDb.asNumber(rows.at(-1)?.rowid);
+      for (const row of rows) {
+        const fit =
+          row.summary === null &&
+          row.strengths === null &&
+          row.qualifications === null &&
+          row.gaps === null &&
+          row.skills === null &&
+          row.technologies === null &&
+          row.stops === null
+            ? undefined
+            : {
+                summary: row.summary,
+                strengths: SyncDb.fromJson<ReadonlyArray<{ readonly text: string }>>(
+                  row.strengths,
+                  [],
+                ),
+                qualifications: SyncDb.fromJson<ReadonlyArray<{ readonly text: string }>>(
+                  row.qualifications,
+                  [],
+                ),
+                gaps: SyncDb.fromJson<ReadonlyArray<string>>(row.gaps, []),
+                skills: SyncDb.fromJson<ReadonlyArray<{ readonly name: string }>>(row.skills, []),
+                technologies: SyncDb.fromJson<ReadonlyArray<{ readonly name: string }>>(
+                  row.technologies,
+                  [],
+                ),
+                stops: SyncDb.fromJson<ReadonlyArray<{ readonly text: string }>>(row.stops, []),
+              };
+        const alerts = PromptGuard.allJobAlertsOf(
+          {
+            title: row.title,
+            company: row.company,
+            department: row.department,
+            place: row.place,
+            posting: row.posting,
+            promptAlerts: [],
+          },
+          fit,
+        );
+        if (alerts.length > 0) {
+          yield* db.unsafe(
+            'UPDATE jobs_jobs SET prompt_alerts = ? WHERE organization_id = ? AND id = ?',
+            [SyncDb.toJson(alerts), row.organization_id, row.id],
+          );
+        }
+      }
+    }
+    const now = yield* Clock.currentTimeMillis;
+    yield* db.unsafe(
+      'INSERT INTO "__migrations_jobs" (hash, created_at, name, applied_at) VALUES (?, ?, ?, ?)',
+      [alertBackfillName, now, alertBackfillName, new Date(now).toISOString()],
+    );
+  });
+}
+
+/** Runs the bundled migrations of the jobs tables, backfills prompt alerts once, and moves heavy sync records server-side. */
+export function migrateJobs(db: SqlDatabase) {
+  return Migrations.migratePackage(db, 'jobs', migrations).pipe(
+    Effect.andThen(backfillPromptAlerts(db)),
+    Effect.andThen(
+      db.unsafe(
+        `UPDATE sync_records SET groups = '["jobs-server:' || organization_id || '"]'
+         WHERE model IN ('Job', 'Fit', 'Resume', 'InterviewPrep', 'Contact', 'JobContact', 'BoardSummary', 'CompanyApplyGuide')
+           AND groups != '["jobs-server:' || organization_id || '"]'`,
+      ),
+    ),
+  );
 }
 
 /**
@@ -53,8 +166,13 @@ export function migrateJobs(db: DrizzleDatabase) {
  * `HackerNews`, `XPosts` and `Model`, which the composition root of the API
  * provides. The server app lists it in `packages`.
  */
-export const jobsServer = serverPackage(jobsContract, {
-  routes: [readBoardOpeningsRoute, searchBoardOpeningsRoute, readPublicResumeRoute],
+export const jobsServer = ServerPackage.serverPackage(Jobs.jobsContract, {
+  routes: [
+    Routes.readBoardOpeningsRoute,
+    searchBoardOpeningsRoute,
+    Routes.readPublicResumeRoute,
+    ...studioQueryRoutes,
+  ],
   changes: [
     addCompanyServer,
     editCompanyServer,
@@ -81,27 +199,27 @@ export const jobsServer = serverPackage(jobsContract, {
     setSourceServer,
   ],
   jobs: [
-    pullBoards,
-    indexDirectoryBoards,
+    PullBoards.pullBoards,
+    IndexDirectory.indexDirectoryBoards,
     readPosting,
-    checkApplyGuide,
-    writeResumes,
-    writeInterviewPrep,
-    writeLinkedIn,
-    rateJobs,
-    rateNewJobs,
-    checkModel,
-    readCatalog,
-    readHackerNews,
-    readX,
+    CheckApplyGuide.checkApplyGuide,
+    WriteResume.writeResumes,
+    WriteInterviewPrep.writeInterviewPrep,
+    WriteLinkedin.writeLinkedIn,
+    RateJob.rateJobs,
+    RateJob.rateNewJobs,
+    RateJob.checkModel,
+    ReadCatalog.readCatalog,
+    ReadHn.readHackerNews,
+    ReadX.readX,
   ],
   schedules: [
-    pullBoardsHourly,
-    indexDirectoryOften,
-    checkModelOften,
-    readCatalogOften,
-    readHackerNewsDaily,
-    readXOften,
+    PullBoards.pullBoardsHourly,
+    IndexDirectory.indexDirectoryOften,
+    RateJob.checkModelOften,
+    ReadCatalog.readCatalogOften,
+    ReadHn.readHackerNewsDaily,
+    ReadX.readXOften,
   ],
   migrate: migrateJobs,
 });

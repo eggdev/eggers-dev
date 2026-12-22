@@ -1,16 +1,16 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
+import * as Define from '@repo/sync/contract/define';
 import { job as declareJob } from '@repo/sync/contract/job';
-import { claimJobs, jobsNamed } from '@repo/sync/repo/jobs';
-import { JobAlarm, jobAlarm } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { eventLog } from '@repo/sync/service/event-log';
-import { defineJob, defineSchedule, Outbox, OutboxLive } from '@repo/sync/service/jobs';
+import * as Jobs from '@repo/sync/repo/jobs';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as EventLog from '@repo/sync/service/event-log';
+import * as Jobs2 from '@repo/sync/service/jobs';
 import type { Job, JobSchedule, RunnableJob } from '@repo/sync/service/jobs';
-import { Wake } from '@repo/sync/service/wake';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Wake2 from '@repo/sync/service/wake';
+import * as Database3 from '@repo/sync/testing/database';
 import { Duration, Effect, Fiber, Layer, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 
@@ -22,21 +22,21 @@ import { TestClock } from 'effect/testing';
 const minute = Duration.toMillis(Duration.minutes(1));
 const hour = 60 * minute;
 
-let runs: Array<string> = [];
+let runs: string[] = [];
 const tickDeclaration = declareJob('test/tick', { payload: { id: 'string' } });
-const tick = defineJob(tickDeclaration, ({ id }) =>
+const tick = Jobs2.defineJob(tickDeclaration, ({ id }) =>
   Effect.sync(() => {
     runs.push(id);
   }),
 );
-const contract = defineContract('test', { records: [], commands: [], loads: [], jobs: [] });
-const broken = defineJob(declareJob('test/broken', { payload: {} }), () =>
+const contract = Define.defineContract('test', { records: [], commands: [], loads: [], jobs: [] });
+const broken = Jobs2.defineJob(declareJob('test/broken', { payload: {} }), () =>
   Effect.fail(new Error('The vendor is down.')),
 );
-const dying = defineJob(declareJob('test/dying', { payload: {} }), () =>
+const dying = Jobs2.defineJob(declareJob('test/dying', { payload: {} }), () =>
   Effect.die(new Error('A broken rule.')),
 );
-const slow = defineJob(declareJob('test/slow', { payload: { id: 'string' } }), ({ id }) =>
+const slow = Jobs2.defineJob(declareJob('test/slow', { payload: { id: 'string' } }), ({ id }) =>
   Effect.andThen(
     Effect.sleep('6 minutes'),
     Effect.sync(() => {
@@ -44,23 +44,30 @@ const slow = defineJob(declareJob('test/slow', { payload: { id: 'string' } }), (
     }),
   ),
 );
-const hourly = defineSchedule('test/hourly', { every: '1 hour', job: tick, payload: { id: 'h' } });
+const hourly = Jobs2.defineSchedule('test/hourly', {
+  every: '1 hour',
+  job: tick,
+  payload: { id: 'h' },
+});
 
 /** The alarm over a fresh database, at the time `start` of the test clock. */
 function run<A, E>(
-  program: Effect.Effect<A, E, JobAlarm | Database | Outbox>,
+  program: Effect.Effect<A, E, JobRunnerServer.JobAlarm | Database2.Database | Jobs2.Outbox>,
   options: {
     readonly jobs?: ReadonlyArray<RunnableJob>;
     readonly schedules?: ReadonlyArray<JobSchedule>;
     readonly start?: number;
-    readonly database?: Layer.Layer<Database | Wake>;
+    readonly database?: Layer.Layer<Database2.Database | Wake2.Wake>;
   } = {},
 ) {
   runs = [];
-  const services = Layer.mergeAll(eventLog([contract], { rereadEvery: 'never' }), OutboxLive).pipe(
-    Layer.provideMerge(options.database ?? DatabaseTest()),
-  );
-  const alarm = jobAlarm(options.jobs ?? [tick], options.schedules ?? [], [contract]);
+  const services = Layer.mergeAll(
+    EventLog.eventLog([contract], { rereadEvery: 'never' }),
+    Jobs2.OutboxLive,
+  ).pipe(Layer.provideMerge(options.database ?? Database3.DatabaseTest()));
+  const alarm = JobRunnerServer.jobAlarm(options.jobs ?? [tick], options.schedules ?? [], [
+    contract,
+  ]);
   return Effect.runPromise(
     Effect.gen(function* () {
       yield* TestClock.setTime(options.start ?? 10 * hour);
@@ -72,8 +79,8 @@ function run<A, E>(
 /** Asks for a job with the ID `id`, due after `delay` milliseconds. */
 const enqueue = <P>(job: Job<P>, payload: P, id: string, delay = 0) =>
   Effect.gen(function* () {
-    const outbox = yield* Outbox;
-    yield* outbox.enqueue(yield* Database, job, payload, {
+    const outbox = yield* Jobs2.Outbox;
+    yield* outbox.enqueue(yield* Database2.Database, job, payload, {
       id,
       organizationId: null,
       delay: Duration.millis(delay),
@@ -84,7 +91,7 @@ const enqueue = <P>(job: Job<P>, payload: P, id: string, delay = 0) =>
 const enqueueTick = (id: string, delay = 0) => enqueue(tick, { id }, id, delay);
 
 const alarm = Effect.gen(function* () {
-  return yield* JobAlarm;
+  return yield* JobRunnerServer.JobAlarm;
 });
 
 test('nextAt is the run_at of a pending job, and nothing with no job and no schedule', async () => {
@@ -106,7 +113,7 @@ test('nextAt is the locked_until of a running job, so a job of a stopped run is 
       const { nextAt } = yield* alarm;
       yield* enqueueTick('claimed');
       const now = new Date(10 * hour);
-      yield* claimJobs(yield* Database, now, new Date(10 * hour + 5 * minute), 1);
+      yield* Jobs.claimJobs(yield* Database2.Database, now, new Date(10 * hour + 5 * minute), 1);
       return yield* nextAt;
     }),
   );
@@ -143,8 +150,8 @@ test('run asks for the job of the interval once, and runs every due job', async 
       yield* enqueueTick('later', 20 * minute);
       yield* runAlarm;
       yield* runAlarm;
-      const db: DrizzleDatabase = yield* Database;
-      const ticks = yield* jobsNamed(db, 'test/tick');
+      const db: SqlDatabase = yield* Database2.Database;
+      const ticks = yield* Jobs.jobsNamed(db, 'test/tick');
       return {
         pending: ticks.filter((job) => job.status === 'pending').map((job) => job.id),
         next: yield* nextAt,
@@ -177,14 +184,14 @@ test('run never fails: a failed job and a dying job wait for their retry', async
 test('run never fails when the database does not answer, and the next alarm waits a minute', async () => {
   // Every call on this database throws.
   const down = Layer.merge(
-    Layer.succeed(Database)(
-      new Proxy({} as DrizzleDatabase, {
+    Layer.succeed(Database2.Database)(
+      new Proxy({} as SqlDatabase, {
         get: () => () => {
           throw new Error('The database is down.');
         },
       }),
     ),
-    Layer.succeed(Wake)({
+    Layer.succeed(Wake2.Wake)({
       send: () => Effect.void,
       sendOnCommit: () => Effect.void,
       signals: Stream.never,
@@ -231,16 +238,16 @@ test('run stops claiming jobs after 10 minutes, and nextAt is now for the job le
 });
 
 test('a job that a contract declares and the alarm does not list stops it at its start', async () => {
-  const declared = defineContract('test', {
+  const declared = Define.defineContract('test', {
     records: [],
     commands: [],
     loads: [],
     jobs: [tickDeclaration],
   });
   const exit = await Effect.runPromiseExit(
-    Effect.scoped(Layer.build(jobAlarm<never>([], [], [declared]))).pipe(
-      Effect.provide(eventLog([declared], { rereadEvery: 'never' })),
-      Effect.provide(DatabaseTest()),
+    Effect.scoped(Layer.build(JobRunnerServer.jobAlarm<never>([], [], [declared]))).pipe(
+      Effect.provide(EventLog.eventLog([declared], { rereadEvery: 'never' })),
+      Effect.provide(Database3.DatabaseTest()),
     ),
   );
   expect(exit._tag).toBe('Failure');

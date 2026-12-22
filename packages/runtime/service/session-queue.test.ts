@@ -106,7 +106,7 @@ test('independent processes racing for the slot get exactly one grant', async ()
   const source = `import { SessionQueue } from ${JSON.stringify(entry)};
     using queue = new SessionQueue(process.argv[1]);
     console.log(JSON.stringify(queue.claim({leaseMs:60000,maxRunMs:120000})));`;
-  const children = Array.from({ length: 4 }, () =>
+  const children = globalThis.Array.from({ length: 4 }, () =>
     Bun.spawn([process.execPath, '-e', source, files.path], { stdout: 'pipe', stderr: 'pipe' }),
   );
   const results = await Promise.all(

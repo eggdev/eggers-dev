@@ -1,6 +1,6 @@
 import { GroupNotAllowed } from '@repo/sync/types/group-not-allowed';
 import { ServerBehind } from '@repo/sync/types/server-behind';
-import { SessionEnded } from '@repo/sync/types/session-ended';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
@@ -129,7 +129,7 @@ export class SyncRpcs extends RpcGroup.make(
       pages: Schema.optionalKey(Schema.Boolean),
     },
     success: SyncMessage,
-    error: Schema.Union([SessionEnded, ServerBehind]),
+    error: Schema.Union([SessionEnded2.SessionEnded, ServerBehind]),
     stream: true,
   }),
   Rpc.make('Load', {

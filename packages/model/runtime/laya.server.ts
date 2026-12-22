@@ -1,10 +1,5 @@
-import { decisionProvider, layaSettings } from '@repo/model/config/model';
-import {
-  decodeBatch,
-  decodeSingle,
-  layaModelName,
-  toDecisionResult,
-} from '@repo/model/runtime/laya-schema.server';
+import * as Model from '@repo/model/config/model';
+import * as LayaSchemaServer from '@repo/model/runtime/laya-schema.server';
 import { LayaBinding } from '@repo/model/service/decision-binding';
 import type { LayaTransport } from '@repo/model/service/decision-binding';
 import { DecisionModel } from '@repo/model/service/decision-model';
@@ -18,7 +13,7 @@ import type {
 import { DecisionFailed } from '@repo/model/types/decision-failed';
 import type { DecisionProblem } from '@repo/model/types/decision-failed';
 import type { Duration } from 'effect';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Exit, Layer, Option } from 'effect';
 
 const defaultMaxLen = 1024;
 const defaultBatchSize = 8;
@@ -133,7 +128,7 @@ function postJson(
           catch: () => failed('unreadable', `Laya returned invalid JSON on ${path}.`),
         });
       }),
-    (scope, exit) => (exit._tag === 'Failure' ? releaseRequestScope(scope) : Effect.void),
+    (scope, exit) => (Exit.isFailure(exit) ? releaseRequestScope(scope) : Effect.void),
   ).pipe(
     Effect.timeoutOrElse({
       duration: within,
@@ -143,7 +138,11 @@ function postJson(
 }
 
 const logFailure = ({ problem, detail }: DecisionFailed) =>
-  Effect.logWarning('A decision call failed', { model: layaModelName, problem, detail });
+  Effect.logWarning('A decision call failed', {
+    model: LayaSchemaServer.layaModelName,
+    problem,
+    detail,
+  });
 
 /** Constructs a live `DecisionModel` service backed by `transport`. */
 export function layaDecisionWith(
@@ -164,14 +163,17 @@ export function layaDecisionWith(
       {
         state: request.state,
         questions: request.questions,
-        model: layaModelName,
+        model: LayaSchemaServer.layaModelName,
         max_len: request.maxLen ?? defaultMaxLen,
       },
       within,
     ).pipe(
-      Effect.flatMap((json) => {
-        const parsed = Option.getOrUndefined(decodeSingle(json));
-        const result = parsed ? toDecisionResult(parsed, request.questions) : null;
+      Effect.flatMap(LayaSchemaServer.decodeSingle),
+      Effect.catchTag('SchemaError', () =>
+        Effect.fail(failed('unreadable', 'Laya single response did not match schema.')),
+      ),
+      Effect.flatMap((parsed) => {
+        const result = LayaSchemaServer.toDecisionResult(parsed, request.questions);
         return result
           ? Effect.succeed(result)
           : Effect.fail(failed('unreadable', 'Laya single response did not match schema.'));
@@ -181,21 +183,26 @@ export function layaDecisionWith(
 
   const decideChunk = (
     states: ReadonlyArray<DecisionState>,
-    questions: Readonly<Record<string, DecisionQuestion>>,
+    questions: Readonly<globalThis.Record<string, DecisionQuestion>>,
     maxLen: number,
   ): Effect.Effect<ReadonlyArray<DecisionResult>, DecisionFailed> =>
     postJson(
       transport,
       '/v1/systemone/batch',
-      { states, questions, model: layaModelName, max_len: maxLen },
+      { states, questions, model: LayaSchemaServer.layaModelName, max_len: maxLen },
       within,
     ).pipe(
-      Effect.flatMap((json) => {
-        const parsed = Option.getOrUndefined(decodeBatch(json));
-        if (!parsed || parsed.results.length !== states.length) {
+      Effect.flatMap(LayaSchemaServer.decodeBatch),
+      Effect.catchTag('SchemaError', () =>
+        Effect.fail(failed('unreadable', 'Laya batch response count did not match.')),
+      ),
+      Effect.flatMap((parsed) => {
+        if (parsed.results.length !== states.length) {
           return Effect.fail(failed('unreadable', 'Laya batch response count did not match.'));
         }
-        const results = parsed.results.map((item) => toDecisionResult(item, questions));
+        const results = parsed.results.map((item) =>
+          LayaSchemaServer.toDecisionResult(item, questions),
+        );
         const valid = results.filter((item): item is DecisionResult => item !== null);
         return valid.length === results.length
           ? Effect.succeed(valid)
@@ -211,7 +218,7 @@ export function layaDecisionWith(
         return [];
       }
       const maxLen = request.maxLen ?? defaultMaxLen;
-      const out: Array<DecisionResult> = [];
+      const out: DecisionResult[] = [];
       for (let start = 0; start < request.states.length; start += batchSize) {
         const chunk = request.states.slice(start, start + batchSize);
         const chunkResults = yield* decideChunk(chunk, request.questions, maxLen);
@@ -258,11 +265,11 @@ const disconnected = (detail: string) =>
  */
 export const DecisionModelLive = Layer.unwrap(
   Effect.gen(function* () {
-    const provider = yield* decisionProvider;
+    const provider = yield* Model.decisionProvider;
     if (provider === 'off') {
       return disconnected('DECISION_PROVIDER is off.');
     }
-    const baseUrl = Option.getOrUndefined((yield* layaSettings).baseUrl) ?? '';
+    const baseUrl = Option.getOrUndefined((yield* Model.layaSettings).baseUrl) ?? '';
     const transport = layaHttpTransport(baseUrl) ?? (yield* LayaBinding);
     if (!transport) {
       return disconnected('No Laya transport is configured.');

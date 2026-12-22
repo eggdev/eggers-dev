@@ -1,18 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import {
-  adminFramingOf,
-  currentSuggestion,
-  defensivePhraseOf,
-  hasMeasure,
-  hidesTheOwner,
-  isPersonalChange,
-  overlappingRolesOf,
-  projectChecks,
-  roleChecks,
-  vaguePhraseOf,
-} from '@repo/bank/contract/coach';
+import * as Coach from '@repo/bank/contract/coach';
 import type { WordingSuggestion } from '@repo/bank/contract/suggestions';
 
 const at = '2026-12-01T12:00:00.000Z';
@@ -50,7 +39,9 @@ test('a strong project has nothing to fix', () => {
     learning: 'I learned to measure before I optimize, and now I profile first.',
     teamSize: '5 engineers',
   });
-  expect(projectChecks(strong, [fact('f1', 'Cut the wait from 40 minutes to 6.')])).toEqual([]);
+  expect(Coach.projectChecks(strong, [fact('f1', 'Cut the wait from 40 minutes to 6.')])).toEqual(
+    [],
+  );
 });
 
 test('each weak part gets its check, with a plain fix', () => {
@@ -59,7 +50,7 @@ test('each weak part gets its check, with a plain fix', () => {
     result: 'Tests got faster.',
     learning: 'Caching matters.',
   });
-  const checks = projectChecks(weak, [
+  const checks = Coach.projectChecks(weak, [
     fact('f1', 'Helped the team ship it.'),
     fact('f2', 'Wrote the guide.'),
   ]);
@@ -76,7 +67,7 @@ test('each weak part gets its check, with a plain fix', () => {
 });
 
 test('an empty project asks for a measured Result, a personal Learning and the scope', () => {
-  expect(keys(projectChecks(project({}), []))).toEqual([
+  expect(keys(Coach.projectChecks(project({}), []))).toEqual([
     'result-measure',
     'learning-personal',
     'scope',
@@ -84,15 +75,15 @@ test('an empty project asks for a measured Result, a personal Learning and the s
 });
 
 test('the plain checks read words', () => {
-  expect(hasMeasure('Doubled the signups.')).toBe(true);
-  expect(hasMeasure('Cut it by 40%.')).toBe(true);
-  expect(hasMeasure('Made it faster.')).toBe(false);
-  expect(hidesTheOwner('We shipped it.')).toBe(true);
-  expect(hidesTheOwner('We shipped it, and I wrote the tests.')).toBe(false);
-  expect(isPersonalChange('I now write the test first.')).toBe(true);
-  expect(isPersonalChange('Tests matter.')).toBe(false);
-  expect(vaguePhraseOf('I was Responsible for  the queue.')).toBe('responsible for');
-  expect(vaguePhraseOf('Built the queue.')).toBeUndefined();
+  expect(Coach.hasMeasure('Doubled the signups.')).toBe(true);
+  expect(Coach.hasMeasure('Cut it by 40%.')).toBe(true);
+  expect(Coach.hasMeasure('Made it faster.')).toBe(false);
+  expect(Coach.hidesTheOwner('We shipped it.')).toBe(true);
+  expect(Coach.hidesTheOwner('We shipped it, and I wrote the tests.')).toBe(false);
+  expect(Coach.isPersonalChange('I now write the test first.')).toBe(true);
+  expect(Coach.isPersonalChange('Tests matter.')).toBe(false);
+  expect(Coach.vaguePhraseOf('I was Responsible for  the queue.')).toBe('responsible for');
+  expect(Coach.vaguePhraseOf('Built the queue.')).toBeUndefined();
 });
 
 test('a role with no standard title asks for one', () => {
@@ -106,8 +97,8 @@ test('a role with no standard title asks for one', () => {
     createdAt: at,
     updatedAt: at,
   };
-  expect(keys(roleChecks(role))).toEqual(['standard-title']);
-  expect(roleChecks({ ...role, standardTitle: 'Senior Software Engineer' })).toEqual([]);
+  expect(keys(Coach.roleChecks(role))).toEqual(['standard-title']);
+  expect(Coach.roleChecks({ ...role, standardTitle: 'Senior Software Engineer' })).toEqual([]);
 });
 
 test("a side role asks for no standard title: its title is the owner's part", () => {
@@ -122,8 +113,8 @@ test("a side role asks for no standard title: its title is the owner's part", ()
     createdAt: at,
     updatedAt: at,
   };
-  expect(roleChecks(side)).toEqual([]);
-  expect(keys(roleChecks({ ...side, kind: 'job' }))).toEqual(['standard-title']);
+  expect(Coach.roleChecks(side)).toEqual([]);
+  expect(keys(Coach.roleChecks({ ...side, kind: 'job' }))).toEqual(['standard-title']);
 });
 
 test('a suggestion shows only while the text is the one the owner asked about', () => {
@@ -138,21 +129,27 @@ test('a suggestion shows only while the text is the one the owner asked about', 
     text: 'Made tests faster.',
     updatedAt: at,
   };
-  expect(currentSuggestion(suggestion, 'Tests got faster.')).toBe(suggestion);
-  expect(currentSuggestion(suggestion, 'Tests got much faster.')).toBeUndefined();
-  expect(currentSuggestion({ ...suggestion, state: 'writing' }, 'Other text.')).toBeUndefined();
-  expect(currentSuggestion(undefined, '')).toBeUndefined();
+  expect(Coach.currentSuggestion(suggestion, 'Tests got faster.')).toBe(suggestion);
+  expect(Coach.currentSuggestion(suggestion, 'Tests got much faster.')).toBeUndefined();
+  expect(
+    Coach.currentSuggestion({ ...suggestion, state: 'writing' }, 'Other text.'),
+  ).toBeUndefined();
+  expect(Coach.currentSuggestion(undefined, '')).toBeUndefined();
 });
 
 test('defensive phrasing and AI seat-admin framing are flagged without touching neutral wording', () => {
-  expect(defensivePhraseOf('Built a technically challenging MVP for briefings.')).toBe(
+  expect(Coach.defensivePhraseOf('Built a technically challenging MVP for briefings.')).toBe(
     'technically challenging mvp',
   );
-  expect(defensivePhraseOf('Built an M365 AI workflow prototype for briefings.')).toBeUndefined();
-  expect(adminFramingOf('Administered Claude Teams for 50+ staff.')).toBe('administered');
-  expect(adminFramingOf('Administered payroll schedules for 50+ staff.')).toBeUndefined();
   expect(
-    adminFramingOf('Rolled out Claude Teams to 50+ staff with access policies and governance.'),
+    Coach.defensivePhraseOf('Built an M365 AI workflow prototype for briefings.'),
+  ).toBeUndefined();
+  expect(Coach.adminFramingOf('Administered Claude Teams for 50+ staff.')).toBe('administered');
+  expect(Coach.adminFramingOf('Administered payroll schedules for 50+ staff.')).toBeUndefined();
+  expect(
+    Coach.adminFramingOf(
+      'Rolled out Claude Teams to 50+ staff with access policies and governance.',
+    ),
   ).toBeUndefined();
 
   const proj = project({
@@ -164,7 +161,7 @@ test('defensive phrasing and AI seat-admin framing are flagged without touching 
   });
   expect(
     keys(
-      projectChecks(proj, [
+      Coach.projectChecks(proj, [
         fact('f1', 'Just a prototype for internal teams.'),
         fact('f2', 'Provisioned seats for AI assistants across 4 teams.'),
       ]),
@@ -204,27 +201,27 @@ test('distinct overlapping job dates flag until scoped, while promotions, adjace
   const sideRole = overlapJobFixture('r5', 'Nimbus', '2023-01', '', { kind: 'side' });
 
   expect(
-    overlappingRolesOf(base, [base, overlapJob, adjacentJob, sameEmployer, sideRole]).map(
+    Coach.overlappingRolesOf(base, [base, overlapJob, adjacentJob, sameEmployer, sideRole]).map(
       (r) => r.id,
     ),
   ).toEqual(['r2']);
-  expect(keys(roleChecks(base, [base, overlapJob]))).toEqual(['date-overlap']);
-  expect(roleChecks(base, [base, overlapJob])[0]?.problem).toBe('Dates overlap with Beta');
+  expect(keys(Coach.roleChecks(base, [base, overlapJob]))).toEqual(['date-overlap']);
+  expect(Coach.roleChecks(base, [base, overlapJob])[0]?.problem).toBe('Dates overlap with Beta');
 
   const third = overlapJobFixture('r6', 'Delta', '2023-01', '2023-06');
   const fourth = overlapJobFixture('r7', 'Epsilon', '2023-02', '2023-07');
-  expect(roleChecks(base, [base, overlapJob, third, fourth])[0]?.problem).toBe(
+  expect(Coach.roleChecks(base, [base, overlapJob, third, fourth])[0]?.problem).toBe(
     'Dates overlap with Beta, Delta and 1 more',
   );
 
-  expect(roleChecks(base, [base, { ...overlapJob, resumeRole: 'concurrent' }])).toEqual([]);
-  expect(roleChecks(base, [base, { ...overlapJob, resumeRole: 'omit' }])).toEqual([]);
-  expect(roleChecks(base, [base, { ...overlapJob, title: 'Contract Frontend Engineer' }])).toEqual(
-    [],
-  );
-  expect(roleChecks(base, [base, { ...overlapJob, standardTitle: 'Consulting Engineer' }])).toEqual(
-    [],
-  );
-  expect(roleChecks({ ...base, resumeRole: 'concurrent' }, [base, overlapJob])).toEqual([]);
-  expect(roleChecks({ ...base, kind: 'side' }, [base, overlapJob])).toEqual([]);
+  expect(Coach.roleChecks(base, [base, { ...overlapJob, resumeRole: 'concurrent' }])).toEqual([]);
+  expect(Coach.roleChecks(base, [base, { ...overlapJob, resumeRole: 'omit' }])).toEqual([]);
+  expect(
+    Coach.roleChecks(base, [base, { ...overlapJob, title: 'Contract Frontend Engineer' }]),
+  ).toEqual([]);
+  expect(
+    Coach.roleChecks(base, [base, { ...overlapJob, standardTitle: 'Consulting Engineer' }]),
+  ).toEqual([]);
+  expect(Coach.roleChecks({ ...base, resumeRole: 'concurrent' }, [base, overlapJob])).toEqual([]);
+  expect(Coach.roleChecks({ ...base, kind: 'side' }, [base, overlapJob])).toEqual([]);
 });

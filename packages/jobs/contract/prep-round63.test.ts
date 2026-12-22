@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { isGroundedRoleProblem } from '@repo/jobs/contract/interview-prep-grounding';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import { topicStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 
 const naiveTokenize = (text: string): ReadonlyArray<string> =>
@@ -29,8 +29,14 @@ test('Round-63 universal exclusions and restrictive controls', () => {
     'with no exceptions for anyone at any time: period.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer public companies.', [src], tok)).toBe(true);
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer public companies.',
+          [src],
+          tok,
+        ),
+      ).toBe(true);
     }
   }
   for (const kept of [
@@ -40,10 +46,14 @@ test('Round-63 universal exclusions and restrictive controls', () => {
     'I prefer early-stage companies, and I avoid all companies under any medical conditions.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions allowed for caregivers.',
   ]) {
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer early-stage companies.', [kept], tok)).toBe(
-        false,
-      );
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer early-stage companies.',
+          [kept],
+          tok,
+        ),
+      ).toBe(false);
     }
   }
 });
@@ -103,13 +113,19 @@ test('Round-63 Unicode minus comparisons, verbal bounds, and copular comparative
     ["Latency wasn't less than 28 ms at Acme.", 'Latency >= 28 ms at Acme.'],
   ] as const) {
     expect(hasNumberUnitMismatch(ok, [src])).toBe(false);
-    expect(hasPolarityOrDirectionConflict(ok, [src], topicStemsOf)).toBe(false);
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        ok,
+        [src],
+        PrepGroundingLex.topicStemsOf,
+      ),
+    ).toBe(false);
   }
   expect(
-    hasPolarityOrDirectionConflict(
+    PrepGroundingPolarity.hasPolarityOrDirectionConflict(
       'I am a junior engineer.',
       ['I am not more than a junior engineer.'],
-      topicStemsOf,
+      PrepGroundingLex.topicStemsOf,
     ),
   ).toBe(true);
 });
@@ -147,9 +163,9 @@ test('Round-63 compound operators, metric-label vetoes, neutral actions, and con
   ]) {
     const src = `${base} Track API latency ${label}.`;
     const claim = 'Increase API throughput and track API latency.';
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(true);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(true);
     expect(
-      isGroundedRoleProblem({
+      InterviewPrepGrounding.isGroundedRoleProblem({
         problem: 'Build reliable APIs.',
         evidence: claim,
         postingSources: ['Build reliable APIs.', src],
@@ -177,7 +193,7 @@ test('Round-63 compound operators, metric-label vetoes, neutral actions, and con
   ]) {
     const src = `${base} I monitor API throughput and ${v} API latency.`;
     const claim = `Increase API throughput and ${v} API latency.`;
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(false);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(false);
   }
   for (const n of [
     'Record',
@@ -199,7 +215,7 @@ test('Round-63 compound operators, metric-label vetoes, neutral actions, and con
   ]) {
     const src = `${base} ${n} API latency.`;
     const claim = `Increase API throughput and ${n.toLowerCase()} API latency.`;
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(true);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(true);
   }
   const rep = 'Latency 1 ms. Latency 2 ms. '.repeat(1170);
   const t0 = performance.now();

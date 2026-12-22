@@ -1,5 +1,5 @@
 import type { Actor } from '@repo/identity/types/actor';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Context } from 'effect';
 import type { Effect } from 'effect';
 
@@ -24,7 +24,7 @@ export class SyncGroups extends Context.Service<
   {
     readonly groupsFor: (actor: Actor) => Effect.Effect<Granted, unknown>;
     readonly canUse: (
-      db: DrizzleDatabase,
+      db: SqlDatabase,
       actor: Actor,
       group: string,
     ) => Effect.Effect<boolean, unknown>;
@@ -35,7 +35,7 @@ export class SyncGroups extends Context.Service<
      * never opens a command.
      */
     readonly allows?: (
-      db: DrizzleDatabase,
+      db: SqlDatabase,
       actor: Actor,
       group: string,
       permission: string,

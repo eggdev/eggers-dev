@@ -3,63 +3,63 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
-import { readHackerNews } from '@repo/jobs/jobs/read-hn';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
+import * as ReadHn from '@repo/jobs/jobs/read-hn';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { readX } from '@repo/jobs/jobs/read-x';
-import { jobsBoardOpenings } from '@repo/jobs/repo/board-openings-schema';
-import { readFits } from '@repo/jobs/repo/fits';
-import { readJobs } from '@repo/jobs/repo/jobs';
-import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
-import { readScreened } from '@repo/jobs/repo/screened';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { bundledDirectoryBoards } from '@repo/jobs/service/directory-boards';
+import * as ReadX from '@repo/jobs/jobs/read-x';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
 import type { XPost } from '@repo/jobs/service/x-posts';
-import { runOnce } from '@repo/jobs/testing/discovery';
-import { greenhouseJson, hnCommentHtml } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, fakeHackerNews, fakeX, noSources } from '@repo/jobs/testing/jobs';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as JobsModule from '@repo/jobs/testing/jobs';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
-import { ModelNotConnected } from '@repo/model/testing/model';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 13, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `laya-triage:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
 const jobs = [
-  pullBoards,
+  PullBoards.pullBoards,
   readPosting,
-  rateJobs,
-  rateNewJobs,
-  checkModel,
-  readCatalog,
-  readHackerNews,
-  readX,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  ReadCatalog.readCatalog,
+  ReadHn.readHackerNews,
+  ReadX.readX,
 ];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const seedProfile = Effect.gen(function* () {
   yield* act(addRoleServer, {
@@ -78,9 +78,9 @@ const seedProfile = Effect.gen(function* () {
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.92,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -99,7 +99,7 @@ function layaSoftwareEvaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.96, data_ml_ai: 0.04 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (
     title.includes('assistant') ||
     title.includes('receptionist') ||
@@ -117,11 +117,11 @@ function layaSoftwareEvaluator(state: DecisionState) {
 }
 
 test('pullBoards gates off-target postings into jobs_screened, caches repeats, invalidates on edit/profile, and leaves summaries complete', async () => {
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       {
         id: '101',
         title: 'Senior Software Engineer',
@@ -136,11 +136,11 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
       },
     ]),
   );
-  const decision = fakeDecisionModel(layaSoftwareEvaluator);
+  const decision = Decision.fakeDecisionModel(layaSoftwareEvaluator);
 
   const res = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       yield* seedProfile;
       yield* act(editPreferencesServer, { titleWords: [], at: nextAt() });
       yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
@@ -148,13 +148,13 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
       yield* runJobs;
 
       const afterFirstPull = {
-        jobs: (yield* readJobs(db, org)).jobs,
-        fits: yield* readFits(db, org),
-        screened: yield* readScreened(db, org),
-        summaries: (yield* db.select().from(jobsBoardSummaries)).filter(
+        jobs: (yield* Jobs.readJobs(db, org)).jobs,
+        fits: yield* Fits.readFits(db, org),
+        screened: yield* Screened.readScreened(db, org),
+        summaries: (yield* BoardSummaries.readBoardSummaries(db, 'org-test')).filter(
           (s) => s.organizationId === org,
         ),
-        openings: (yield* db.select().from(jobsBoardOpenings)).filter(
+        openings: (yield* BoardOpenings.readBoardOpenings(db, 'org-test')).filter(
           (o) => o.organizationId === org,
         ),
         batchesAfterFirst: decision.batches.length,
@@ -168,7 +168,7 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
       // Change posting content -> re-screens; still rejected and cached under new contentHash.
       boards.answer(
         board,
-        greenhouseJson('ottermile', [
+        Fixtures.greenhouseJson('ottermile', [
           {
             id: '101',
             title: 'Senior Software Engineer',
@@ -198,9 +198,18 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
         batchesAfterRepeat,
         batchesAfterContentChange,
         batchesAfterProfileChange,
-        finalJobs: (yield* readJobs(db, org)).jobs,
+        finalJobs: (yield* Jobs.readJobs(db, org)).jobs,
       };
-    }).pipe(Effect.provide(JobsTest(boards, ModelNotConnected, noSources(), decision.layer))),
+    }).pipe(
+      Effect.provide(
+        JobsModule.JobsTest(
+          boards,
+          Model.ModelNotConnected,
+          JobsModule.noSources(),
+          decision.layer,
+        ),
+      ),
+    ),
   );
 
   expect(res.afterFirstPull.jobs.map((job) => job.title)).toEqual(['Senior Software Engineer']);
@@ -225,15 +234,17 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
 });
 
 test('readCatalog, readHackerNews, and readX gate off-target postings while preserving board openings and quick fits', async () => {
-  const dirEntry = bundledDirectoryBoards.find((entry) => entry.board.provider === 'greenhouse');
+  const dirEntry = DirectoryBoards.bundledDirectoryBoards.find(
+    (entry) => entry.board.provider === 'greenhouse',
+  );
   if (!dirEntry) {
     throw new Error('Expected at least one Greenhouse directory board.');
   }
-  const dirUrl = boardUrlOf(dirEntry.board);
-  const boards = fakeBoards();
+  const dirUrl = Boards.boardUrlOf(dirEntry.board);
+  const boards = JobsModule.fakeBoards();
   boards.answer(
     dirUrl,
-    greenhouseJson(dirEntry.board.name, [
+    Fixtures.greenhouseJson(dirEntry.board.name, [
       {
         id: '201',
         title: 'Platform Software Engineer',
@@ -243,17 +254,17 @@ test('readCatalog, readHackerNews, and readX gate off-target postings while pres
       { id: '202', title: 'Office Assistant', place: 'Remote', html: '<p>Greet guests.</p>' },
     ]),
   );
-  const catalog = catalogOf(
+  const catalog = Catalog.catalogOf(
     `${dirEntry.board.provider}\t${dirEntry.board.name}\t${dirEntry.company}`,
   );
-  const hn = fakeHackerNews();
+  const hn = JobsModule.fakeHackerNews();
   const thread = { id: '900', createdAt: Math.floor(Date.now() / 1000) - 60 * 60 };
   hn.setThread(thread);
   const comments: ReadonlyArray<HnComment> = [
     {
       id: '301',
       author: 'p1',
-      html: hnCommentHtml.severalTitles,
+      html: Fixtures.hnCommentHtml.severalTitles,
       createdAt: thread.createdAt + 60,
     },
     {
@@ -265,7 +276,7 @@ test('readCatalog, readHackerNews, and readX gate off-target postings while pres
   ];
   hn.setComments(comments);
 
-  const x = fakeX();
+  const x = JobsModule.fakeX();
   const posts: ReadonlyArray<XPost> = [
     {
       id: '1900000000000000001',
@@ -286,28 +297,28 @@ test('readCatalog, readHackerNews, and readX gate off-target postings while pres
   ];
   x.setPosts(posts);
 
-  const decision = fakeDecisionModel(layaSoftwareEvaluator);
-  const sources = { ...noSources(), catalog, hn, x };
+  const decision = Decision.fakeDecisionModel(layaSoftwareEvaluator);
+  const sources = { ...JobsModule.noSources(), catalog, hn, x };
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       yield* seedProfile;
       yield* act(editPreferencesServer, {
         titleWords: ['engineer', 'office', 'frontend'],
         at: nextAt(),
       });
-      yield* runOnce(readCatalog);
-      yield* runOnce(readHackerNews);
-      yield* runOnce(readX);
+      yield* Discovery.runOnce(ReadCatalog.readCatalog);
+      yield* Discovery.runOnce(ReadHn.readHackerNews);
+      yield* Discovery.runOnce(ReadX.readX);
       return {
-        jobs: (yield* readJobs(db, org)).jobs,
-        fits: yield* readFits(db, org),
-        openings: (yield* db.select().from(jobsBoardOpenings)).filter(
+        jobs: (yield* Jobs.readJobs(db, org)).jobs,
+        fits: yield* Fits.readFits(db, org),
+        openings: (yield* BoardOpenings.readBoardOpenings(db, 'org-test')).filter(
           (o) => o.organizationId === org,
         ),
       };
-    }).pipe(Effect.provide(JobsTest(boards, undefined, sources, decision.layer))),
+    }).pipe(Effect.provide(JobsModule.JobsTest(boards, undefined, sources, decision.layer))),
   );
 
   expect(out.jobs.some((job) => job.title.toLowerCase().includes('assistant'))).toBe(false);

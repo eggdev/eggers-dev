@@ -38,8 +38,17 @@ export function stagedCommands(files, root = process.cwd()) {
   if (format.length) {
     commands.push(`oxfmt --no-error-on-unmatched-pattern ${quote(format)}`);
   }
+  if (paths.some((file) => path.basename(file) === 'package.json')) {
+    commands.push('bun tools/lint/check-manifests.ts');
+  }
+  if (paths.some((file) => /^\.github\/workflows\/.+\.ya?ml$/u.test(file))) {
+    commands.push('bun tools/check-workflows.ts');
+  }
   if (!paths.every(isDocsOnly)) {
-    commands.push('bun install --frozen-lockfile', 'nx run-many -t typecheck');
+    commands.push(
+      'bun install --frozen-lockfile',
+      'env NX_TUI=false nx run-many --outputStyle=static-failures-only -t typecheck',
+    );
   }
   return commands;
 }

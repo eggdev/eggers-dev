@@ -1,7 +1,7 @@
 /**
  * public-page-open: A visitor opens the public page of an owner who has not written a profile yet, and a search engine finds nothing to index there or in the studio.
  * State: retained
- * Contract: docs/contributing/architecture/owner-edits-profile.md
+ * Contract: Profile
  * Actor and platform: a visitor with no session, web
  * Entry: the `/` route
  * Prerequisites: the dev servers, from `mise exec -- bun run dev`
@@ -17,28 +17,19 @@
  * Driver: `mise exec -- bun run journey public-page-open`
  * Limits: it proves the page before the first edit. The `one-copy` journey proves the page with a profile and its head. The unit tests of `apps/app/lib/public-page/` prove `robots.txt`, the sitemap and each tag.
  */
-import { journey } from '@repo/journeys/testing/journey';
-import {
-  accessible,
-  gone,
-  heading,
-  open,
-  see,
-  serverHead,
-  shot,
-  webOnly,
-} from '@repo/journeys/testing/steps';
+import * as Journey from '@repo/journeys/testing/journey';
+import * as Steps from '@repo/journeys/testing/steps';
 
 /** The head of a page that a search engine must not index or follow. */
 const privatePage = { robots: 'noindex, nofollow', canonical: null, structuredData: null };
 
-export const publicPageOpen = journey('a visitor opens a public page that is not set up', [
-  open('/'),
-  see(heading('This page is not set up', 1)),
-  gone(heading('Ask about', 2)),
-  webOnly(accessible('public page'), 'axe reads a web page'),
-  shot('public-page'),
-  serverHead('/', {
+export const publicPageOpen = Journey.journey('a visitor opens a public page that is not set up', [
+  Steps.open('/'),
+  Steps.see(Steps.heading('This page is not set up', 1)),
+  Steps.gone(Steps.heading('Ask about', 2)),
+  Steps.webOnly(Steps.accessible('public page'), 'axe reads a web page'),
+  Steps.shot('public-page'),
+  Steps.serverHead('/', {
     status: 200,
     title: 'This page is not set up',
     description: null,
@@ -46,6 +37,6 @@ export const publicPageOpen = journey('a visitor opens a public page that is not
     canonical: null,
     structuredData: null,
   }),
-  serverHead('/studio', { status: 200, ...privatePage }),
-  serverHead('/no-such-page', { status: 404, ...privatePage }),
+  Steps.serverHead('/studio', { status: 200, ...privatePage }),
+  Steps.serverHead('/no-such-page', { status: 404, ...privatePage }),
 ]);

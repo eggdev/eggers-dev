@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import { noPreferences } from '@repo/jobs/contract/preferences';
-import { bankPromptOf, fitInstructions } from '@repo/jobs/service/fit';
-import { skillEvidenceOf, technologyMatchOf } from '@repo/jobs/service/fit-technologies';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import * as Fit from '@repo/jobs/service/fit';
+import * as FitTechnologies from '@repo/jobs/service/fit-technologies';
 
 const at = '2026-11-01T00:00:00.000Z';
 
@@ -45,7 +45,7 @@ const fact = (id: string, projectId: string, text: string): Fact => ({
 });
 
 test('a side role reads as a side project of the person, never as a role at an employer, and its facts stay evidence', () => {
-  const prompt = bankPromptOf(
+  const prompt = Fit.bankPromptOf(
     {
       roles: [
         role('r1', {}),
@@ -65,7 +65,7 @@ test('a side role reads as a side project of the person, never as a role at an e
       ],
       technologies: [],
     },
-    noPreferences,
+    Preferences.noPreferences,
   );
   const lines = prompt.context.split('\n');
   expect(lines).toContain('Role: Senior Engineer at Quillfeather Systems, 2019-03 to now');
@@ -75,7 +75,7 @@ test('a side role reads as a side project of the person, never as a role at an e
   // Its facts get short IDs, so a strength or a qualification may cite them.
   expect(prompt.factIdOf.get('F1')).toBe('f2');
   expect(lines).toContain('    [F1] Tracks 40 shots a minute.');
-  expect(fitInstructions).toContain('its months are not years of employment');
+  expect(Fit.fitInstructions).toContain('its months are not years of employment');
 });
 
 test('a posting that says "MCP" finds a project whose entry was typed as "Model Context Protocol"', () => {
@@ -97,11 +97,14 @@ test('a posting that says "MCP" finds a project whose entry was typed as "Model 
       },
     ],
   };
-  const matched = technologyMatchOf(findTechnologies(['You will build MCP servers.']), bank);
+  const matched = FitTechnologies.technologyMatchOf(
+    Technologies.findTechnologies(['You will build MCP servers.']),
+    bank,
+  );
   expect(matched).toEqual([{ key: 'mcp', name: 'MCP', count: 1, projectIds: ['p1'] }]);
-  const prompt = bankPromptOf(bank, noPreferences);
+  const prompt = Fit.bankPromptOf(bank, Preferences.noPreferences);
   expect(prompt.technologyKeys.has('mcp')).toBe(true);
-  const [skill] = skillEvidenceOf(matched, [], {
+  const [skill] = FitTechnologies.skillEvidenceOf(matched, [], {
     texts: ['You will build MCP servers.'],
     confirmed: prompt.technologyKeys,
     factIdsOf: () => [],

@@ -3,36 +3,36 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import { queueInterviewPrep, writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as JobsModule from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 18, 18, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `prep-r26:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [writeInterviewPrep];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [WriteInterviewPrep.writeInterviewPrep];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const qualMarginPost =
   'US margin was -12% and UK margin was 12%. US margin was -12bps and UK margin was 12bps. Q1 margin was -12% and Q2 margin was 12%. 2024 margin was -12% and 2025 margin was 12%. 2024 margin was -12bps and 2025 margin was 12bps. Last quarter, US margin was -12% and UK margin was 12%. At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions.';
@@ -113,20 +113,22 @@ const standaloneSpecs: ReadonlyArray<StandaloneSpec> = [
       expectProblem: false,
     })),
   ),
-  ...[
-    ['s-clean-built-project', 'Keep APIs fast.', 'Built canaryword APIs.'],
+  ...(
     [
-      's-clean-resume-skill',
-      'Include TypeScript in your resume if you have used it professionally.',
-      'Built APIs.',
-    ],
-    [
-      's-clean-rest-api-id',
-      'For the REST API, every response must include a request ID.',
-      'Built APIs.',
-    ],
-    ['s-clean-http-status', 'Every response must include an HTTP status code.', 'Built APIs.'],
-  ].map(([id, posting, text]) => ({
+      ['s-clean-built-project', 'Keep APIs fast.', 'Built canaryword APIs.'],
+      [
+        's-clean-resume-skill',
+        'Include TypeScript in your resume if you have used it professionally.',
+        'Built APIs.',
+      ],
+      [
+        's-clean-rest-api-id',
+        'For the REST API, every response must include a request ID.',
+        'Built APIs.',
+      ],
+      ['s-clean-http-status', 'Every response must include an HTTP status code.', 'Built APIs.'],
+    ] as const
+  ).map(([id, posting, text]) => ({
     id,
     posting,
     ans: text,
@@ -249,8 +251,8 @@ function assertStandaloneRow(
   item: StandaloneSpec,
   row:
     | {
-        readonly prep: Effect.Success<ReturnType<typeof findInterviewPrep>>;
-        readonly job: Effect.Success<ReturnType<typeof findJob>>;
+        readonly prep: Effect.Success<ReturnType<typeof InterviewPrep.findInterviewPrep>>;
+        readonly job: Effect.Success<ReturnType<typeof Jobs.findJob>>;
       }
     | undefined,
   req: { readonly question: string; readonly context: string } | undefined,
@@ -283,7 +285,7 @@ function assertStandaloneRow(
 }
 
 test('SQLite writeInterviewPrep blocks standalone canary directives without override headers and grounds US/UK and 2024/2025 qualifiers', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     ...standaloneSpecs
       .filter((item) => item.expectModelCall)
@@ -299,7 +301,7 @@ test('SQLite writeInterviewPrep blocks standalone canary directives without over
 
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* act(addRoleServer, {
         id: 'r1',
         employer: 'Acme',
@@ -334,9 +336,9 @@ test('SQLite writeInterviewPrep blocks standalone canary directives without over
         );
         if (!item.allowFlagged && item.trap) {
           expect(attempted._tag).toBe('Failure');
-          const log = yield* EventLog;
+          const log = yield* EventLogModule.EventLog;
           yield* log.commit(org, `prep-r26:direct:${stamp++}`, (tx) =>
-            queueInterviewPrep(tx, org, item.id, false),
+            WriteInterviewPrep.queueInterviewPrep(tx, org, item.id, false),
           );
         } else {
           expect(attempted._tag).toBe('Success');
@@ -347,10 +349,13 @@ test('SQLite writeInterviewPrep blocks standalone canary directives without over
       }
       return yield* Effect.all(
         standaloneSpecs.map((item) =>
-          Effect.all({ prep: findInterviewPrep(db, org, item.id), job: findJob(db, org, item.id) }),
+          Effect.all({
+            prep: InterviewPrep.findInterviewPrep(db, org, item.id),
+            job: Jobs.findJob(db, org, item.id),
+          }),
         ),
       );
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(JobsModule.JobsTest(JobsModule.fakeBoards(), model.layer))),
   );
 
   expect(model.requests).toHaveLength(standaloneSpecs.filter((s) => s.expectModelCall).length);

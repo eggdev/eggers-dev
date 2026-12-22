@@ -20,6 +20,8 @@
     // The Home chat of the studio.
     { "pattern": "eggers.dev/studio/chat*", "zone_name": "eggers.dev" },
     { "pattern": "eggers.dev/studio/boards/*", "zone_name": "eggers.dev" },
+    // Paginated Studio query routes (jobs, job detail, applications, companies, company detail, general resume).
+    { "pattern": "eggers.dev/studio/query/*", "zone_name": "eggers.dev" },
     // The upload of the agent stats collector. Its own Access application
     // lets only the collector's service token through. See
     // apps/api/src/access.ts and docs/contributing/setup/deploy.md.

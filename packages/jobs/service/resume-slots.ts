@@ -1,9 +1,9 @@
 import type { Project, Role } from '@repo/bank/contract/bank';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { bulletParts, resumeLimits } from '@repo/jobs/contract/resume';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
-import { monthNames, normalized } from '@repo/jobs/contract/resume-claims';
-import { summarySentencesOf } from '@repo/jobs/service/resume';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as ResumeModule from '@repo/jobs/service/resume';
 import type { Draft, ResumeProfile } from '@repo/jobs/service/resume';
 import type { PlannedSlot } from '@repo/jobs/service/resume-plan';
 import { Schema } from 'effect';
@@ -18,14 +18,14 @@ import { Schema } from 'effect';
 /** A bank month such as 2021-03 as "Mar 2021". */
 export function monthText(value: string): string {
   const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
-  const name = monthNames[Number(month) - 1]?.[0];
+  const name = ResumeClaims.monthNames[Number(month) - 1]?.[0];
   return year && name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${year}` : value;
 }
 
 /** A role as one line of a question: its titles, employer, place and dates. A side role says it is no employer. */
 export function roleHeaderOf(role: Role): string {
   const dates = `${monthText(role.start) || 'start not set'} – ${role.end ? monthText(role.end) : 'Present'}`;
-  if (isSideRole(role)) {
+  if (RoleKind.isSideRole(role)) {
     return `${role.employer.trim()}, a side project of the person's own (${role.title.trim() || 'no part named'}), ${dates}`;
   }
   const standard = (role.standardTitle ?? '').trim();
@@ -50,7 +50,7 @@ export function projectHeaderOf(project: Project): string {
       ['Team size', project.teamSize ?? ''],
       ['Partner teams', project.partners ?? ''],
       ['Users or scale', project.reach ?? ''],
-    ].flatMap(([label, value]) => (value.trim() ? [`${label}: ${value.trim()}`] : [])),
+    ].flatMap(([label, value]) => (value?.trim() ? [`${label}: ${value.trim()}`] : [])),
   ].join('. ');
 }
 
@@ -166,7 +166,7 @@ export const slotAnswerSchema = (ids: ReadonlyArray<string>) =>
           required: ['slotId', 'part', 'text'],
           properties: {
             slotId: { type: 'string', enum: [...ids] },
-            part: { type: 'string', enum: [...bulletParts] },
+            part: { type: 'string', enum: [...Resume.bulletParts] },
             text: { type: 'string' },
           },
         },
@@ -183,7 +183,7 @@ export const decodeSlotAnswer = Schema.decodeUnknownOption(SlotAnswer);
 
 /** The bullet part an answer names, or Action for one a bullet may not use. */
 const partOf = (part: string): ResumePart =>
-  bulletParts.find((known) => known === part) ?? 'Action';
+  Resume.bulletParts.find((known) => known === part) ?? 'Action';
 
 /**
  * The draft of each slot that the answer wrote, by slot ID: the first entry
@@ -197,8 +197,8 @@ export function slotDraftsOf(
   const drafts = new Map<string, Draft>();
   for (const said of answer.slots) {
     const slot = slots.find((each) => each.slotId === said.slotId.trim());
-    const text = normalized(said.text);
-    if (slot && !drafts.has(slot.slotId) && text && text.length <= resumeLimits.line) {
+    const text = ResumeClaims.normalized(said.text);
+    if (slot && !drafts.has(slot.slotId) && text && text.length <= Resume.resumeLimits.line) {
       drafts.set(slot.slotId, { part: partOf(said.part), text, factIds: slot.factIds });
     }
   }
@@ -217,13 +217,13 @@ const groupSlots = 8;
 export function writerGroupsOf(
   slots: ReadonlyArray<PlannedSlot>,
 ): ReadonlyArray<ReadonlyArray<PlannedSlot>> {
-  const byParent = new Map<string, Array<PlannedSlot>>();
+  const byParent = new Map<string, PlannedSlot[]>();
   for (const slot of slots.filter((each) => !each.isDailyMeasure)) {
     const parent = slot.roleId ? `role:${slot.roleId}` : `project:${slot.projectId}`;
     byParent.set(parent, [...(byParent.get(parent) ?? []), slot]);
   }
-  const groups: Array<Array<PlannedSlot>> = [];
-  let small: Array<PlannedSlot> = [];
+  const groups: PlannedSlot[][] = [];
+  let small: PlannedSlot[] = [];
   for (const parent of byParent.values()) {
     if (parent.length >= 3) {
       groups.push(parent);
@@ -345,9 +345,9 @@ export function summaryEntriesOf(
   bullets: ReadonlyArray<ResumeLine>,
 ): ReadonlyArray<SummaryDraft> {
   return answer.summary
-    .flatMap((said): Array<SummaryDraft> => {
-      const text = normalized(said.text);
-      if (!text || text.length > resumeLimits.line) {
+    .flatMap((said): SummaryDraft[] => {
+      const text = ResumeClaims.normalized(said.text);
+      if (!text || text.length > Resume.resumeLimits.line) {
         return [];
       }
       const bad = said.bullets.find((id) => {
@@ -373,7 +373,7 @@ export function summaryEntriesOf(
       });
       const factIds = [...new Set(cited.flatMap((line) => line.factIds))];
       if (answer.summary.length === 1) {
-        const sentences = summarySentencesOf(text);
+        const sentences = ResumeModule.summarySentencesOf(text);
         if (sentences.length === 2) {
           return sentences.map((sentence) => ({
             draft: { part: 'Summary', text: sentence, factIds },

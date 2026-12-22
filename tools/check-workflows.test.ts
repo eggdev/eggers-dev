@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { findWorkflowErrors } from '@tools/check-workflows';
+import * as CheckWorkflows from '@tools/check-workflows';
 
 const sha = '3d3c42e5aac5ba805825da76410c181273ba90b1';
 const file = '.github/workflows/ci.yml';
 
 /** A workflow whose one job runs `steps`, or calls `uses` as a reusable workflow. */
-function workflow({ steps = [], uses }: { steps?: Array<string>; uses?: string }) {
+function workflow({ steps = [], uses }: { steps?: string[]; uses?: string }) {
   const job = uses
     ? `    uses: ${uses}`
     : [
@@ -27,14 +27,14 @@ test('a SHA pin, a local path and a Docker digest pass', () => {
       `docker://alpine@sha256:${'a'.repeat(64)}`,
     ],
   });
-  expect(findWorkflowErrors(file, source)).toEqual([]);
-  expect(findWorkflowErrors(file, workflow({ uses: './.github/workflows/doctor.yml' }))).toEqual(
-    [],
-  );
+  expect(CheckWorkflows.findWorkflowErrors(file, source)).toEqual([]);
+  expect(
+    CheckWorkflows.findWorkflowErrors(file, workflow({ uses: './.github/workflows/doctor.yml' })),
+  ).toEqual([]);
 });
 
 test('a tag, a branch, a short SHA or a Docker tag fails and names the fix', () => {
-  const errors = findWorkflowErrors(
+  const errors = CheckWorkflows.findWorkflowErrors(
     file,
     workflow({
       steps: [
@@ -53,9 +53,9 @@ test('a tag, a branch, a short SHA or a Docker tag fails and names the fix', () 
 });
 
 test('a reusable workflow from another repository needs a SHA pin too', () => {
-  const uses = 'eggdev/clutch/.github/workflows/clutch-doctor.yml';
-  expect(findWorkflowErrors(file, workflow({ uses: `${uses}@main` }))).toEqual([
+  const uses = 'acme/template/.github/workflows/check.yml';
+  expect(CheckWorkflows.findWorkflowErrors(file, workflow({ uses: `${uses}@main` }))).toEqual([
     expect.stringContaining('job `build` uses'),
   ]);
-  expect(findWorkflowErrors(file, workflow({ uses: `${uses}@${sha}` }))).toEqual([]);
+  expect(CheckWorkflows.findWorkflowErrors(file, workflow({ uses: `${uses}@${sha}` }))).toEqual([]);
 });

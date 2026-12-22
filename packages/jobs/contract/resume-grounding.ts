@@ -1,12 +1,12 @@
-import { isStatsFact } from '@repo/bank/contract/agent-stats';
-import { statsShapeOf } from '@repo/bank/contract/agent-stats-facts';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
+import * as AgentStatsFacts from '@repo/bank/contract/agent-stats-facts';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { resumeLimits } from '@repo/jobs/contract/resume';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { careerEnvelopeOf, factSource, monthWords } from '@repo/jobs/contract/resume-career';
-import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
+import * as ResumeCareer from '@repo/jobs/contract/resume-career';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
 
 /**
  * The check of a resume line against its sources, which the server runs
@@ -44,8 +44,8 @@ const abbreviationEnd =
 
 /** The normalized sentences of a text, without cuts at likely abbreviations. */
 export function sentencesOf(text: string): ReadonlyArray<string> {
-  const fact = normalized(text);
-  const sentences: Array<string> = [];
+  const fact = ResumeClaims.normalized(text);
+  const sentences: string[] = [];
   let start = 0;
   for (const { segment, index } of sentenceSegmenter.segment(fact)) {
     const end = index + segment.length;
@@ -74,8 +74,8 @@ export function quotesFact(
   factIds: ReadonlyArray<string>,
   facts: ReadonlyMap<string, string>,
 ): boolean {
-  const said = withoutPeriod(normalized(text));
-  return factIds.some((id) => quoteOf(normalized(facts.get(id) ?? ''), said));
+  const said = withoutPeriod(ResumeClaims.normalized(text));
+  return factIds.some((id) => quoteOf(ResumeClaims.normalized(facts.get(id) ?? ''), said));
 }
 
 /** The bank and the profile, as the check reads them. The server and the screen pass the same records. */
@@ -105,7 +105,7 @@ function hashSources(sources: ReadonlyArray<string>): string {
     hash ^= char.codePointAt(0) ?? 0;
     hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
   }
-  return hash.toString(36).slice(0, resumeLimits.basis);
+  return hash.toString(36).slice(0, Resume.resumeLimits.basis);
 }
 
 /** Where the project of a fact belongs: a job, a side project, or no role. */
@@ -141,7 +141,7 @@ export function groundingOf(bank: GroundingBank) {
       project.partners ?? '',
       project.reach ?? '',
       ...technologies.map((chip) => chip.name),
-      ...(role && isSideRole(role) ? [sideSource(role.employer)] : []),
+      ...(role && RoleKind.isSideRole(role) ? [sideSource(role.employer)] : []),
       ...(role
         ? [
             role.title,
@@ -149,8 +149,8 @@ export function groundingOf(bank: GroundingBank) {
             role.employer,
             role.legalName ?? '',
             role.location ?? '',
-            ...monthWords(role.start),
-            ...monthWords(role.end),
+            ...ResumeCareer.monthWords(role.start),
+            ...ResumeCareer.monthWords(role.end),
           ]
         : []),
     ];
@@ -161,16 +161,20 @@ export function groundingOf(bank: GroundingBank) {
       school.degree,
       school.field,
       school.honors,
-      ...monthWords(school.start),
-      ...monthWords(school.end),
+      ...ResumeCareer.monthWords(school.start),
+      ...ResumeCareer.monthWords(school.end),
     ]),
     ...(bank.certifications ?? []).flatMap((item) => [item.name, item.issuer, item.year]),
   ];
-  const { jobCareer, sideCareer } = careerEnvelopeOf(roles, projects, bank.technologies);
+  const { jobCareer, sideCareer } = ResumeCareer.careerEnvelopeOf(
+    roles,
+    projects,
+    bank.technologies,
+  );
   /** The places of a line's cited facts, used both for `placesOf` and Summary envelope scoping. */
   const factPlaces = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
     new Set(
-      factIds.flatMap((id): Array<FactPlace> => {
+      factIds.flatMap((id): FactPlace[] => {
         const fact = facts.get(id);
         if (!fact) {
           return [];
@@ -179,7 +183,7 @@ export function groundingOf(bank: GroundingBank) {
         if (!role) {
           return ['none'];
         }
-        return [isSideRole(role) ? 'side' : 'job'];
+        return [RoleKind.isSideRole(role) ? 'side' : 'job'];
       }),
     );
   /** The sources of a line. `envelope` false gives a Summary line's sources from before the career envelope. */
@@ -202,7 +206,9 @@ export function groundingOf(bank: GroundingBank) {
       const project = projects.get(fact.projectId);
       const role = project ? roles.get(project.roleId) : undefined;
       const head =
-        line.part === 'Summary' && envelope ? factSource(fact, project, role) : fact.text;
+        line.part === 'Summary' && envelope
+          ? ResumeCareer.factSource(fact, project, role)
+          : fact.text;
       return [head, ...rowsOf(project, chips)];
     });
     const places = factPlaces(line.factIds);
@@ -223,7 +229,7 @@ export function groundingOf(bank: GroundingBank) {
             ...careerSources,
           ]
         : [];
-    return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
+    return [...new Set([...texts, ...profile].map(ResumeClaims.normalized).filter(Boolean))];
   };
   const technologiesByCreation = bank.technologies.toSorted((a, b) =>
     a.createdAt.localeCompare(b.createdAt),
@@ -271,10 +277,15 @@ export function groundingOf(bank: GroundingBank) {
    * masked) is the line's. Null for any other line.
    */
   const followedFact = (line: Pick<ResumeLine, 'text' | 'factIds'>): string | null => {
-    const shape = statsShapeOf(line.text);
+    const shape = AgentStatsFacts.statsShapeOf(line.text);
     const fact = line.factIds
       .map((id) => facts.get(id))
-      .find((cited) => cited && isStatsFact(cited) && statsShapeOf(cited.text) === shape);
+      .find(
+        (cited) =>
+          cited &&
+          AgentStats.isStatsFact(cited) &&
+          AgentStatsFacts.statsShapeOf(cited.text) === shape,
+      );
     return fact?.text ?? null;
   };
   return { factTexts, sourcesOf, placesOf, parentsOf, followedFact, matchesLegacyBasis };
@@ -336,7 +347,7 @@ export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof grou
   }
   return (
     (line.basis === basisOf(sources) || grounding.matchesLegacyBasis(line)) &&
-    claimProblem(line.text, sources) === null
+    ResumeClaims.claimProblem(line.text, sources) === null
   );
 }
 

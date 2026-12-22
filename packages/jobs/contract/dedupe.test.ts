@@ -1,19 +1,19 @@
 import { expect, test } from 'bun:test';
 
-import { isBoardKey, jobIndexOf, nameKeyOf } from '@repo/jobs/contract/dedupe';
+import * as Dedupe from '@repo/jobs/contract/dedupe';
 
 test('a name key ignores case, punctuation, accents and company endings, and reads Sr. as senior', () => {
-  expect(nameKeyOf('Quillfeather, Inc.', 'Sr. Front-end Engineer')).toBe(
-    nameKeyOf('quillfeather', 'Senior front end engineer'),
+  expect(Dedupe.nameKeyOf('Quillfeather, Inc.', 'Sr. Front-end Engineer')).toBe(
+    Dedupe.nameKeyOf('quillfeather', 'Senior front end engineer'),
   );
-  expect(nameKeyOf('Fjördly GmbH', 'Engineer')).toBe('fjordly|engineer');
-  expect(nameKeyOf('', 'Engineer')).toBe('');
-  expect(isBoardKey('greenhouse:acme:1')).toBe(true);
-  expect(isBoardKey('hn:42')).toBe(false);
+  expect(Dedupe.nameKeyOf('Fjördly GmbH', 'Engineer')).toBe('fjordly|engineer');
+  expect(Dedupe.nameKeyOf('', 'Engineer')).toBe('');
+  expect(Dedupe.isBoardKey('greenhouse:acme:1')).toBe(true);
+  expect(Dedupe.isBoardKey('hn:42')).toBe(false);
 });
 
 test('a posting shows once: by its board key, or by company and title against a job with no board key', () => {
-  const index = jobIndexOf([
+  const index = Dedupe.jobIndexOf([
     {
       company: 'Quillfeather',
       title: 'Senior Frontend Engineer',

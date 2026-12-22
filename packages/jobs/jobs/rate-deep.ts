@@ -1,28 +1,24 @@
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import { fitProblemOf } from '@repo/jobs/contract/problems';
-import { allAvoidTermsOf } from '@repo/jobs/contract/prompt-guard';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as Problems from '@repo/jobs/contract/problems';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { FitOutcome } from '@repo/jobs/jobs/rate-outcome';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
-import type { JobRow } from '@repo/jobs/repo/schema';
-import { checkedFit, fitInstructions, postingPromptOf } from '@repo/jobs/service/fit';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Fit from '@repo/jobs/service/fit';
 import type { BankPrompt, BankRecords } from '@repo/jobs/service/fit';
-import { decodeFitAnswer, fitAnswerSchema } from '@repo/jobs/service/fit-answer';
-import {
-  fullMatchOf,
-  postingTextsOf,
-  technologyMatchOf,
-} from '@repo/jobs/service/fit-technologies';
-import { studioGapsOf } from '@repo/jobs/service/level';
-import { sanitizeCheckedFit, verifiedModelAlerts } from '@repo/jobs/service/prompt-guard';
-import { postingSectionsOf } from '@repo/jobs/service/qualifications';
-import { Model } from '@repo/model/service/model';
-import { Database } from '@repo/sync/service/database';
-import { Effect } from 'effect';
+import * as FitAnswer from '@repo/jobs/service/fit-answer';
+import * as FitTechnologies from '@repo/jobs/service/fit-technologies';
+import * as Level from '@repo/jobs/service/level';
+import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
+import * as Qualifications from '@repo/jobs/service/qualifications';
+import * as ModelModule from '@repo/model/service/model';
+import * as DatabaseModule from '@repo/sync/service/database';
+import { Effect, Result } from 'effect';
 
 const answerTokens = 32_000;
 
-function levelLineOf(studio: ReturnType<typeof studioGapsOf>): string {
+function levelLineOf(studio: ReturnType<typeof Level.studioGapsOf>): string {
   if (studio.level === 'match') {
     return "the posting's level matches the bank's roles.";
   }
@@ -42,63 +38,68 @@ export function askDeepFit(params: {
   readonly at: Date;
 }) {
   return Effect.gen(function* () {
-    const model = yield* Model;
-    const db = yield* Database;
+    const model = yield* ModelModule.Model;
+    const db = yield* DatabaseModule.Database;
     const hiringContext = yield* companyHiringContextOf(
       db,
       params.organizationId,
       params.scrubbedJob,
       params.at.getTime(),
     );
-    const texts = postingTextsOf(params.scrubbedJob);
-    const technologies = technologyMatchOf(findTechnologies(texts), params.bank);
-    const sections = postingSectionsOf(params.scrubbedJob.posting);
-    const studio = studioGapsOf(params.scrubbedJob, params.bank.roles, params.at);
+    const texts = FitTechnologies.postingTextsOf(params.scrubbedJob);
+    const technologies = FitTechnologies.technologyMatchOf(
+      Technologies.findTechnologies(texts),
+      params.bank,
+    );
+    const sections = Qualifications.postingSectionsOf(params.scrubbedJob.posting);
+    const studio = Level.studioGapsOf(params.scrubbedJob, params.bank.roles, params.at);
     const answer = yield* model
       .ask({
-        instructions: fitInstructions,
+        instructions: Fit.fitInstructions,
         context: params.prompt.context,
-        question: postingPromptOf(params.scrubbedJob, {
+        question: Fit.postingPromptOf(params.scrubbedJob, {
           technologies,
           sections,
           level: levelLineOf(studio),
           hiringContext,
         }),
-        schema: fitAnswerSchema,
-        decode: decodeFitAnswer,
+        schema: FitAnswer.fitAnswerSchema,
+        decode: FitAnswer.decodeFitAnswer,
         maxTokens: answerTokens,
         effort: 'medium',
       })
       .pipe(Effect.result);
-    const modelAlerts =
-      answer._tag === 'Success'
-        ? verifiedModelAlerts(answer.success.output.promptAlerts, params.scrubbedJob, params.rawJob)
-        : [];
-    const avoidTerms = allAvoidTermsOf([...params.preAlerts, ...modelAlerts]);
-    const outcome: FitOutcome =
-      answer._tag === 'Failure'
-        ? { state: 'failed', problem: fitProblemOf(answer.failure.problem) }
-        : {
-            state: 'rated',
-            depth: 'deep',
-            confidence: 0,
-            fit: sanitizeCheckedFit(
-              checkedFit(
-                answer.success.output,
-                params.prompt,
-                params.scrubbedJob.posting,
-                fullMatchOf(
-                  technologies,
-                  answer.success.output.technologies ?? [],
-                  texts,
-                  params.bank,
-                ),
-                { sections, texts, level: studio.level, gaps: studio.gaps, hiringContext },
+    const modelAlerts = Result.isSuccess(answer)
+      ? PromptGuardModule.verifiedModelAlerts(
+          answer.success.output.promptAlerts,
+          params.scrubbedJob,
+          params.rawJob,
+        )
+      : [];
+    const avoidTerms = PromptGuard.allAvoidTermsOf([...params.preAlerts, ...modelAlerts]);
+    const outcome: FitOutcome = Result.isFailure(answer)
+      ? { state: 'failed', problem: Problems.fitProblemOf(answer.failure.problem) }
+      : {
+          state: 'rated',
+          depth: 'deep',
+          confidence: 0,
+          fit: PromptGuardModule.sanitizeCheckedFit(
+            Fit.checkedFit(
+              answer.success.output,
+              params.prompt,
+              params.scrubbedJob.posting,
+              FitTechnologies.fullMatchOf(
+                technologies,
+                answer.success.output.technologies ?? [],
+                texts,
+                params.bank,
               ),
-              avoidTerms,
+              { sections, texts, level: studio.level, gaps: studio.gaps, hiringContext },
             ),
-            bankVersion: params.bankVersion,
-          };
+            avoidTerms,
+          ),
+          bankVersion: params.bankVersion,
+        };
     return { outcome, modelAlerts };
   });
 }

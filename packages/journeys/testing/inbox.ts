@@ -38,8 +38,8 @@ export function readInbox(command: ReadonlyArray<string>, to: string): InboxMess
   return JSON.parse(run.stdout) as InboxMessage;
 }
 
-async function arrived(to: string, field: keyof InboxMessage) {
-  const command = JSON.parse(process.env.JOURNEY_INBOX ?? '[]') as ReadonlyArray<string>;
+export async function arrived(to: string, field: keyof InboxMessage) {
+  const command = JSON.parse(process.env['JOURNEY_INBOX'] ?? '[]') as ReadonlyArray<string>;
   let value: string | undefined;
   await expect
     .poll(
@@ -65,4 +65,30 @@ export async function openEmailLink(page: Page, where: { to: string }) {
   await test.step(`open the link emailed to ${where.to}`, async () => {
     await page.goto(await arrived(where.to, 'link'));
   });
+}
+
+/** Resolve an inbox link without leaving the HTTP app or deployment under test. */
+export function appInboxLink(value: string, appURL: string): string {
+  const app = new URL(appURL);
+  if (!['http:', 'https:'].includes(app.protocol)) {
+    throw new Error('Inbox links need an HTTP app or deployment origin under test.');
+  }
+  const link = new URL(value, app);
+  if (link.origin !== app.origin) {
+    throw new Error(`Inbox link origin ${link.origin} does not match app origin ${app.origin}.`);
+  }
+  return link.href;
+}
+
+/** Deletes messages for the run, including after a failed browser step. */
+export function cleanInbox(to: string) {
+  const command = JSON.parse(process.env['JOURNEY_INBOX'] ?? '[]') as string[];
+  const [program, ...args] = command;
+  if (!program) {
+    throw new Error('No inbox command. Set journeys.inbox in clutch.yaml.');
+  }
+  const run = spawnSync(program, [...args, '--cleanup', to], { encoding: 'utf-8' });
+  if (run.status !== 0) {
+    throw new Error(`Inbox cleanup failed for ${to}: ${run.stderr || run.error?.message}`);
+  }
 }

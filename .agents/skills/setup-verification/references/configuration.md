@@ -5,10 +5,13 @@ evidence.py beside it. Python 3.11+, Git and POSIX ps/pgrep are prerequisites.
 The generated verify skill invokes it from the repository root:
 
 ```sh
+python3 tools/verification/verify.py --config .agents/skills/verify/verification.json list
 python3 tools/verification/verify.py --config .agents/skills/verify/verification.json doctor
 python3 tools/verification/verify.py --config .agents/skills/verify/verification.json run FLOW
 python3 tools/verification/verify.py --config .agents/skills/verify/verification.json stop
 ```
+
+Use `list` to see flow names, platforms, paths and device-driver requirements without starting services.
 
 Configuration names the project slug, stateDir, doctor argv arrays and flows.
 Each flow names platform, role, commands, timeoutSeconds and whether its existing

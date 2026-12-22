@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { bridgeConfigOf, defaultMcpUrl, forwardMcpLine, runStdioBridge } from '@tools/mcp-bridge';
+import * as McpBridge from '@tools/mcp-bridge';
 
 const sampleId = 'client-id-123.access';
 const sampleSecret = 'super-secret-value-xyz';
@@ -11,12 +11,12 @@ async function* splitChunks(input: string) {
 }
 
 test('bridgeConfigOf validates required credentials and HTTPS URL rule without leaking secrets', () => {
-  expect(() => bridgeConfigOf({})).toThrow('EGGERS_MCP_CLIENT_ID');
+  expect(() => McpBridge.bridgeConfigOf({})).toThrow('EGGERS_MCP_CLIENT_ID');
   expect(() =>
-    bridgeConfigOf({ EGGERS_MCP_CLIENT_ID: sampleId, EGGERS_MCP_CLIENT_SECRET: '' }),
+    McpBridge.bridgeConfigOf({ EGGERS_MCP_CLIENT_ID: sampleId, EGGERS_MCP_CLIENT_SECRET: '' }),
   ).toThrow('EGGERS_MCP_CLIENT_SECRET');
   expect(() =>
-    bridgeConfigOf({
+    McpBridge.bridgeConfigOf({
       EGGERS_MCP_CLIENT_ID: sampleId,
       EGGERS_MCP_CLIENT_SECRET: sampleSecret,
       EGGERS_MCP_URL: 'http://eggers.dev/studio/mcp',
@@ -24,11 +24,14 @@ test('bridgeConfigOf validates required credentials and HTTPS URL rule without l
   ).toThrow('https://');
 
   expect(
-    bridgeConfigOf({ EGGERS_MCP_CLIENT_ID: sampleId, EGGERS_MCP_CLIENT_SECRET: sampleSecret }),
-  ).toEqual({ url: defaultMcpUrl, clientId: sampleId, clientSecret: sampleSecret });
+    McpBridge.bridgeConfigOf({
+      EGGERS_MCP_CLIENT_ID: sampleId,
+      EGGERS_MCP_CLIENT_SECRET: sampleSecret,
+    }),
+  ).toEqual({ url: McpBridge.defaultMcpUrl, clientId: sampleId, clientSecret: sampleSecret });
 
   expect(
-    bridgeConfigOf({
+    McpBridge.bridgeConfigOf({
       EGGERS_MCP_CLIENT_ID: sampleId,
       EGGERS_MCP_CLIENT_SECRET: sampleSecret,
       EGGERS_MCP_URL: 'http://localhost:8787/studio/mcp',
@@ -37,7 +40,7 @@ test('bridgeConfigOf validates required credentials and HTTPS URL rule without l
 });
 
 test('runStdioBridge forwards Access headers, suppresses 202 notifications, and sanitizes errors', async () => {
-  const seenHeaders: Array<Record<string, string>> = [];
+  const seenHeaders: Record<string, string>[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -85,9 +88,9 @@ test('runStdioBridge forwards Access headers, suppresses 202 notifications, and 
       JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'trigger/echo-error' }),
     ].join('\n');
 
-    const stdout: Array<string> = [];
-    const stderr: Array<string> = [];
-    await runStdioBridge(
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    await McpBridge.runStdioBridge(
       splitChunks(input),
       { write: (chunk) => stdout.push(chunk) },
       { write: (chunk) => stderr.push(chunk) },
@@ -95,20 +98,22 @@ test('runStdioBridge forwards Access headers, suppresses 202 notifications, and 
       fetch,
     );
 
-    expect(seenHeaders.every((h) => h.id === sampleId && h.secret === sampleSecret)).toBe(true);
+    expect(seenHeaders.every((h) => h['id'] === sampleId && h['secret'] === sampleSecret)).toBe(
+      true,
+    );
     expect(stdout).toHaveLength(4);
-    expect(JSON.parse(stdout[0])).toEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } });
-    expect(JSON.parse(stdout[1])).toEqual({
+    expect(JSON.parse(stdout[0] ?? '')).toEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } });
+    expect(JSON.parse(stdout[1] ?? '')).toEqual({
       jsonrpc: '2.0',
       id: null,
       error: { code: -32_700, message: 'Invalid JSON body.' },
     });
-    expect(JSON.parse(stdout[2]).error.message).toContain('HTTP 302');
+    expect(JSON.parse(stdout[2] ?? '').error.message).toContain('HTTP 302');
     expect(stdout[3]).not.toContain(sampleSecret);
     expect(stdout[3]).toContain('[REDACTED]');
     expect(stderr).toHaveLength(0);
 
-    const networkErr = await forwardMcpLine(
+    const networkErr = await McpBridge.forwardMcpLine(
       JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'ping' }),
       config,
       () => Promise.reject(new Error(`boom ${sampleSecret}`)),

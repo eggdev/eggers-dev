@@ -1,6 +1,6 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { monthNames } from '@repo/jobs/contract/resume-claims';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
 
 /**
  * Attributed career-envelope sources for Summary grounding: keeps each job's
@@ -12,7 +12,7 @@ import { monthNames } from '@repo/jobs/contract/resume-claims';
 /** A bank month such as 2021-03 as the words a line may use for it: "Mar 2021", "March 2021". */
 export function monthWords(value: string): ReadonlyArray<string> {
   const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
-  const names = monthNames[Number(month) - 1];
+  const names = ResumeClaims.monthNames[Number(month) - 1];
   if (year && names) {
     return names.map((name) => `${name} ${year}`);
   }
@@ -43,7 +43,7 @@ export function factSource(
   role: Role | undefined,
 ): string {
   const name = project?.name.trim() || 'project';
-  if (role && !isSideRole(role)) {
+  if (role && !RoleKind.isSideRole(role)) {
     const title = role.title.trim() || 'role';
     const employer = role.employer.trim() || 'employer';
     const start = monthWords(role.start)[0] ?? role.start.trim();
@@ -60,7 +60,9 @@ export function careerEnvelopeOf(
   projects: ReadonlyMap<string, Project>,
   technologies: ReadonlyArray<ProjectTechnology>,
 ): { readonly jobCareer: ReadonlyArray<string>; readonly sideCareer: ReadonlyArray<string> } {
-  const jobRoles = [...roles.values()].filter((role) => keptRole(role) && !isSideRole(role));
+  const jobRoles = [...roles.values()].filter(
+    (role) => keptRole(role) && !RoleKind.isSideRole(role),
+  );
   const jobRoleIds = new Set(jobRoles.map((role) => role.id));
   const techByScope = (onlyJobs: boolean) => {
     const byOwner = new Map<string, Set<string>>();
@@ -74,7 +76,7 @@ export function careerEnvelopeOf(
       }
       const role = roles.get(project.roleId);
       const isJob = project.roleId !== '' && jobRoleIds.has(project.roleId);
-      const isSide = role !== undefined && isSideRole(role) && keptRole(role);
+      const isSide = role !== undefined && RoleKind.isSideRole(role) && keptRole(role);
       const isOutside = project.roleId === '';
       if (onlyJobs ? !isJob : !isSide && !isOutside) {
         continue;

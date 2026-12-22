@@ -1,7 +1,7 @@
 /**
  * stranger-reaches-the-studio: A stranger with no Cloudflare Access identity opens the studio, a deep studio path and the sync socket on the live site, and each one is refused, while the public page opens with no sign-in.
  * State: retained
- * Contract: docs/contributing/architecture/stranger-reaches-the-studio.md
+ * Contract: Space
  * Actor and platform: a stranger with no session and no Access cookie, web
  * Entry: `/studio`, `/studio/bank`, `/studio/chat` and the sync socket of the deployed site
  * Prerequisites: a deployed site behind Cloudflare Access. Run by its ID, it runs against the `deploy.url` of clutch.yaml, and the Deploy workflow runs it after each deploy.
@@ -41,13 +41,13 @@ test('a stranger is refused at the studio and the sync socket, and the public pa
   page,
   playwright,
 }) => {
-  const stranger = await playwright.request.newContext({ baseURL });
+  const stranger = await playwright.request.newContext(baseURL ? { baseURL } : {});
   const home = await stranger.get('/', { maxRedirects: 0 });
   expect(home.status()).toBe(200);
   for (const path of ['/studio', '/studio/bank']) {
     const response = await stranger.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(302);
-    expect(new URL(response.headers().location ?? '', baseURL).host, path).toMatch(
+    expect(new URL(response.headers()['location'] ?? '', baseURL).host, path).toMatch(
       /\.cloudflareaccess\.com$/u,
     );
   }
