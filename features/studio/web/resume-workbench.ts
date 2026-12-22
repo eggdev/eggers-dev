@@ -310,7 +310,10 @@ function workbenchViewState(
   profile: Parameters<typeof Screen.sourcesOf>[2],
 ) {
   const general = props.resumeId === Resume.generalResumeId;
-  const read = model.read?.id === props.resumeId ? model.read : null;
+  const fallback = props.initialJob
+    ? { id: props.resumeId, resume: props.initialJob.resume, job: props.initialJob }
+    : null;
+  const read = model.read?.id === props.resumeId ? model.read : fallback;
   const { resume, job } = read ?? { resume: null, job: null };
   const publicSources = Publication.publicResumeSourcesOf(model.bank, profile);
   const rated = job?.fit?.state === 'rated';
@@ -320,6 +323,7 @@ function workbenchViewState(
     read,
     resume,
     job,
+    connected: props.modelConnected ?? model.connected,
     publicSources,
     rated,
     flagged,
@@ -363,13 +367,13 @@ function writingControls(
   const downloadable = Boolean(
     general && Publication.publicResumeSectionsOf(resume ?? undefined, publicSources),
   );
-  const writable = Boolean(read && model.connected && (general || rated));
+  const writable = Boolean(read && state.connected && (general || rated));
   const generalStatus =
     general && read ? Screen.generalResumeStatus(resume ?? undefined, publicSources) : '';
   const statusText = resumeStatus(
     general,
     resume ?? undefined,
-    model.connected,
+    state.connected,
     retained,
     rated,
     flagged,

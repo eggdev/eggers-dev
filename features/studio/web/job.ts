@@ -287,6 +287,8 @@ export const JobScreen = Html.component(Screen.definition)
                   company: data.job.company,
                   heading: 'Tailored resume',
                   pulseVersion: h.props.pulseVersion,
+                  initialJob: data,
+                  modelConnected: state.connected,
                 },
               }),
               Panels.prepPanel(

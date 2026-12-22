@@ -270,6 +270,8 @@ const propsSchema = Schema.Struct({
   company: Schema.optionalKey(Schema.String),
   heading: Schema.optionalKey(Schema.String),
   pulseVersion: Schema.Int,
+  initialJob: Schema.optionalKey(jobDetail),
+  modelConnected: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
 });
 const modelSchema = Schema.Struct({
   read: Schema.NullOr(
@@ -304,14 +306,16 @@ export const definition = {
 const component = Component.define(definition);
 
 export const logic = {
-  init: component.init(() => ({
-    read: null,
+  init: component.init(({ props }) => ({
+    read: props.initialJob
+      ? { id: props.resumeId, resume: props.initialJob.resume, job: props.initialJob }
+      : null,
     readError: '',
     actionError: '',
     exportStatus: '',
     refresh: 0,
     bank: emptyBank,
-    connected: true,
+    connected: props.modelConnected !== false,
     drafts: {},
     revision: 0,
     facts: [],
