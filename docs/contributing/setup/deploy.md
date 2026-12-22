@@ -64,12 +64,12 @@ alongside Workers and Access deploy scopes to push the `Laya` container image).
 
 `deploy:` in `clutch.yaml` names this command and `https://eggers.dev`. The
 [Deploy workflow](../../../.github/workflows/deploy.yml) runs it through
-`bun tools/deploy.ts run` after each green CI run of a push to `main`, one
+`bun tools/cloudflare-deploy.ts` after each green CI run of a push to `main`, one
 run at a time. A failed step fails the deploy. Actions is off on this
 repository until step 8 of [the owner's setup](#the-owners-setup), so until
 then the owner deploys by hand.
 
-`bun tools/deploy.ts prove` then runs each journey with a `Production:` line
+`bun tools/journeys/run.ts --production https://eggers.dev` then runs each journey with a `Production:` line
 on `https://eggers.dev`, and once more on a failure. Each one only reads, and
 holds no identity. `public-page-live` says `Production: yes`: `/` answers 200
 with its native web styles. `stranger-reaches-the-studio` says
