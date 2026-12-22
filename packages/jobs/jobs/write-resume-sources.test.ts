@@ -133,10 +133,7 @@ test('the writer reads the standard title, the place and the scope; the summary 
     },
     {
       json: {
-        checks: [
-          { line: 1, verdict: 'supported', phrase: '' },
-          { line: 2, verdict: 'supported', phrase: '' },
-        ],
+        checks: [{ line: 1, verdict: 'supported', phrase: '' }],
       },
     },
   );
@@ -164,15 +161,14 @@ test('the writer reads the standard title, the place and the scope; the summary 
       .filter((line) => line.part === 'Summary')
       .map((line) => [line.text, line.refused]),
   ).toEqual([
-    ['Platform engineer with a BSc in Computer Science', undefined],
     [
-      'Senior Software Engineer at Quillfeather Systems since Jan 2021, cutting the queue backlog by 40 percent',
+      'Platform engineer with a BSc in Computer Science. Senior Software Engineer at Quillfeather Systems since Jan 2021, cutting the queue backlog by 40 percent',
       undefined,
     ],
   ]);
 });
 
-test('a summary past 45 words in all gets its last sentence written once more', async () => {
+test('a summary past 45 words in all is rewritten once more onto a single line', async () => {
   const model = Model.fakeModel();
   const long =
     'Platform engineer who keeps queues fast and writes the guides that keep the payments platform calm for every engineer on call through each long night and quiet weekend';
@@ -201,10 +197,14 @@ test('a summary past 45 words in all gets its last sentence written once more', 
         ],
       },
     },
-    supported,
     {
       json: {
-        summary: [{ text: 'Platform engineer with a BSc in Computer Science', bullets: [] }],
+        summary: [
+          {
+            text: 'Platform engineer with a BSc in Computer Science. Senior Software Engineer at Quillfeather Systems since Jan 2021.',
+            bullets: [],
+          },
+        ],
       },
     },
     supported,
@@ -218,20 +218,18 @@ test('a summary past 45 words in all gets its last sentence written once more', 
       return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
     }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
-  expect(String(model.requests[4]?.question)).toContain('past the 45 of both sentences');
+  expect(String(model.requests[3]?.question)).toContain('past the 45 it may hold');
   expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
-    long,
-    'Platform engineer with a BSc in Computer Science',
+    'Platform engineer with a BSc in Computer Science. Senior Software Engineer at Quillfeather Systems since Jan 2021.',
   ]);
 });
 
-test('an unknown summary bullet triggers repair, and summary quotes and profile fallbacks obey the word cap', async () => {
+test('an unknown summary bullet triggers repair, and over-cap profile fallbacks are dropped', async () => {
   const model = Model.fakeModel();
   const longFact =
-    'Cut the payments queue backlog by 40 percent in one quarter by redesigning retries, worker leases, alert routing, and on-call escalation across six platform engineers and four regional clusters nationwide with zero downtime.';
+    'Cut the payments queue backlog by 40 percent in one quarter by redesigning retries, worker leases, alert routing, and on-call escalation across six platform engineers and four regional clusters nationwide with zero downtime across every single region and shift.';
   const longPitch =
-    'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, business units, and cloud providers every single day without fail.';
-  const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+    'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, database migrations, and runtime monitors for high-throughput teams across multiple regions, availability zones, business units, and cloud providers every single day without fail or exception.';
   model.answer(
     rating,
     {
@@ -239,28 +237,18 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
         slots: [{ slotId: 'S1', part: 'Result', text: longFact }],
       },
     },
-    // First summary attempt: sentence 1 quotes the 31-word fact (over 30-word cap), sentence 2 cites unknown B99.
+    // First summary attempt cites unknown B99 -> triggers rewrite.
     {
       json: {
-        summary: [
-          { text: longFact, bullets: ['B1'] },
-          { text: 'Platform engineer since Jan 2021', bullets: ['B99'] },
-        ],
+        summary: [{ text: 'Platform engineer since Jan 2021', bullets: ['B99'] }],
       },
     },
-    // Rewrite fixes sentence 1 to a short grounded line, and still leaves sentence 2 citing B99 -> falls back to profile, capped at 45 words.
+    // Rewrite still cites unknown B99 -> profile fallback exceeds 45-word cap, so summary is dropped cleanly.
     {
       json: {
-        summary: [
-          {
-            text: 'Senior Software Engineer at Quillfeather Systems since Jan 2021',
-            bullets: ['B1'],
-          },
-          { text: 'Still citing bad bullet', bullets: ['B99'] },
-        ],
+        summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }],
       },
     },
-    supported,
   );
   const resume = await Effect.runPromise(
     Effect.gen(function* () {
@@ -289,18 +277,13 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
       return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
     }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
-  // Request 3 is the summary rewrite: it must include both the length refusal and the unknown B99 refusal.
   const rewrite = String(model.requests[3]?.question);
   expect(rewrite).toContain('B99');
-  expect(rewrite).toContain('past the 30 it may hold');
   const summaryLines = resume?.lines.filter((line) => line.part === 'Summary') ?? [];
-  // Sentence 1 is kept; sentence 2's 40-word profile fallback would exceed 45 total words (9 + 40 = 49), so capSummaryWords drops it.
-  expect(summaryLines.map((line) => line.text)).toEqual([
-    'Senior Software Engineer at Quillfeather Systems since Jan 2021',
-  ]);
+  expect(summaryLines).toEqual([]);
 });
 
-test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes, and profile fallback splits headlines cleanly', async () => {
+test('multi-sentence summaries stay on one line without line breaks, and profile fallback splits Inc. headlines cleanly', async () => {
   const model = Model.fakeModel();
   const abbrevMulti = 'Built platforms at Acme Inc. Led hiring.';
   const usMulti = 'Built platforms across the U.S. Oversaw hiring.';
@@ -317,21 +300,13 @@ test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes,
         ],
       },
     },
-    // Sentence 1 has 2 sentences across sentence-final "U.S." (must refuse); sentence 2 quotes "U.S. Navy." (must pass as 1 sentence).
+    // Multi-sentence summary passes on one line with no line breaks.
     {
       json: {
-        summary: [
-          { text: usMulti, bullets: ['B1'] },
-          { text: usNavy, bullets: ['B2'] },
-        ],
+        summary: [{ text: `${usMulti} ${usNavy}`, bullets: ['B1', 'B2'] }],
       },
     },
-    // Rewrite still cites unknown B99 -> triggers profile fallback, splitting the 2-sentence Acme Inc. headline into its valid first sentence.
-    {
-      json: {
-        summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }],
-      },
-    },
+    { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
   );
   const resume = await Effect.runPromise(
     Effect.gen(function* () {
@@ -360,9 +335,49 @@ test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes,
       return yield* Resumes.findResume(yield* Database2.Database, org, 'j2');
     }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
-  expect(String(model.requests[3]?.question)).toContain('Each summary entry holds one sentence.');
   expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
-    'Built platforms at Acme Inc.',
-    usNavy,
+    `${usMulti} ${usNavy}`,
   ]);
+
+  // Refused summary still splits a 2-sentence Acme Inc. headline cleanly for its single-line fallback.
+  const modelFallback = Model.fakeModel();
+  modelFallback.answer(
+    rating,
+    {
+      json: {
+        slots: [{ slotId: 'S1', part: 'Action', text: usNavy }],
+      },
+    },
+    { json: { summary: [{ text: 'Bad bullet first try', bullets: ['B99'] }] } },
+    { json: { summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }] } },
+  );
+  const fallbackResume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Acme Inc.',
+        title: 'Platform Engineer',
+        start: '2021-01',
+      });
+      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: usNavy });
+      yield* act(editProfileServer, { headline: abbrevMulti, pitch: longFallback });
+      yield* act(addJobServer, {
+        id: 'j3',
+        url: '',
+        read: false,
+        company: 'Brindlewood Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Run the platform.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j3' });
+      yield* runJobs;
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j3');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), modelFallback.layer))),
+  );
+  expect(
+    fallbackResume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text),
+  ).toEqual(['Built platforms at Acme Inc.']);
 });

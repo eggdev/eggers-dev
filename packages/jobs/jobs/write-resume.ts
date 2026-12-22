@@ -53,6 +53,44 @@ function careerOf(bank: BankRecords) {
   };
 }
 
+/** Appends `howIWork` inline onto the single summary line so the summary never holds a line break. */
+function withHowIWork(
+  summary: ReadonlyArray<ResumeLine>,
+  howIWork: string,
+  grounding: ResumeModule.Grounding,
+): ReadonlyArray<ResumeLine> {
+  const baseSummary = summary[0];
+  if (!howIWork) {
+    return baseSummary ? [baseSummary] : [];
+  }
+  if (!baseSummary) {
+    return [
+      {
+        part: 'Summary' as const,
+        text: howIWork,
+        factIds: [],
+        basis: ResumeGrounding.basisOf(grounding.sourcesOf({ part: 'Summary', factIds: [] }) ?? []),
+      },
+    ];
+  }
+  if (ResumeClaims.normalized(baseSummary.text).toLowerCase().includes(howIWork.toLowerCase())) {
+    return [baseSummary];
+  }
+  const merged = ResumeSlots.joinSummaryText([baseSummary.text, howIWork]);
+  if (merged.length > Resume.resumeLimits.line) {
+    return [baseSummary];
+  }
+  return [
+    {
+      ...baseSummary,
+      text: merged,
+      basis: ResumeGrounding.basisOf(
+        grounding.sourcesOf({ part: 'Summary', factIds: baseSummary.factIds }) ?? [],
+      ),
+    },
+  ];
+}
+
 /**
  * Writes the lines of a rated job or the general resume: the plan of `resume-plan.ts`, the
  * writer's calls on its slots with the check and one rewrite, a line from
@@ -137,22 +175,8 @@ const writtenLines = (
       profile,
     );
     const howIWork = ResumeClaims.normalized(profile.howIWork ?? '');
-    const workLine =
-      howIWork &&
-      summary.length < Resume.resumeLimits.summary &&
-      !summary.some((line) => ResumeClaims.normalized(line.text) === howIWork)
-        ? [
-            {
-              part: 'Summary' as const,
-              text: howIWork,
-              factIds: [],
-              basis: ResumeGrounding.basisOf(
-                grounding.sourcesOf({ part: 'Summary', factIds: [] }) ?? [],
-              ),
-            },
-          ]
-        : [];
-    return { problem: '' as const, lines: [...summary, ...workLine, ...bullets] };
+    const summaryLines = withHowIWork(summary, howIWork, grounding);
+    return { problem: '' as const, lines: [...summaryLines, ...bullets] };
   });
 
 /**

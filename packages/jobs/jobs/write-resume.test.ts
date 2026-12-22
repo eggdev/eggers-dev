@@ -168,12 +168,13 @@ test('saving a rated job writes a checked resume: a refused slot is written once
     {
       json: {
         summary: [
-          { text: 'Platform engineer who keeps queues fast', bullets: [] },
-          { text: 'Platform engineer with 12 years of queue work', bullets: ['B2'] },
+          {
+            text: 'Platform engineer who keeps queues fast. Platform engineer with 12 years of queue work',
+            bullets: ['B2'],
+          },
         ],
       },
     },
-    supported,
     { json: { summary: [{ text: 'Handled 80% of all queue work', bullets: ['B2'] }] } },
   );
   const result = await Effect.runPromise(
@@ -195,7 +196,6 @@ test('saving a rated job writes a checked resume: a refused slot is written once
   const lines = result.ready?.lines ?? [];
   expect(lines.every((line) => Boolean(line.basis))).toBe(true);
   expect(lines.map((line) => [line.part, line.text, line.factIds, line.refused])).toEqual([
-    ['Summary', 'Platform engineer who keeps queues fast', [], undefined],
     ['Summary', 'Platform engineer', [], refusal('Handled 80% of all queue work', '80%')],
     ['Action', 'Led incident reviews for a team of 8', ['f-reviews'], undefined],
     [
@@ -207,17 +207,18 @@ test('saving a rated job writes a checked resume: a refused slot is written once
     ['Action', 'Wrote an on-call guide for new engineers', ['f-guide'], undefined],
   ]);
   expect(result.removed).toBeUndefined();
-  expect(model.requests).toHaveLength(8);
+  expect(model.requests).toHaveLength(7);
   const rewrite = String(model.requests[3]?.question);
   expect(rewrite).toContain(
     'Refused once: "Cut the queue backlog by 60% in one quarter". Why: “60%”',
   );
   expect(rewrite).toContain('Why: The facts behind this line do not say “every new hire”.');
   expect(rewrite).not.toContain('Slot S1');
-  const check = String(model.requests[6]?.question);
-  expect(check).toContain('Line 1: Platform engineer who keeps queues fast');
-  expect(check).toContain('I keep queues fast. I write guides.');
+  const check = String(model.requests[4]?.question);
   expect(check).not.toContain('Brindlewood');
+  const summaryRewrite = String(model.requests[6]?.question);
+  expect(summaryRewrite).toContain('Platform engineer with 12 years of queue work');
+  expect(summaryRewrite).toContain('I keep queues fast. I write guides.');
 });
 
 test('a model check that fails refuses each reworded line, and the facts as written take their place with no rewrite', async () => {

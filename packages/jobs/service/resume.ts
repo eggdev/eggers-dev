@@ -216,8 +216,8 @@ const titleKeepTogether = /(?<!\p{L})(?:mr|mrs|ms|dr|prof|sr|jr|st|vs)\.["')\]]*
 const initialKeepTogether = /(?<!\p{L})\p{L}\.["')\]]*$/u;
 const properNounContinuation = /^[A-Z][a-z-]+(?:[.!?]?$|\s+(?:of\s+)?[A-Z][a-z-]+)/u;
 
-/** Sentences of a Summary entry or profile field, used identically by fallback selection and caps. */
-export function summarySentencesOf(text: string): ReadonlyArray<string> {
+/** Sentences of a profile field, used for fallback selection. */
+function summarySentencesOf(text: string): ReadonlyArray<string> {
   const clean = ResumeClaims.normalized(text);
   const segments = [...summarySegmenter.segment(clean)];
   const out: string[] = [];
@@ -262,7 +262,7 @@ export function fallbackOf(
       ...(profile.howIWork?.trim() ? summarySentencesOf(profile.howIWork) : []),
     ].find(
       (candidate) =>
-        !used.has(candidate) && lengthProblem(candidate, { words: 30, characters: 220 }) === null,
+        !used.has(candidate) && lengthProblem(candidate, { words: 45, characters: 360 }) === null,
     );
     return text ? { part: 'Summary', text, factIds: [] } : null;
   }

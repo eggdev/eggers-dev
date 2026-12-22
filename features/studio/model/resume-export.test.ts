@@ -392,3 +392,45 @@ test('a resume for another posting at the same company is named, whatever the ca
   expect(named.map((other) => other.id)).toEqual(['b']);
   expect(ResumeCoverage.sameCompanyResumes(first, jobs, [resumeOf('b', 0)])).toEqual([]);
 });
+
+test('multi-entry and line-broken summaries collapse into one continuous paragraph across text, PDF, and DOCX exports', async () => {
+  const multiLines: Resume['lines'] = [
+    reworded('Summary', 'Platform engineer\nwho keeps queues fast.', []),
+    reworded('Summary', 'I keep queues fast.', []),
+    ...lines.slice(1),
+  ];
+  const multiDoc = ResumeDocument.resumeDocumentOf(
+    sources.profile,
+    ResumeDocument.resumeSections(multiLines, sources),
+    [],
+    sources.credentials,
+  );
+  expect(multiDoc.summary).toEqual([
+    'Platform engineer who keeps queues fast. I keep queues fast.',
+  ]);
+
+  const legacyDoc = {
+    ...multiDoc,
+    summary: ['Platform engineer\nwho keeps queues fast.', 'I keep queues fast.'],
+  };
+  const plain = ResumeDocument.resumeText(legacyDoc);
+  expect(plain).toContain(
+    'SUMMARY\nPlatform engineer who keeps queues fast. I keep queues fast.\n\nEXPERIENCE',
+  );
+
+  const docxFiles = unzipSync(resumeDocx(legacyDoc));
+  const body = strFromU8(docxFiles['word/document.xml'] ?? new Uint8Array());
+  const paragraphs = [...body.matchAll(/<w:p>(.*?)<\/w:p>/gu)].map(([, inner = '']) =>
+    [...inner.matchAll(/<w:t[^>]*>(.*?)<\/w:t>/gu)].map(([, t]) => t).join(''),
+  );
+  const summaryAt = paragraphs.indexOf('Summary');
+  expect(paragraphs.slice(summaryAt + 1, paragraphs.indexOf('Experience'))).toEqual([
+    'Platform engineer who keeps queues fast. I keep queues fast.',
+  ]);
+
+  const { text: pdfText } = await extractText(
+    await getDocumentProxy(new Uint8Array(resumePdf(legacyDoc))),
+    { mergePages: true },
+  );
+  expect(pdfText).toContain('Platform engineer who keeps queues fast. I keep queues fast.');
+});

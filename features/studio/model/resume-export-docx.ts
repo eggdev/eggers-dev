@@ -58,9 +58,13 @@ function paragraphsOf(document: ResumeDocument): ReadonlyArray<Paragraph> {
     out.push({ text: document.contact.join(' | ') });
   }
   const heading = (text: string) => out.push({ text, style: 'Heading1' });
-  if (document.summary.length > 0) {
+  const summaryLine = document.summary
+    .map((text) => text.replaceAll(/\s+/gu, ' ').trim())
+    .filter(Boolean)
+    .join(' ');
+  if (summaryLine) {
     heading(ResumeFormat.resumeHeadings.summary);
-    out.push(...document.summary.map((text) => ({ text })));
+    out.push({ text: summaryLine });
   }
   if (document.experience.length > 0) {
     heading(ResumeFormat.resumeHeadings.experience);

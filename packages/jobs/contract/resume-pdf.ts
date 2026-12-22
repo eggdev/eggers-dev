@@ -205,9 +205,13 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
   };
   paragraph(document.name, 'bold', 18, 0, 20);
   paragraph(document.contact.join('  |  '), 'regular', 9.5, 0, 13);
-  if (document.summary.length > 0) {
+  const summaryLine = document.summary
+    .map((text) => text.replaceAll(/\s+/gu, ' ').trim())
+    .filter(Boolean)
+    .join(' ');
+  if (summaryLine) {
     heading(ResumeFormat.resumeHeadings.summary);
-    paragraphs(document.summary);
+    paragraph(summaryLine, 'regular', 10);
   }
   if (document.experience.length > 0) {
     heading(ResumeFormat.resumeHeadings.experience);
