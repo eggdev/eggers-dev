@@ -53,11 +53,12 @@ export function skillsOf(
       sources.technologies,
     ).map((use) => use.key),
   );
+  const summaryNamed = new Set(
+    findTechnologies(sections.summary.map(({ line }) => line.text)).map((match) => match.key),
+  );
   const bulletNamed = new Set(
     findTechnologies(
-      [...sections.summary, ...sections.roles.flatMap((section) => section.entries)].map(
-        ({ line }) => line.text,
-      ),
+      sections.roles.flatMap((section) => section.entries).map(({ line }) => line.text),
     ).map((match) => match.key),
   );
   const uses = technologiesOf(
@@ -69,10 +70,13 @@ export function skillsOf(
     if (postingKeys.includes(key)) {
       return 0;
     }
-    if (bulletNamed.has(key)) {
+    if (summaryNamed.has(key)) {
       return 1;
     }
-    return experienceTechs.has(key) ? 2 : 3;
+    if (bulletNamed.has(key)) {
+      return 2;
+    }
+    return experienceTechs.has(key) ? 3 : 4;
   };
   const rank = (key: string) => {
     const at = postingKeys.indexOf(key);

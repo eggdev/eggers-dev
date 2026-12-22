@@ -78,6 +78,10 @@ export const matchAliasesOf = (entry: CatalogEntry): ReadonlyArray<string> => [
 export const goContext =
   /(?<![\p{L}\p{N}_])(?:(?:in|with|using|and|or|of|on)\s+Go(?![\p{L}\p{N}_-])|Go(?=\s*[,/]|-based|\s+(?:and|or|services?|code|backend|microservices?|modules?|binar(?:y|ies)|programs?|developers?|engineers?|APIs?|servers?|stack|toolchain|SDK|librar(?:y|ies)|runtime|routines?|1\.\d+)(?![\p{L}\p{N}_])))/gu;
 
+/** Matches exact-case "Effect" only in software-engineering context, never "side effect". */
+const effectContext =
+  /(?<![\p{L}\p{N}_])(?:(?:in|with|using)\s+Effect(?![\p{L}\p{N}_-])|Effect(?=\s+(?:APIs?|HTTP|RPC|SQL|UI|Schema|Layers?|Streams?|Fibers?|Services?|Runtime|Systems?|stack|workflows?|apps?|packages?|services?)(?![\p{L}\p{N}_])))/gu;
+
 /** The AI coding tools that a short name of another one stands beside in a list. */
 const aiTools = String.raw`(?:Claude Code|GitHub Copilot|Copilot|Cursor|Windsurf|Codex|Antigravity|Gemini CLI|Cline|Aider)`;
 
@@ -205,7 +209,10 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('wordpress', 'WordPress', 'platform'),
   tech('drupal', 'Drupal', 'platform'),
   tech('shopify', 'Shopify', 'platform'),
-  tech('effect', 'Effect', 'library', 'Effect-TS|Effect TS', { name: 'none' }),
+  tech('effect', 'Effect', 'library', 'Effect-TS|Effect TS', {
+    name: 'exact',
+    context: effectContext,
+  }),
   tech('zod', 'Zod', 'library', '', exact),
   // Data, ORMs and messaging.
   tech('postgresql', 'PostgreSQL', 'database', 'Postgres|PSQL|=PG'),
