@@ -87,16 +87,18 @@ export function directoryMetaByBoardId(
   return new Map(boards.map((entry) => [entry.key, entry]));
 }
 
-/** Supported directory boards parsed from checked-in company data. */
-export const bundledDirectoryBoards: ReadonlyArray<DirectoryBoard> = directoryBoardsOf(
-  companiesText,
-  companyMetadataText,
-);
+let cachedDirectoryBoards: ReadonlyArray<DirectoryBoard> | undefined;
+
+/** Supported directory boards parsed lazily once from checked-in company data. */
+export function getBundledDirectoryBoards(): ReadonlyArray<DirectoryBoard> {
+  cachedDirectoryBoards ??= directoryBoardsOf(companiesText, companyMetadataText);
+  return cachedDirectoryBoards;
+}
 
 /** Supported directory boards bundled with the server; tests may supply smaller sets. */
 export const DirectoryBoards = Context.Reference<ReadonlyArray<DirectoryBoard>>(
   'jobs/DirectoryBoards',
   {
-    defaultValue: () => bundledDirectoryBoards,
+    defaultValue: () => getBundledDirectoryBoards(),
   },
 );

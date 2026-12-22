@@ -298,7 +298,7 @@ test('two overlapping indexDirectory workers cannot regress a finished ~done cyc
 }, 30_000);
 
 test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and indexes them', async () => {
-  const quantinuum = DirectoryBoards.bundledDirectoryBoards.find(
+  const quantinuum = DirectoryBoards.getBundledDirectoryBoards().find(
     (entry) => entry.company === 'Quantinuum',
   );
   expect(quantinuum).toMatchObject({

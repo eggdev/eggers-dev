@@ -1,4 +1,4 @@
-import * as Bank from '@repo/bank/service/bank-records';
+import { bankCountsOf } from '@repo/bank/service/bank-counts';
 import { Actors } from '@repo/identity/service/actors';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Metadata from '@repo/jobs/contract/company-metadata';
@@ -124,20 +124,8 @@ const company = ownerRoute(Routes.queryCompany, (db, org, url) =>
 const generalResume = ownerRoute(Routes.queryGeneralResume, (db, org) =>
   Effect.all({
     resume: Studio.readStudioResume(db, org, Resume.generalResumeId),
-    bank: Bank.bankRecordsOf(db, org),
-  }).pipe(
-    Effect.map(({ resume, bank }) => ({
-      resume,
-      bank: {
-        roles: bank.roles.length,
-        projects: bank.projects.length,
-        facts: bank.facts.length,
-        technologies: bank.technologies.length,
-        education: bank.education.length,
-        certifications: bank.certifications.length,
-      },
-    })),
-  ),
+    bank: bankCountsOf(db, org),
+  }),
 );
 
 export const studioQueryRoutes = [jobs, job, applications, companies, company, generalResume];

@@ -100,11 +100,18 @@ function mergeCatalogWithDirectory(
   return merged.toSorted(byKey);
 }
 
+let cachedCatalog: ReadonlyArray<CatalogBoard> | undefined;
+
 /**
  * The catalog that the read uses. It is the bundled file plus supported directory boards;
  * a test gives its own invented boards.
  */
 export const Catalog = Context.Reference<ReadonlyArray<CatalogBoard>>('jobs/Catalog', {
-  defaultValue: () =>
-    mergeCatalogWithDirectory(catalogOf(catalogText), Companies.companiesOf(companiesText)),
+  defaultValue: () => {
+    cachedCatalog ??= mergeCatalogWithDirectory(
+      catalogOf(catalogText),
+      Companies.companiesOf(companiesText),
+    );
+    return cachedCatalog;
+  },
 });

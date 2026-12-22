@@ -20,7 +20,7 @@ test('the shipped catalog holds thousands of boards, includes every directory bo
   expect(byKey.size).toBe(boards.length);
   const canonicalUrls = new Set(boards.map((item) => Boards.boardUrlOf(item.board).toLowerCase()));
   expect(canonicalUrls.size).toBe(boards.length);
-  for (const entry of DirectoryBoards.bundledDirectoryBoards) {
+  for (const entry of DirectoryBoards.getBundledDirectoryBoards()) {
     expect(byKey.has(entry.key)).toBe(true);
     expect(canonicalUrls.has(Boards.boardUrlOf(entry.board).toLowerCase())).toBe(true);
   }

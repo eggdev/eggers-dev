@@ -208,6 +208,7 @@ export function jobAlarm<R>(
       const db = yield* Database2.Database;
       // The interval of each schedule that this life of the object asked for.
       const asked = new Map<string, number>();
+      let seeded = false;
       // After a run that failed, the next alarm waits a minute, so a fault
       // that stays does not wake the object again at once, forever.
       let notBefore = 0;
@@ -242,6 +243,33 @@ export function jobAlarm<R>(
       );
       const nextAt = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
+        if (!seeded && schedules.length > 0) {
+          const slotIds = schedules.map((schedule) => [schedule, slotOf(schedule, now)] as const);
+          const ids = slotIds.map(([schedule, slot]) => `schedule:${schedule.name}:${slot}`);
+          const existing = yield* Effect.suspend(() =>
+            db.unsafe<{ readonly id: string }>(
+              'SELECT id FROM sync_jobs WHERE id IN (SELECT value FROM json_each(?))',
+              [JSON.stringify(ids)],
+            ),
+          ).pipe(
+            Effect.catchCause((cause) =>
+              Effect.as(
+                Effect.logError('The job alarm could not read its schedule state', cause),
+                null,
+              ),
+            ),
+          );
+          if (existing === null) {
+            return now + Duration.toMillis(alarmRetry);
+          }
+          const found = new Set(existing.map((row) => row.id));
+          for (const [schedule, slot] of slotIds) {
+            if (found.has(`schedule:${schedule.name}:${slot}`)) {
+              asked.set(schedule.name, slot);
+            }
+          }
+          seeded = true;
+        }
         const job = yield* Effect.suspend(() => Jobs.nextJobAt(db)).pipe(
           Effect.map((at) => at?.getTime()),
           Effect.catchCause((cause) =>

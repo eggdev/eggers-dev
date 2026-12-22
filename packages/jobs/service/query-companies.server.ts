@@ -14,45 +14,72 @@ import type * as Query from '@repo/jobs/types/studio-query';
 import type * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
-type AggregatedCompany = {
-  readonly summary: Query.CompanySummary;
-  readonly groups: CompanyQuery.CompanyJobGroup[];
-  readonly bestFitFoundAt: number;
+const enCollator = new Intl.Collator('en');
+
+type BaseCompanyTemplate = {
+  readonly id: string;
+  readonly name: string;
+  readonly nameKey: string;
+  readonly domain: string;
+  readonly careers: string;
+  readonly board: Query.CompanySummary['board'];
+  readonly boardKey: string;
+  readonly boardUrlLower: string;
+  readonly metadata: Query.CompanySummary['metadata'];
+  readonly searchable: string;
 };
 
-type BestFit = NonNullable<Query.CompanySummary['bestFit']>;
-type BestFitCandidate = NonNullable<CompanyQuery.CompanyJobGroup['bestFit']>;
+type CompanyAccumulator = {
+  readonly id: string;
+  readonly name: string;
+  readonly domain: string;
+  readonly careers: string;
+  board: Query.CompanySummary['board'];
+  watched: boolean;
+  watch: Query.CompanySummary['watch'];
+  readonly metadata: Query.CompanySummary['metadata'];
+  summary: Query.CompanySummary['summary'];
+  readonly jobIds: string[];
+  jobCount: number;
+  fitCount: number;
+  bestFitRow: CompanyQuery.CompanyJobRow | null;
+  bestFitScore: number;
+  bestFitRatedAt: number;
+  readonly searchable: string;
+};
 
-function candidateWins(
-  current: BestFit,
-  currentFoundAt: number,
-  candidate: BestFitCandidate,
-): boolean {
-  if (candidate.score !== current.score) {
-    return candidate.score > current.score;
-  }
-  if (candidate.ratedAt !== current.ratedAt) {
-    return candidate.ratedAt > current.ratedAt;
-  }
-  if (candidate.foundAt !== currentFoundAt) {
-    return candidate.foundAt > currentFoundAt;
-  }
-  return candidate.id < current.id;
-}
+let cachedBaseDirectory: ReadonlyArray<BaseCompanyTemplate> | undefined;
 
-function pickBetterFit(
-  current: BestFit | null,
-  currentFoundAt: number,
-  candidate: BestFitCandidate | null,
-): { readonly bestFit: BestFit | null; readonly bestFitFoundAt: number } {
-  if (!candidate || candidate.state !== 'rated') {
-    return { bestFit: current, bestFitFoundAt: currentFoundAt };
+function getBaseDirectory(): ReadonlyArray<BaseCompanyTemplate> {
+  if (cachedBaseDirectory) {
+    return cachedBaseDirectory;
   }
-  if (!current || current.state !== 'rated' || candidateWins(current, currentFoundAt, candidate)) {
-    const { foundAt, ...fit } = candidate;
-    return { bestFit: fit, bestFitFoundAt: foundAt };
-  }
-  return { bestFit: current, bestFitFoundAt: currentFoundAt };
+  const base = Companies.studioCompanies(
+    Directory.getCompanyDirectory(),
+    [],
+    [],
+    Directory.getCompanyMetadata(),
+    [],
+    [],
+  );
+  cachedBaseDirectory = base.map((company) => {
+    const parsedBoard = company.board ? Boards.boardOf(company.board.url) : undefined;
+    const metadata = company.metadata ?? null;
+    return {
+      id: company.id,
+      name: company.name,
+      nameKey: company.name.trim().toLowerCase(),
+      domain: company.domain,
+      careers: company.careers,
+      board: company.board,
+      boardKey: parsedBoard ? BoardSummaries.boardSummaryKeyOf(parsedBoard) : '',
+      boardUrlLower: company.board ? company.board.url.toLowerCase() : '',
+      metadata,
+      searchable:
+        `${company.name} ${company.domain} ${metadata?.headquarters ?? ''} ${metadata?.sector ?? ''}`.toLowerCase(),
+    };
+  });
+  return cachedBaseDirectory;
 }
 
 const nameId = (name: string) =>
@@ -62,171 +89,210 @@ const nameId = (name: string) =>
     .replaceAll(/[^a-z0-9]/gu, (ch) => (ch === ' ' ? '-' : `~${ch.codePointAt(0)?.toString(16)}~`));
 
 type CompanyMaps = {
-  readonly byId: Map<string, AggregatedCompany>;
-  readonly byName: Map<string, AggregatedCompany[]>;
-  readonly byBoard: Map<string, AggregatedCompany>;
-  readonly byWatch: Map<string, AggregatedCompany>;
+  readonly byId: Map<string, CompanyAccumulator>;
+  readonly byName: Map<string, CompanyAccumulator[]>;
+  readonly byBoard: Map<string, CompanyAccumulator>;
+  readonly byWatch: Map<string, CompanyAccumulator>;
   readonly summaryById: ReadonlyMap<string, BoardSummary>;
 };
 
 const summaryForBoard = (
-  board: ReturnType<typeof resolveBoard>,
+  board: ReturnType<typeof Boards.boardOf>,
   summaryById: ReadonlyMap<string, BoardSummary>,
 ): BoardSummary | null =>
   board ? (summaryById.get(BoardSummaries.boardSummaryKeyOf(board)) ?? null) : null;
 
-const resolveBoard = (group: CompanyQuery.CompanyJobGroup) =>
-  Boards.boardOf(group.urlKey) ??
-  Sources.boardOfJob({ postingKey: group.postingBoardKey, url: group.urlKey });
+function toCompanySummary(entry: CompanyAccumulator): Query.CompanySummary {
+  const fit = entry.bestFitRow ? JobQuery.fitOf(entry.bestFitRow) : null;
+  const bestFit = fit && entry.bestFitRow ? { id: entry.bestFitRow.id, ...fit } : null;
+  return {
+    id: entry.id,
+    name: entry.name,
+    domain: entry.domain,
+    careers: entry.careers,
+    board: entry.board,
+    watched: entry.watched,
+    watch: entry.watch,
+    metadata: entry.metadata,
+    summary: entry.summary,
+    bestFit,
+    jobCount: entry.jobCount,
+    fitCount: entry.fitCount,
+  };
+}
 
-function putEntry(maps: CompanyMaps, entry: AggregatedCompany) {
-  maps.byId.set(entry.summary.id, entry);
-  const key = entry.summary.name.trim().toLowerCase();
-  const list = maps.byName.get(key) ?? [];
-  const nextList = list.some((item) => item.summary.id === entry.summary.id)
-    ? list.map((item) => (item.summary.id === entry.summary.id ? entry : item))
-    : [...list, entry];
-  maps.byName.set(key, nextList);
-  if (entry.summary.board) {
-    maps.byBoard.set(entry.summary.board.url.toLowerCase(), entry);
+function addToMaps(maps: CompanyMaps, entry: CompanyAccumulator, boardUrlLower: string) {
+  maps.byId.set(entry.id, entry);
+  const key = entry.name.trim().toLowerCase();
+  const list = maps.byName.get(key);
+  if (list) {
+    list.push(entry);
+  } else {
+    maps.byName.set(key, [entry]);
   }
-  if (entry.summary.watch) {
-    maps.byWatch.set(entry.summary.watch.id, entry);
+  if (boardUrlLower) {
+    maps.byBoard.set(boardUrlLower, entry);
   }
   return entry;
 }
 
 function createExtraEntry(
   maps: CompanyMaps,
-  group: CompanyQuery.CompanyJobGroup,
-  board: ReturnType<typeof resolveBoard>,
+  name: string,
+  board: ReturnType<typeof Boards.boardOf>,
   provider: Query.CompanySummary['board'],
 ) {
   const id = board
     ? `board.${board.provider}.${board.eu ? 'eu.' : ''}${nameId(board.name)}`
-    : `org.${nameId(group.companyName)}`;
-  return (
-    maps.byId.get(id) ??
-    putEntry(maps, {
-      summary: {
-        id,
-        name: group.companyName.trim() || board?.name || '',
-        domain: '',
-        careers: '',
-        board: provider,
-        watched: false,
-        watch: null,
-        metadata: null,
-        summary: summaryForBoard(board, maps.summaryById),
-        bestFit: null,
-        jobCount: 0,
-        fitCount: 0,
-      },
-      groups: [],
-      bestFitFoundAt: Number.NEGATIVE_INFINITY,
-    })
+    : `org.${nameId(name)}`;
+  const existing = maps.byId.get(id);
+  if (existing) {
+    return existing;
+  }
+  const displayName = name.trim() || board?.name || '';
+  return addToMaps(
+    maps,
+    {
+      id,
+      name: displayName,
+      domain: '',
+      careers: '',
+      board: provider,
+      watched: false,
+      watch: null,
+      metadata: null,
+      summary: summaryForBoard(board, maps.summaryById),
+      jobIds: [],
+      jobCount: 0,
+      fitCount: 0,
+      bestFitRow: null,
+      bestFitScore: Number.NEGATIVE_INFINITY,
+      bestFitRatedAt: Number.NEGATIVE_INFINITY,
+      searchable: `${displayName}   `.toLowerCase(),
+    },
+    provider ? provider.url.toLowerCase() : '',
   );
 }
 
-function findEntryForGroup(maps: CompanyMaps, group: CompanyQuery.CompanyJobGroup) {
-  const board = resolveBoard(group);
+function findOrAddEntry(
+  maps: CompanyMaps,
+  name: string,
+  board?: ReturnType<typeof Boards.boardOf>,
+) {
   const boardUrl = board ? Boards.boardUrlOf(board) : undefined;
   const knownBoard = boardUrl ? maps.byBoard.get(boardUrl.toLowerCase()) : undefined;
   if (knownBoard) {
     return knownBoard;
   }
-  if (!board && group.companyId) {
-    const watched = maps.byWatch.get(group.companyId);
-    if (watched) {
-      return watched;
-    }
-  }
-  const companyKey = group.companyName.trim().toLowerCase();
+  const companyKey = name.trim().toLowerCase();
   const named = maps.byName.get(companyKey) ?? [];
   const same = named.length === 1 ? named[0] : undefined;
   const provider =
     board && boardUrl ? { provider: Boards.providerNames[board.provider], url: boardUrl } : null;
-  if (same && (!provider || !same.summary.board)) {
-    return provider
-      ? putEntry(maps, {
-          ...same,
-          summary: {
-            ...same.summary,
-            board: provider,
-            summary: same.summary.summary ?? summaryForBoard(board, maps.summaryById),
-          },
-        })
-      : same;
+  if (same && (!provider || !same.board)) {
+    if (provider) {
+      same.board = provider;
+      same.summary ??= summaryForBoard(board, maps.summaryById);
+      maps.byBoard.set(provider.url.toLowerCase(), same);
+    }
+    return same;
   }
-  return group.companyName.trim() || board ? createExtraEntry(maps, group, board, provider) : null;
+  return name.trim() || board ? createExtraEntry(maps, name, board, provider) : null;
 }
 
-function companiesOf(db: SyncDb.SqlDatabase, organizationId: string) {
+function recordJobRow(maps: CompanyMaps, row: CompanyQuery.CompanyJobRow) {
+  const board =
+    Boards.boardOf(row.url) ?? Sources.boardOfJob({ postingKey: row.posting_key, url: row.url });
+  const target = board
+    ? findOrAddEntry(maps, row.company, board)
+    : (maps.byWatch.get(row.company_id) ?? findOrAddEntry(maps, row.company));
+  if (!target) {
+    return;
+  }
+  target.jobIds.push(row.id);
+  target.jobCount += 1;
+  if (row.fit_state === null) {
+    return;
+  }
+  target.fitCount += 1;
+  if (row.fit_state !== 'rated') {
+    return;
+  }
+  const score = row.score ?? 0;
+  const ratedAt = row.rated_at ?? Number.NEGATIVE_INFINITY;
+  if (
+    !target.bestFitRow ||
+    score > target.bestFitScore ||
+    (score === target.bestFitScore && ratedAt > target.bestFitRatedAt)
+  ) {
+    target.bestFitRow = row;
+    target.bestFitScore = score;
+    target.bestFitRatedAt = ratedAt;
+  }
+}
+
+function companyMapsOf(db: SyncDb.SqlDatabase, organizationId: string) {
   return Effect.all({
     watching: Jobs.companiesOf(db, organizationId),
     summaries: Summaries.readBoardSummaries(db, organizationId),
-    groups: CompanyQuery.companyJobAggregates(db, organizationId),
+    rows: CompanyQuery.companyJobRows(db, organizationId),
   }).pipe(
-    Effect.map(({ watching, summaries, groups }) => {
-      const summaryRecords = summaries.map(Summaries.boardSummaryToRecord);
-      const base = Companies.studioCompanies(
-        Directory.companyDirectory,
-        watching.map(Jobs.companyToRecord),
-        [],
-        Directory.companyMetadata,
-        summaryRecords,
-        [],
-      );
+    Effect.map(({ watching, summaries, rows }) => {
+      const summaryById = new Map<string, BoardSummary>();
+      for (const row of summaries) {
+        const record = Summaries.boardSummaryToRecord(row);
+        summaryById.set(record.id, record);
+      }
       const maps: CompanyMaps = {
         byId: new Map(),
         byName: new Map(),
         byBoard: new Map(),
         byWatch: new Map(),
-        summaryById: new Map(summaryRecords.map((item) => [item.id, item])),
+        summaryById,
       };
-      for (const company of base) {
-        putEntry(maps, {
-          summary: {
-            id: company.id,
-            name: company.name,
-            domain: company.domain,
-            careers: company.careers,
-            board: company.board,
-            watched: company.watched,
-            watch: company.watch ?? null,
-            metadata: company.metadata ?? null,
-            summary: company.summary ?? null,
-            bestFit: null,
-            jobCount: 0,
-            fitCount: 0,
-          },
-          groups: [],
-          bestFitFoundAt: Number.NEGATIVE_INFINITY,
-        });
-      }
-      for (const group of groups) {
-        const target = findEntryForGroup(maps, group);
-        if (!target) {
-          continue;
+      for (const template of getBaseDirectory()) {
+        const entry: CompanyAccumulator = {
+          id: template.id,
+          name: template.name,
+          domain: template.domain,
+          careers: template.careers,
+          board: template.board,
+          watched: false,
+          watch: null,
+          metadata: template.metadata,
+          summary: template.boardKey ? (summaryById.get(template.boardKey) ?? null) : null,
+          jobIds: [],
+          jobCount: 0,
+          fitCount: 0,
+          bestFitRow: null,
+          bestFitScore: Number.NEGATIVE_INFINITY,
+          bestFitRatedAt: Number.NEGATIVE_INFINITY,
+          searchable: template.searchable,
+        };
+        maps.byId.set(template.id, entry);
+        const list = maps.byName.get(template.nameKey);
+        if (list) {
+          list.push(entry);
+        } else {
+          maps.byName.set(template.nameKey, [entry]);
         }
-        target.groups.push(group);
-        const picked = pickBetterFit(target.summary.bestFit, target.bestFitFoundAt, group.bestFit);
-        putEntry(maps, {
-          summary: {
-            ...target.summary,
-            jobCount: target.summary.jobCount + group.jobCount,
-            fitCount: target.summary.fitCount + group.fitCount,
-            bestFit: picked.bestFit,
-          },
-          groups: target.groups,
-          bestFitFoundAt: picked.bestFitFoundAt,
-        });
+        if (template.boardUrlLower) {
+          maps.byBoard.set(template.boardUrlLower, entry);
+        }
       }
-      return [...maps.byId.values()].toSorted(
-        (a, b) =>
-          a.summary.name.localeCompare(b.summary.name, 'en') ||
-          a.summary.id.localeCompare(b.summary.id),
-      );
+      for (const row of watching) {
+        const watch = Jobs.companyToRecord(row);
+        const target = findOrAddEntry(maps, watch.name, Boards.boardOf(watch.boardUrl));
+        if (target) {
+          target.watched = true;
+          target.watch = watch;
+          maps.byWatch.set(watch.id, target);
+        }
+      }
+      for (const row of rows) {
+        recordJobRow(maps, row);
+      }
+      return maps;
     }),
   );
 }
@@ -241,11 +307,12 @@ const sizeRank: globalThis.Record<string, number> = {
 
 const rankers = {
   name: () => 0,
-  openings: (company: Query.CompanySummary) => company.summary?.totalOpenings ?? 0,
-  jobs: (company: Query.CompanySummary) => company.jobCount,
-  fit: (company: Query.CompanySummary) => company.bestFit?.score ?? -1,
-  recent: (company: Query.CompanySummary) => Date.parse(company.summary?.checkedAt ?? '') || 0,
-  size: (company: Query.CompanySummary) => sizeRank[company.metadata?.sizeBand ?? 'unknown'] ?? 0,
+  openings: (company: CompanyAccumulator) => company.summary?.totalOpenings ?? 0,
+  jobs: (company: CompanyAccumulator) => company.jobCount,
+  fit: (company: CompanyAccumulator) =>
+    company.bestFitRow?.fit_state === 'rated' ? company.bestFitScore : -1,
+  recent: (company: CompanyAccumulator) => Date.parse(company.summary?.checkedAt ?? '') || 0,
+  size: (company: CompanyAccumulator) => sizeRank[company.metadata?.sizeBand ?? 'unknown'] ?? 0,
 };
 
 export function queryCompanies(
@@ -253,41 +320,46 @@ export function queryCompanies(
   organizationId: string,
   query: Query.CompaniesQuery,
 ) {
-  return companiesOf(db, organizationId).pipe(
-    Effect.map((entries) => {
-      const companies = entries.map((entry) => entry.summary);
-      const words = query.q?.trim().toLowerCase().slice(0, 500).split(/\s+/u) ?? [];
+  return companyMapsOf(db, organizationId).pipe(
+    Effect.map((maps) => {
+      const words = (query.q?.trim().toLowerCase().slice(0, 500) ?? '')
+        .split(/\s+/u)
+        .filter(Boolean);
       const sector = query.sector?.trim().toLowerCase();
       const sort = query.sort ?? 'name';
       const rank = rankers[sort];
       const ascending = query.dir ? query.dir === 'asc' : sort === 'name';
-      const filtered = companies
-        .filter((company) => {
-          const { metadata, summary } = company;
-          const searchable =
-            `${company.name} ${company.domain} ${metadata?.headquarters ?? ''} ${metadata?.sector ?? ''}`.toLowerCase();
+      const filtered = [...maps.byId.values()]
+        .filter((entry) => {
+          const { metadata, summary } = entry;
           return (
-            (query.watched === undefined || company.watched === query.watched) &&
+            (query.watched === undefined || entry.watched === query.watched) &&
             (query.hasOpenings === undefined ||
               (summary?.totalOpenings ?? 0) > 0 === query.hasOpenings) &&
             (!sector || metadata?.sector.toLowerCase() === sector) &&
             (!query.size || (metadata?.sizeBand ?? 'unknown') === query.size) &&
-            words.every((word) => searchable.includes(word))
+            words.every((word) => entry.searchable.includes(word))
           );
         })
         .toSorted((a, b) => {
           const primary = ascending ? rank(a) - rank(b) : rank(b) - rank(a);
           const byName =
             sort === 'name' && !ascending
-              ? b.name.localeCompare(a.name, 'en')
-              : a.name.localeCompare(b.name, 'en');
-          return primary || byName || a.id.localeCompare(b.id);
+              ? enCollator.compare(b.name, a.name)
+              : enCollator.compare(a.name, b.name);
+          let byId = 0;
+          if (a.id < b.id) {
+            byId = -1;
+          } else if (a.id > b.id) {
+            byId = 1;
+          }
+          return primary || byName || byId;
         });
       const index = query.cursor
         ? filtered.findIndex((company) => company.id === query.cursor) + 1
         : 0;
       const limit = JobQuery.pageLimit(query.limit);
-      const items = filtered.slice(index, index + limit);
+      const items = filtered.slice(index, index + limit).map(toCompanySummary);
       return {
         companies: items,
         nextCursor: index + items.length < filtered.length ? (items.at(-1)?.id ?? null) : null,
@@ -304,25 +376,18 @@ export function queryCompany(
   query: Query.PageQuery,
 ) {
   return Effect.gen(function* () {
-    const entries = yield* companiesOf(db, organizationId);
-    const entry = entries.find((item) => item.summary.id === id || item.summary.watch?.id === id);
+    const maps = yield* companyMapsOf(db, organizationId);
+    const entry = maps.byId.get(id) ?? maps.byWatch.get(id);
     if (!entry) {
       return null;
     }
-    const [jobs, contactJobIds, applyGuide] = yield* Effect.all([
-      CompanyQuery.companyJobsForGroups(
-        db,
-        organizationId,
-        entry.groups,
-        entry.summary.jobCount,
-        query,
-      ),
-      CompanyQuery.companyContactJobIds(db, organizationId, entry.groups),
-      Guides.findApplyGuide(db, organizationId, entry.summary.name),
+    const [jobs, contacts, applyGuide] = yield* Effect.all([
+      CompanyQuery.companyJobsByIds(db, organizationId, entry.jobIds, query),
+      Contacts.contactsForJobs(db, organizationId, entry.jobIds),
+      Guides.findApplyGuide(db, organizationId, entry.name),
     ]);
-    const contacts = yield* Contacts.contactsForJobs(db, organizationId, contactJobIds);
     return {
-      company: entry.summary,
+      company: toCompanySummary(entry),
       ...jobs,
       contacts,
       companyApplyGuide: applyGuide ? Guides.applyGuideToRecord(applyGuide) : null,

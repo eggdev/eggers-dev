@@ -22,13 +22,22 @@ export function liveRecords(
   skip: ReadonlySet<string>,
   after: RecordCursor | undefined,
   limit: number,
+  models?: ReadonlyArray<string>,
 ) {
+  if (models !== undefined && models.length === 0) {
+    const emptyDeltas: Delta[] = [];
+    return Effect.succeed({ deltas: emptyDeltas, last: undefined, full: false });
+  }
   const clauses = [
     'organization_id = ?',
     'deleted = 0',
     'EXISTS (SELECT 1 FROM json_each(sync_records.groups) WHERE value = ?)',
   ];
   const params: unknown[] = [organizationId, group];
+  if (models !== undefined) {
+    clauses.push('model IN (SELECT value FROM json_each(?))');
+    params.push(Database.jsonListParam(models));
+  }
   if (skip.size > 0) {
     clauses.push(
       'NOT EXISTS (SELECT 1 FROM json_each(sync_records.groups) WHERE value IN (SELECT value FROM json_each(?)))',

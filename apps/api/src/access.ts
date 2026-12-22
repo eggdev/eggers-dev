@@ -8,8 +8,81 @@ import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused'
 import * as SessionEnded2 from '@repo/sync/types/session-ended';
 import * as SessionExpired2 from '@repo/sync/types/session-expired';
 import { Config, Effect, Layer, Option } from 'effect';
-import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
-import type { JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
+import type { FetchImplementation, JWTVerifyGetKey } from 'jose';
+
+type EdgeCache = {
+  readonly match: (request: Request | string) => Promise<Response | undefined>;
+  readonly put: (request: Request | string, response: Response) => Promise<void>;
+};
+
+function isEdgeCache(value: unknown): value is EdgeCache {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'match' in value &&
+    typeof value.match === 'function' &&
+    'put' in value &&
+    typeof value.put === 'function'
+  );
+}
+
+function getEdgeCache(): EdgeCache | undefined {
+  const cachesValue: unknown = Reflect.get(globalThis, 'caches');
+  if (typeof cachesValue !== 'object' || cachesValue === null || !('default' in cachesValue)) {
+    return undefined;
+  }
+  return isEdgeCache(cachesValue.default) ? cachesValue.default : undefined;
+}
+
+const jwksCacheMaxAgeSeconds = 600;
+const jwksResolvers = new Map<string, JWTVerifyGetKey>();
+
+function sharedRemoteJWKSet(url: URL): JWTVerifyGetKey {
+  const key = url.toString();
+  const existing = jwksResolvers.get(key);
+  if (existing) {
+    return existing;
+  }
+  let initialFetch = true;
+  const edgeFetch: FetchImplementation = async (resource, options) => {
+    const cache = getEdgeCache();
+    const useCache = initialFetch && cache !== undefined;
+    initialFetch = false;
+    if (useCache) {
+      try {
+        const hit = await cache.match(resource);
+        if (hit?.ok) {
+          return hit;
+        }
+      } catch {
+        // Ignore cache read failures and fetch fresh JWKS.
+      }
+    }
+    const response = await fetch(resource, options);
+    if (cache && response.ok) {
+      try {
+        const body = await response.clone().text();
+        await cache.put(
+          resource,
+          new Response(body, {
+            status: 200,
+            headers: {
+              'content-type': 'application/json',
+              'cache-control': `public, max-age=${jwksCacheMaxAgeSeconds}`,
+            },
+          }),
+        );
+      } catch {
+        // Ignore cache write failures; return the fetched JWKS response.
+      }
+    }
+    return response;
+  };
+  const resolver = createRemoteJWKSet(url, { [customFetch]: edgeFetch });
+  jwksResolvers.set(key, resolver);
+  return resolver;
+}
 
 /**
  * The settings of the Cloudflare Access application in front of the studio.
@@ -107,7 +180,7 @@ export const ActorsAccess = Layer.effect(Actors)(
   accessSettings.pipe(
     Effect.map((read) => {
       const settings = { ...read, teamDomain: teamOrigin(read.teamDomain) };
-      const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', settings.teamDomain));
+      const keys = sharedRemoteJWKSet(new URL('/cdn-cgi/access/certs', settings.teamDomain));
       return { fromHeaders: (headers: RequestHeaders) => ownerOf(settings, keys, headers) };
     }),
   ),
@@ -245,7 +318,7 @@ export const ServiceTokensAccess = Layer.effect(ServiceTokens)(
           ...(mcp ? { mcp } : {}),
         },
       };
-      const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', team));
+      const keys = sharedRemoteJWKSet(new URL('/cdn-cgi/access/certs', team));
       return {
         actorFor: (headers: RequestHeaders, scope: ServiceTokenScope) =>
           serviceTokenOf(settings, keys, headers, scope),

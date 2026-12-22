@@ -234,7 +234,7 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
 });
 
 test('readCatalog, readHackerNews, and readX gate off-target postings while preserving board openings and quick fits', async () => {
-  const dirEntry = DirectoryBoards.bundledDirectoryBoards.find(
+  const dirEntry = DirectoryBoards.getBundledDirectoryBoards().find(
     (entry) => entry.board.provider === 'greenhouse',
   );
   if (!dirEntry) {
