@@ -1,9 +1,9 @@
 import type { Contract } from '@repo/sync/contract/define';
-import { manifestOf } from '@repo/sync/contract/manifest';
-import { claimJobs, failJob, finishJob, insertJob, nextJobAt } from '@repo/sync/repo/jobs';
-import type { JobRow } from '@repo/sync/repo/schema';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Manifest from '@repo/sync/contract/manifest';
+import * as Jobs from '@repo/sync/repo/jobs';
+import type { JobRow } from '@repo/sync/repo/jobs';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobContext, JobSchedule, RunnableJob } from '@repo/sync/service/jobs';
 import { Cause, Clock, Context, Duration, Effect, Layer } from 'effect';
 
@@ -19,7 +19,7 @@ export function retryWait(attempts: number) {
   return Math.min(1000 * 2 ** attempts, Duration.toMillis(longestWait));
 }
 
-function contextOf(job: JobRow, log: EventLog['Service']): JobContext {
+function contextOf(job: JobRow, log: EventLog2.EventLog['Service']): JobContext {
   return {
     jobId: job.id,
     organizationId: job.organizationId,
@@ -42,10 +42,10 @@ function contextOf(job: JobRow, log: EventLog['Service']): JobContext {
 export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
   const byName = new Map(jobs.map((job) => [job.name, job]));
   return Effect.gen(function* () {
-    const db = yield* Database;
-    const log = yield* EventLog;
+    const db = yield* Database2.Database;
+    const log = yield* EventLog2.EventLog;
     const now = yield* Clock.currentTimeMillis;
-    const claimed = yield* claimJobs(
+    const claimed = yield* Jobs.claimJobs(
       db,
       new Date(now),
       new Date(now + Duration.toMillis(lockFor)),
@@ -53,7 +53,7 @@ export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
     );
     for (const row of claimed) {
       if (row.attempts > maxAttempts) {
-        yield* failJob(
+        yield* Jobs.failJob(
           db,
           row,
           `The job stopped its run ${maxAttempts} times before it could finish or fail.`,
@@ -68,13 +68,13 @@ export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
         : undefined;
       const at = yield* Clock.currentTimeMillis;
       if (outcome?._tag === 'Success') {
-        yield* finishJob(db, row.id, new Date(at));
+        yield* Jobs.finishJob(db, row.id, new Date(at));
       } else {
         const error = outcome
           ? Cause.pretty(outcome.cause)
           : `This server has no job named ${row.name}.`;
         const last = row.attempts >= maxAttempts;
-        yield* failJob(
+        yield* Jobs.failJob(
           db,
           row,
           error,
@@ -90,11 +90,11 @@ export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
 /** Asks for each scheduled job of the current interval. Each interval has one job ID. */
 export function askForScheduledJobs<R>(schedules: ReadonlyArray<JobSchedule<R>>) {
   return Effect.gen(function* () {
-    const db = yield* Database;
+    const db = yield* Database2.Database;
     const now = yield* Clock.currentTimeMillis;
     for (const schedule of schedules) {
       const slot = Math.floor(now / Duration.toMillis(schedule.every));
-      yield* insertJob(
+      yield* Jobs.insertJob(
         db,
         {
           id: `schedule:${schedule.name}:${slot}`,
@@ -117,7 +117,9 @@ function runnableJobs<R>(
 ) {
   const all = [...jobs, ...schedules.map((schedule) => schedule.job)];
   const runnable = new Set(all.map((job) => job.name));
-  const unrun = manifestOf(contracts).jobs.filter((declared) => !runnable.has(declared.name));
+  const unrun = Manifest.manifestOf(contracts).jobs.filter(
+    (declared) => !runnable.has(declared.name),
+  );
   // A declared job with no runner would fail each attempt with "no job
   // named". The runner stops at its start instead.
   const check = unrun.length
@@ -202,8 +204,8 @@ export function jobAlarm<R>(
   return Layer.effect(JobAlarm)(
     Effect.gen(function* () {
       yield* check;
-      const services = yield* Effect.context<Database | EventLog | R>();
-      const db = yield* Database;
+      const services = yield* Effect.context<Database2.Database | EventLog2.EventLog | R>();
+      const db = yield* Database2.Database;
       // The interval of each schedule that this life of the object asked for.
       const asked = new Map<string, number>();
       // After a run that failed, the next alarm waits a minute, so a fault
@@ -240,7 +242,7 @@ export function jobAlarm<R>(
       );
       const nextAt = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
-        const job = yield* Effect.suspend(() => nextJobAt(db)).pipe(
+        const job = yield* Effect.suspend(() => Jobs.nextJobAt(db)).pipe(
           Effect.map((at) => at?.getTime()),
           Effect.catchCause((cause) =>
             Effect.as(

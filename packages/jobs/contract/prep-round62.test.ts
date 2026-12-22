@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { isGroundedRoleProblem } from '@repo/jobs/contract/interview-prep-grounding';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import { topicStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-import { directionAdjustmentsOf } from '@repo/jobs/service/triage-scoring';
+import * as TriageScoring from '@repo/jobs/service/triage-scoring';
 
 const naiveTokenize = (text: string): ReadonlyArray<string> =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -38,13 +38,19 @@ test('Round-62 signed comparisons, exact-vs-bound, and no-more-than polarity', (
   ];
   for (const [src, ok] of allowPairs) {
     expect(hasNumberUnitMismatch(ok, [src])).toBe(false);
-    expect(hasPolarityOrDirectionConflict(ok, [src], topicStemsOf)).toBe(false);
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        ok,
+        [src],
+        PrepGroundingLex.topicStemsOf,
+      ),
+    ).toBe(false);
   }
   expect(
-    hasPolarityOrDirectionConflict(
+    PrepGroundingPolarity.hasPolarityOrDirectionConflict(
       'I prefer public companies.',
       ['I have no interest in public companies.'],
-      topicStemsOf,
+      PrepGroundingLex.topicStemsOf,
     ),
   ).toBe(true);
 });
@@ -56,8 +62,14 @@ test('Round-62 unbounded universal exclusions and restrictive modifiers', () => 
     `I used to prefer public companies, but I avoid all companies with no exceptions${longPad}for anyone at any time under any circumstances.`,
     'I used to prefer public companies, but I avoid all companies under any conceivable circumstances whatsoever.',
   ]) {
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer public companies.', [excl], tok)).toBe(true);
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer public companies.',
+          [excl],
+          tok,
+        ),
+      ).toBe(true);
     }
   }
   for (const kept of [
@@ -65,10 +77,14 @@ test('Round-62 unbounded universal exclusions and restrictive modifiers', () => 
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone on any type of medical leave.',
     'I prefer early-stage companies, and I avoid all companies under any medical conditions.',
   ]) {
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer early-stage companies.', [kept], tok)).toBe(
-        false,
-      );
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer early-stage companies.',
+          [kept],
+          tok,
+        ),
+      ).toBe(false);
     }
   }
 });
@@ -122,9 +138,9 @@ test('Round-62 metric-label veto, neutral verbs, and noun false positives', () =
         ] as const,
     ),
   ]) {
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(true);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(true);
     expect(
-      isGroundedRoleProblem({
+      InterviewPrepGrounding.isGroundedRoleProblem({
         problem: 'Build reliable APIs.',
         evidence: claim,
         postingSources: ['Build reliable APIs.', src],
@@ -135,7 +151,7 @@ test('Round-62 metric-label veto, neutral verbs, and noun false positives', () =
   for (const v of ['analyze', 'analyse', 'compute', 'gauge', 'troubleshoot', 'tabulate']) {
     const src = `${base} Track API throughput and ${v} API latency.`;
     const claim = `Increase API throughput and ${v} API latency.`;
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(false);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(false);
   }
 });
 
@@ -181,12 +197,16 @@ test('Round-62 unspaced operators and substantive paren flattening', () => {
     'Jan. 1, 2026, at 5:00 p.m. (EST), exactly, today, so far',
   ]) {
     const negLat = `I have not, as of ${span}, cut latency to 28 ms.`;
-    expect(hasPolarityOrDirectionConflict('I cut latency to 28 ms.', [negLat], topicStemsOf)).toBe(
-      true,
-    );
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        'I cut latency to 28 ms.',
+        [negLat],
+        PrepGroundingLex.topicStemsOf,
+      ),
+    ).toBe(true);
     const negPace = `We have not, as of ${span}, offered sustainable pace.`;
     expect(
-      directionAdjustmentsOf(
+      TriageScoring.directionAdjustmentsOf(
         { title: 'Eng', posting: negPace },
         { targetStages: [], workPace: 'sustainable' },
       ),
@@ -201,12 +221,16 @@ test('Round-62 unspaced operators and substantive paren flattening', () => {
     '(EST) (5 s)',
   ]) {
     const src = `I have not, as of Jan. 1 at 5:00 p.m. ${sub}, cut latency to 28 ms.`;
-    expect(hasPolarityOrDirectionConflict('I cut latency to 28 ms.', [src], topicStemsOf)).toBe(
-      false,
-    );
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        'I cut latency to 28 ms.',
+        [src],
+        PrepGroundingLex.topicStemsOf,
+      ),
+    ).toBe(false);
     const pace = `We have not, as of Jan. 1 at 5:00 p.m. ${sub}, offered sustainable pace.`;
     expect(
-      directionAdjustmentsOf(
+      TriageScoring.directionAdjustmentsOf(
         { title: 'Eng', posting: pace },
         { targetStages: [], workPace: 'sustainable' },
       ).delta,

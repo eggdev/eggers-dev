@@ -1,21 +1,21 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Record2 from '@repo/sync/contract/record';
 import { WakeLocal } from '@repo/sync/runtime/wake.server';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database from '@repo/sync/testing/database';
 import type { Change, SyncMessage } from '@repo/sync/types/protocol';
 import { Context, Effect, Fiber, Layer, Logger, Queue, References, Stream } from 'effect';
 
-const cardRecord = record('Card', {
+const cardRecord = Record2.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 const upsert = (id: string): Change => ({
   model: 'Card',
@@ -26,14 +26,17 @@ const upsert = (id: string): Change => ({
 });
 
 /** The server: one process, an event log over the database of the test. */
-const serverProcess = () => Layer.fresh(eventLog([cards]).pipe(Layer.provide(WakeLocal)));
+const serverProcess = () => Layer.fresh(EventLog2.eventLog([cards]).pipe(Layer.provide(WakeLocal)));
 
 /** A warning that the program logged, with its annotations. */
-type Warning = { readonly message: unknown; readonly annotations: Record<string, unknown> };
+type Warning = {
+  readonly message: unknown;
+  readonly annotations: globalThis.Record<string, unknown>;
+};
 
 /** Runs the program with a logger that keeps each warning, and gives its result and the warnings. */
 function withWarnings<A, E>(program: Effect.Effect<A, E>) {
-  const warnings: Array<Warning> = [];
+  const warnings: Warning[] = [];
   const keep = Logger.make(({ logLevel, message, fiber }) => {
     if (logLevel === 'Warn') {
       warnings.push({ message, annotations: fiber.getRef(References.CurrentLogAnnotations) });
@@ -53,7 +56,7 @@ const commits = 20;
 
 /** The first `count` sync IDs that a client of `org:a` at sync ID 0 gets live from `log`, while `write` runs. */
 const liveSyncIds = (
-  log: Context.Service.Shape<typeof EventLog>,
+  log: Context.Service.Shape<typeof EventLog2.EventLog>,
   write: Effect.Effect<unknown, unknown>,
   count = commits,
 ) =>
@@ -84,21 +87,21 @@ const liveSyncIds = (
   });
 
 /** Commits `commits` cards through `log`, five at a time. */
-const writeMany = (log: Context.Service.Shape<typeof EventLog>) =>
+const writeMany = (log: Context.Service.Shape<typeof EventLog2.EventLog>) =>
   Effect.forEach(
-    Array.from({ length: commits }, (_, index) => `c${index + 1}`),
+    globalThis.Array.from({ length: commits }, (_, index) => `c${index + 1}`),
     (id) => log.commit('org-a', `t-${id}`, () => Effect.succeed([upsert(id)])),
     { concurrency: 5 },
   );
 
-const inOrder = Array.from({ length: commits }, (_, index) => index + 1);
+const inOrder = globalThis.Array.from({ length: commits }, (_, index) => index + 1);
 
 test('commits at once in one process reach its connections in sync ID order', async () => {
   const syncIds = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = Context.get(yield* Layer.build(serverProcess()), EventLog);
+      const log = Context.get(yield* Layer.build(serverProcess()), EventLog2.EventLog);
       return yield* liveSyncIds(log, writeMany(log));
-    }).pipe(Effect.scoped, Effect.provide(DatabaseTest())),
+    }).pipe(Effect.scoped, Effect.provide(Database.DatabaseTest())),
   );
   expect(syncIds).toEqual(inOrder);
 });
@@ -107,9 +110,9 @@ test('a commit wakes the connections of its own process, so it logs no lost wake
   const { result: syncIds, warnings } = await Effect.runPromise(
     withWarnings(
       Effect.gen(function* () {
-        const log = Context.get(yield* Layer.build(serverProcess()), EventLog);
+        const log = Context.get(yield* Layer.build(serverProcess()), EventLog2.EventLog);
         return yield* liveSyncIds(log, writeMany(log));
-      }).pipe(Effect.scoped, Effect.provide(DatabaseTest())),
+      }).pipe(Effect.scoped, Effect.provide(Database.DatabaseTest())),
     ),
   );
   expect(syncIds).toEqual(inOrder);

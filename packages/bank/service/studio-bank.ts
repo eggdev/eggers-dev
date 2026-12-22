@@ -1,9 +1,9 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { projectChecks, roleChecks } from '@repo/bank/contract/coach';
+import * as Coach from '@repo/bank/contract/coach';
 import type { CoachCheck } from '@repo/bank/contract/coach';
-import { readBank } from '@repo/bank/repo/bank';
-import { readSuggestions } from '@repo/bank/repo/suggestions';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as BankRepo from '@repo/bank/repo/bank';
+import * as SuggestionRepo from '@repo/bank/repo/suggestions';
+import type * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /**
@@ -11,13 +11,13 @@ import { Effect } from 'effect';
  * (such as the studio MCP endpoint), including private records, suggestions,
  * and coach warnings computed from the same checks the studio displays.
  */
-export function readStudioBank(db: DrizzleDatabase, organizationId: string) {
+export function readStudioBank(db: SyncDb.SqlDatabase, organizationId: string) {
   return Effect.all({
-    bank: readBank(db, organizationId),
-    suggestions: readSuggestions(db, organizationId),
+    bank: BankRepo.readBank(db, organizationId),
+    suggestions: SuggestionRepo.readSuggestions(db, organizationId),
   }).pipe(
     Effect.map(({ bank, suggestions }) => {
-      const factsByProject = new Map<string, Array<Fact>>();
+      const factsByProject = new Map<string, Fact[]>();
       for (const fact of bank.facts) {
         const list = factsByProject.get(fact.projectId);
         if (list) {
@@ -26,16 +26,16 @@ export function readStudioBank(db: DrizzleDatabase, organizationId: string) {
           factsByProject.set(fact.projectId, [fact]);
         }
       }
-      const roleWarnings: Record<string, ReadonlyArray<CoachCheck>> = {};
+      const roleWarnings: globalThis.Record<string, ReadonlyArray<CoachCheck>> = {};
       for (const role of bank.roles) {
-        const checks = roleChecks(role, bank.roles);
+        const checks = Coach.roleChecks(role, bank.roles);
         if (checks.length > 0) {
           roleWarnings[role.id] = checks;
         }
       }
-      const projectWarnings: Record<string, ReadonlyArray<CoachCheck>> = {};
+      const projectWarnings: globalThis.Record<string, ReadonlyArray<CoachCheck>> = {};
       for (const project of bank.projects) {
-        const checks = projectChecks(project, factsByProject.get(project.id) ?? []);
+        const checks = Coach.projectChecks(project, factsByProject.get(project.id) ?? []);
         if (checks.length > 0) {
           projectWarnings[project.id] = checks;
         }
@@ -51,10 +51,10 @@ export function readStudioBank(db: DrizzleDatabase, organizationId: string) {
 
 /** Coach warnings for one role against all roles in the bank. */
 export function roleCoachWarnings(role: Role, allRoles: ReadonlyArray<Role>) {
-  return roleChecks(role, allRoles);
+  return Coach.roleChecks(role, allRoles);
 }
 
 /** Coach warnings for one project against its facts. */
 export function projectCoachWarnings(project: Project, facts: ReadonlyArray<Fact>) {
-  return projectChecks(project, facts);
+  return Coach.projectChecks(project, facts);
 }

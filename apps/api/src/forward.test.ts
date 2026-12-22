@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import { forwarded, isPublicPath } from '@/forward';
+import * as Forward from '@/forward';
 
-const request = (headers: Record<string, string>) =>
+const request = (headers: globalThis.Record<string, string>) =>
   new Request('https://api.example.test/public/chat', { method: 'POST', headers });
 
 /** A request through the routes of the API Worker, which vouch for `CF-Connecting-IP`. */
-const routed = (headers: Record<string, string>) =>
-  forwarded(request(headers), request(headers).headers.get('cf-connecting-ip'));
+const routed = (headers: globalThis.Record<string, string>) =>
+  Forward.forwarded(request(headers), request(headers).headers.get('cf-connecting-ip'));
 
 test("the visitor key is Cloudflare's address of the visitor, never the client's own value", () => {
   const sent = routed({ 'cf-connecting-ip': '2001:db8:1:2::7', 'x-visitor-address': 'spoofed' });
@@ -29,12 +29,12 @@ test('the rest of the request passes as it came', () => {
 });
 
 test('the service binding reaches only the public routes', () => {
-  expect(isPublicPath('http://api/public/profile')).toBe(true);
-  expect(isPublicPath('http://api/public/chat')).toBe(true);
-  expect(isPublicPath('http://api/sync')).toBe(false);
-  expect(isPublicPath('http://api/studio/chat')).toBe(false);
-  expect(isPublicPath('http://api/health')).toBe(false);
-  expect(isPublicPath('http://api/publicity')).toBe(false);
-  expect(isPublicPath('http://api/public/../studio/chat')).toBe(false);
-  expect(isPublicPath('http://api/public%2F..%2Fstudio')).toBe(false);
+  expect(Forward.isPublicPath('http://api/public/profile')).toBe(true);
+  expect(Forward.isPublicPath('http://api/public/chat')).toBe(true);
+  expect(Forward.isPublicPath('http://api/sync')).toBe(false);
+  expect(Forward.isPublicPath('http://api/studio/chat')).toBe(false);
+  expect(Forward.isPublicPath('http://api/health')).toBe(false);
+  expect(Forward.isPublicPath('http://api/publicity')).toBe(false);
+  expect(Forward.isPublicPath('http://api/public/../studio/chat')).toBe(false);
+  expect(Forward.isPublicPath('http://api/public%2F..%2Fstudio')).toBe(false);
 });

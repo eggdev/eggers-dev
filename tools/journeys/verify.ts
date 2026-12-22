@@ -1,9 +1,9 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { nativeApps } from '@tools/apps';
-import { journeys } from '@tools/journeys/journeys';
-import { main } from '@tools/journeys/run';
+import * as Apps from '@tools/apps';
+import * as Journeys from '@tools/journeys/journeys';
+import * as Run from '@tools/journeys/run';
 
 /**
  * Runs the web journeys and prints one report of them: each journey, each device,
@@ -16,12 +16,12 @@ import { main } from '@tools/journeys/run';
  */
 
 /** The screen findings of one try: the layout problems as shown, and at the largest text size. */
-export type Screen = { asShown: Array<string>; largestText: Array<string> };
+export type Screen = { asShown: string[]; largestText: string[] };
 
 /** One try of a device run, as the measures file keeps it. */
 export type MeasuredTry = {
   retry: number;
-  outcomes?: Array<{ name: string }>;
+  outcomes?: { name: string }[];
   screen?: Screen | null;
   failure?: { kind: string; message: string } | null;
 };
@@ -30,11 +30,11 @@ export type MeasuredTry = {
 export type MeasuredRun = {
   device: string;
   result: 'passed' | 'failed';
-  attempts: Array<MeasuredTry>;
+  attempts: MeasuredTry[];
 };
 
 /** A journey and its device runs. A journey with no run has no measures file for this run. */
-export type MeasuredJourney = { journey: string; runs: Array<MeasuredRun> };
+export type MeasuredJourney = { journey: string; runs: MeasuredRun[] };
 
 /** The report text and the exit code: 1 when a journey failed, or when the runner exited with an error. */
 export type Report = { text: string; exitCode: number };
@@ -42,7 +42,7 @@ export type Report = { text: string; exitCode: number };
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
 /** The lines of one finding list, with its count in the label. */
-function findingLines(label: string, sentences: ReadonlyArray<string>): Array<string> {
+function findingLines(label: string, sentences: ReadonlyArray<string>): string[] {
   if (sentences.length === 0) {
     return [`    ${label}: none`];
   }
@@ -53,7 +53,7 @@ function findingLines(label: string, sentences: ReadonlyArray<string>): Array<st
 }
 
 /** The lines of one device run: its result, its outcomes and its screen findings, from the last try. */
-function runLines(run: MeasuredRun): Array<string> {
+function runLines(run: MeasuredRun): string[] {
   const last = run.attempts.at(-1);
   const failure = run.attempts.findLast((attempt) => attempt.failure)?.failure;
   let result: string = run.result;
@@ -100,7 +100,7 @@ export function reportOf(
   runnerCode: number,
   onDevice: ReadonlyArray<string> = [],
 ): Report {
-  const lines: Array<string> = [];
+  const lines: string[] = [];
   if (list.length === 0) {
     lines.push('No web journey ran.');
   }
@@ -127,7 +127,7 @@ export function reportOf(
   // A web pass says nothing about a device, so the report names what it did not run.
   for (const app of onDevice) {
     lines.push(
-      `Native: not run. This report holds the web runs only, and apps/${app} also runs on a device. Run \`mise exec -- bun run journey --native ios\` on a booted device.`,
+      `Native: not run. This report holds the web runs only, and apps/${app} also runs on a device. Run \`mise exec -- bun run journey --native ios\` on a device that you opened from the pool, with \`AGENT_DEVICE\` set.`,
     );
   }
   if (failed === 0 && findings === 0 && runnerCode === 0) {
@@ -157,22 +157,22 @@ export function measuredJourney(root: string, id: string, since: number): Measur
 /** Runs the journeys, then prints the report. Returns the exit code. */
 export async function verifyMain(root: string, ids: ReadonlyArray<string>): Promise<number> {
   const since = Date.now();
-  const web = journeys(root)
+  const web = Journeys.journeys(root)
     .filter((journey) => journey.platform === 'web')
     .map((journey) => journey.id);
   let runnerCode = 0;
   if (ids.length === 0) {
-    runnerCode = await main(root, '--all');
+    runnerCode = await Run.main(root, '--all');
   } else {
     for (const id of ids) {
-      runnerCode = Math.max(runnerCode, await main(root, id));
+      runnerCode = Math.max(runnerCode, await Run.main(root, id));
     }
   }
   const selected = ids.length === 0 ? web : [...ids];
   const report = reportOf(
     selected.map((id) => measuredJourney(root, id, since)),
     runnerCode,
-    nativeApps(root),
+    Apps.nativeApps(root),
   );
   console.log(report.text);
   return report.exitCode;

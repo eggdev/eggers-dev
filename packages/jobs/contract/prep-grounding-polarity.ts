@@ -1,23 +1,7 @@
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import { normalizeClauseEnDashes } from '@repo/jobs/contract/prep-grounding-dir-lex';
-import {
-  genericEntityHeadRe,
-  isPrepQualifiedGenericHead,
-  normalizePrepCompounds,
-  prepCmpNegGuard,
-  prepCompoundStemRe,
-  prepExceedNegGuard,
-  splitPrepCausalSo,
-} from '@repo/jobs/contract/prep-grounding-heads';
-import {
-  isPrepAnaphoricReversal,
-  isPrepFrameClause,
-  isPrepPluralAnaphor,
-  isPrepPluralTargetClause,
-  isPrepTopicToken,
-  maskPrepCancelledNeg,
-  splitKeepingAdverbialYet,
-} from '@repo/jobs/contract/prep-grounding-paren';
+import * as PrepGroundingDirLex from '@repo/jobs/contract/prep-grounding-dir-lex';
+import * as PrepGroundingHeads from '@repo/jobs/contract/prep-grounding-heads';
+import * as PrepGroundingParen from '@repo/jobs/contract/prep-grounding-paren';
 
 /** Pure clause-scoped negation-polarity guards for interview prep and role-problem validation. */
 
@@ -28,13 +12,13 @@ const prepPronounStopRe =
 const phrasalGap = (stop: string) =>
   `(?:(?!(?:${stop}|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although)(?=\\s))[\\p{L}\\p{N}/&+#'’\\u2010\\u2011-]+\\s+){0,8}?`;
 const negationCueRe = new RegExp(
-  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${prepCmpNegGuard}|never${prepCmpNegGuard}|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|skip(?:s|ped|ping)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up)\s+(?:targeting|seeking|considering|joining|applying\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${phrasalGap('away')}away\s+from|mov(?:e|es|ed|ing)\s+(?:on\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\s+up\s+on|sw(?:ear(?:s|ing)?|ore|orn)\s+off|pass(?:es|ed|ing)?\s+${phrasalGap('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\s+${phrasalGap('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${phrasalGap('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${phrasalGap('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${phrasalGap('aside')}aside|(?:leav(?:e|es|ing)|left)\s+${phrasalGap('out')}out|steer(?:s|ed|ing)?\s+${phrasalGap('clear')}clear\s+of|opt(?:s|ed|ing)?\s+${phrasalGap('out')}out\s+of|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${prepExceedNegGuard}|(?:isn|aren|wasn|weren)['’]t${prepCmpNegGuard})\b`,
+  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${PrepGroundingHeads.prepCmpNegGuard}|never${PrepGroundingHeads.prepCmpNegGuard}|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|skip(?:s|ped|ping)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up)\s+(?:targeting|seeking|considering|joining|applying\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${phrasalGap('away')}away\s+from|mov(?:e|es|ed|ing)\s+(?:on\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\s+up\s+on|sw(?:ear(?:s|ing)?|ore|orn)\s+off|pass(?:es|ed|ing)?\s+${phrasalGap('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\s+${phrasalGap('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${phrasalGap('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${phrasalGap('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${phrasalGap('aside')}aside|(?:leav(?:e|es|ing)|left)\s+${phrasalGap('out')}out|steer(?:s|ed|ing)?\s+${phrasalGap('clear')}clear\s+of|opt(?:s|ed|ing)?\s+${phrasalGap('out')}out\s+of|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${PrepGroundingHeads.prepExceedNegGuard}|(?:isn|aren|wasn|weren)['’]t${PrepGroundingHeads.prepCmpNegGuard})\b`,
   'iu',
 );
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 
 export const trailingCopulaNegRe = new RegExp(
-  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|shall|should|must|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${prepCmpNegGuard}|never${prepCmpNegGuard}|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${prepCmpNegGuard}|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${prepExceedNegGuard})\b`,
+  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|shall|should|must|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${PrepGroundingHeads.prepCmpNegGuard}|never${PrepGroundingHeads.prepCmpNegGuard}|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${PrepGroundingHeads.prepCmpNegGuard}|(?:(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn)['’]t|cannot)${PrepGroundingHeads.prepExceedNegGuard})\b`,
   'giu',
 );
 
@@ -115,7 +99,7 @@ export function createClauseNegMatcher(
   if (trailStarts.length === 0) {
     return (start, end) => checkLead(start) || checkImm(end);
   }
-  const runs: Array<Span> = [...seg.matchAll(/\S+/gu)].map((m) => [m.index, m.index + m[0].length]);
+  const runs: Span[] = [...seg.matchAll(/\S+/gu)].map((m) => [m.index, m.index + m[0].length]);
   const tail: NegTailState | undefined = spec.posVerbGlobalRe
     ? {
         conjEnds: [...seg.matchAll(andOrGlobalRe)].map((m) => m.index + m[0].length),
@@ -160,7 +144,7 @@ const stemPrepPolarityToken = (token: string, tokenize: (t: string) => ReadonlyA
     const parts: ReadonlyArray<string> = [];
     return single ? { main: single, parts } : undefined;
   }
-  const parts: Array<string> = [];
+  const parts: string[] = [];
   const main = token
     .split(prepHyphenRe)
     .map((part) => {
@@ -173,7 +157,7 @@ const stemPrepPolarityToken = (token: string, tokenize: (t: string) => ReadonlyA
     .join('-');
   return parts.length === 0
     ? undefined
-    : { main, parts: prepCompoundStemRe.test(main) ? [] : parts };
+    : { main, parts: PrepGroundingHeads.prepCompoundStemRe.test(main) ? [] : parts };
 };
 
 const prepActionPartObjRe =
@@ -195,14 +179,14 @@ const isPrepUnnegatedActionPartObj = (seg: string, index: number): boolean => {
   return (
     prepCoordPosVpBeforePartRe.test(before) &&
     !prepDirectNegBeforePartRe.test(before) &&
-    !(prev !== '' && genericEntityHeadRe.test(prev))
+    !(prev !== '' && PrepGroundingHeads.genericEntityHeadRe.test(prev))
   );
 };
 type PrepPairState = { pns: string; pne: number; pps: string; ppe: number };
 function recordPairAdjacency(
   seg: string,
   st: PrepPairState,
-  sets: { positive: Set<string>; negated: Set<string>; clausePos: Array<string> },
+  sets: { positive: Set<string>; negated: Set<string>; clausePos: string[] },
   item: {
     idx: number;
     end: number;
@@ -243,12 +227,15 @@ function recordPrepClauseTokens(
   positive: Set<string>,
   negated: Set<string>,
   expandCompounds: boolean,
-): { readonly clausePos: Array<string>; readonly hasNegTopic: boolean } {
-  const clausePos: Array<string> = [];
+): { readonly clausePos: string[]; readonly hasNegTopic: boolean } {
+  const clausePos: string[] = [];
   let hasNegTopic = false;
   const negCache: { fn?: (start: number, end: number) => boolean } = {};
   const checkNeg = (start: number, end: number) =>
-    (negCache.fn ??= createClauseNegMatcher(maskPrepCancelledNeg(seg), spec))(start, end);
+    (negCache.fn ??= createClauseNegMatcher(PrepGroundingParen.maskPrepCancelledNeg(seg), spec))(
+      start,
+      end,
+    );
   const st: PrepPairState = { pns: '', pne: -1, pps: '', ppe: -1 };
   const sets = { positive, negated, clausePos };
   const apply = (s: string, neg: boolean, keep: boolean): void => {
@@ -269,9 +256,13 @@ function recordPrepClauseTokens(
     }
     const { main, parts } = stemmed;
     const keep =
-      genericEntityHeadRe.test(token) &&
-      isPrepQualifiedGenericHead(seg, match.index, end, isPrepTopicToken, (tok) =>
-        negationWordRe.test(tok),
+      PrepGroundingHeads.genericEntityHeadRe.test(token) &&
+      PrepGroundingHeads.isPrepQualifiedGenericHead(
+        seg,
+        match.index,
+        end,
+        PrepGroundingParen.isPrepTopicToken,
+        (tok) => negationWordRe.test(tok),
       );
     const neg = checkNeg(match.index, end);
     if (neg && isPrepUnnegatedActionPartObj(seg, match.index)) {
@@ -279,8 +270,8 @@ function recordPrepClauseTokens(
       continue;
     }
     const topicHit =
-      isPrepTopicToken(token) ||
-      (parts.length > 0 && token.split(prepHyphenRe).some(isPrepTopicToken));
+      PrepGroundingParen.isPrepTopicToken(token) ||
+      (parts.length > 0 && token.split(prepHyphenRe).some(PrepGroundingParen.isPrepTopicToken));
     const stems = expandCompounds && parts.length > 0 ? [main, ...parts] : [main];
     for (const s of stems) {
       apply(s, neg, keep);
@@ -316,20 +307,24 @@ function polarityStemsOf(
     subordRe: subordinatorRe,
     maxWords: 8,
   };
-  let lastPositiveStems: Array<string> = [];
+  let lastPositiveStems: string[] = [];
   let lastPositivePlural = false;
-  let lastPluralPositiveStems: Array<string> = [];
+  let lastPluralPositiveStems: string[] = [];
   for (const text of texts) {
-    for (const seg of splitKeepingAdverbialYet(
-      normalizePrepCompounds(normalizeClauseEnDashes(text).toLowerCase()),
+    for (const seg of PrepGroundingParen.splitKeepingAdverbialYet(
+      PrepGroundingHeads.normalizePrepCompounds(
+        PrepGroundingDirLex.normalizeClauseEnDashes(text).toLowerCase(),
+      ),
       metricNegationSplitRe,
-    ).flatMap(splitPrepCausalSo)) {
+    ).flatMap(PrepGroundingHeads.splitPrepCausalSo)) {
       if (seg.trim() === '') {
         continue;
       }
-      if (isPrepAnaphoricReversal(seg)) {
+      if (PrepGroundingParen.isPrepAnaphoricReversal(seg)) {
         const usePlural =
-          isPrepPluralAnaphor(seg) && !lastPositivePlural && lastPluralPositiveStems.length > 0;
+          PrepGroundingParen.isPrepPluralAnaphor(seg) &&
+          !lastPositivePlural &&
+          lastPluralPositiveStems.length > 0;
         const target = usePlural ? lastPluralPositiveStems : lastPositiveStems;
         for (const stemmed of target) {
           negated.add(stemmed);
@@ -338,7 +333,9 @@ function polarityStemsOf(
         lastPositiveStems = [];
         lastPositivePlural = false;
         lastPluralPositiveStems =
-          usePlural || isPrepPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
+          usePlural || PrepGroundingParen.isPrepPluralTargetClause(seg)
+            ? []
+            : lastPluralPositiveStems;
         continue;
       }
       const { clausePos, hasNegTopic } = recordPrepClauseTokens(
@@ -349,15 +346,17 @@ function polarityStemsOf(
         negated,
         expandCompounds,
       );
-      const frameOnly = isPrepFrameClause(seg);
+      const frameOnly = PrepGroundingParen.isPrepFrameClause(seg);
       if (clausePos.length > 0 && !frameOnly) {
         lastPositiveStems = clausePos;
-        lastPositivePlural = isPrepPluralTargetClause(seg);
+        lastPositivePlural = PrepGroundingParen.isPrepPluralTargetClause(seg);
         lastPluralPositiveStems = lastPositivePlural ? clausePos : lastPluralPositiveStems;
       } else if (hasNegTopic && !frameOnly) {
         lastPositiveStems = [];
         lastPositivePlural = false;
-        lastPluralPositiveStems = isPrepPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
+        lastPluralPositiveStems = PrepGroundingParen.isPrepPluralTargetClause(seg)
+          ? []
+          : lastPluralPositiveStems;
       }
     }
   }
@@ -371,7 +370,7 @@ const hasConflictingPrepCompound = (
 ): boolean => {
   const allSrc = [...srcPos, ...srcNeg];
   return [...cand].some((tok) => {
-    if (!prepCompoundStemRe.test(tok) || srcPos.has(tok) || srcNeg.has(tok)) {
+    if (!PrepGroundingHeads.prepCompoundStemRe.test(tok) || srcPos.has(tok) || srcNeg.has(tok)) {
       return false;
     }
     const base = tok.slice(tok.lastIndexOf('-') + 1);

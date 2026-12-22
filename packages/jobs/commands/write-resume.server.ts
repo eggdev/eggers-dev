@@ -1,31 +1,31 @@
-import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
-import { generalResumeId, writeResume } from '@repo/jobs/contract/resume';
-import { queueResume } from '@repo/jobs/jobs/write-resume';
-import { findFit } from '@repo/jobs/repo/fits';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Effect } from 'effect';
 
-export const writeResumeServer = serverChange(writeResume, {
+export const writeResumeServer = Publication.serverChange(Resume.writeResume, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      if (input.id !== generalResumeId) {
-        const job = yield* findJob(db, actor.organizationId, input.id);
+      if (input.id !== Resume.generalResumeId) {
+        const job = yield* Jobs.findJob(db, actor.organizationId, input.id);
         if (!job) {
           return yield* refuse('not-found', 'This job is not in your list.');
         }
-        const fit = yield* findFit(db, actor.organizationId, input.id);
+        const fit = yield* Fits.findFit(db, actor.organizationId, input.id);
         if (fit?.state !== 'rated') {
           return yield* refuse('invalid-value', 'Rate this job before writing a resume.');
         }
-        if (hasJobAlerts(job, fit) && input.allowFlagged !== true) {
+        if (PromptGuard.hasJobAlerts(job, fit) && input.allowFlagged !== true) {
           return yield* refuse(
             'invalid-value',
             'This listing has a prompt-injection alert. Review it first or choose “Write resume around it”.',
           );
         }
       }
-      return yield* queueResume(
+      return yield* WriteResume.queueResume(
         db,
         actor.organizationId,
         input.id,

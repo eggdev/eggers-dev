@@ -1,39 +1,31 @@
 import { describe, expect, test } from 'bun:test';
 
-import { catalog } from '@repo/bank/contract/catalog';
-import { bankLimits } from '@repo/bank/contract/limits';
-import {
-  catalogEntryOf,
-  catalogMatches,
-  checkedNames,
-  findTechnologies,
-  passageAround,
-  technologyKeyOf,
-  technologyOf,
-} from '@repo/bank/contract/technologies';
+import * as Catalog from '@repo/bank/contract/catalog';
+import * as Limits from '@repo/bank/contract/limits';
+import * as Technologies from '@repo/bank/contract/technologies';
 
 const keysIn = (...texts: ReadonlyArray<string>) =>
-  findTechnologies(texts).map((match) => match.key);
+  Technologies.findTechnologies(texts).map((match) => match.key);
 
 describe('the catalog', () => {
   test('holds about 150 technologies or more, each key once, each with a kind', () => {
-    expect(catalog.length).toBeGreaterThanOrEqual(150);
-    expect(new Set(catalog.map((entry) => entry.key)).size).toBe(catalog.length);
-    for (const entry of catalog) {
-      expect(technologyKeyOf(entry.name)).not.toBe('');
-      expect(entry.name.length).toBeLessThanOrEqual(bankLimits.technology);
+    expect(Catalog.catalog.length).toBeGreaterThanOrEqual(150);
+    expect(new Set(Catalog.catalog.map((entry) => entry.key)).size).toBe(Catalog.catalog.length);
+    for (const entry of Catalog.catalog) {
+      expect(Technologies.technologyKeyOf(entry.name)).not.toBe('');
+      expect(entry.name.length).toBeLessThanOrEqual(Limits.bankLimits.technology);
     }
   });
 
   test('no name or alias of one entry names another entry', () => {
-    for (const entry of catalog) {
+    for (const entry of Catalog.catalog) {
       const names = [
         ...(entry.nameMatch === 'none' ? [] : [entry.name]),
         ...entry.aliases,
         ...entry.related,
       ];
       for (const name of names) {
-        expect({ name, key: catalogEntryOf(name.replace(/^=/u, ''))?.key }).toEqual({
+        expect({ name, key: Technologies.catalogEntryOf(name.replace(/^=/u, ''))?.key }).toEqual({
           name,
           key: entry.key,
         });
@@ -44,46 +36,50 @@ describe('the catalog', () => {
 
 describe('the key of a name', () => {
   test('joins the ways to write one name', () => {
-    expect(technologyKeyOf('Next.js')).toBe('nextjs');
-    expect(technologyKeyOf(' next JS ')).toBe('nextjs');
-    expect(technologyKeyOf('C++')).toBe('cpp');
-    expect(technologyKeyOf('C#')).toBe('csharp');
-    expect(technologyKeyOf('.NET')).toBe('dotnet');
-    expect(technologyKeyOf('—')).toBe('');
+    expect(Technologies.technologyKeyOf('Next.js')).toBe('nextjs');
+    expect(Technologies.technologyKeyOf(' next JS ')).toBe('nextjs');
+    expect(Technologies.technologyKeyOf('C++')).toBe('cpp');
+    expect(Technologies.technologyKeyOf('C#')).toBe('csharp');
+    expect(Technologies.technologyKeyOf('.NET')).toBe('dotnet');
+    expect(Technologies.technologyKeyOf('—')).toBe('');
   });
 
   test('a typed name takes its catalog entry, by name or alias, in any case', () => {
-    expect(technologyOf('postgres')).toEqual({
+    expect(Technologies.technologyOf('postgres')).toEqual({
       key: 'postgresql',
       name: 'PostgreSQL',
       kind: 'database',
     });
-    expect(technologyOf('NEXTJS')).toEqual({ key: 'nextjs', name: 'Next.js', kind: 'framework' });
-    expect(technologyOf('ts')?.name).toBe('TypeScript');
-    expect(technologyOf('go')?.name).toBe('Go');
+    expect(Technologies.technologyOf('NEXTJS')).toEqual({
+      key: 'nextjs',
+      name: 'Next.js',
+      kind: 'framework',
+    });
+    expect(Technologies.technologyOf('ts')?.name).toBe('TypeScript');
+    expect(Technologies.technologyOf('go')?.name).toBe('Go');
   });
 
   test('a name the catalog lacks keeps its spelling, with its own key', () => {
-    expect(technologyOf('  Temporal   Cloud ')).toEqual({
+    expect(Technologies.technologyOf('  Temporal   Cloud ')).toEqual({
       key: 'temporalcloud',
       name: 'Temporal Cloud',
       kind: null,
     });
-    expect(technologyOf('!!')).toBeUndefined();
+    expect(Technologies.technologyOf('!!')).toBeUndefined();
   });
 
   test('the catalog offers names that start with what the owner types, without those taken', () => {
-    expect(catalogMatches('nex').map((entry) => entry.name)).toEqual(['Next.js']);
-    expect(catalogMatches('postg')[0]?.name).toBe('PostgreSQL');
+    expect(Technologies.catalogMatches('nex').map((entry) => entry.name)).toEqual(['Next.js']);
+    expect(Technologies.catalogMatches('postg')[0]?.name).toBe('PostgreSQL');
     expect(
-      catalogMatches('react')
+      Technologies.catalogMatches('react')
         .map((entry) => entry.name)
         .slice(0, 2),
     ).toEqual(['React', 'React Native']);
-    expect(catalogMatches('react', new Set(['react'])).map((entry) => entry.key)).not.toContain(
-      'react',
-    );
-    expect(catalogMatches('   ')).toEqual([]);
+    expect(
+      Technologies.catalogMatches('react', new Set(['react'])).map((entry) => entry.key),
+    ).not.toContain('react');
+    expect(Technologies.catalogMatches('   ')).toEqual([]);
   });
 });
 
@@ -133,7 +129,7 @@ describe('the matcher', () => {
   });
 
   test('an alias counts for its technology, once, in the order of first mention', () => {
-    const found = findTechnologies([
+    const found = Technologies.findTechnologies([
       'Payments queue',
       'Moved the ledger from Postgres to DynamoDB.',
       'The PostgreSQL replica stayed for reports.',
@@ -149,8 +145,8 @@ describe('the matcher', () => {
     expect(keysIn('You will build MCP servers for our agents.')).toEqual(['mcp']);
     expect(keysIn('Experience with the Model Context Protocol.')).toEqual(['mcp']);
     expect(keysIn('Paid 3 mcp a week.')).toEqual([]);
-    expect(technologyOf('mcp')).toEqual({ key: 'mcp', name: 'MCP', kind: 'tool' });
-    expect(technologyOf('Model Context Protocol')?.key).toBe('mcp');
+    expect(Technologies.technologyOf('mcp')).toEqual({ key: 'mcp', name: 'MCP', kind: 'tool' });
+    expect(Technologies.technologyOf('Model Context Protocol')?.key).toBe('mcp');
   });
 
   test('finds the AI, agent and retrieval technologies that postings name', () => {
@@ -187,19 +183,23 @@ describe('the matcher', () => {
   });
 
   test('the evidence is the sentence of the match, from one text only', () => {
-    const [match] = findTechnologies([
+    const [match] = Technologies.findTechnologies([
       'We shipped weekly. The admin moved to React in a month! Then it grew.',
     ]);
     expect(match?.evidence).toBe('The admin moved to React in a month!');
-    expect(findTechnologies(['Built with Next.js', 'and more'])[0]?.evidence).toBe(
+    expect(Technologies.findTechnologies(['Built with Next.js', 'and more'])[0]?.evidence).toBe(
       'Built with Next.js',
     );
   });
 
   test('a long sentence is cut around the match, within the limit', () => {
     const text = `${'word '.repeat(120)}then Terraform ran ${'again '.repeat(120)}`;
-    const passage = passageAround(text, text.indexOf('Terraform'), text.indexOf('Terraform') + 9);
-    expect(passage.length).toBeLessThanOrEqual(bankLimits.evidence);
+    const passage = Technologies.passageAround(
+      text,
+      text.indexOf('Terraform'),
+      text.indexOf('Terraform') + 9,
+    );
+    expect(passage.length).toBeLessThanOrEqual(Limits.bankLimits.evidence);
     expect(passage).toContain('Terraform');
     expect(passage.startsWith('…')).toBe(true);
     expect(passage.endsWith('…')).toBe(true);
@@ -210,7 +210,7 @@ describe('the check of model names', () => {
   const texts = ['Ingest pipeline', 'Moved jobs onto temporal.io workflows with Postgres.'];
 
   test('keeps a catalog name whose name or alias stands in the text, with its passage', () => {
-    expect(checkedNames(['PostgreSQL'], texts)).toEqual([
+    expect(Technologies.checkedNames(['PostgreSQL'], texts)).toEqual([
       {
         key: 'postgresql',
         name: 'PostgreSQL',
@@ -221,7 +221,7 @@ describe('the check of model names', () => {
   });
 
   test('keeps a name the catalog lacks only as the text writes it', () => {
-    expect(checkedNames(['Temporal.io'], texts)).toEqual([
+    expect(Technologies.checkedNames(['Temporal.io'], texts)).toEqual([
       {
         key: 'temporalio',
         name: 'temporal.io',
@@ -232,23 +232,29 @@ describe('the check of model names', () => {
   });
 
   test('drops each name that the text does not hold, so nothing is invented', () => {
-    expect(checkedNames(['Kafka', 'Kubernetes', 'Temporal Cloud', 'X', ''], texts)).toEqual([]);
+    expect(
+      Technologies.checkedNames(['Kafka', 'Kubernetes', 'Temporal Cloud', 'X', ''], texts),
+    ).toEqual([]);
   });
 
   test('an exact alias keeps its case, and a name of no entry match stays out', () => {
-    expect(checkedNames(['Go'], ['We had to go fast.'])).toEqual([]);
-    expect(checkedNames(['Go'], ['A Go program.'])[0]?.key).toBe('go');
-    expect(checkedNames(['R'], ['We used R for the charts.'])).toEqual([]);
+    expect(Technologies.checkedNames(['Go'], ['We had to go fast.'])).toEqual([]);
+    expect(Technologies.checkedNames(['Go'], ['A Go program.'])[0]?.key).toBe('go');
+    expect(Technologies.checkedNames(['R'], ['We used R for the charts.'])).toEqual([]);
   });
 
   test('keeps each key once', () => {
-    expect(checkedNames(['Postgres', 'PostgreSQL', 'postgres'], texts)).toHaveLength(1);
+    expect(Technologies.checkedNames(['Postgres', 'PostgreSQL', 'postgres'], texts)).toHaveLength(
+      1,
+    );
   });
 
   test('matches Effect only in software-engineering context or explicit Effect-TS wording', () => {
-    expect(checkedNames(['Effect'], ['Minimized side effect risk in production.'])).toEqual([]);
-    expect(checkedNames(['Effect'], ['Built Effect APIs and Effect-TS services.'])[0]?.key).toBe(
-      'effect',
-    );
+    expect(
+      Technologies.checkedNames(['Effect'], ['Minimized side effect risk in production.']),
+    ).toEqual([]);
+    expect(
+      Technologies.checkedNames(['Effect'], ['Built Effect APIs and Effect-TS services.'])[0]?.key,
+    ).toBe('effect');
   });
 });

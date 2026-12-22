@@ -1,28 +1,30 @@
-import { addContact, contactProblem, isTimeOrEmpty } from '@repo/jobs/contract/applications';
-import { contactChange, saveContact } from '@repo/jobs/repo/contacts';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Contacts from '@repo/jobs/repo/contacts';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 /**
  * Adds a contact to a job. It refuses a contact with no name, an email or a
  * profile link that is not one, and a job that is not in the list.
  */
-export const addContactServer = serverChange(addContact, {
+export const addContactServer = Publication.serverChange(Applications.addContact, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      if (!(yield* findJob(db, organizationId, input.jobId))) {
+      if (!(yield* Jobs.findJob(db, organizationId, input.jobId))) {
         return yield* refuse('not-found', 'This job is not in your list.');
       }
       const problem =
-        contactProblem(input) ??
-        (isTimeOrEmpty(input.lastContactedAt) ? undefined : 'Type a date such as 2026-12-08.');
+        Applications.contactProblem(input) ??
+        (Applications.isTimeOrEmpty(input.lastContactedAt)
+          ? undefined
+          : 'Type a date such as 2026-12-08.');
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const row = yield* saveContact(db, {
+      const row = yield* Contacts.saveContact(db, {
         id: input.id,
         organizationId,
         jobId: input.jobId,
@@ -35,6 +37,6 @@ export const addContactServer = serverChange(addContact, {
         createdAt: now,
         updatedAt: now,
       });
-      return [contactChange(row)];
+      return [Contacts.contactChange(row)];
     }),
 });

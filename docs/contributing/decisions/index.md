@@ -58,6 +58,7 @@ A record amended more than once lists each amending record:
 - [0013](./0013-raise-the-job-search-baseline.md): the job-search baseline rises: a resume line may reword its facts and is checked against them, the owner's writing may get suggestions, and discovery grows past the watched companies.
 - [0014](./0014-deepseek-on-workers-ai.md): no model key by default. DeepSeek V4.1 Flash answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
 - [0015](./0015-laya-container-triage.md): self-hosted offline `Laya` Cloudflare Container (`multilingual` mmBERT-base) gates external job scraping with `jobs_screened` and quick fits, escalating only `'Apply'` or `Saved` jobs to DeepSeek V4.1 Flash.
+- [0016](./0016-effect-ui-and-scalable-sync-rebuild.md): no React, One, Expo, Drizzle, `idb`, or `op-sqlite`. Effect UI (`apps/web`), pure `effect/sql`, paginated `/studio/query/*` routes with `StudioPulse` invalidation, and shift-left Clutch verification replace the legacy stack while keeping all 28 tables and Wrangler DO identity intact.
 
 ## Historical
 

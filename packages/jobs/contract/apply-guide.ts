@@ -1,11 +1,11 @@
-import { emailProblem } from '@repo/jobs/contract/applications';
-import { isWebAddress } from '@repo/jobs/contract/boards';
-import { companyKeyOf } from '@repo/jobs/contract/company-rules';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, text } from '@repo/sync/contract/fields';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as CompanyRules from '@repo/jobs/contract/company-rules';
+import { jobsServerGroup } from '@repo/jobs/contract/server-group';
+import * as Command from '@repo/sync/contract/command';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as RecordModule from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /**
@@ -31,7 +31,7 @@ export const applyArtifacts = [
 ] as const;
 export type ApplyArtifact = (typeof applyArtifacts)[number];
 
-export const applyArtifactLabels: Record<ApplyArtifact, string> = {
+export const applyArtifactLabels: globalThis.Record<ApplyArtifact, string> = {
   resume: 'Resume / CV',
   'cover-letter': 'Cover letter',
   portfolio: 'Portfolio',
@@ -51,24 +51,24 @@ export const applyGuideLimits = {
   problem: 120,
 } as const;
 
-export const companyApplyGuideRecord = record('CompanyApplyGuide', {
+export const companyApplyGuideRecord = RecordModule.record('CompanyApplyGuide', {
   fields: {
     /** Normalized company key (`companyKeyOf(company)`). */
     id: 'string',
-    company: text({ max: applyGuideLimits.company }),
-    careersUrl: text({ max: applyGuideLimits.url }),
-    channel: oneOf(...applyChannels),
-    email: text({ max: applyGuideLimits.email }),
-    subjectHint: text({ max: applyGuideLimits.subjectHint }),
-    externalUrl: text({ max: applyGuideLimits.url }),
-    artifacts: list(oneOf(...applyArtifacts)),
-    snippet: text({ max: applyGuideLimits.snippet }),
+    company: Fields.text({ max: applyGuideLimits.company }),
+    careersUrl: Fields.text({ max: applyGuideLimits.url }),
+    channel: Fields.oneOf(...applyChannels),
+    email: Fields.text({ max: applyGuideLimits.email }),
+    subjectHint: Fields.text({ max: applyGuideLimits.subjectHint }),
+    externalUrl: Fields.text({ max: applyGuideLimits.url }),
+    artifacts: Fields.list(Fields.oneOf(...applyArtifacts)),
+    snippet: Fields.text({ max: applyGuideLimits.snippet }),
     overridesAts: 'boolean',
     lastCheckedAt: 'string',
-    lastProblem: text({ max: applyGuideLimits.problem }),
+    lastProblem: Fields.text({ max: applyGuideLimits.problem }),
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 export type CompanyApplyGuide = RowOf<typeof companyApplyGuideRecord>;
 
@@ -88,12 +88,12 @@ export type ApplyGuide = {
   readonly lastProblem: string;
 };
 
-export const checkCompanyApply = command('jobs/check-company-apply', {
+export const checkCompanyApply = Command.command('jobs/check-company-apply', {
   input: {
-    company: text({ max: applyGuideLimits.company }),
-    careersUrl: optional(text({ max: applyGuideLimits.url })),
-    jobUrl: optional(text({ max: applyGuideLimits.url })),
-    force: optional('boolean'),
+    company: Fields.text({ max: applyGuideLimits.company }),
+    careersUrl: Fields.optional(Fields.text({ max: applyGuideLimits.url })),
+    jobUrl: Fields.optional(Fields.text({ max: applyGuideLimits.url })),
+    force: Fields.optional('boolean'),
     at: 'now',
   },
   waits: 'server',
@@ -103,10 +103,10 @@ export const checkCompanyApply = command('jobs/check-company-apply', {
 
 export const checkApplyGuideJob = job('jobs/check-apply-guide', {
   payload: {
-    company: text({ max: applyGuideLimits.company }),
-    careersUrl: optional(text({ max: applyGuideLimits.url })),
-    jobUrl: optional(text({ max: applyGuideLimits.url })),
-    force: optional('boolean'),
+    company: Fields.text({ max: applyGuideLimits.company }),
+    careersUrl: Fields.optional(Fields.text({ max: applyGuideLimits.url })),
+    jobUrl: Fields.optional(Fields.text({ max: applyGuideLimits.url })),
+    force: Fields.optional('boolean'),
   },
 });
 
@@ -156,7 +156,9 @@ export function clipGuideText(raw: string, max: number): string {
 
 export function isExternalApplyFormUrl(url: string): boolean {
   const clean = url.trim();
-  return clean.length <= applyGuideLimits.url && isWebAddress(clean) && formHostRe.test(clean);
+  return (
+    clean.length <= applyGuideLimits.url && Boards.isWebAddress(clean) && formHostRe.test(clean)
+  );
 }
 
 /** Extracts required application artifacts mentioned in an apply section or instruction text. */
@@ -199,7 +201,7 @@ export function extractEmailInstruction(
   let email = '';
   for (const match of raw.matchAll(mailtoRe)) {
     const candidate = (match[1] ?? '').trim().toLowerCase();
-    if (emailProblem(candidate) === undefined) {
+    if (Applications.emailProblem(candidate) === undefined) {
       if (!email) {
         email = candidate;
       }
@@ -213,7 +215,7 @@ export function extractEmailInstruction(
     const scope = snippet || raw;
     for (const match of scope.matchAll(recruitingEmailRe)) {
       const candidate = (match[1] ?? '').trim().toLowerCase();
-      if (emailProblem(candidate) !== undefined) {
+      if (Applications.emailProblem(candidate) !== undefined) {
         continue;
       }
       const local = candidate.split('@')[0] ?? '';
@@ -265,7 +267,7 @@ export function extractApplyGuideFromText(
     externalUrl,
     artifacts: extractArtifacts(artifactScope),
     snippet,
-    sourceUrl: isWebAddress(sourceUrl) ? sourceUrl.slice(0, applyGuideLimits.url) : '',
+    sourceUrl: Boards.isWebAddress(sourceUrl) ? sourceUrl.slice(0, applyGuideLimits.url) : '',
     source,
     overridesAts: channel !== 'ats',
   };
@@ -294,7 +296,7 @@ export function effectiveApplyGuide(
   postingUrl: string,
   cached: CompanyApplyGuide | null | undefined,
 ): ApplyGuide {
-  const companyKey = companyKeyOf(company);
+  const companyKey = CompanyRules.companyKeyOf(company);
   const postingGuide = extractApplyGuideFromText(postingText, postingUrl, 'posting');
   if (!cached || !hasGuideData(cached)) {
     return {
@@ -327,7 +329,11 @@ export function buildMailtoHref(
   guide: Pick<ApplyGuide, 'channel' | 'email'>,
   jobTitle: string,
 ): string | undefined {
-  if (guide.channel !== 'email' || !guide.email || emailProblem(guide.email) !== undefined) {
+  if (
+    guide.channel !== 'email' ||
+    !guide.email ||
+    Applications.emailProblem(guide.email) !== undefined
+  ) {
     return undefined;
   }
   const subject = jobTitle.trim();

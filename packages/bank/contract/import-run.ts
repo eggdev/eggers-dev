@@ -1,5 +1,5 @@
 import type { ImportPreview, Ticks } from '@repo/bank/contract/import-plan';
-import { importSteps } from '@repo/bank/contract/import-steps';
+import * as ImportSteps from '@repo/bank/contract/import-steps';
 import type { ImportKind, ImportStep } from '@repo/bank/contract/import-steps';
 
 /*
@@ -11,7 +11,7 @@ import type { ImportKind, ImportStep } from '@repo/bank/contract/import-steps';
  * adds nothing twice.
  */
 
-/** An input with its ID left open, so the object pool makes it. */
+/** An input with its ID left open, so the writer makes it. */
 type OpenId<I> = Omit<I, 'id'> & { readonly id?: string };
 
 /** The input of a step's command. */
@@ -45,33 +45,36 @@ export type ImportRun = {
   readonly failed: ReadonlySet<string>;
   /** The plan that gave the steps, so a retry can give them a new base. */
   readonly plan: ImportPlan;
-  /** The ID that the object pool made for the first record, or undefined when it refused the first add. */
+  /** The first record’s ID, or undefined when the pool refused the first add. */
   readonly base: string | undefined;
 };
 
-/** Runs the command of one step. `open` leaves its ID to the object pool. */
+/** Leaves the first record's ID for the writer to make. */
+function inputWithId<I extends { readonly id: string }>(
+  { id, ...input }: I,
+  open: boolean,
+): OpenId<I> {
+  return open ? input : { ...input, id };
+}
+
+/** Runs the command of one step. `open` leaves its ID to the writer. */
 function runStep(step: ImportStep, write: ImportWriters, open = false): Ran {
-  const id = open ? undefined : step.id;
-  switch (step.kind) {
-    case 'role': {
-      return write.role({ ...step.input, id });
-    }
-    case 'project': {
-      return write.project({ ...step.input, id });
-    }
-    case 'fact': {
-      return write.fact({ ...step.input, id });
-    }
-    case 'technology': {
-      return write.technology(step.input);
-    }
-    case 'education': {
-      return write.education({ ...step.input, id });
-    }
-    case 'certification': {
-      return write.certification({ ...step.input, id });
-    }
+  if (step.kind === 'role') {
+    return write.role(inputWithId(step.input, open));
   }
+  if (step.kind === 'project') {
+    return write.project(inputWithId(step.input, open));
+  }
+  if (step.kind === 'fact') {
+    return write.fact(inputWithId(step.input, open));
+  }
+  if (step.kind === 'technology') {
+    return write.technology(step.input);
+  }
+  if (step.kind === 'education') {
+    return write.education(inputWithId(step.input, open));
+  }
+  return write.certification(inputWithId(step.input, open));
 }
 
 /** The ID in what a command gave, or undefined when it refused. */
@@ -100,7 +103,7 @@ function runSteps(
   steps: ReadonlyArray<ImportStep>,
   write: ImportWriters,
   heldOf: HeldOf | undefined,
-  sent: Map<string, Array<string>>,
+  sent: Map<string, string[]>,
   failed: Set<string>,
   from = 0,
 ): void {
@@ -119,8 +122,8 @@ function runSteps(
 }
 
 /**
- * Starts a run of a plan. The first add goes without an ID, so the object
- * pool makes it, and each later ID derives from it (see `importSteps`). When
+ * Starts a run of a plan. The first add goes without an ID, so the
+ * writer makes it, and each later ID derives from it (see `importSteps`). When
  * the pool refuses the first add, nothing else runs, and the run has no
  * base: its steps hold no ID that a retry may send.
  */
@@ -132,7 +135,7 @@ function startRun(plan: ImportPlan, write: ImportWriters): ImportRun {
   const ran = runStep(first, write, true);
   const base = addedId(ran.input);
   const steps = plan(base ?? '');
-  const sent = new Map<string, Array<string>>([[first.key, [ran.transactionId]]]);
+  const sent = new Map<string, string[]>([[first.key, [ran.transactionId]]]);
   if (base === undefined) {
     return { steps, sent, failed: new Set(steps.map((step) => step.key)), plan, base };
   }
@@ -143,7 +146,7 @@ function startRun(plan: ImportPlan, write: ImportWriters): ImportRun {
 
 /** Runs an Add of the ticked items of a preview. */
 export function runImport(preview: ImportPreview, ticks: Ticks, write: ImportWriters): ImportRun {
-  return startRun((base) => importSteps(preview, ticks, base), write);
+  return startRun((base) => ImportSteps.importSteps(preview, ticks, base), write);
 }
 
 /**
@@ -151,13 +154,13 @@ export function runImport(preview: ImportPreview, ticks: Ticks, write: ImportWri
  * its ID and parent, and a step whose record the bank holds counts as done,
  * so nothing goes in twice. The transactions add to those of the run. When
  * the pool refused the first add, no ID was made, so the run starts over
- * with a new ID from the pool: a retry never sends an empty ID or parent.
+ * with a new ID: a retry never sends an empty ID or parent.
  */
 export function retryImport(run: ImportRun, write: ImportWriters, heldOf: HeldOf): ImportRun {
   if (run.base === undefined) {
     return startRun(run.plan, write);
   }
-  const sent = new Map<string, Array<string>>([...run.sent].map(([key, ids]) => [key, [...ids]]));
+  const sent = new Map<string, string[]>([...run.sent].map(([key, ids]) => [key, [...ids]]));
   const failed = new Set<string>();
   runSteps(run.steps, write, heldOf, sent, failed);
   return { ...run, sent, failed };

@@ -8,26 +8,26 @@ import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
-import { sizeOfJob } from '@repo/jobs/jobs/commit-parts';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { blankFit, checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
+import * as CommitParts from '@repo/jobs/jobs/commit-parts';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { ratingsSince, saveFit } from '@repo/jobs/repo/fits';
-import { readJobs, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { runOnce } from '@repo/jobs/testing/discovery';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as JobsModule from '@repo/jobs/testing/jobs';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Effect, Layer } from 'effect';
 
@@ -37,7 +37,7 @@ const orgActor = (id: string): Actor => ({ userId: `user-${id}`, organizationId:
 
 function actAs<R>(actor: Actor, change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(actor.organizationId, `r4:${seq++}`, (tx) =>
       change.run({ at: nextAt(), ...input }, { db: tx, actor }),
     );
@@ -62,9 +62,9 @@ const seedOrgBank = (actor: Actor) =>
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.9,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -83,7 +83,7 @@ function layaEvaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.95, data_ml_ai: 0.05 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (title.includes('assistant')) {
     return choice('admin_support_operations', {
       admin_support_operations: 0.96,
@@ -115,7 +115,7 @@ function makeManualClock(startMs: number) {
 
 function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>, stepMs: number) {
   let batchCalls = 0;
-  const base = fakeDecisionModel(layaEvaluator);
+  const base = Decision.fakeDecisionModel(layaEvaluator);
   const layer = Layer.effect(
     DecisionModel,
     Effect.gen(function* () {
@@ -135,7 +135,7 @@ function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>, stepMs: nu
 }
 
 function postings(count: number, offset: number) {
-  return Array.from({ length: count }, (_, idx) => ({
+  return globalThis.Array.from({ length: count }, (_, idx) => ({
     id: String(offset + idx),
     title: idx % 4 === 0 ? `Office Assistant ${idx}` : `Software Engineer ${idx}`,
     place: 'Remote',
@@ -148,7 +148,7 @@ function runPull(
   jobId: string,
   organizationId: string | null,
 ) {
-  return pullBoards.execute(payload, {
+  return PullBoards.pullBoards.execute(payload, {
     jobId,
     organizationId,
     attempt: 1,
@@ -158,16 +158,16 @@ function runPull(
 
 test('watched-board replay after :done interruption commits newly eligible deferred postings with same jobId', async () => {
   const actor = orgActor('org-replay');
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   const url = 'https://job-boards.greenhouse.io/replayco';
-  boards.answer(url, greenhouseJson('replayco', postings(32, 10_000)));
+  boards.answer(url, Fixtures.greenhouseJson('replayco', postings(32, 10_000)));
   const clock = makeManualClock(Date.UTC(2026, 11, 13, 22, 0, 0));
   const decision = slowDecisionLayer(clock, 30_000);
   let failDone = true;
   const wrap = Layer.effect(
-    EventLog,
+    EventLogModule.EventLog,
     Effect.gen(function* () {
-      const inner = yield* EventLog;
+      const inner = yield* EventLogModule.EventLog;
       return {
         ...inner,
         commit: (organizationId, transactionId, write) =>
@@ -176,18 +176,22 @@ test('watched-board replay after :done interruption commits newly eligible defer
             : inner.commit(organizationId, transactionId, write),
       };
     }),
-  ).pipe(Layer.provideMerge(JobsTest(boards, undefined, noSources(), decision.layer)));
+  ).pipe(
+    Layer.provideMerge(
+      JobsModule.JobsTest(boards, undefined, JobsModule.noSources(), decision.layer),
+    ),
+  );
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedOrgBank(actor);
       yield* actAs(actor, addCompanyServer, { id: 'c1', name: 'ReplayCo', boardUrl: url });
       yield* runPull({ companyId: 'c1' }, 'pull-replay-1', actor.organizationId);
-      const midCount = (yield* readJobs(db, actor.organizationId)).jobs.length;
+      const midCount = (yield* Jobs.readJobs(db, actor.organizationId)).jobs.length;
       failDone = false;
       yield* runPull({ companyId: 'c1' }, 'pull-replay-1', actor.organizationId);
-      const finalCount = (yield* readJobs(db, actor.organizationId)).jobs.length;
+      const finalCount = (yield* Jobs.readJobs(db, actor.organizationId)).jobs.length;
       return { midCount, finalCount };
     }).pipe(Effect.provide(wrap), Effect.provideService(Clock.Clock, clock.clock)),
   );
@@ -196,10 +200,10 @@ test('watched-board replay after :done interruption commits newly eligible defer
 });
 
 test('multi-organization readCatalog and pullBoards enforce shared job-level alarm budgets and scope continuations', async () => {
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   boards.answer(
     'https://boards.greenhouse.io/catboard',
-    greenhouseJson('catboard', postings(23, 20_000)),
+    Fixtures.greenhouseJson('catboard', postings(23, 20_000)),
   );
   const orgs = ['org-1', 'org-2', 'org-3', 'org-4'].map(orgActor);
 
@@ -211,13 +215,13 @@ test('multi-organization readCatalog and pullBoards enforce shared job-level ala
         yield* seedOrgBank(actor);
         yield* actAs(actor, editPreferencesServer, { titleWords: ['engineer', 'assistant'] });
       }
-      yield* runOnce(readCatalog, 'cat-multi-1');
+      yield* Discovery.runOnce(ReadCatalog.readCatalog, 'cat-multi-1');
       const callsAfterRun = catDecision.calls();
       const elapsedSec = catClock.elapsed();
       const readsBeforeCont = boards.reads.get('greenhouse:catboard') ?? 0;
 
       catClock.advance(60_000);
-      yield* readCatalog.execute(
+      yield* ReadCatalog.readCatalog.execute(
         {},
         {
           jobId: 'cat-cont-org2',
@@ -230,10 +234,13 @@ test('multi-organization readCatalog and pullBoards enforce shared job-level ala
       return { callsAfterRun, elapsedSec, readsAfterCont: readsAfterCont - readsBeforeCont };
     }).pipe(
       Effect.provide(
-        JobsTest(
+        JobsModule.JobsTest(
           boards,
           undefined,
-          { ...noSources(), catalog: catalogOf('greenhouse\tcatboard\tCatBoard') },
+          {
+            ...JobsModule.noSources(),
+            catalog: Catalog.catalogOf('greenhouse\tcatboard\tCatBoard'),
+          },
           catDecision.layer,
         ),
       ),
@@ -244,10 +251,10 @@ test('multi-organization readCatalog and pullBoards enforce shared job-level ala
   expect(catOut.elapsedSec).toBe(150);
   expect(catOut.readsAfterCont).toBe(1);
 
-  const pullBoardsMock = fakeBoards();
+  const pullBoardsMock = JobsModule.fakeBoards();
   pullBoardsMock.answer(
     'https://job-boards.greenhouse.io/pullco',
-    greenhouseJson('pullco', postings(23, 30_000)),
+    Fixtures.greenhouseJson('pullco', postings(23, 30_000)),
   );
   const pullClock = makeManualClock(Date.UTC(2026, 11, 14, 0, 0, 0));
   const pullDecision = slowDecisionLayer(pullClock, 30_000);
@@ -265,7 +272,9 @@ test('multi-organization readCatalog and pullBoards enforce shared job-level ala
       yield* runPull({ companyId: '' }, 'pull-multi-1', null);
       return { calls: pullDecision.calls(), elapsedSec: pullClock.elapsed() };
     }).pipe(
-      Effect.provide(JobsTest(pullBoardsMock, undefined, noSources(), pullDecision.layer)),
+      Effect.provide(
+        JobsModule.JobsTest(pullBoardsMock, undefined, JobsModule.noSources(), pullDecision.layer),
+      ),
       Effect.provideService(Clock.Clock, pullClock.clock),
     ),
   );
@@ -275,11 +284,11 @@ test('multi-organization readCatalog and pullBoards enforce shared job-level ala
 
 test('re-rating a migrated legacy deep fit preserves prior count at 100 and incoming stealth alerts are sized', async () => {
   const actor = orgActor('org-legacy');
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   const boardUrl = 'https://job-boards.greenhouse.io/capco';
   boards.answer(
     boardUrl,
-    greenhouseJson('capco', [
+    Fixtures.greenhouseJson('capco', [
       {
         id: '9001',
         title: 'Software Engineer',
@@ -288,7 +297,7 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
       },
     ]),
   );
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       score: 8,
@@ -303,9 +312,16 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
       promptAlerts: [],
     },
   });
-  const decision = fakeDecisionModel(layaEvaluator);
-  const allJobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-  const runJobs = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+  const decision = Decision.fakeDecisionModel(layaEvaluator);
+  const allJobs = [
+    PullBoards.pullBoards,
+    readPosting,
+    RateJob.rateJobs,
+    RateJob.rateNewJobs,
+    RateJob.checkModel,
+    WriteResume.writeResumes,
+  ];
+  const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
   const drain = Effect.gen(function* () {
     for (let step = 0; step < 6; step += 1) {
       if ((yield* runJobs) === 0) {
@@ -316,12 +332,12 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedOrgBank(actor);
       const nowDate = new Date();
       const legacyAt = new Date(nowDate.getTime() - 60_000);
-      yield* saveJob(db, {
-        ...unappliedJob,
+      yield* Jobs.saveJob(db, {
+        ...Jobs.unappliedJob,
         id: 'pre-0',
         organizationId: actor.organizationId,
         company: 'LegacyCo',
@@ -339,9 +355,9 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
         foundAt: legacyAt,
         updatedAt: legacyAt,
       });
-      for (let i = 0; i < ratedPerDay - 1; i += 1) {
-        yield* saveFit(db, {
-          ...blankFit(actor.organizationId, `pre-${i}`, legacyAt),
+      for (let i = 0; i < RateJob.ratedPerDay - 1; i += 1) {
+        yield* Fits.saveFit(db, {
+          ...RateJob.blankFit(actor.organizationId, `pre-${i}`, legacyAt),
           state: 'rated',
           depth: 'deep',
           score: 7,
@@ -356,9 +372,9 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
       }
       const sinceDay = new Date(nowDate.getTime() - 86_400_000);
       yield* actAs(actor, rateJobServer, { id: 'pre-0' });
-      const countAfterRequest = yield* ratingsSince(db, actor.organizationId, sinceDay);
+      const countAfterRequest = yield* Fits.ratingsSince(db, actor.organizationId, sinceDay);
       yield* drain;
-      const countAfterRate = yield* ratingsSince(db, actor.organizationId, sinceDay);
+      const countAfterRate = yield* Fits.ratingsSince(db, actor.organizationId, sinceDay);
       const callsAfterOwner = model.requests.length;
 
       yield* actAs(actor, addCompanyServer, { id: 'c1', name: 'CapCo', boardUrl });
@@ -366,7 +382,11 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
       yield* drain;
       const callsAfterPull = model.requests.length - callsAfterOwner;
       return { countAfterRequest, countAfterRate, callsAfterOwner, callsAfterPull };
-    }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+    }).pipe(
+      Effect.provide(
+        JobsModule.JobsTest(boards, model.layer, JobsModule.noSources(), decision.layer),
+      ),
+    ),
   );
   expect(out).toEqual({
     countAfterRequest: 100,
@@ -391,9 +411,13 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
     posting: '<p>Build APIs.</p>',
     url: 'https://example.com/1',
   };
-  const emptySize = sizeOfJob({ ...baseFields, promptAlerts: [], stealthAlerts: [] });
-  const storedAlertSize = sizeOfJob({ ...baseFields, promptAlerts: [alert] });
-  const incomingAlertSize = sizeOfJob({ ...baseFields, promptAlerts: [], stealthAlerts: [alert] });
+  const emptySize = CommitParts.sizeOfJob({ ...baseFields, promptAlerts: [], stealthAlerts: [] });
+  const storedAlertSize = CommitParts.sizeOfJob({ ...baseFields, promptAlerts: [alert] });
+  const incomingAlertSize = CommitParts.sizeOfJob({
+    ...baseFields,
+    promptAlerts: [],
+    stealthAlerts: [alert],
+  });
   expect(incomingAlertSize).toBe(storedAlertSize);
   expect(incomingAlertSize).toBeGreaterThan(emptySize);
 });

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
-function checkVerifyConfiguration(folder: string): Array<string> {
+import { Option } from 'effect';
+
+function checkVerifyConfiguration(folder: string): string[] {
   const config = path.join(folder, 'verification.json');
   if (!existsSync(config)) {
     return ['verify: missing committed verification.json'];
@@ -21,9 +23,9 @@ function checkVerifyConfiguration(folder: string): Array<string> {
   return [];
 }
 
-export function checkSkills(root: string): Array<string> {
+export function checkSkills(root: string): string[] {
   const directory = path.join(root, '.agents/skills');
-  const errors: Array<string> = [];
+  const errors: string[] = [];
   if (!existsSync(directory)) {
     return errors;
   }
@@ -41,7 +43,9 @@ export function checkSkills(root: string): Array<string> {
     const header = /^---\n([\s\S]*?)\n---/u.exec(source);
     let metadata: { name?: string; description?: string } = {};
     try {
-      const parsed: unknown = header ? Bun.YAML.parse(header[1]) : {};
+      const parsed: unknown = header
+        ? Bun.YAML.parse(Option.getOrThrow(Option.fromUndefinedOr(header[1])))
+        : {};
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         metadata = parsed as typeof metadata;
       }

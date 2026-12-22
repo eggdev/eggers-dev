@@ -34,7 +34,7 @@ const contractName = /^[a-z][a-z0-9-]*$/u;
 const noParts: readonly [] = [];
 
 /** Each name that a list holds more than once, named once. */
-function repeated(names: ReadonlyArray<string>): Array<string> {
+function repeated(names: ReadonlyArray<string>): string[] {
   return [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
 }
 
@@ -61,7 +61,7 @@ export function defineContract<
     readonly routes?: Routes;
   },
 ): Contract<Name, Records, Commands, Loads, Jobs | readonly [], Routes | readonly []> {
-  const problems: Array<string> = [];
+  const problems: string[] = [];
   if (!contractName.test(name)) {
     problems.push(`The contract name "${name}" is not kebab case, such as \`bank\`.`);
   }
@@ -149,7 +149,7 @@ function isPart(value: unknown): value is Part {
 export function unlistedParts(
   exported: ReadonlyArray<unknown>,
   contract?: Contract,
-): Array<{ readonly kind: PartKind; readonly name: string; readonly list: string }> {
+): { readonly kind: PartKind; readonly name: string; readonly list: string }[] {
   const listed = new Set<unknown>(
     contract
       ? [
@@ -259,7 +259,7 @@ export function clientPackage<
 export function withoutLocalChange(
   contracts: ReadonlyArray<Contract>,
   changes: ReadonlyArray<Replayable>,
-): Array<string> {
+): string[] {
   const known = new Set(changes.map((change) => change.name));
   return contracts
     .flatMap((contract) => contract.commands)
@@ -272,8 +272,8 @@ export function withoutLocalChange(
  * client take: each contract, and the local change of each command.
  */
 export function clientOf(packages: ReadonlyArray<ClientPackage>): {
-  readonly contracts: Array<Contract>;
-  readonly commands: Array<Replayable>;
+  readonly contracts: Contract[];
+  readonly commands: Replayable[];
 } {
   return {
     contracts: packages.map((entry) => entry.contract),

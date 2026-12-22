@@ -1,26 +1,26 @@
 import { expect, test } from 'bun:test';
 
-import { ActorsTest } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { indexDirectoryServer } from '@repo/jobs/commands/index-directory.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
-import { pullBoardsJob } from '@repo/jobs/contract/board-openings';
-import { indexDirectoryBoards } from '@repo/jobs/jobs/index-directory';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
+import * as BoardOpenings from '@repo/jobs/contract/board-openings';
+import * as IndexDirectory from '@repo/jobs/jobs/index-directory';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { readX } from '@repo/jobs/jobs/read-x';
-import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
-import { JobBoards } from '@repo/jobs/service/job-boards';
+import * as ReadX from '@repo/jobs/jobs/read-x';
+import * as RoutesServer from '@repo/jobs/runtime/routes.server';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
+import * as JobBoards2 from '@repo/jobs/service/job-boards';
 import type { XPost } from '@repo/jobs/service/x-posts';
-import { act, nextAt, org, prefer, runOnce } from '@repo/jobs/testing/discovery';
-import { leverJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, fakeX, noSources } from '@repo/jobs/testing/jobs';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Jobs2 from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Duration, Effect, Fiber, Layer } from 'effect';
 import { HttpServerRequest } from 'effect/http';
@@ -48,9 +48,9 @@ function makeManualClock(startMs: number) {
 }
 
 function withObservedLeverBoards<E, R>(
-  baseLayer: Layer.Layer<R | JobBoards, E>,
+  baseLayer: Layer.Layer<R | JobBoards2.JobBoards, E>,
   clock: ReturnType<typeof makeManualClock>,
-  times: Array<number>,
+  times: number[],
 ) {
   let inFlight = 0;
   let peakAtOnce = 0;
@@ -71,8 +71,8 @@ function withObservedLeverBoards<E, R>(
       : run();
   const layer = Layer.provideMerge(
     Layer.effect(
-      JobBoards,
-      JobBoards.pipe(
+      JobBoards2.JobBoards,
+      JobBoards2.JobBoards.pipe(
         Effect.map((inner) => ({
           readBoard: (board, keep) => observe(board.provider, () => inner.readBoard(board, keep)),
           readPosting: (board) => observe(board.provider, () => inner.readPosting(board)),
@@ -103,26 +103,38 @@ const flushMacro = () =>
   );
 
 const openBoard = (url: string) =>
-  readBoardOpeningsRoute.handle(
+  RoutesServer.readBoardOpeningsRoute.handle(
     HttpServerRequest.fromWeb(
       new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`),
     ),
   );
 
 test('indexDirectory, pullBoards, readPosting, readCatalog, and readX share a 1s per-DB Lever cadence', async () => {
-  const boards = fakeBoards();
-  boards.answer('https://jobs.lever.co/levdir', leverJson('levdir', [samplePosting('d1')]));
-  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [samplePosting('w1')]));
-  boards.answer('https://jobs.lever.co/levpost', leverJson('levpost', [samplePosting('aa11')]));
-  boards.answer('https://jobs.lever.co/levcat', leverJson('levcat', [samplePosting('c1')]));
-  boards.answer('https://jobs.lever.co/levx', leverJson('levx', [samplePosting('bb22')]));
+  const boards = Jobs.fakeBoards();
+  boards.answer(
+    'https://jobs.lever.co/levdir',
+    Fixtures.leverJson('levdir', [samplePosting('d1')]),
+  );
+  boards.answer(
+    'https://jobs.lever.co/levwatch',
+    Fixtures.leverJson('levwatch', [samplePosting('w1')]),
+  );
+  boards.answer(
+    'https://jobs.lever.co/levpost',
+    Fixtures.leverJson('levpost', [samplePosting('aa11')]),
+  );
+  boards.answer(
+    'https://jobs.lever.co/levcat',
+    Fixtures.leverJson('levcat', [samplePosting('c1')]),
+  );
+  boards.answer('https://jobs.lever.co/levx', Fixtures.leverJson('levx', [samplePosting('bb22')]));
 
-  const directory = directoryBoardsOf(
+  const directory = DirectoryBoards.directoryBoardsOf(
     'LevDir\tlevdir.example\tboard\tlever\tlevdir\thttps://jobs.lever.co/levdir',
     '',
   );
-  const catalog = catalogOf('lever\tlevcat\tLevCat');
-  const x = fakeX();
+  const catalog = Catalog.catalogOf('lever\tlevcat\tLevCat');
+  const x = Jobs.fakeX();
   const post: XPost = {
     id: '1900000000000000001',
     text: 'Apply here https://jobs.lever.co/levx/bb22',
@@ -134,37 +146,41 @@ test('indexDirectory, pullBoards, readPosting, readCatalog, and readX share a 1s
   x.setPosts([post]);
 
   const clock = makeManualClock(2);
-  const times: Array<number> = [];
+  const times: number[] = [];
   const observed = withObservedLeverBoards(
-    JobsTest(boards, undefined, { ...noSources(), directory, catalog, x }),
+    Jobs.JobsTest(boards, undefined, { ...Jobs.noSources(), directory, catalog, x }),
     clock,
     times,
   );
-  const queueJobs = [indexDirectoryBoards, pullBoards, readPosting] as const;
+  const queueJobs = [
+    IndexDirectory.indexDirectoryBoards,
+    PullBoards.pullBoards,
+    readPosting,
+  ] as const;
 
   await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(indexDirectoryServer, { at: nextAt() });
-      yield* act(addCompanyServer, {
+      yield* Discovery.act(indexDirectoryServer, { at: Discovery.nextAt() });
+      yield* Discovery.act(addCompanyServer, {
         id: 'cw',
         name: 'LevWatch',
         boardUrl: 'https://jobs.lever.co/levwatch',
-        at: nextAt(),
+        at: Discovery.nextAt(),
       });
-      yield* act(addJobServer, {
+      yield* Discovery.act(addJobServer, {
         id: 'j1',
         url: 'https://jobs.lever.co/levpost/aa11',
         read: true,
-        at: nextAt(),
+        at: Discovery.nextAt(),
       });
       let due = 1;
       while (due > 0) {
-        due = yield* runDueJobs<JobServicesOf<typeof queueJobs>>([...queueJobs], 1);
+        due = yield* JobRunnerServer.runDueJobs<JobServicesOf<typeof queueJobs>>([...queueJobs], 1);
       }
       expect(times).toEqual([2, 1002, 2002]);
-      yield* prefer({ titleWords: ['software engineer'] });
-      yield* runOnce(readCatalog, 'cat-cadence');
-      yield* runOnce(readX, 'x-cadence');
+      yield* Discovery.prefer({ titleWords: ['software engineer'] });
+      yield* Discovery.runOnce(ReadCatalog.readCatalog, 'cat-cadence');
+      yield* Discovery.runOnce(ReadX.readX, 'x-cadence');
     }).pipe(Effect.provide(observed.layer), Effect.provideService(Clock.Clock, clock.clock)),
   );
 
@@ -174,35 +190,41 @@ test('indexDirectory, pullBoards, readPosting, readCatalog, and readX share a 1s
 });
 
 test('concurrent watched Lever pulls serialize behind the per-DB 1s cadence gate', async () => {
-  const boards = fakeBoards('5 millis');
-  boards.answer('https://jobs.lever.co/leva', leverJson('leva', [samplePosting('a1')]));
-  boards.answer('https://jobs.lever.co/levb', leverJson('levb', [samplePosting('b1')]));
+  const boards = Jobs.fakeBoards('5 millis');
+  boards.answer('https://jobs.lever.co/leva', Fixtures.leverJson('leva', [samplePosting('a1')]));
+  boards.answer('https://jobs.lever.co/levb', Fixtures.leverJson('levb', [samplePosting('b1')]));
 
   const clock = makeManualClock(100);
-  const times: Array<number> = [];
-  const observed = withObservedLeverBoards(JobsTest(boards), clock, times);
+  const times: number[] = [];
+  const observed = withObservedLeverBoards(Jobs.JobsTest(boards), clock, times);
 
   await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(addCompanyServer, {
+      yield* Discovery.act(addCompanyServer, {
         id: 'ca',
         name: 'LevA',
         boardUrl: 'https://jobs.lever.co/leva',
-        at: nextAt(),
+        at: Discovery.nextAt(),
       });
-      yield* act(addCompanyServer, {
+      yield* Discovery.act(addCompanyServer, {
         id: 'cb',
         name: 'LevB',
         boardUrl: 'https://jobs.lever.co/levb',
-        at: nextAt(),
+        at: Discovery.nextAt(),
       });
       let due = 1;
       while (due > 0) {
-        due = yield* runDueJobs<JobServicesOf<[typeof pullBoards]>>([pullBoards], 1);
+        due = yield* JobRunnerServer.runDueJobs<JobServicesOf<[typeof PullBoards.pullBoards]>>(
+          [PullBoards.pullBoards],
+          1,
+        );
       }
       times.length = 0;
-      yield* act(pullNowServer, { at: nextAt() });
-      yield* runDueJobs<JobServicesOf<[typeof pullBoards]>>([pullBoards], 1);
+      yield* Discovery.act(pullNowServer, { at: Discovery.nextAt() });
+      yield* JobRunnerServer.runDueJobs<JobServicesOf<[typeof PullBoards.pullBoards]>>(
+        [PullBoards.pullBoards],
+        1,
+      );
     }).pipe(Effect.provide(observed.layer), Effect.provideService(Clock.Clock, clock.clock)),
   );
 
@@ -212,23 +234,29 @@ test('concurrent watched Lever pulls serialize behind the per-DB 1s cadence gate
 });
 
 test('pullBoards evicts queued Lever wait before 240s on manual clock behind 26 8.5s reads', async () => {
-  const boards = fakeBoards();
-  const liveUrls = Array.from(
+  const boards = Jobs.fakeBoards();
+  const liveUrls = globalThis.Array.from(
     { length: 26 },
     (_, i) => `https://jobs.lever.co/lev${String(i + 1).padStart(2, '0')}`,
   );
   for (const url of liveUrls) {
-    boards.answer(url, leverJson(url.slice(url.lastIndexOf('/') + 1), [samplePosting('p1')]));
+    boards.answer(
+      url,
+      Fixtures.leverJson(url.slice(url.lastIndexOf('/') + 1), [samplePosting('p1')]),
+    );
   }
-  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [samplePosting('w1')]));
+  boards.answer(
+    'https://jobs.lever.co/levwatch',
+    Fixtures.leverJson('levwatch', [samplePosting('w1')]),
+  );
   const clock = makeManualClock(0);
-  const times: Array<number> = [];
-  const enqueued: Array<{ id: string; name: string; at: number }> = [];
+  const times: number[] = [];
+  const enqueued: { id: string; name: string; at: number }[] = [];
   const baseLayer = Layer.provideMerge(
     Layer.merge(
       Layer.effect(
-        JobBoards,
-        JobBoards.pipe(
+        JobBoards2.JobBoards,
+        JobBoards2.JobBoards.pipe(
           Effect.map((inner) => ({
             ...inner,
             readBoard: (board, keep) =>
@@ -242,8 +270,8 @@ test('pullBoards evicts queued Lever wait before 240s on manual clock behind 26 
         ),
       ),
       Layer.effect(
-        Outbox,
-        Outbox.pipe(
+        Jobs2.Outbox,
+        Jobs2.Outbox.pipe(
           Effect.map((inner) => ({
             ...inner,
             enqueue: (db, job, payload, options) => {
@@ -254,21 +282,21 @@ test('pullBoards evicts queued Lever wait before 240s on manual clock behind 26 
         ),
       ),
     ),
-    Layer.merge(ActorsTest(), JobsTest(boards)),
+    Layer.merge(Actor.ActorsTest(), Jobs.JobsTest(boards)),
   );
   const observed = withObservedLeverBoards(baseLayer, clock, times);
   const res = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(addCompanyServer, {
+      yield* Discovery.act(addCompanyServer, {
         id: 'cw',
         name: 'LevWatch',
         boardUrl: 'https://jobs.lever.co/levwatch',
-        at: nextAt(),
+        at: Discovery.nextAt(),
       });
       const liveFibers = yield* Effect.all(liveUrls.map((u) => Effect.forkChild(openBoard(u))));
       yield* flushMacro();
       let pullAt: number | undefined;
-      yield* pullBoards
+      yield* PullBoards.pullBoards
         .execute(
           { companyId: '' },
           {
@@ -289,8 +317,8 @@ test('pullBoards evicts queued Lever wait before 240s on manual clock behind 26 
   expect(
     enqueued.some(
       (e) =>
-        e.id === `jobs/pull-more:${org}:cw:pull-man-26` &&
-        e.name === pullBoardsJob.name &&
+        e.id === `jobs/pull-more:${Discovery.org}:cw:pull-man-26` &&
+        e.name === BoardOpenings.pullBoardsJob.name &&
         e.at === 209_000,
     ),
   ).toBe(true);

@@ -5,8 +5,8 @@ import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
 import type { Actor } from '@repo/identity/types/actor';
 import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused';
-import { SessionEnded, sessionEndedCode } from '@repo/sync/types/session-ended';
-import { SessionExpired, sessionExpiredCode } from '@repo/sync/types/session-expired';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
+import * as SessionExpired2 from '@repo/sync/types/session-expired';
 import { Config, Effect, Layer, Option } from 'effect';
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
@@ -38,10 +38,12 @@ export const owner: Actor = { userId: 'owner', organizationId: 'owner' };
 const assertionHeader = 'cf-access-jwt-assertion';
 
 /** The token belongs to someone other than the owner: the session ended, and the client signs out. */
-const ended = () => Effect.die(new SessionEnded({ code: sessionEndedCode }));
+const ended = () =>
+  Effect.die(new SessionEnded2.SessionEnded({ code: SessionEnded2.sessionEndedCode }));
 
 /** The owner's token is past its time: the client keeps its data and connects again, through Access. */
-const expired = () => Effect.die(new SessionExpired({ code: sessionExpiredCode }));
+const expired = () =>
+  Effect.die(new SessionExpired2.SessionExpired({ code: SessionExpired2.sessionExpiredCode }));
 
 /** How far the clock of the API may stand from the clock of Access. */
 const clockTolerance = '30s';
@@ -77,8 +79,8 @@ export function ownerOf(settings: AccessSettings, keys: JWTVerifyGetKey, headers
     Effect.matchEffect({
       onFailure: (error) => (error instanceof errors.JWTExpired ? expired() : Effect.die(error)),
       onSuccess: ({ payload }) =>
-        typeof payload.email === 'string' &&
-        payload.email.toLowerCase() === settings.ownerEmail.toLowerCase()
+        typeof payload['email'] === 'string' &&
+        payload['email'].toLowerCase() === settings.ownerEmail.toLowerCase()
           ? Effect.succeed(owner)
           : ended(),
     }),
@@ -143,13 +145,15 @@ const serviceTokenSettings = Config.all({
     /** The client ID of the service token of the MCP bridge, such as `abc123.access`. */
     clientId: Config.option(Config.String('ACCESS_MCP_CLIENT_ID')),
   }),
-} satisfies Record<ServiceTokenScope, unknown>);
+} satisfies globalThis.Record<ServiceTokenScope, unknown>);
 
 /** The audience and the client ID of one scope's token, or none when it is not set up. */
 export type ServiceTokenSettings = {
   readonly teamDomain: string;
   readonly scopes: Readonly<
-    Partial<Record<ServiceTokenScope, { readonly audience: string; readonly clientId: string }>>
+    Partial<
+      globalThis.Record<ServiceTokenScope, { readonly audience: string; readonly clientId: string }>
+    >
   >;
 };
 
@@ -204,8 +208,8 @@ function serviceTokenOf(
           Effect.andThen(refused(keysUnreadable(error) ? 'unavailable' : 'no-token')),
         ),
       onSuccess: ({ payload }) =>
-        payload.common_name === expected.clientId &&
-        (payload.email === undefined || payload.email === '')
+        payload['common_name'] === expected.clientId &&
+        (payload['email'] === undefined || payload['email'] === '')
           ? Effect.succeed(owner)
           : refused('refused'),
     }),

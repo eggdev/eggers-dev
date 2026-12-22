@@ -1,0 +1,21 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "eggers-dev",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "eggers.dev", "custom_domain": true },
+    { "pattern": "eggers.dev/*", "zone_name": "eggers.dev" },
+  ],
+  "main": "src/worker.ts",
+  "services": [{ "binding": "API", "service": "eggers-dev-api", "entrypoint": "Internal" }],
+  "vars": {
+    "SITE_ORIGIN": "https://eggers.dev",
+  },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/resume.pdf", "/robots.txt", "/sitemap.xml", "/public/chat"],
+  },
+  "observability": { "enabled": true },
+}

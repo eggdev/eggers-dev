@@ -1,8 +1,6 @@
-import init from '@repo/access/repo/migrations/20261201022857_init/migration.sql';
+import init from '@repo/access/repo/migrations/0001_init.sql';
+import type { BundledMigration } from '@repo/sync/service/migrations';
 
-/**
- * Each migration of the package as text, by the name of its folder. A Worker
- * has no file system, so the bundle carries the SQL. check-db holds that this
- * file imports each folder of `repo/migrations/`.
- */
-export const migrations = { '20261201022857_init': init };
+export const migrations: ReadonlyArray<BundledMigration> = [
+  { name: '0001_init', legacyName: '20261201022857_init', sql: init },
+];

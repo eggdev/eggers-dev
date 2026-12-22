@@ -25,7 +25,7 @@ export function isServerApp(manifest: Manifest): boolean {
 
 /**
  * A client app ships to a device. It is no server app, and it has the Nx tag
- * `platform:native` or depends on React, React Native or Expo. The lint plugin
+ * `platform:native` or `platform:web`, or depends on React, React Native or Expo. The lint plugin
  * in tools/lint/determinism-policy.mjs holds a copy, because a plugin cannot
  * import this file, and tools/lint/determinism-policy.test.ts holds the two
  * to the same answers.
@@ -34,7 +34,7 @@ export function isClientApp(manifest: Manifest): boolean {
   const dependencies = Object.keys(manifest.dependencies ?? {});
   return (
     !isServerApp(manifest) &&
-    ((manifest.nx?.tags ?? []).includes('platform:native') ||
+    (['platform:native', 'platform:web'].some((tag) => (manifest.nx?.tags ?? []).includes(tag)) ||
       dependencies.some((name) => ['react', 'react-native', 'expo'].includes(name)))
   );
 }
@@ -60,7 +60,7 @@ export function manifestOf(root: string, name: string): Manifest {
 }
 
 /** The names of the apps under `apps/` that have a package.json, sorted. */
-export function appNames(root: string): Array<string> {
+export function appNames(root: string): string[] {
   const apps = path.join(root, 'apps');
   if (!existsSync(apps)) {
     return [];
@@ -71,11 +71,11 @@ export function appNames(root: string): Array<string> {
 }
 
 /** The names of the client apps under `apps/`, sorted. */
-export function clientApps(root: string): Array<string> {
+export function clientApps(root: string): string[] {
   return appNames(root).filter((name) => isClientApp(manifestOf(root, name)));
 }
 
 /** The names of the native apps under `apps/`, sorted. */
-export function nativeApps(root: string): Array<string> {
+export function nativeApps(root: string): string[] {
   return appNames(root).filter((name) => isNativeApp(manifestOf(root, name)));
 }

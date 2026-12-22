@@ -2,37 +2,39 @@ import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume, saveResume } from '@repo/jobs/repo/resumes';
-import type { ResumeRow } from '@repo/jobs/repo/schema';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel, ModelNotConnected } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import type { ResumeRow } from '@repo/jobs/repo/rows-fits';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Effect } from 'effect';
+import { Effect, Result } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 10, 30, 12, 0, stamp++)).toISOString();
 
 /** Runs a command the way the sync server does: its server change inside a commit. */
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const runJobs = runDueJobs<JobServicesOf<[typeof writeResumes]>>([writeResumes]);
+const runJobs = JobRunner.runDueJobs<JobServicesOf<[typeof WriteResume.writeResumes]>>([
+  WriteResume.writeResumes,
+]);
 
 /** A project with two facts, a job, and a ready resume that quotes both facts. */
 const seed = (state: ResumeRow['state'] = 'ready') =>
@@ -60,7 +62,7 @@ const seed = (state: ResumeRow['state'] = 'ready') =>
       posting: 'Run the platform.',
       at: nextAt(),
     });
-    yield* saveResume(yield* Database, {
+    yield* Resumes.saveResume(yield* DatabaseModule.Database, {
       id: 'j1',
       organizationId: org,
       state,
@@ -79,7 +81,7 @@ const seed = (state: ResumeRow['state'] = 'ready') =>
   });
 
 const readResume = Effect.gen(function* () {
-  return yield* findResume(yield* Database, org, 'j1');
+  return yield* Resumes.findResume(yield* DatabaseModule.Database, org, 'j1');
 });
 
 test('a quote of a fact is saved at once, with normalized text, its quoted facts and the hash of its sources', async () => {
@@ -94,7 +96,7 @@ test('a quote of a fact is saved at once, with normalized text, its quoted facts
         at: nextAt(),
       });
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(result?.lines[0]).toEqual({
     part: 'Result',
@@ -132,11 +134,11 @@ test('an edit that adds a number or a name, or names no line, is refused with th
         );
       }
       return { before, after: yield* readResume, outcomes };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
-  expect(result.outcomes.every((outcome) => outcome._tag === 'Failure')).toBe(true);
+  expect(result.outcomes.every((outcome) => Result.isFailure(outcome))).toBe(true);
   const reasons = result.outcomes.map((outcome) =>
-    outcome._tag === 'Failure' ? String((outcome.failure as { reason?: string }).reason) : '',
+    Result.isFailure(outcome) ? String((outcome.failure as { reason?: string }).reason) : '',
   );
   expect(reasons[0]).toContain('“CEO”');
   expect(reasons[1]).toContain('“60%”');
@@ -145,7 +147,7 @@ test('an edit that adds a number or a name, or names no line, is refused with th
 });
 
 test('a reworded edit waits for the model check, which keeps a supported line and turns a refused one into its fact', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
     { json: { checks: [{ line: 1, verdict: 'adds', phrase: 'every engineer' }] } },
@@ -170,7 +172,7 @@ test('a reworded edit waits for the model check, which keeps a supported line an
       });
       yield* runJobs;
       return { waiting, kept, refused: yield* readResume };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(result.waiting?.lines[0]).toMatchObject({
     text: 'Reduced the queue backlog 40% in one quarter',
@@ -203,9 +205,9 @@ test('with no model, a reworded edit is refused after the commit, and its fact t
         text: 'Wrote an on-call guide for new engineers',
         at: nextAt(),
       });
-      yield* runJobs.pipe(Effect.provide(ModelNotConnected));
+      yield* runJobs.pipe(Effect.provide(Model.ModelNotConnected));
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(result?.lines[1]).toMatchObject({
     text: 'Wrote the on-call guide that new engineers use.',
@@ -225,7 +227,7 @@ test('the owner adds a line from a fact at the index past the last line', async 
         at: nextAt(),
       });
       return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(result?.lines).toHaveLength(3);
   expect(result?.lines[2]).toMatchObject({ text: 'It took one quarter.', factIds: ['f-backlog'] });
@@ -243,7 +245,7 @@ test('a resume that is writing cannot be edited, and deleting the job deletes th
       }).pipe(Effect.result);
       yield* act(deleteJobServer, { id: 'j1' });
       return { refused, removed: yield* readResume };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(result.refused._tag).toBe('Failure');
   expect(result.removed).toBeUndefined();

@@ -1,3 +1,5 @@
+import { Array, Option } from 'effect';
+
 /** A source of numbers from 0 up to 1, as `Math.random` gives them. */
 export type Random = () => number;
 
@@ -27,7 +29,11 @@ export function seededFor(seed: number, name: string): Random {
 
 /** One item of a list that is not empty, chosen by the generator. */
 export function pick<Item>(random: Random, items: ReadonlyArray<Item>): Item {
-  return items[Math.floor(random() * items.length)];
+  return Array.get(items, Math.floor(random() * items.length)).pipe(
+    Option.getOrThrowWith(
+      () => new Error('A random choice requires a non-empty list and a value from 0 up to 1.'),
+    ),
+  );
 }
 
 /** A whole number from `low` to `high`, both included. */

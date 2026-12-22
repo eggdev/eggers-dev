@@ -25,6 +25,9 @@ per frame. They never replace a transform that would do the same job.
 - Use the duration tokens. Do not write a duration in a component.
 - Motion for a frequent interaction takes 150 ms or less. Durations up to
   350 ms are for rare, large changes, such as a dialog that opens.
+- The source drawer token is 500 ms because it tracks the drawer's full
+  gesture. Stylelint permits exactly `--speed-drawer: 500ms`; other speed
+  tokens remain capped at 350 ms.
 - Time it asymmetrically. A thing the user calls appears at once. A thing the
   user dismisses fades out over 150 ms.
 - Under `prefers-reduced-motion: reduce`, every duration is zero.

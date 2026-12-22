@@ -1,6 +1,6 @@
-import { profileLimits, searchSettingsOf } from '@repo/profile/contract/profile';
+import * as ProfileContract from '@repo/profile/contract/profile';
 import type { Profile, ProfileLink, ProfileTextField } from '@repo/profile/contract/profile';
-import { list, optional, shape } from '@repo/sync/contract/fields';
+import * as Fields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 
 /**
@@ -57,8 +57,8 @@ export function fieldProblem(field: ProfileTextField, value: string): string | u
   if (trimmed === '') {
     return undefined;
   }
-  if (trimmed.length > profileLimits[field]) {
-    return `Use at most ${profileLimits[field]} characters.`;
+  if (trimmed.length > ProfileContract.profileLimits[field]) {
+    return `Use at most ${ProfileContract.profileLimits[field]} characters.`;
   }
   if (field === 'previewImage') {
     return previewImageProblem(trimmed);
@@ -109,8 +109,8 @@ export function editProblem(edit: Partial<Omit<Profile, 'id' | 'updatedAt'>>): s
       return problem;
     }
   }
-  if (edit.links && edit.links.length > profileLimits.links) {
-    return `Keep at most ${profileLimits.links} links.`;
+  if (edit.links && edit.links.length > ProfileContract.profileLimits.links) {
+    return `Keep at most ${ProfileContract.profileLimits.links} links.`;
   }
   return edit.links?.map(linkProblem).find(Boolean);
 }
@@ -128,11 +128,11 @@ export const publicProfileFields = {
   name: 'string',
   headline: 'string',
   pitch: 'string',
-  howIWork: optional('string'),
+  howIWork: Fields.optional('string'),
   email: 'string',
   phone: 'string',
   place: 'string',
-  links: list(shape({ label: 'string', url: 'string' })),
+  links: Fields.list(Fields.shape({ label: 'string', url: 'string' })),
   searchTitle: 'string',
   searchDescription: 'string',
   previewImage: 'string',
@@ -151,7 +151,7 @@ const bareAddress = (url: string) => url.replace(/^https?:\/\//u, '').replace(/\
  * that is not an https address is left out.
  */
 export function publicProfileOf(profile: Profile): PublicProfile {
-  const search = searchSettingsOf(profile);
+  const search = ProfileContract.searchSettingsOf(profile);
   const links = profile.links.flatMap((link) => {
     const url = webAddress(link.url);
     return url ? [{ label: link.label.trim() || bareAddress(url), url }] : [];

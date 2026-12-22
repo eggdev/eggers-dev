@@ -1,22 +1,22 @@
-import { withStage } from '@repo/jobs/contract/applications';
-import { setStage } from '@repo/jobs/contract/jobs';
-import { hasJobAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
-import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
-import { queueCompanyApplyCheck } from '@repo/jobs/jobs/check-apply-guide';
-import { rateJobs } from '@repo/jobs/jobs/rate-job';
-import { queueInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { queueResume } from '@repo/jobs/jobs/write-resume';
-import { findFit } from '@repo/jobs/repo/fits';
-import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/repo/jobs';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
+import * as CheckApplyGuide from '@repo/jobs/jobs/check-apply-guide';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as JobsModule from '@repo/jobs/repo/jobs';
 import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
-import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
-import { serverChange } from '@repo/sync/commands/server-change.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Publication from '@repo/jobs/service/publication.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Jobs3 from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
 function queueSavedFollowups(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   jobId: string,
   company: string,
@@ -27,23 +27,28 @@ function queueSavedFollowups(
   return Effect.gen(function* () {
     const resume = needsDeepUpgrade
       ? []
-      : yield* queueResume(
+      : yield* WriteResume.queueResume(
           db,
           organizationId,
           jobId,
           `resume:saved:${organizationId}:${jobId}:${at}`,
           true,
         );
-    const outbox = yield* Outbox;
+    const outbox = yield* Jobs3.Outbox;
     if (needsDeepUpgrade) {
       yield* outbox.enqueue(
         db,
-        rateJobs,
+        RateJob.rateJobs,
         { jobId, asked: false, mode: 'deep' },
         { id: `jobs/rate:saved:${organizationId}:${jobId}:${at}`, organizationId },
       );
     }
-    yield* queueCompanyApplyCheck(db, organizationId, { company, jobUrl: url }, outbox);
+    yield* CheckApplyGuide.queueCompanyApplyCheck(
+      db,
+      organizationId,
+      { company, jobUrl: url },
+      outbox,
+    );
     return resume;
   });
 }
@@ -55,15 +60,15 @@ function queueSavedFollowups(
  * local change does. The pull never writes a stage, so the owner's stage
  * stands.
  */
-export const setStageServer = serverChange(setStage, {
+export const setStageServer = Publication.serverChange(Jobs.setStage, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findJob(db, actor.organizationId, input.id);
+      const current = yield* JobsModule.findJob(db, actor.organizationId, input.id);
       if (!current) {
         return yield* refuse('not-found', 'This job is not in your list.');
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const currentFit = yield* findFit(db, actor.organizationId, input.id);
+      const currentFit = yield* Fits.findFit(db, actor.organizationId, input.id);
       const needsDeepUpgrade =
         input.stage === 'Saved' &&
         current.stage !== 'Saved' &&
@@ -82,17 +87,23 @@ export const setStageServer = serverChange(setStage, {
             needsDeepUpgrade,
           )
         : [];
-      const staged = jobToRow(
-        withStage(jobToRecord(current), input.stage, input.at),
+      const staged = JobsModule.jobToRow(
+        Applications.withStage(JobsModule.jobToRecord(current), input.stage, input.at),
         actor.organizationId,
       );
-      const promptAlerts = reconcilePromptAlerts(staged.promptAlerts, staged);
+      const promptAlerts = PromptGuard.reconcilePromptAlerts(
+        staged.promptAlerts,
+        staged,
+        undefined,
+        false,
+        currentFit,
+      );
       const stagedJob = { ...staged, promptAlerts: [...promptAlerts], updatedAt: now };
 
       const appliedSnapshot =
         input.stage === 'Applied' && current.stage !== 'Applied'
           ? yield* Effect.gen(function* () {
-              const currentResume = yield* findResume(db, actor.organizationId, input.id);
+              const currentResume = yield* Resumes.findResume(db, actor.organizationId, input.id);
               if (!currentResume || currentResume.lines.length === 0) {
                 return [];
               }
@@ -102,7 +113,7 @@ export const setStageServer = serverChange(setStage, {
                 input.id,
                 currentResume.lines,
               );
-              const snapshots = appendResumeSnapshot(currentResume.snapshots, {
+              const snapshots = ResumeSnapshots.appendResumeSnapshot(currentResume.snapshots, {
                 lines: currentResume.lines,
                 bankVersion: currentResume.bankVersion,
                 reason: 'applied',
@@ -113,8 +124,8 @@ export const setStageServer = serverChange(setStage, {
                 return [];
               }
               return [
-                resumeChange(
-                  yield* saveResume(db, {
+                Resumes.resumeChange(
+                  yield* Resumes.saveResume(db, {
                     ...currentResume,
                     snapshots,
                     updatedAt: currentResume.state === 'writing' ? currentResume.updatedAt : now,
@@ -127,11 +138,22 @@ export const setStageServer = serverChange(setStage, {
       const prep =
         input.stage === 'Interviewing' &&
         current.stage !== 'Interviewing' &&
-        !hasJobAlerts(stagedJob, currentFit) &&
+        !PromptGuard.hasJobAlerts(stagedJob, currentFit) &&
         (stagedJob.posting.trim() !== '' || currentFit?.state === 'rated')
-          ? yield* queueInterviewPrep(db, actor.organizationId, input.id, false, true)
+          ? yield* WriteInterviewPrep.queueInterviewPrep(
+              db,
+              actor.organizationId,
+              input.id,
+              false,
+              true,
+            )
           : [];
 
-      return [...resume, ...appliedSnapshot, ...prep, jobChange(yield* saveJob(db, stagedJob))];
+      return [
+        ...resume,
+        ...appliedSnapshot,
+        ...prep,
+        JobsModule.jobChange(yield* JobsModule.saveJob(db, stagedJob)),
+      ];
     }),
 });

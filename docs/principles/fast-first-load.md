@@ -13,12 +13,12 @@ network.
   `modulepreload`. The browser fetches them in parallel, with no import
   waterfall. Each preload uses the same `crossorigin` value as the entry
   script, so the browser reuses the fetch.
-- Never preload the sync chunk on a cold visit. It holds the Effect code, and
-  it loads after the first paint. The first screen holds no Effect code.
+- Never preload the sync transport chunk on a cold visit. It loads after
+  the first paint. Effect UI itself belongs in the initial renderer bundle.
 - After the first load, a service worker precaches every file of the build:
   the page, each chunk and each style sheet. A warm visit reads each of them
   from the cache, the sync chunk too. A navigation gets the cached page of its
-  path, such as `/studio.html` for `/studio`, or the home page.
+  path, such as `/notes.html` for `/notes`, or the home page.
 - On a warm visit, the service worker controls the page. The boot script then
   adds a `modulepreload` for each sync chunk, from the cache. The build step
   writes the sync chunk names into the boot script of each page.
@@ -28,13 +28,13 @@ network.
   outside `packages/sync` that reads device storage.
   See [single-page app](./single-page-app.md#rules).
 - The boot script marks the app start with `performance.mark('appStart')`, as
-  its first line. The composition root, `apps/app/lib/boot.ts`, loads the
-  object pool before the first paint and starts sync after it.
+  its first line. The composition root, `apps/web/src/main.ts`, mounts Effect UI
+  immediately and starts sync after the first paint.
 - Use one variable font file for each family. Preload it with
   `crossorigin="anonymous"` and declare it with `font-display: swap`.
 - [Client performance](../contributing/architecture/client-performance.md)
   names what measures each budget. `check-bundle` enforces the module count of
-  the first screen, and bars Effect code from it, in CI. Each project adds the
+  the first screen, and bars the obsolete React/One stack from it, in CI. Each project adds the
   trace and lab-run checks at kickoff.
 
 ## Example
@@ -69,7 +69,7 @@ The `<head>` paints the shell and starts every critical fetch at once:
 </script>
 <link rel="preload" href="/fonts/sans.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
 <script type="module" crossorigin src="/assets/entry.js"></script>
-<link rel="modulepreload" crossorigin href="/assets/react-dom.js" />
+<link rel="modulepreload" crossorigin href="/assets/effect-ui.js" />
 <link rel="modulepreload" crossorigin href="/assets/router.js" />
 ```
 

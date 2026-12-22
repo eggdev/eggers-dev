@@ -1,64 +1,55 @@
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { bankTree, bankVersionOf } from '@repo/bank/contract/tree';
-import { pointsOf } from '@repo/jobs/contract/fit-checks';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Tree from '@repo/bank/contract/tree';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import {
-  allAvoidTermsOf,
-  hasJobAlerts,
-  scrubListingWithAlerts,
-  unboundedJobFitAlerts,
-} from '@repo/jobs/contract/prompt-guard';
-import { generalResumeId, resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { normalized } from '@repo/jobs/contract/resume-claims';
-import { basisOf, groundingOf } from '@repo/jobs/contract/resume-grounding';
-import { listingSnapshotOf } from '@repo/jobs/jobs/job-alerts';
-import { commitWriteResult, resumeSourcesOf, versionOf } from '@repo/jobs/jobs/write-resume-commit';
-import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
-import type { JobRow, ResumeRow } from '@repo/jobs/repo/schema';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as WriteResumeCommit from '@repo/jobs/jobs/write-resume-commit';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import type { ResumeRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { resumeGuardSnapshotOf, sanitizeFitForResume } from '@repo/jobs/service/prompt-guard';
-import { judged, storedLines } from '@repo/jobs/service/resume';
+import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as ResumeModule from '@repo/jobs/service/resume';
 import type { ResumeProfile } from '@repo/jobs/service/resume';
-import { baselineLinesOf } from '@repo/jobs/service/resume-baseline';
-import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
+import * as ResumeBaseline from '@repo/jobs/service/resume-baseline';
+import * as ResumePlan from '@repo/jobs/service/resume-plan';
 import { coveredLines } from '@repo/jobs/service/resume-points';
-import { refusalsOf, writtenBullets, writtenSummary } from '@repo/jobs/service/resume-run';
-import {
-  credentialsOf,
-  monthText,
-  roleHeaderOf,
-  vocabularyOf,
-} from '@repo/jobs/service/resume-slots';
+import * as ResumeRun from '@repo/jobs/service/resume-run';
+import * as ResumeSlots from '@repo/jobs/service/resume-slots';
 import type { TargetJob } from '@repo/jobs/service/resume-slots';
-import { Model } from '@repo/model/service/model';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { defineJob, Outbox } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import * as ModelModule from '@repo/model/service/model';
+import * as DatabaseModule from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as JobsModule from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
-type Fit = NonNullable<Effect.Success<ReturnType<typeof findFit>>>;
+type Fit = NonNullable<Effect.Success<ReturnType<typeof Fits.findFit>>>;
 
-export const resumeGroundingOf = (db: DrizzleDatabase, organizationId: string, id: string) =>
-  resumeSourcesOf(db, organizationId, id).pipe(
+export const resumeGroundingOf = (db: SqlDatabase, organizationId: string, id: string) =>
+  WriteResumeCommit.resumeSourcesOf(db, organizationId, id).pipe(
     Effect.map((sources) => ({
       ...sources,
-      grounding: groundingOf({ ...sources.bank, profile: sources.profile }),
+      grounding: ResumeGrounding.groundingOf({ ...sources.bank, profile: sources.profile }),
     })),
   );
 
 /** The jobs a summary may name, newest first, with the month the earliest one started. */
 function careerOf(bank: BankRecords) {
-  const jobs = bankTree(bank.roles, bank.projects, bank.facts)
+  const jobs = Tree.bankTree(bank.roles, bank.projects, bank.facts)
     .roles.map((node) => node.role)
-    .filter((role) => !isSideRole(role) && role.resumeRole !== 'omit');
+    .filter((role) => !RoleKind.isSideRole(role) && role.resumeRole !== 'omit');
   const starts = jobs.map((role) => role.start).filter((start) => /^\d{4}-\d{2}$/u.test(start));
   return {
-    roles: jobs.map(roleHeaderOf),
-    since: starts.length > 0 ? monthText(starts.toSorted()[0] ?? '') : '',
+    roles: jobs.map(ResumeSlots.roleHeaderOf),
+    since: starts.length > 0 ? ResumeSlots.monthText(starts.toSorted()[0] ?? '') : '',
   };
 }
 
@@ -77,21 +68,21 @@ const writtenLines = (
   baseline: ResumeRow | null = null,
 ) =>
   Effect.gen(function* () {
-    const points = fit ? pointsOf(pointsOfRow(fit)) : [];
+    const points = fit ? FitChecks.pointsOf(Fits.pointsOfRow(fit)) : [];
     const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-    const grounding = groundingOf({ ...bank, profile });
-    const baselineLines = baselineLinesOf(baseline, grounding, avoidTerms);
-    const plan = planResume(
+    const grounding = ResumeGrounding.groundingOf({ ...bank, profile });
+    const baselineLines = ResumeBaseline.baselineLinesOf(baseline, grounding, avoidTerms);
+    const plan = ResumePlan.planResume(
       bank,
       fit ?? { technologies: [] },
       points,
       asOf,
       baselineLines.size > 0 ? new Set(baselineLines.keys()) : undefined,
     );
-    const written = yield* writtenBullets(plan, {
+    const written = yield* ResumeRun.writtenBullets(plan, {
       bank,
       job,
-      vocabulary: fit ? vocabularyOf(fit) : [],
+      vocabulary: fit ? ResumeSlots.vocabularyOf(fit) : [],
       grounding,
       profile,
       avoidTerms,
@@ -102,12 +93,13 @@ const writtenLines = (
     }
     // A rating of an older bank may cite facts that no longer say its points, so code adds no line from it.
     const current =
-      fit?.bankVersion === bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
+      fit?.bankVersion ===
+      Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const bullets = coveredLines(written.lines, current ? points : [], grounding, profile, {
       backfill: new Set(
         plan.slots.filter((slot) => slot.reason === 'backfill').flatMap((slot) => slot.factIds),
       ),
-      omitted: omittedFactIdsOf(bank),
+      omitted: ResumePlan.omittedFactIdsOf(bank),
       budgets: plan.budgets,
       slotPeers: plan.slots.map((slot) => slot.factIds),
     });
@@ -120,7 +112,7 @@ const writtenLines = (
         return places.has('side') || places.has('none') ? [at] : [];
       }),
     );
-    const summary = yield* writtenSummary(
+    const summary = yield* ResumeRun.writtenSummary(
       {
         job,
         // Pass only matched strengths (not raw summary/gaps prose) so the model does not echo missing skills or target titles.
@@ -136,7 +128,7 @@ const writtenLines = (
         pitch: profile.pitch,
         howIWork: profile.howIWork ?? '',
         ...careerOf(bank),
-        credentials: credentialsOf(bank),
+        credentials: ResumeSlots.credentialsOf(bank),
         bullets,
         sideBullets,
         avoidTerms,
@@ -144,17 +136,19 @@ const writtenLines = (
       grounding,
       profile,
     );
-    const howIWork = normalized(profile.howIWork ?? '');
+    const howIWork = ResumeClaims.normalized(profile.howIWork ?? '');
     const workLine =
       howIWork &&
-      summary.length < resumeLimits.summary &&
-      !summary.some((line) => normalized(line.text) === howIWork)
+      summary.length < Resume.resumeLimits.summary &&
+      !summary.some((line) => ResumeClaims.normalized(line.text) === howIWork)
         ? [
             {
               part: 'Summary' as const,
               text: howIWork,
               factIds: [],
-              basis: basisOf(grounding.sourcesOf({ part: 'Summary', factIds: [] }) ?? []),
+              basis: ResumeGrounding.basisOf(
+                grounding.sourcesOf({ part: 'Summary', factIds: [] }) ?? [],
+              ),
             },
           ]
         : [];
@@ -174,35 +168,42 @@ const checkEdits = (organizationId: string, jobId: string, current: ResumeRow, k
     if (pending.length === 0) {
       return;
     }
-    const { grounding, profile } = yield* resumeGroundingOf(yield* Database, organizationId, jobId);
+    const { grounding, profile } = yield* resumeGroundingOf(
+      yield* DatabaseModule.Database,
+      organizationId,
+      jobId,
+    );
     const checks = pending.map(({ line, index }) => ({
       line,
       index,
-      judged: judged({ part: line.part, text: line.text, factIds: line.factIds }, grounding),
+      judged: ResumeModule.judged(
+        { part: line.part, text: line.text, factIds: line.factIds },
+        grounding,
+      ),
     }));
-    const model = yield* Model;
+    const model = yield* ModelModule.Model;
     const refusalOf = model.connected
-      ? yield* refusalsOf(
+      ? yield* ResumeRun.refusalsOf(
           checks.flatMap((check) => (check.judged.kind === 'reword' ? [check.judged] : [])),
         )
       : () => 'The studio model is not connected, so it could not check this line.';
-    yield* commitAsSystem(organizationId, key, (tx) =>
+    yield* Publication.commitAsSystem(organizationId, key, (tx) =>
       Effect.gen(function* () {
-        const latest = yield* findResume(tx, organizationId, jobId);
+        const latest = yield* Resumes.findResume(tx, organizationId, jobId);
         if (!latest || latest.state === 'writing') {
           return [];
         }
-        const lines: Array<ResumeLine | null> = [...latest.lines];
+        const lines: (ResumeLine | null)[] = [...latest.lines];
         for (const check of checks) {
           const now = lines[check.index];
           if (now?.checking && now.text === check.line.text) {
             lines[check.index] =
-              storedLines([check.judged], refusalOf, grounding, profile)[0] ?? null;
+              ResumeModule.storedLines([check.judged], refusalOf, grounding, profile)[0] ?? null;
           }
         }
         return [
-          resumeChange(
-            yield* saveResume(tx, {
+          Resumes.resumeChange(
+            yield* Resumes.saveResume(tx, {
               ...latest,
               lines: lines.filter((line): line is ResumeLine => line !== null),
               updatedAt: new Date(yield* Clock.currentTimeMillis),
@@ -227,8 +228,8 @@ function draftWriteOutcome(
   general: boolean,
   job: JobRow | null,
   fit: Fit | null,
-  alerts: ReturnType<typeof unboundedJobFitAlerts>,
-  startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null,
+  alerts: ReturnType<typeof PromptGuard.unboundedJobFitAlerts>,
+  startGuard: ReturnType<typeof PromptGuardModule.resumeGuardSnapshotOf> | null,
   allowFlagged: boolean,
   baseline: ResumeRow | null = null,
 ) {
@@ -246,9 +247,10 @@ function draftWriteOutcome(
       return yield* writtenLines(null, null, bank, profile);
     }
     if (job && fit?.state === 'rated') {
-      const avoidTerms = allAvoidTermsOf(alerts);
-      const cleanJob = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
-      const cleanFit = alerts.length > 0 ? sanitizeFitForResume(fit, avoidTerms) : fit;
+      const avoidTerms = PromptGuard.allAvoidTermsOf(alerts);
+      const cleanJob = alerts.length > 0 ? PromptGuard.scrubListingWithAlerts(job, alerts) : job;
+      const cleanFit =
+        alerts.length > 0 ? PromptGuardModule.sanitizeFitForResume(fit, avoidTerms) : fit;
       return yield* writtenLines(
         { title: cleanJob.title, company: cleanJob.company },
         cleanFit,
@@ -269,88 +271,97 @@ function draftWriteOutcome(
  * one, so a rewrite never wipes a resume the owner edited. A bank, fit, or
  * listing guard that changed during the run fails cleanly without overwriting lines.
  */
-export const writeResumes = defineJob(writeResumeJob, ({ jobId, allowFlagged }, context) =>
-  Effect.gen(function* () {
-    const { organizationId } = context;
-    if (organizationId === null) {
-      return;
-    }
-    const db = yield* Database;
-    const general = jobId === generalResumeId;
-    const job = general ? null : yield* findJob(db, organizationId, jobId);
-    const resume = yield* findResume(db, organizationId, jobId);
-    if ((!general && !job) || !resume) {
-      return;
-    }
-    if (resume.state !== 'writing') {
-      yield* checkEdits(organizationId, jobId, resume, `resume:${context.jobId}:check`);
-      return;
-    }
-    const fit = general ? null : yield* findFit(db, organizationId, jobId);
-    const alerts = job ? unboundedJobFitAlerts(job, fit) : [];
-    const startGuard = job ? resumeGuardSnapshotOf(job, fit) : null;
-    const expectedListing = job ? listingSnapshotOf(job) : undefined;
-    const model = yield* Model;
-    const baseline = general ? null : yield* findResume(db, organizationId, generalResumeId);
-    const { bank, profile } = yield* resumeSourcesOf(db, organizationId, jobId);
-    const { problem, lines } = yield* draftWriteOutcome(
-      model.connected,
-      bank,
-      profile,
-      general,
-      job,
-      fit,
-      alerts,
-      startGuard,
-      allowFlagged === true,
-      baseline,
-    );
-    yield* commitWriteResult(organizationId, jobId, `resume:${context.jobId}:end`, {
-      problem,
-      lines,
-      bank,
-      version: versionOf(bank, profile),
-      startGuard,
-      expectedListing,
-      allowFlagged: allowFlagged === true,
-    });
-  }),
+export const writeResumes = JobsModule.defineJob(
+  Resume.writeResumeJob,
+  ({ jobId, allowFlagged }, context) =>
+    Effect.gen(function* () {
+      const { organizationId } = context;
+      if (organizationId === null) {
+        return;
+      }
+      const db = yield* DatabaseModule.Database;
+      const general = jobId === Resume.generalResumeId;
+      const job = general ? null : yield* Jobs.findJob(db, organizationId, jobId);
+      const resume = yield* Resumes.findResume(db, organizationId, jobId);
+      if ((!general && !job) || !resume) {
+        return;
+      }
+      if (resume.state !== 'writing') {
+        yield* checkEdits(organizationId, jobId, resume, `resume:${context.jobId}:check`);
+        return;
+      }
+      const fit = general ? null : yield* Fits.findFit(db, organizationId, jobId);
+      const alerts = job ? PromptGuard.unboundedJobFitAlerts(job, fit) : [];
+      const startGuard = job ? PromptGuardModule.resumeGuardSnapshotOf(job, fit) : null;
+      const expectedListing = job ? JobAlerts.listingSnapshotOf(job) : undefined;
+      const model = yield* ModelModule.Model;
+      const baseline = general
+        ? null
+        : yield* Resumes.findResume(db, organizationId, Resume.generalResumeId);
+      const { bank, profile } = yield* WriteResumeCommit.resumeSourcesOf(db, organizationId, jobId);
+      const { problem, lines } = yield* draftWriteOutcome(
+        model.connected,
+        bank,
+        profile,
+        general,
+        job ?? null,
+        fit ?? null,
+        alerts,
+        startGuard,
+        allowFlagged === true,
+        baseline ?? null,
+      );
+      yield* WriteResumeCommit.commitWriteResult(
+        organizationId,
+        jobId,
+        `resume:${context.jobId}:end`,
+        {
+          problem,
+          lines,
+          bank,
+          version: WriteResumeCommit.versionOf(bank, profile),
+          startGuard,
+          expectedListing,
+          allowFlagged: allowFlagged === true,
+        },
+      );
+    }),
 );
 
 /** Asks for a run of the resume after the commit: a write when it is writing, else the check of the owner's lines. */
 export function queueRun(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   id: string,
   key: string,
   allowFlagged = false,
 ) {
   return Effect.gen(function* () {
-    const outbox = yield* Outbox;
+    const outbox = yield* JobsModule.Outbox;
     const payload = { jobId: id, ...(allowFlagged ? { allowFlagged: true } : {}) };
     yield* outbox.enqueue(db, writeResumes, payload, { id: key, organizationId });
   });
 }
 
 const canQueueJob = (
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   id: string,
   auto: boolean,
   allowFlagged: boolean,
 ) =>
-  id === generalResumeId
+  id === Resume.generalResumeId
     ? Effect.succeed(true)
     : Effect.gen(function* () {
-        const fit = yield* findFit(db, organizationId, id);
-        const job = yield* findJob(db, organizationId, id);
+        const fit = yield* Fits.findFit(db, organizationId, id);
+        const job = yield* Jobs.findJob(db, organizationId, id);
         if (!job || fit?.state !== 'rated') {
           return false;
         }
         return (
           !(auto && fit.depth === 'quick') &&
           !(auto && (fit.stops ?? []).length > 0) &&
-          !(hasJobAlerts(job, fit) && (auto || !allowFlagged))
+          !(PromptGuard.hasJobAlerts(job, fit) && (auto || !allowFlagged))
         );
       });
 
@@ -360,7 +371,7 @@ const canQueueJob = (
  * Manual writes on flagged listings require `allowFlagged`.
  */
 export function queueResume(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   id: string,
   key: string,
@@ -371,18 +382,18 @@ export function queueResume(
     if (!(yield* canQueueJob(db, organizationId, id, auto, allowFlagged))) {
       return [];
     }
-    const current = yield* findResume(db, organizationId, id);
+    const current = yield* Resumes.findResume(db, organizationId, id);
     const now = yield* Clock.currentTimeMillis;
     const running =
       current?.state === 'writing' &&
-      now - current.updatedAt.getTime() < resumeLimits.stoppedAfterMs;
+      now - current.updatedAt.getTime() < Resume.resumeLimits.stoppedAfterMs;
     if (running || (auto && (current?.lines.length ?? 0) > 0)) {
       return [];
     }
     yield* queueRun(db, organizationId, id, key, allowFlagged);
     return [
-      resumeChange(
-        yield* saveResume(db, {
+      Resumes.resumeChange(
+        yield* Resumes.saveResume(db, {
           id,
           organizationId,
           state: 'writing',

@@ -1,10 +1,10 @@
-import { resumeLimits } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { basisOf } from '@repo/jobs/contract/resume-grounding';
-import { avoidTermProblem } from '@repo/jobs/service/prompt-guard';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as PromptGuard from '@repo/jobs/service/prompt-guard';
 import type { Grounding } from '@repo/jobs/service/resume';
 import type { PlannedSlot } from '@repo/jobs/service/resume-plan';
-import { wordsOf } from '@repo/jobs/service/resume-slots';
+import * as ResumeSlots from '@repo/jobs/service/resume-slots';
 
 /** Canonical order-independent key for the exact set of facts a bullet cites. */
 export const factKeyOf = (ids: ReadonlyArray<string>): string => [...ids].toSorted().join(',');
@@ -38,14 +38,14 @@ export function baselineLinesOf(
       continue;
     }
     const text = line.text.trim();
-    if (text === '' || text.length > resumeLimits.line) {
+    if (text === '' || text.length > Resume.resumeLimits.line) {
       continue;
     }
     const sources = grounding.sourcesOf(line);
-    if (!sources || basisOf(sources) !== line.basis) {
+    if (!sources || ResumeGrounding.basisOf(sources) !== line.basis) {
       continue;
     }
-    if (avoidTerms.length > 0 && avoidTermProblem(text, sources, avoidTerms) !== null) {
+    if (avoidTerms.length > 0 && PromptGuard.avoidTermProblem(text, sources, avoidTerms) !== null) {
       continue;
     }
     const key = factKeyOf(line.factIds);
@@ -74,7 +74,7 @@ export function reusableBaseline(
     return baseline;
   }
   const lower = baseline.text.toLowerCase();
-  return wordsOf(slot, vocabulary).every((word) => lower.includes(word.toLowerCase()))
+  return ResumeSlots.wordsOf(slot, vocabulary).every((word) => lower.includes(word.toLowerCase()))
     ? baseline
     : undefined;
 }

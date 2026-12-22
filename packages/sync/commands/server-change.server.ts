@@ -1,15 +1,15 @@
 import type { Actor } from '@repo/identity/types/actor';
-import { builtInRefusals } from '@repo/sync/contract/command';
+import * as Command from '@repo/sync/contract/command';
 import type {
   Access,
   BuiltInRefusal,
   CommandDeclaration,
   Waits,
 } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { matches } from '@repo/sync/contract/fields';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields2 from '@repo/sync/contract/fields';
 import type { Fields, TypeOf } from '@repo/sync/contract/fields';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
 import type { TransactionService } from '@repo/sync/service/transaction-safe';
 import { CommandRejected } from '@repo/sync/types/command-rejected';
@@ -18,7 +18,7 @@ import { UndeclaredRefusal } from '@repo/sync/types/undeclared-refusal';
 import { Effect } from 'effect';
 
 /** What a server change receives: the transaction to write in, and the actor. */
-type ServerContext = { readonly db: DrizzleDatabase; readonly actor: Actor };
+type ServerContext = { readonly db: SqlDatabase; readonly actor: Actor };
 
 /**
  * Refuses the transaction with a code. The code is one that the command
@@ -83,7 +83,7 @@ function checkAccess<Input>(
     }
     const named = rule.group
       ? yield* rule.group(input, context)
-      : organizationGroup.of(context.actor.organizationId);
+      : EngineGroups.organizationGroup.of(context.actor.organizationId);
     if (named === null) {
       return yield* new CommandRejected({
         code: 'not-found',
@@ -160,12 +160,12 @@ export function serverChange<
     ) => Effect.Effect<ReadonlyArray<Change>, unknown, R>;
   } & (A extends 'group' ? { readonly group: GroupOf<TypeOf<F>> } : { readonly group?: never }),
 ): ServerChange<R | SyncGroups, Name> {
-  const declaredCodes = new Set<string>([...builtInRefusals, ...declared.refuses]);
+  const declaredCodes = new Set<string>([...Command.builtInRefusals, ...declared.refuses]);
   return {
     name: declared.name,
     run: (raw, context) =>
       Effect.gen(function* () {
-        if (!matches(declared.input, raw)) {
+        if (!Fields2.matches(declared.input, raw)) {
           return yield* new CommandRejected({
             code: 'invalid-input',
             reason: `The input of ${declared.name} is not valid.`,

@@ -1,107 +1,92 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { failures, renderFailures } from '@tools/github/failures';
-import { defaultBranch, duration, must, prWithHead, realClock } from '@tools/github/github';
+import { babysit } from '@tools/github/babysit-session';
+import * as Branch from '@tools/github/branch';
+import * as GithubCommand from '@tools/github/command';
+import * as Failures from '@tools/github/failures';
+import * as Github from '@tools/github/github';
 import type { Clock } from '@tools/github/github';
+import * as Land from '@tools/github/land';
 import { merge } from '@tools/github/merge';
-import type { Run } from '@tools/github/run';
-import { prStatus, renderStatus, waitForChecks } from '@tools/github/status';
+import type { AfterMerge } from '@tools/github/merge';
+import * as NeedsOwner from '@tools/github/needs-owner';
+import { open } from '@tools/github/open-pr';
+import type { Write } from '@tools/github/open-pr';
+import { prDoctor } from '@tools/github/pr-doctor';
+import * as PrWait from '@tools/github/pr-wait';
+import * as RevertPr from '@tools/github/revert-pr';
+import * as Screens from '@tools/github/screens';
+import * as ScreensCapture from '@tools/github/screens-capture';
+import type { Camera } from '@tools/github/screens-capture';
+import type { Run } from '@tools/github/stack';
+import * as Status from '@tools/github/status';
 import type { PrStatus } from '@tools/github/status';
-import { conventionalProblem } from '@tools/hooks/commit-msg';
+import * as VerificationRecord from '@tools/github/verification-record';
+import * as Publish from '@tools/release/publish';
+import { Option } from 'effect';
 
 /**
- * A thin layer over `gh` for pull requests: open one with a conventional
- * title, read its status, wait for its checks, read why a check failed, and
- * merge it. See .agents/skills/deliver/references/pull-requests.md.
+ * The pull request commands that every project uses. They open each PR ready
+ * for review, keep stacked PRs in one linear chain of bases, and merge a stack
+ * from the bottom up. `land` merges a task branch straight into the default
+ * branch under Sprig. See .agents/skills/deliver/references/pull-requests.md.
  */
 export const usage = [
-  'Usage: bun run pr open --title TEXT --body-file FILE [--force]',
+  'Usage: bun run pr doctor',
+  '       bun run pr open --title TEXT --body-file FILE [--base BRANCH] [--force] [--unverified REASON]',
+  '       bun run pr body <number> <file> [--unverified REASON]',
+  '       bun run pr shots <number>',
   '       bun run pr status <number> [--json]',
   '       bun run pr wait <number> [--timeout 30m] [--json]',
   '       bun run pr failures <number>',
-  '       bun run pr merge <number> [--timeout 30m]',
+  '       bun run pr babysit <number> [--answers FILE [--pushed SHA] [--sync merge] | --stuck TEXT]',
+  '       bun run pr sync <number | branch | issue or ticket id>',
+  '       bun run pr ready <CL-id> <number>',
+  '       bun run pr merge <number> [--owner] [--timeout 30m]',
+  '       bun run pr land [--issue CL-123] [--dry-run]',
+  '       bun run pr revert <number>',
+  '       bun run pr ask --title TEXT --body-file FILE',
 ].join('\n');
 
 const root = path.resolve(import.meta.dir, '../..');
 
-type OpenOptions = { title?: string; 'body-file'?: string; force?: boolean };
-
 /**
- * Sets the body of a PR through the REST API. `gh pr edit` fails on a
- * repository that still has Projects (classic).
+ * The release of the default branch and the deploy of its tip, from the
+ * checkout at `dir`, which predates the merge: the deploy reads `deploy:` from
+ * the tip. It loads only when a merge reaches it.
  */
-async function setBody(run: Run, pr: string, file: string) {
-  await must(run, [
-    'gh',
-    'api',
-    '--method',
-    'PATCH',
-    `repos/{owner}/{repo}/pulls/${pr}`,
-    '--field',
-    `body=@${file}`,
-    '--silent',
-  ]);
+const shipFrom = (dir: string): AfterMerge => ({
+  release: () => Publish.release({ root: dir }),
+  deploy: async (sha) => {
+    const { deploy, spawnRun } = await import('@tools/deploy');
+    return deploy(dir, spawnRun, sha, console.log);
+  },
+});
+
+/** No release and no deploy, so a test that merges never publishes. Such a test passes its own steps. */
+const noShip: AfterMerge = {
+  release: () => Promise.reject(new Error('this run of pr merge has no release step')),
+  deploy: () => Promise.reject(new Error('this run of pr merge has no deploy step')),
+};
+
+async function writeInRepo(file: string, text: string) {
+  await Bun.write(path.join(root, file), text);
 }
 
-/**
- * Pushes the branch, then opens its PR against the default branch, or sets
- * the body of the PR that is already open. The push runs the pre-push hook.
- */
-async function open(run: Run, options: OpenOptions) {
-  const { title, 'body-file': bodyFile } = options;
-  if (!title || !bodyFile) {
-    throw new Error(`open needs --title and --body-file.\n${usage}`);
-  }
-  const problem = conventionalProblem(title);
-  if (problem) {
-    throw new Error(`The PR title must be a conventional commit. ${problem}`);
-  }
-  const trunk = await defaultBranch(run);
-  const branch = await must(run, ['git', 'branch', '--show-current']);
-  if (!branch || branch === trunk) {
-    throw new Error(
-      `Switch to the branch for this PR. The current branch is ${branch || 'detached'}.`,
-    );
-  }
-  // After a rebase the branch needs a forced push. The lease refuses it when someone else pushed.
-  const push = [
-    'git',
-    'push',
-    '--set-upstream',
-    ...(options.force ? ['--force-with-lease'] : []),
-    'origin',
-    'HEAD',
-  ];
-  const pushed = await run(push, { inherit: true });
-  if (!pushed.ok) {
-    throw new Error(
-      options.force
-        ? 'The push failed. Read the git output above.'
-        : 'The push failed. Read the git output above. When a check failed, fix it. After a rebase of your own branch, run open again with --force.',
-    );
-  }
-  const existing = await prWithHead(run, branch);
-  if (existing) {
-    await setBody(run, String(existing.number), bodyFile);
-    console.log(existing.url);
-    return 0;
-  }
-  const create = ['gh', 'pr', 'create', '--base', trunk, '--head', branch, '--title', title];
-  await must(run, [...create, '--body-file', bodyFile]);
-  const opened = await prWithHead(run, branch);
-  if (!opened) {
-    throw new Error(`GitHub has no open PR for ${branch} after the create.`);
-  }
-  console.log(opened.url);
-  return 0;
+/** A required position after command arity validation. */
+function argument(commandArgs: string[], index: number) {
+  return Option.getOrThrow(Option.fromUndefinedOr(commandArgs[index]));
 }
 
 /** Runs `bun run pr <command>`. Returns the exit code. */
 export async function runPr(
-  args: Array<string>,
+  args: string[],
   run: Run,
-  clock: Clock = realClock,
+  write: Write = writeInRepo,
+  clock: Clock = Github.realClock,
+  after: AfterMerge = noShip,
+  camera: Camera = Screens.noCamera,
 ): Promise<number> {
   const { values, positionals } = parseArgs({
     args,
@@ -110,31 +95,60 @@ export async function runPr(
       title: { type: 'string' },
       'body-file': { type: 'string' },
       force: { type: 'boolean' },
+      base: { type: 'string' },
       json: { type: 'boolean' },
       timeout: { type: 'string' },
       help: { type: 'boolean' },
+      owner: { type: 'boolean' },
+      answers: { type: 'string' },
+      pushed: { type: 'string' },
+      sync: { type: 'string' },
+      stuck: { type: 'string' },
+      unverified: { type: 'string' },
+      issue: { type: 'string' },
+      'dry-run': { type: 'boolean' },
     },
   });
   if (values.help) {
     console.log(usage);
     return 0;
   }
-  const timeout = (fallback: string) => duration(values.timeout ?? fallback);
-  const print = (status: PrStatus) =>
-    console.log(values.json ? JSON.stringify(status) : renderStatus(status));
+  const timeout = (fallback: string) => Github.duration(values.timeout ?? fallback);
+  const waits = (fallback: string) => ({ timeout: timeout(fallback), interval: 15_000 });
+  const print = (status: object) =>
+    console.log(values.json ? JSON.stringify(status) : Status.renderStatus(status as PrStatus));
   /** Each command, with the count of arguments it takes. */
-  const commands: Record<string, [number, (rest: Array<string>) => Promise<number>]> = {
-    open: [0, () => open(run, values)],
+  const commands: Record<string, [number, (rest: string[]) => Promise<number>]> = {
+    doctor: [0, () => prDoctor(run, root)],
+    open: [0, () => open(run, root, values, { write, camera, usage })],
+    body: [
+      2,
+      async (commandArgs) => {
+        const number = argument(commandArgs, 0);
+        const file = argument(commandArgs, 1);
+        await VerificationRecord.recordBody(run, root, {
+          number,
+          bodyFile: file,
+          ...(values.unverified === undefined ? {} : { reason: values.unverified }),
+        });
+        await Screens.keepScreens(run, number, path.resolve(root, file));
+        await Github.setBody(run, number, file);
+        return 0;
+      },
+    ],
+    shots: [1, (commandArgs) => Screens.shots(run, root, argument(commandArgs, 0), camera)],
     status: [
       1,
-      async ([number]) => {
-        print(await prStatus(run, number));
+      async (commandArgs) => {
+        const number = argument(commandArgs, 0);
+        print(await Status.prStatus(run, number));
         return 0;
       },
     ],
     wait: [
       1,
-      async ([number]) => {
+      async (commandArgs) => {
+        const number = argument(commandArgs, 0);
         const [branch, sha] = await Promise.all([
           run(['git', 'branch', '--show-current']),
           run(['git', 'rev-parse', 'HEAD']),
@@ -143,9 +157,9 @@ export async function runPr(
           branch.out.trim() && sha.out.trim()
             ? { branch: branch.out.trim(), sha: sha.out.trim() }
             : undefined;
-        const options = { timeout: timeout('30m'), interval: 20_000, local };
-        const { status, code } = await waitForChecks(run, number, clock, options);
-        print(status);
+        const options = { timeout: timeout('30m'), ...(local === undefined ? {} : { local }) };
+        const { status, code } = await PrWait.waitForChecks(run, number, clock, options);
+        print({ ...status, timedOut: code === 2 });
         if (code === 2) {
           console.log('Timed out with checks still pending.');
         }
@@ -154,16 +168,63 @@ export async function runPr(
     ],
     failures: [
       1,
-      async ([number]) => {
-        const status = await prStatus(run, number);
-        console.log(renderFailures(await failures(run, status.checks)));
+      async (commandArgs) => {
+        const number = argument(commandArgs, 0);
+        const status = await Status.prStatus(run, number);
+        const repo = await Github.must(run, [
+          'gh',
+          'repo',
+          'view',
+          '--json',
+          'nameWithOwner',
+          '--jq',
+          '.nameWithOwner',
+        ]);
+        console.log(
+          Failures.renderFailures(
+            await Failures.failures(status.checks, { repo, sha: status.head, run }),
+          ),
+        );
         return 0;
       },
     ],
+    babysit: [
+      1,
+      (commandArgs) =>
+        babysit(run, argument(commandArgs, 0), {
+          ...values,
+          now: new Date(clock.now()).toISOString(),
+        }),
+    ],
+    sync: [
+      1,
+      (commandArgs) =>
+        Branch.sync(run, root, argument(commandArgs, 0), (options) =>
+          open(run, root, options, { write, camera, usage }),
+        ),
+    ],
+    ready: [
+      2,
+      (commandArgs) => Branch.ready(run, root, argument(commandArgs, 0), argument(commandArgs, 1)),
+    ],
     merge: [
       1,
-      ([number]) => merge(run, number, clock, { timeout: timeout('30m'), interval: 15_000 }),
+      (commandArgs) =>
+        merge(run, argument(commandArgs, 0), clock, waits('30m'), {
+          owner: values.owner === true,
+          after,
+        }),
     ],
+    land: [
+      0,
+      () =>
+        Land.land(run, {
+          dryRun: values['dry-run'] === true,
+          ...(values.issue === undefined ? {} : { issue: values.issue }),
+        }),
+    ],
+    revert: [1, (commandArgs) => RevertPr.revert(run, argument(commandArgs, 0))],
+    ask: [0, () => NeedsOwner.ask(run, values.title, values['body-file'])],
   };
   const [command = '', ...rest] = positionals;
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;
@@ -173,23 +234,18 @@ export async function runPr(
   return await entry[1](rest);
 }
 
-const spawn: Run = async (command, options) => {
-  const proc = Bun.spawn(command, {
-    cwd: root,
-    stdout: options?.inherit ? 'inherit' : 'pipe',
-    stderr: options?.inherit ? 'inherit' : 'pipe',
-  });
-  const [out, err, code] = await Promise.all([
-    options?.inherit ? '' : new Response(proc.stdout).text(),
-    options?.inherit ? '' : new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { ok: code === 0, out, err };
-};
-
 if (import.meta.main) {
   try {
-    process.exit(await runPr(process.argv.slice(2), spawn));
+    process.exit(
+      await runPr(
+        process.argv.slice(2),
+        GithubCommand.runCommand,
+        writeInRepo,
+        Github.realClock,
+        shipFrom(root),
+        ScreensCapture.journeyCamera,
+      ),
+    );
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

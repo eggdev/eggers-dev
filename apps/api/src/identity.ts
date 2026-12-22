@@ -1,15 +1,19 @@
-import { ActorsDev, OwnerDev, ServiceTokensDev } from '@repo/identity/runtime/dev.server';
+import * as DevServer from '@repo/identity/runtime/dev.server';
 import { Config, Effect, Layer } from 'effect';
 
-import { ActorsAccess, OwnerAccess, ServiceTokensAccess } from '@/access';
+import * as Access from '@/access';
 
 /** Each identity that the API can run with, by the value of `API_IDENTITY`. */
 const identities = {
   // Each studio request must carry the owner's Cloudflare Access token, and a
   // machine's route the Access token of its one service token.
-  'cloudflare-access': Layer.mergeAll(ActorsAccess, OwnerAccess, ServiceTokensAccess),
+  'cloudflare-access': Layer.mergeAll(
+    Access.ActorsAccess,
+    Access.OwnerAccess,
+    Access.ServiceTokensAccess,
+  ),
   // The actor comes from `x-dev-*` headers and cookies, which any client sends.
-  dev: Layer.mergeAll(ActorsDev, OwnerDev, ServiceTokensDev),
+  dev: Layer.mergeAll(DevServer.ActorsDev, DevServer.OwnerDev, DevServer.ServiceTokensDev),
 };
 
 /**

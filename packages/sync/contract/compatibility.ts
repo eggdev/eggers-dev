@@ -1,13 +1,6 @@
 import type { ManifestChange } from '@repo/sync/contract/change-doors';
-import {
-  canBeMissing,
-  oneWay,
-  same,
-  split,
-  twoWay,
-  widens,
-} from '@repo/sync/contract/change-doors';
-import { jobChanges, routeChanges } from '@repo/sync/contract/compatibility-jobs';
+import * as ChangeDoors from '@repo/sync/contract/change-doors';
+import * as CompatibilityJobs from '@repo/sync/contract/compatibility-jobs';
 import type {
   Manifest,
   ManifestCommand,
@@ -20,9 +13,9 @@ import type {
  * own fields, so only a field that may be left out is safe to add. Each other
  * change makes the record read as missing on one side.
  */
-function recordChanges(before: ManifestRecord, after: ManifestRecord): Array<ManifestChange> {
+function recordChanges(before: ManifestRecord, after: ManifestRecord): ManifestChange[] {
   const { name } = after;
-  const changes: Array<ManifestChange> = [];
+  const changes: ManifestChange[] = [];
   const fields = new Set([...Object.keys(before.fields), ...Object.keys(after.fields)]);
   for (const field of fields) {
     const old = before.fields[field];
@@ -30,32 +23,35 @@ function recordChanges(before: ManifestRecord, after: ManifestRecord): Array<Man
     const id = `${name}.${field}`;
     if (old === undefined && next !== undefined) {
       changes.push(
-        canBeMissing(next)
-          ? twoWay(`record-field-added:${id}`, `${name} gains the optional field ${field}.`)
-          : oneWay(
+        ChangeDoors.canBeMissing(next)
+          ? ChangeDoors.twoWay(
+              `record-field-added:${id}`,
+              `${name} gains the optional field ${field}.`,
+            )
+          : ChangeDoors.oneWay(
               `record-field-added:${id}`,
               `${name} gains the required field ${field}. A record that a device saved without it reads as missing.`,
             ),
       );
     } else if (old !== undefined && next === undefined) {
       changes.push(
-        oneWay(
+        ChangeDoors.oneWay(
           `record-field-removed:${id}`,
           `${name} loses the field ${field}. An installed build that reads it sees the record as missing.`,
         ),
       );
-    } else if (!same(old, next)) {
+    } else if (!ChangeDoors.same(old, next)) {
       changes.push(
-        oneWay(
+        ChangeDoors.oneWay(
           `record-field-changed:${id}`,
           `${name}.${field} changes its kind. An installed build reads a value of the other kind as a missing record.`,
         ),
       );
     }
   }
-  if (!same(before.groups, after.groups)) {
+  if (!ChangeDoors.same(before.groups, after.groups)) {
     changes.push(
-      oneWay(
+      ChangeDoors.oneWay(
         `record-groups-changed:${name}`,
         `${name} moves from the groups ${before.groups.join(', ')} to ${after.groups.join(', ')}, so other clients get it.`,
       ),
@@ -64,9 +60,9 @@ function recordChanges(before: ManifestRecord, after: ManifestRecord): Array<Man
   return changes;
 }
 
-function inputChanges(before: ManifestCommand, after: ManifestCommand): Array<ManifestChange> {
+function inputChanges(before: ManifestCommand, after: ManifestCommand): ManifestChange[] {
   const { name } = after;
-  const changes: Array<ManifestChange> = [];
+  const changes: ManifestChange[] = [];
   const fields = new Set([...Object.keys(before.input), ...Object.keys(after.input)]);
   for (const field of fields) {
     const old = before.input[field];
@@ -74,25 +70,31 @@ function inputChanges(before: ManifestCommand, after: ManifestCommand): Array<Ma
     const id = `${name}.${field}`;
     if (old === undefined && next !== undefined) {
       changes.push(
-        canBeMissing(next)
-          ? twoWay(`command-input-added:${id}`, `${name} takes the optional input ${field}.`)
-          : oneWay(
+        ChangeDoors.canBeMissing(next)
+          ? ChangeDoors.twoWay(
+              `command-input-added:${id}`,
+              `${name} takes the optional input ${field}.`,
+            )
+          : ChangeDoors.oneWay(
               `command-input-added:${id}`,
               `${name} needs the input ${field}. A write that an installed build queued without it is refused.`,
             ),
       );
     } else if (old !== undefined && next === undefined) {
       changes.push(
-        twoWay(`command-input-removed:${id}`, `${name} stops reading the input ${field}.`),
+        ChangeDoors.twoWay(
+          `command-input-removed:${id}`,
+          `${name} stops reading the input ${field}.`,
+        ),
       );
-    } else if (old !== undefined && next !== undefined && !same(old, next)) {
+    } else if (old !== undefined && next !== undefined && !ChangeDoors.same(old, next)) {
       changes.push(
-        widens(old, next)
-          ? twoWay(
+        ChangeDoors.widens(old, next)
+          ? ChangeDoors.twoWay(
               `command-input-changed:${id}`,
               `${name}.${field} takes each value that it took before, and more.`,
             )
-          : oneWay(
+          : ChangeDoors.oneWay(
               `command-input-changed:${id}`,
               `${name}.${field} takes fewer values. A write that an installed build queued with another value is refused.`,
             ),
@@ -102,25 +104,28 @@ function inputChanges(before: ManifestCommand, after: ManifestCommand): Array<Ma
   return changes;
 }
 
-function commandChanges(before: ManifestCommand, after: ManifestCommand): Array<ManifestChange> {
+function commandChanges(before: ManifestCommand, after: ManifestCommand): ManifestChange[] {
   const { name } = after;
   const changes = inputChanges(before, after);
   if (before.waits !== after.waits) {
     changes.push(
-      twoWay(`command-waits-changed:${name}`, `${name} waits for the ${after.waits} change.`),
+      ChangeDoors.twoWay(
+        `command-waits-changed:${name}`,
+        `${name} waits for the ${after.waits} change.`,
+      ),
     );
   }
   if (before.access !== after.access || before.permission !== after.permission) {
     changes.push(
-      oneWay(
+      ChangeDoors.oneWay(
         `command-access-changed:${name}`,
         `${name} changes who may run it: ${after.access}${after.permission ? ` with ${after.permission}` : ''}.`,
       ),
     );
   }
-  if (!same(before.refuses, after.refuses)) {
+  if (!ChangeDoors.same(before.refuses, after.refuses)) {
     changes.push(
-      twoWay(
+      ChangeDoors.twoWay(
         `command-refusals-changed:${name}`,
         `${name} refuses with: ${after.refuses.join(', ') || 'no code of its own'}. An installed build reads a code it does not know as \`failed\`.`,
       ),
@@ -129,12 +134,15 @@ function commandChanges(before: ManifestCommand, after: ManifestCommand): Array<
   return changes;
 }
 
-function loadChanges(before: ManifestLoad, after: ManifestLoad): Array<ManifestChange> {
+function loadChanges(before: ManifestLoad, after: ManifestLoad): ManifestChange[] {
   const { name } = after;
-  const changes: Array<ManifestChange> = [];
+  const changes: ManifestChange[] = [];
   if (before.record !== after.record || before.group !== after.group) {
     changes.push(
-      twoWay(`load-changed:${name}`, `${name} loads ${after.record} by ${after.group}.`),
+      ChangeDoors.twoWay(
+        `load-changed:${name}`,
+        `${name} loads ${after.record} by ${after.group}.`,
+      ),
     );
   }
   return changes;
@@ -144,36 +152,38 @@ function loadChanges(before: ManifestLoad, after: ManifestLoad): Array<ManifestC
  * Each difference between two manifests, sorted by ID. An empty list means
  * the two builds speak the same protocol.
  */
-export function compareManifests(before: Manifest, after: Manifest): Array<ManifestChange> {
-  const records = split(before.records, after.records);
-  const commands = split(before.commands, after.commands);
-  const loads = split(before.loads, after.loads);
+export function compareManifests(before: Manifest, after: Manifest): ManifestChange[] {
+  const records = ChangeDoors.split(before.records, after.records);
+  const commands = ChangeDoors.split(before.commands, after.commands);
+  const loads = ChangeDoors.split(before.loads, after.loads);
   return [
-    ...jobChanges(before.jobs, after.jobs),
-    ...routeChanges(before.routes, after.routes),
+    ...CompatibilityJobs.jobChanges(before.jobs, after.jobs),
+    ...CompatibilityJobs.routeChanges(before.routes, after.routes),
     ...records.removed.map(({ name }) =>
-      oneWay(
+      ChangeDoors.oneWay(
         `record-removed:${name}`,
         `${name} is gone. An installed build still holds and reads its records.`,
       ),
     ),
     ...records.added.map(({ name }) =>
-      twoWay(`record-added:${name}`, `${name} is a record of its own.`),
+      ChangeDoors.twoWay(`record-added:${name}`, `${name} is a record of its own.`),
     ),
     ...records.kept.flatMap(([old, next]) => recordChanges(old, next)),
     ...commands.removed.map(({ name }) =>
-      oneWay(
+      ChangeDoors.oneWay(
         `command-removed:${name}`,
         `${name} is gone. An installed build still sends it, and each of those writes is refused.`,
       ),
     ),
     ...commands.added.map(({ name }) =>
-      twoWay(`command-added:${name}`, `${name} is a command of its own.`),
+      ChangeDoors.twoWay(`command-added:${name}`, `${name} is a command of its own.`),
     ),
     ...commands.kept.flatMap(([old, next]) => commandChanges(old, next)),
-    ...loads.removed.map(({ name }) => twoWay(`load-removed:${name}`, `${name} is gone.`)),
+    ...loads.removed.map(({ name }) =>
+      ChangeDoors.twoWay(`load-removed:${name}`, `${name} is gone.`),
+    ),
     ...loads.added.map(({ name }) =>
-      twoWay(`load-added:${name}`, `${name} is a load function of its own.`),
+      ChangeDoors.twoWay(`load-added:${name}`, `${name} is a load function of its own.`),
     ),
     ...loads.kept.flatMap(([old, next]) => loadChanges(old, next)),
   ].toSorted((a, b) => a.id.localeCompare(b.id));

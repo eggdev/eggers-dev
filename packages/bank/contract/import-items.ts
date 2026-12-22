@@ -1,13 +1,4 @@
-import {
-  datesProblem,
-  linkOf,
-  notALink,
-  notAWebsiteFor,
-  partsOf,
-  roleWebsiteOf,
-  yearProblem,
-  yearRange,
-} from '@repo/bank/contract/checks';
+import * as Checks from '@repo/bank/contract/checks';
 import type {
   Checked,
   CheckedProject,
@@ -18,10 +9,10 @@ import type {
   ImportRole,
   ImportTechnology,
 } from '@repo/bank/contract/import';
-import { isFields, reader } from '@repo/bank/contract/import-reader';
-import { bankLimits } from '@repo/bank/contract/limits';
-import { importedKindOf } from '@repo/bank/contract/role-kind';
-import { technologyOf } from '@repo/bank/contract/technologies';
+import * as ImportReader from '@repo/bank/contract/import-reader';
+import * as Limits from '@repo/bank/contract/limits';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Technologies from '@repo/bank/contract/technologies';
 
 /*
  * The checks of each item of a bank-import block, with the bank's own
@@ -38,18 +29,18 @@ function monthCheck(value: string, label: string, instead: string): string | und
   if (value === '') {
     return undefined;
   }
-  const parts = partsOf(value);
+  const parts = Checks.partsOf(value);
   if (!parts) {
     return `The ${label} is "${value}". ${instead}`;
   }
-  return parts.year < yearRange.first || parts.year > yearRange.last
-    ? `The ${label} is "${value}". Choose a year from ${yearRange.first} to ${yearRange.last}.`
+  return parts.year < Checks.yearRange.first || parts.year > Checks.yearRange.last
+    ? `The ${label} is "${value}". Choose a year from ${Checks.yearRange.first} to ${Checks.yearRange.last}.`
     : undefined;
 }
 
 /** Checks two months and their order: the end may not come before the start. */
 function datesCheck(
-  problems: Array<string>,
+  problems: string[],
   dates: { readonly start: string; readonly end: string },
   instead: { readonly start: string; readonly end: string },
 ) {
@@ -60,7 +51,7 @@ function datesCheck(
       problems.push(problem);
     }
   }
-  const order = start || end ? undefined : datesProblem(dates);
+  const order = start || end ? undefined : Checks.datesProblem(dates);
   if (order) {
     problems.push(order);
   }
@@ -100,11 +91,11 @@ const emptyRole: ImportRole = {
  * and location may stay empty, as for any role.
  */
 export function checkRole(input: unknown): Checked<ImportRole> {
-  if (!isFields(input)) {
+  if (!ImportReader.isFields(input)) {
     return notAnObject(emptyRole, 'role');
   }
-  const read = reader(input);
-  const imported = importedKindOf(input['kind']);
+  const read = ImportReader.reader(input);
+  const imported = RoleKind.importedKindOf(input['kind']);
   const kind = typeof imported === 'string' ? imported : 'job';
   if (typeof imported !== 'string') {
     read.problems.push(imported.problem);
@@ -123,18 +114,21 @@ export function checkRole(input: unknown): Checked<ImportRole> {
     private: read.flag('private'),
   };
   read.needs(role.employer, side ? 'Write the name of the side project.' : 'Write the employer.');
-  read.max('employer', role.employer, bankLimits.employer);
-  read.max('legal name', role.legalName, bankLimits.employer);
-  read.max('title', role.title, bankLimits.title);
-  read.max('standard title', role.standardTitle, bankLimits.title);
-  read.max('location', role.location, bankLimits.location);
-  read.max('website', typedWebsite, bankLimits.website);
-  const website = roleWebsiteOf(typedWebsite, kind);
+  read.max('employer', role.employer, Limits.bankLimits.employer);
+  read.max('legal name', role.legalName, Limits.bankLimits.employer);
+  read.max('title', role.title, Limits.bankLimits.title);
+  read.max('standard title', role.standardTitle, Limits.bankLimits.title);
+  read.max('location', role.location, Limits.bankLimits.location);
+  read.max('website', typedWebsite, Limits.bankLimits.website);
+  const website = Checks.roleWebsiteOf(typedWebsite, kind);
   if (website === undefined) {
-    read.problems.push(notAWebsiteFor(kind));
-  } else if (website.length > bankLimits.website && typedWebsite.length <= bankLimits.website) {
+    read.problems.push(Checks.notAWebsiteFor(kind));
+  } else if (
+    website.length > Limits.bankLimits.website &&
+    typedWebsite.length <= Limits.bankLimits.website
+  ) {
     read.problems.push(
-      `The website has ${website.length} characters with https:// before it. It takes at most ${bankLimits.website}.`,
+      `The website has ${website.length} characters with https:// before it. It takes at most ${Limits.bankLimits.website}.`,
     );
   }
   datesCheck(read.problems, role, side ? sideInstead : roleInstead);
@@ -156,13 +150,14 @@ function checkTechnologies(
         problems: ['This technology is not text.'],
       };
     }
-    const technology = item.length > bankLimits.technology ? undefined : technologyOf(item);
+    const technology =
+      item.length > Limits.bankLimits.technology ? undefined : Technologies.technologyOf(item);
     if (!technology) {
       return {
         value: { name: item, key: '' },
         problems: [
-          item.length > bankLimits.technology
-            ? `This technology has ${item.length} characters. It takes at most ${bankLimits.technology}.`
+          item.length > Limits.bankLimits.technology
+            ? `This technology has ${item.length} characters. It takes at most ${Limits.bankLimits.technology}.`
             : 'This technology has no name. Write it, such as PostgreSQL.',
         ],
       };
@@ -188,10 +183,10 @@ const emptyFact: ImportFact = {
 
 /** Reads and checks one fact. A fact with no tier is for the bank. */
 function checkFact(input: unknown): Checked<ImportFact> {
-  if (!isFields(input)) {
+  if (!ImportReader.isFields(input)) {
     return notAnObject(emptyFact, 'fact');
   }
-  const read = reader(input);
+  const read = ImportReader.reader(input);
   const text = read.text('text');
   const typedTier = read.text('tier');
   const tier = importTiers.find((known) => known === (typedTier || 'bank'));
@@ -199,7 +194,7 @@ function checkFact(input: unknown): Checked<ImportFact> {
     read.problems.push(`The tier is "${typedTier}". Write "bank" or "bank+question".`);
   }
   read.needs(text, 'This fact has no text.');
-  read.max('fact', text, bankLimits.fact);
+  read.max('fact', text, Limits.bankLimits.fact);
   return {
     value: {
       text,
@@ -225,14 +220,14 @@ const emptyProject: ImportProject = {
 
 /** Reads and checks one project, with its technologies and facts. */
 export function checkProject(input: unknown): CheckedProject {
-  if (!isFields(input)) {
+  if (!ImportReader.isFields(input)) {
     return {
       ...notAnObject(emptyProject, 'project'),
       technologies: [],
       facts: [],
     };
   }
-  const read = reader(input);
+  const read = ImportReader.reader(input);
   const project = {
     name: read.text('name'),
     context: read.text('context'),
@@ -245,13 +240,13 @@ export function checkProject(input: unknown): CheckedProject {
     private: read.flag('private'),
   };
   read.needs(project.name, 'Give the project a name.');
-  read.max('name', project.name, bankLimits.name);
+  read.max('name', project.name, Limits.bankLimits.name);
   for (const part of ['context', 'action', 'result', 'learning'] as const) {
-    read.max(part, project[part], bankLimits.part);
+    read.max(part, project[part], Limits.bankLimits.part);
   }
-  read.max('team size', project.teamSize, bankLimits.scope);
-  read.max('partners', project.partners, bankLimits.scope);
-  read.max('reach', project.reach, bankLimits.scope);
+  read.max('team size', project.teamSize, Limits.bankLimits.scope);
+  read.max('partners', project.partners, Limits.bankLimits.scope);
+  read.max('reach', project.reach, Limits.bankLimits.scope);
   const technologies = checkTechnologies(read.list('technologies'));
   const facts = read.list('facts').map(checkFact);
   return { value: project, problems: read.problems, technologies, facts };
@@ -274,10 +269,10 @@ const emptyEducation: ImportEducation = {
 
 /** Reads and checks one school. */
 export function checkEducation(input: unknown): Checked<ImportEducation> {
-  if (!isFields(input)) {
+  if (!ImportReader.isFields(input)) {
     return notAnObject(emptyEducation, 'school');
   }
-  const read = reader(input);
+  const read = ImportReader.reader(input);
   const school = {
     school: read.text('school'),
     degree: read.text('degree'),
@@ -288,10 +283,10 @@ export function checkEducation(input: unknown): Checked<ImportEducation> {
     private: read.flag('private'),
   };
   read.needs(school.school, 'Write the school.');
-  read.max('school', school.school, bankLimits.school);
-  read.max('degree', school.degree, bankLimits.degree);
-  read.max('field', school.field, bankLimits.degree);
-  read.max('honors', school.honors, bankLimits.honors);
+  read.max('school', school.school, Limits.bankLimits.school);
+  read.max('degree', school.degree, Limits.bankLimits.degree);
+  read.max('field', school.field, Limits.bankLimits.degree);
+  read.max('honors', school.honors, Limits.bankLimits.honors);
   datesCheck(read.problems, school, schoolInstead);
   return { value: school, problems: read.problems };
 }
@@ -307,10 +302,10 @@ const emptyCertification: ImportCertification = {
 
 /** Reads and checks one certification. */
 export function checkCertification(input: unknown): Checked<ImportCertification> {
-  if (!isFields(input)) {
+  if (!ImportReader.isFields(input)) {
     return notAnObject(emptyCertification, 'certification');
   }
-  const read = reader(input);
+  const read = ImportReader.reader(input);
   const typedLink = read.text('link');
   const certification = {
     name: read.text('name'),
@@ -320,10 +315,10 @@ export function checkCertification(input: unknown): Checked<ImportCertification>
     private: read.flag('private'),
   };
   read.needs(certification.name, 'Write the name of the certification.');
-  read.max('name', certification.name, bankLimits.certification);
-  read.max('issuer', certification.issuer, bankLimits.issuer);
-  read.max('link', typedLink, bankLimits.website);
-  const year = yearProblem(certification.year);
+  read.max('name', certification.name, Limits.bankLimits.certification);
+  read.max('issuer', certification.issuer, Limits.bankLimits.issuer);
+  read.max('link', typedLink, Limits.bankLimits.website);
+  const year = Checks.yearProblem(certification.year);
   if (year) {
     read.problems.push(year);
   }
@@ -335,12 +330,15 @@ export function checkCertification(input: unknown): Checked<ImportCertification>
   if (expires) {
     read.problems.push(expires);
   }
-  const link = linkOf(typedLink);
+  const link = Checks.linkOf(typedLink);
   if (link === undefined) {
-    read.problems.push(notALink);
-  } else if (link.length > bankLimits.website && typedLink.length <= bankLimits.website) {
+    read.problems.push(Checks.notALink);
+  } else if (
+    link.length > Limits.bankLimits.website &&
+    typedLink.length <= Limits.bankLimits.website
+  ) {
     read.problems.push(
-      `The link has ${link.length} characters with https:// before it. It takes at most ${bankLimits.website}.`,
+      `The link has ${link.length} characters with https:// before it. It takes at most ${Limits.bankLimits.website}.`,
     );
   }
   return {

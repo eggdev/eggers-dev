@@ -4,26 +4,22 @@ import path from 'node:path';
 import type { compareManifests } from '@repo/sync/contract/compatibility';
 import type { Contract, isContract, unlistedParts } from '@repo/sync/contract/define';
 import type { Manifest, manifestOf } from '@repo/sync/contract/manifest';
-import { findBase } from '@tools/check-base';
-import { claimsFindings } from '@tools/contract-claims';
-import {
-  check,
-  committedSnapshot,
-  snapshotAt,
-  snapshotFile,
-  snapshotProblems,
-  write,
-} from '@tools/contract-snapshot';
+import * as CheckBase from '@tools/check-base';
+import * as ContractClaims from '@tools/contract-claims';
+import * as ContractSnapshot from '@tools/contract-snapshot';
 import type { Snapshot } from '@tools/contract-snapshot';
-import { formatFinding, writeFindings } from '@tools/findings';
+import * as Findings from '@tools/findings';
 import type { Finding } from '@tools/findings';
+import * as KickoffStrip from '@tools/kickoff-strip';
 
 /**
  * The contract check. It loads the contract of each package, builds the
  * manifest, and holds the committed `contract.json` to it, so a change to
  * what the app offers on the wire is a reviewed diff. A one-way change from
- * the base branch passes only when the snapshot names it under `breaks`. See
- * docs/contributing/architecture/contract.md.
+ * the base branch passes only when the snapshot names it under `breaks`. A
+ * base that is still the template's starter, the root commit of a template
+ * copy with KICKOFF.md, has nothing to compare with (see `starterAt` in
+ * tools/kickoff-strip.ts). See docs/contributing/architecture/contract.md.
  *
  * The engine is `packages/sync/contract/`. This file loads it at run time, and
  * takes its types from it, so the check reads the same code as the app and
@@ -59,7 +55,7 @@ async function loadEngine(root: string): Promise<Engine | null> {
 }
 
 /** The folders under `parent` in `root`, by name. A missing parent has none. */
-function folders(root: string, parent: string): Array<string> {
+function folders(root: string, parent: string): string[] {
   try {
     return readdirSync(path.join(root, parent), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && entry.name !== 'node_modules')
@@ -71,7 +67,7 @@ function folders(root: string, parent: string): Array<string> {
 }
 
 /** The contract modules of one package: each `.ts` file of its `contract/`, but no test and no server file. */
-function contractFiles(root: string, name: string): Array<string> {
+function contractFiles(root: string, name: string): string[] {
   const folder = path.join(root, 'packages', name, 'contract');
   if (!existsSync(folder)) {
     return [];
@@ -87,7 +83,7 @@ const errorLines = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).split('\n');
 
 /** Each value that the module at `file` exports, by its export name. */
-async function exportsOf(file: string): Promise<Array<[string, unknown]>> {
+async function exportsOf(file: string): Promise<[string, unknown][]> {
   return Object.entries(await import(file));
 }
 
@@ -96,13 +92,13 @@ async function exportsOf(file: string): Promise<Array<[string, unknown]>> {
  * engine in `packages/sync` declares none: its `contract/` holds the helpers.
  */
 async function loadContracts(root: string, engine: Engine) {
-  const contracts: Array<Contract> = [];
-  const problems: Array<Finding> = [];
+  const contracts: Contract[] = [];
+  const problems: Finding[] = [];
   // A claim with no proof does not make the manifest wrong, so it does not stop the snapshot check.
-  const unproven: Array<Finding> = [];
+  const unproven: Finding[] = [];
   for (const name of folders(root, 'packages')) {
     const files = name === 'sync' ? [] : contractFiles(root, name);
-    const named: Array<[string, unknown]> = [];
+    const named: [string, unknown][] = [];
     for (const file of files) {
       try {
         named.push(...(await exportsOf(file)));
@@ -110,7 +106,7 @@ async function loadContracts(root: string, engine: Engine) {
         // A contract that breaks a rule fails as it loads, and its message lists each problem.
         problems.push(
           ...errorLines(error).map((line) => ({
-            id: `${check}/contract-rejected`,
+            id: `${ContractSnapshot.check}/contract-rejected`,
             file: path.relative(root, file),
             problem: line,
             fix: '',
@@ -123,7 +119,7 @@ async function loadContracts(root: string, engine: Engine) {
     const folder = `packages/${name}/contract/`;
     if (found.length > 1) {
       problems.push({
-        id: `${check}/two-contracts`,
+        id: `${ContractSnapshot.check}/two-contracts`,
         file: folder,
         problem: `exports ${found.length} contracts. A package has one.`,
         fix: `Export it from \`contract/${name}.ts\` with \`defineContract('${name}', ...)\`.`,
@@ -134,13 +130,13 @@ async function loadContracts(root: string, engine: Engine) {
       problems.push(
         found.length
           ? {
-              id: `${check}/part-not-in-contract`,
+              id: `${ContractSnapshot.check}/part-not-in-contract`,
               file: folder,
               problem: `the ${part.kind} \`${part.name}\` is not in the contract.`,
               fix: `Add it to \`${part.list}\`.`,
             }
           : {
-              id: `${check}/part-without-contract`,
+              id: `${ContractSnapshot.check}/part-without-contract`,
               file: folder,
               problem: `declares the ${part.kind} \`${part.name}\` and exports no contract.`,
               fix: `Export \`defineContract('${name}', ...)\` from \`contract/${name}.ts\`, and add it to \`${part.list}\`.`,
@@ -150,7 +146,7 @@ async function loadContracts(root: string, engine: Engine) {
     for (const contract of found) {
       if (contract.name !== name) {
         problems.push({
-          id: `${check}/contract-misnamed`,
+          id: `${ContractSnapshot.check}/contract-misnamed`,
           file: folder,
           problem: `the contract is named \`${contract.name}\`.`,
           fix: `Name it \`${name}\`, after its package, so each command name starts with the package.`,
@@ -159,7 +155,7 @@ async function loadContracts(root: string, engine: Engine) {
     }
     if (found.length) {
       const contractName = named.find(([, value]) => value === found[0])?.[0];
-      unproven.push(...claimsFindings(root, name, contractName));
+      unproven.push(...ContractClaims.claimsFindings(root, name, contractName));
     }
     contracts.push(...found);
   }
@@ -175,7 +171,7 @@ const appLists = ['src/packages.ts', 'lib/packages.ts'];
 
 /** An app that lists packages must list each contract, or it cannot run or serve the commands of the rest. */
 async function appProblems(root: string, engine: Engine, contracts: ReadonlyArray<Contract>) {
-  const problems: Array<Finding> = [];
+  const problems: Finding[] = [];
   for (const app of folders(root, 'apps')) {
     for (const list of appLists) {
       const file = path.join(root, 'apps', app, list);
@@ -185,7 +181,7 @@ async function appProblems(root: string, engine: Engine, contracts: ReadonlyArra
         const loaded = await import(file).catch((error: unknown) => errorLines(error)[0]);
         if (typeof loaded === 'string') {
           problems.push({
-            id: `${check}/app-list-did-not-load`,
+            id: `${ContractSnapshot.check}/app-list-did-not-load`,
             file: where,
             problem: `did not load, so its lists are not checked. ${loaded}`,
             fix: '',
@@ -203,7 +199,7 @@ async function appProblems(root: string, engine: Engine, contracts: ReadonlyArra
             ...contracts
               .filter((contract) => !names.has(contract.name))
               .map((contract) => ({
-                id: `${check}/app-list-missing-contract`,
+                id: `${ContractSnapshot.check}/app-list-missing-contract`,
                 file: where,
                 problem: `\`packages\` does not list the contract \`${contract.name}\`.`,
                 fix: "Run `nx sync`, which writes the list from each package's runtime/client.ts or runtime/server.server.ts.",
@@ -211,7 +207,7 @@ async function appProblems(root: string, engine: Engine, contracts: ReadonlyArra
           );
         } else if (contracts.length) {
           problems.push({
-            id: `${check}/app-list-missing`,
+            id: `${ContractSnapshot.check}/app-list-missing`,
             file: where,
             problem: 'exports no `packages` list.',
             fix: 'Run `nx sync`, which writes it.',
@@ -249,8 +245,14 @@ async function inspect(root: string, options: Options) {
   }
   const manifest = engine.manifestOf(contracts);
   const baseCommit =
-    options.baseCommit === undefined ? findBase(root, process.env.CHECK_BASE) : options.baseCommit;
-  const base = baseCommit ? snapshotAt(root, baseCommit) : null;
+    options.baseCommit === undefined
+      ? CheckBase.findBase(root, process.env['CHECK_BASE'])
+      : options.baseCommit;
+  // The template's starter is no product, so replacing its notes example breaks nothing.
+  const base =
+    baseCommit && !(await KickoffStrip.starterAt(root, baseCommit))
+      ? ContractSnapshot.snapshotAt(root, baseCommit)
+      : null;
   return {
     problems: [...unproven, ...(await appProblems(root, engine, contracts))],
     manifest,
@@ -265,7 +267,8 @@ const isEmpty = (manifest: Manifest) =>
     manifest.commands.length +
     manifest.loads.length +
     manifest.jobs.length +
-    manifest.routes.length ===
+    manifest.routes.length +
+    manifest.workflows.length ===
   0;
 
 /**
@@ -273,7 +276,7 @@ const isEmpty = (manifest: Manifest) =>
  * no contract yet has no snapshot to hold, so it passes until its first
  * package declares one.
  */
-export async function checkContract(root: string, options: Options = {}): Promise<Array<Finding>> {
+export async function checkContract(root: string, options: Options = {}): Promise<Finding[]> {
   const found = await inspect(root, options);
   if (!found) {
     return [];
@@ -281,13 +284,13 @@ export async function checkContract(root: string, options: Options = {}): Promis
   if (!found.manifest) {
     return found.problems;
   }
-  const committed = committedSnapshot(root);
+  const committed = ContractSnapshot.committedSnapshot(root);
   if (committed === null && isEmpty(found.manifest)) {
     return found.problems;
   }
   return [
     ...found.problems,
-    ...snapshotProblems(found.manifest, committed, found.base, found.changes),
+    ...ContractSnapshot.snapshotProblems(found.manifest, committed, found.base, found.changes),
   ];
 }
 
@@ -300,20 +303,20 @@ export async function writeSnapshot(
   root: string,
   acceptBreaks: boolean,
   options: Options = {},
-): Promise<Array<string>> {
+): Promise<string[]> {
   const found = await inspect(root, options);
   if (!found?.manifest) {
-    return (found?.problems ?? []).map(formatFinding);
+    return (found?.problems ?? []).map(Findings.formatFinding);
   }
   const oneWay = found.changes.filter((change) => change.door === 'one-way');
   if (oneWay.length && !acceptBreaks) {
     return [
       'This change is a one-way door for installed builds. See docs/principles/two-way-doors.md.',
       ...oneWay.map((change) => `  ${change.id}: ${change.says}`),
-      `  Keep the old shape, or add the new one beside it. When the owner agreed to the break, run \`${write} --accept-breaks\`.`,
+      `  Keep the old shape, or add the new one beside it. When the owner agreed to the break, run \`${ContractSnapshot.write} --accept-breaks\`.`,
     ];
   }
-  const { version, digest, records, commands, loads, jobs, routes } = found.manifest;
+  const { version, digest, records, commands, loads, jobs, routes, workflows } = found.manifest;
   const snapshot: Snapshot = {
     version,
     digest,
@@ -324,15 +327,16 @@ export async function writeSnapshot(
     loads,
     jobs,
     routes,
+    workflows,
   };
-  const file = path.join(root, snapshotFile);
+  const file = path.join(root, ContractSnapshot.snapshotFile);
   writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
   // The repository formatter decides the layout, so `format-check` passes on the file as written.
   Bun.spawnSync([path.join(options.engineRoot ?? root, 'node_modules/.bin/oxfmt'), file]);
   for (const change of found.changes) {
     console.log(`${change.door}  ${change.id}: ${change.says}`);
   }
-  return found.problems.map(formatFinding);
+  return found.problems.map(Findings.formatFinding);
 }
 
 /**
@@ -343,7 +347,7 @@ export function failureText(problems: ReadonlyArray<string>): string {
   const lines = problems.flatMap((problem) => problem.split('\n'));
   return [
     `Contract check failed (${lines.length}).`,
-    `\`${snapshotFile}\` is what the app offers on the wire. Change a contract, then run \`${write}\`.`,
+    `\`${ContractSnapshot.snapshotFile}\` is what the app offers on the wire. Change a contract, then run \`${ContractSnapshot.write}\`.`,
     'See docs/contributing/architecture/contract.md.',
     '',
     ...lines,
@@ -352,13 +356,13 @@ export function failureText(problems: ReadonlyArray<string>): string {
 
 if (import.meta.main) {
   const root = process.cwd();
-  let problems: Array<string>;
+  let problems: string[];
   if (process.argv.includes('--write')) {
     problems = await writeSnapshot(root, process.argv.includes('--accept-breaks'));
   } else {
     const findings = await checkContract(root);
-    writeFindings(root, check, findings);
-    problems = findings.map(formatFinding);
+    Findings.writeFindings(root, ContractSnapshot.check, findings);
+    problems = findings.map(Findings.formatFinding);
   }
   if (problems.length) {
     console.error(failureText(problems));

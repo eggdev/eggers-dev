@@ -1,8 +1,8 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
+import * as Jobs from '@repo/jobs/contract/jobs';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { extractHtmlWithStealth } from '@repo/jobs/service/html-stealth';
-import { decodeEntities, plainText } from '@repo/jobs/service/html-text';
+import * as HtmlStealth from '@repo/jobs/service/html-stealth';
+import * as HtmlText from '@repo/jobs/service/html-text';
 
 /**
  * A top-level comment of the Hacker News "Who is hiring?" thread, read as a
@@ -63,16 +63,17 @@ const notPlace =
 const linkLike = /^(?:https?:\/\/|www\.)\S+$|^[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/iu;
 const emailLike = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/u;
 
-const line = (text: string, max: number) => plainText(text, max).replaceAll('\n', ' ').trim();
+const line = (text: string, max: number) =>
+  HtmlText.plainText(text, max).replaceAll('\n', ' ').trim();
 
 /** The first paragraph of a comment, as plain text: Hacker News starts each next one with `<p>`. */
 function headOf(html: string): string {
   const first = html.split(/<p>/iu)[0] ?? '';
-  return line(extractHtmlWithStealth(first, 600).text, 600);
+  return line(HtmlStealth.extractHtmlWithStealth(first, 600).text, 600);
 }
 
 /** The fields of a first line: split at `|`, else at a dash with spaces around it. */
-function fieldsOf(head: string): Array<string> {
+function fieldsOf(head: string): string[] {
   const split = (separator: RegExp) =>
     head
       .split(separator)
@@ -83,7 +84,7 @@ function fieldsOf(head: string): Array<string> {
 }
 
 /** The titles of a field, split where it lists several, such as "Senior Engineer, Staff Engineer". */
-function titlesOf(field: string): Array<string> {
+function titlesOf(field: string): string[] {
   const parts = field
     .split(/,|;|\s\/\s|\s&\s|\sand\s/iu)
     .map((part) => part.trim())
@@ -97,7 +98,7 @@ const webLink = (link: string) => (/^https?:\/\//iu.test(link) ? link : `https:/
 /** The first web link that a comment links to, decoded. */
 function firstHref(html: string): string {
   for (const match of html.matchAll(/<a\s[^>]*href="([^"]+)"/giu)) {
-    const href = decodeEntities(match[1] ?? '');
+    const href = HtmlText.decodeEntities(match[1] ?? '');
     if (/^https?:\/\//iu.test(href)) {
       return href;
     }
@@ -152,7 +153,7 @@ export function hnJobOf(html: string): HnJob {
   const head = headOf(html);
   const fields = fieldsOf(head);
   const [first = '', ...rest] = fields.length > 1 ? fields : [];
-  const byKind = new Map<Kind, Array<string>>();
+  const byKind = new Map<Kind, string[]>();
   for (const field of rest) {
     const kind = kindOf(field);
     byKind.set(kind, [...(byKind.get(kind) ?? []), field]);
@@ -162,14 +163,14 @@ export function hnJobOf(html: string): HnJob {
   const workplaces = all('workplace');
   const place = firstOf('place') || workplaces.find(namesPlace) || workplaces.find(isRemote) || '';
   const workplace = workplaces.map(workplaceOf).find(Boolean) ?? (isRemote(place) ? 'Remote' : '');
-  const { text, alerts: stealthAlerts } = extractHtmlWithStealth(html);
+  const { text, alerts: stealthAlerts } = HtmlStealth.extractHtmlWithStealth(html);
   const link = firstOf('link');
   return {
-    company: line(first.replaceAll(/\s*\(yc[^)]*\)/giu, ''), jobsLimits.company),
+    company: line(first.replaceAll(/\s*\(yc[^)]*\)/giu, ''), Jobs.jobsLimits.company),
     titles: all('title')
       .flatMap(titlesOf)
-      .map((title) => line(title, jobsLimits.title)),
-    place: line(place, jobsLimits.place),
+      .map((title) => line(title, Jobs.jobsLimits.title)),
+    place: line(place, Jobs.jobsLimits.place),
     remote: workplace === 'Remote' || workplaces.some(isRemote),
     workplace,
     employment: line(firstOf('employment'), 60),

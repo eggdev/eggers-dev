@@ -3,44 +3,44 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
-import { noPreferences } from '@repo/jobs/contract/preferences';
-import { rateJobs } from '@repo/jobs/jobs/rate-job';
-import { findFit } from '@repo/jobs/repo/fits';
-import { bankPromptOf, checkedFit } from '@repo/jobs/service/fit';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Fit from '@repo/jobs/service/fit';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `round6-career:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [rateJobs];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [RateJob.rateJobs];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 test('checkedFit and persisted deep rateJob reject dual-direction single clauses and accept aligned clauses', async () => {
-  const prompt = bankPromptOf(
+  const prompt = Fit.bankPromptOf(
     { roles: [], projects: [], facts: [], technologies: [] },
-    noPreferences,
+    Preferences.noPreferences,
   );
-  const inverted = checkedFit(
+  const inverted = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -54,7 +54,7 @@ test('checkedFit and persisted deep rateJob reject dual-direction single clauses
   );
   expect(inverted.roleProblem).toBe('');
 
-  const aligned = checkedFit(
+  const aligned = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -68,7 +68,7 @@ test('checkedFit and persisted deep rateJob reject dual-direction single clauses
   );
   expect(aligned.roleProblem).toBe('Reduce query latency to increase throughput');
 
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       score: 7,
@@ -107,14 +107,14 @@ test('checkedFit and persisted deep rateJob reject dual-direction single clauses
       });
       yield* act(rateJobServer, { id: 'j-dual', depth: 'deep', at: nextAt() });
       yield* runJobs;
-      return yield* findFit(yield* Database, org, 'j-dual');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Fits.findFit(yield* Database2.Database, org, 'j-dual');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(model.requests).toHaveLength(1);
   expect(stored?.state).toBe('rated');
   expect(stored?.roleProblem).toBe('');
 
-  const asInverted = checkedFit(
+  const asInverted = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -128,7 +128,7 @@ test('checkedFit and persisted deep rateJob reject dual-direction single clauses
   );
   expect(asInverted.roleProblem).toBe('');
 
-  const asAligned = checkedFit(
+  const asAligned = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -180,8 +180,8 @@ test('checkedFit and persisted deep rateJob reject dual-direction single clauses
       });
       yield* act(rateJobServer, { id: 'j-as', depth: 'deep', at: nextAt() });
       yield* runJobs;
-      return yield* findFit(yield* Database, org, 'j-as');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Fits.findFit(yield* Database2.Database, org, 'j-as');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(storedAs?.state).toBe('rated');
   expect(storedAs?.roleProblem).toBe('');

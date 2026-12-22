@@ -8,7 +8,7 @@ export type HeadcountObservation = {
 };
 
 export type PartialMeta = {
-  observations: Array<HeadcountObservation>;
+  observations: HeadcountObservation[];
   headquarters: string;
   sector: string;
 };
@@ -87,7 +87,7 @@ export function resolveHeadcount(observations: ReadonlyArray<HeadcountObservatio
   }
   const preferred = wiki.filter((item) => item.preferred);
   const pool = preferred.length > 0 ? preferred : wiki;
-  const byYear = new Map<number, Array<number>>();
+  const byYear = new Map<number, number[]>();
   for (const item of pool) {
     const key = item.year ?? -1;
     const list = byYear.get(key);
@@ -190,7 +190,7 @@ function yearOfFact(row: object): number {
   return Math.trunc(Number(String(end ?? '').slice(0, 4)));
 }
 
-function employeeFactsArray(factsJson: unknown): Array<unknown> {
+function employeeFactsArray(factsJson: unknown): unknown[] {
   if (typeof factsJson !== 'object' || factsJson === null) {
     return [];
   }

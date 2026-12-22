@@ -119,8 +119,8 @@ export function collapseChatMetricFreeParens<TOcc>(
   occsList: ReadonlyArray<ReadonlyArray<TOcc>>,
   inParen: ReadonlyArray<boolean>,
   parenHasMetric: ReadonlyArray<boolean>,
-): Array<CollapsedChatParenClause<TOcc>> {
-  const out: Array<CollapsedChatParenClause<TOcc>> = [];
+): CollapsedChatParenClause<TOcc>[] {
+  const out: CollapsedChatParenClause<TOcc>[] = [];
   for (let p = 0; p < clauses.length; p += 1) {
     const isParen = inParen[p] ?? false;
     const hasMetric = parenHasMetric[p] ?? false;

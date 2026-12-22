@@ -1,5 +1,5 @@
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as ContractRecord from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 
@@ -31,19 +31,19 @@ export type AgentKey = (typeof agentKeys)[number];
  * `antigravity` runs Gemini models in Google Antigravity, which is not
  * Gemini CLI, so the facts name Google Antigravity.
  */
-export const agentNames: Readonly<Record<AgentKey, string>> = {
+export const agentNames: Readonly<globalThis.Record<AgentKey, string>> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   antigravity: 'Google Antigravity',
 };
 
 /** What an agent's runs and tokens are, as a fact says it: "Gemini agent runs in Google Antigravity". */
-export const agentRunNames: Readonly<Record<AgentKey, string>> = {
+export const agentRunNames: Readonly<globalThis.Record<AgentKey, string>> = {
   'claude-code': 'Claude Code agent runs',
   codex: 'Codex agent runs',
   antigravity: 'Gemini agent runs in Google Antigravity',
 };
-export const agentUseNames: Readonly<Record<AgentKey, string>> = {
+export const agentUseNames: Readonly<globalThis.Record<AgentKey, string>> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   antigravity: 'Gemini in Google Antigravity',
@@ -250,7 +250,7 @@ export const agentStatsId = 'agent-stats';
 export const agentStatsTechnologies = ['ai-coding-agents', 't3-code'] as const;
 
 /** The catalog key of each agent, which the project confirms once the agent has a measure. */
-export const agentTechnologies: Readonly<Record<AgentKey, string>> = {
+export const agentTechnologies: Readonly<globalThis.Record<AgentKey, string>> = {
   'claude-code': 'claude-code',
   codex: 'codex',
   antigravity: 'antigravity',
@@ -262,14 +262,14 @@ export const agentTechnologies: Readonly<Record<AgentKey, string>> = {
  * to show "Stats as of" on the project, the tokens of each machine, and the
  * cost estimate, which no fact states.
  */
-export const agentStatsRecord = record('AgentStats', {
+export const agentStatsRecord = ContractRecord.record('AgentStats', {
   fields: {
     id: 'string',
     asOf: 'string',
     document: 'json',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type AgentStats = RowOf<typeof agentStatsRecord>;
 

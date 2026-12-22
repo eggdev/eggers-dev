@@ -1,38 +1,13 @@
-import { clauseSubjectStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import {
-  isAllGenericAgentStems,
-  isParenAsideClause,
-  parenEmployerScopeOf,
-} from '@repo/jobs/contract/prep-grounding-paren-scope';
-import {
-  coordScopeSepRe,
-  finiteClauseVerbRe,
-  frontedBridgeSepRe,
-  frontedPrepClauseRe,
-  metricActionVerbRe,
-  scopeForNonQualPart,
-  unitTagsOf,
-} from '@repo/jobs/contract/prep-grounding-tails';
+import * as PrepGroundingParenScope from '@repo/jobs/contract/prep-grounding-paren-scope';
+import * as PrepGroundingTails from '@repo/jobs/contract/prep-grounding-tails';
 import type {
   ParsedClause,
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
-import {
-  createSpanCache,
-  emptyDelimSepRe,
-  frontedOpenSepRe,
-  frontedSepRe,
-  hasClauseActionVerb,
-  hasCompletedClauseVerb,
-  isBareFrontedScope,
-  isEnclosedFrontedClose,
-  isFrontedSepLink,
-  parenBreakSepRe,
-  parenSepRe,
-  resetSpanCache,
-} from '@repo/jobs/contract/prep-grounding-verbs';
+import * as PrepGroundingVerbs from '@repo/jobs/contract/prep-grounding-verbs';
 
 /** Creates an empty sentence scope state with a fresh `ClauseSpanCache`. */
 export const createScopeState = (): SentenceScopeState => ({
@@ -54,7 +29,7 @@ export const createScopeState = (): SentenceScopeState => ({
   chainUntil: [-1, -1],
   chainVal: [false, false],
   chainSawMetric: [false, false],
-  span: createSpanCache(),
+  span: PrepGroundingVerbs.createSpanCache(),
 });
 
 /**
@@ -62,7 +37,7 @@ export const createScopeState = (): SentenceScopeState => ({
  * so separate employer or period scopes cannot be stitched into one claim.
  */
 
-const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
+const nounTagsOf = (occ: NumberOccurrence): string[] =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
 
 const contrastSepRe =
@@ -70,11 +45,12 @@ const contrastSepRe =
 
 const isInlineModifierPart = (part: ParsedClause): boolean =>
   (part.inParen && !part.parenHasMetric) ||
-  (((part.inParen && !parenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
-    !metricActionVerbRe.test(part.clause) &&
-    !finiteClauseVerbRe.test(part.clause));
+  (((part.inParen && !PrepGroundingVerbs.parenBreakSepRe.test(part.sep)) ||
+    /^[([]/u.test(part.sep)) &&
+    !PrepGroundingTails.metricActionVerbRe.test(part.clause) &&
+    !PrepGroundingTails.finiteClauseVerbRe.test(part.clause));
 
-const metricActionGlobalRe = new RegExp(metricActionVerbRe.source, 'giu');
+const metricActionGlobalRe = new RegExp(PrepGroundingTails.metricActionVerbRe.source, 'giu');
 
 const isFrontedScopeClause = (
   part: ParsedClause,
@@ -87,9 +63,11 @@ const isFrontedScopeClause = (
   part.occs.length === 0 &&
   part.stems.size > 0 &&
   !hasVerb &&
-  (frontedPrepClauseRe.test(part.clause) ||
-    (part.inParen && !part.parenHasMetric && parenEmployerScopeOf(part.clause) !== undefined) ||
-    isBareFrontedScope(
+  (PrepGroundingTails.frontedPrepClauseRe.test(part.clause) ||
+    (part.inParen &&
+      !part.parenHasMetric &&
+      PrepGroundingParenScope.parenEmployerScopeOf(part.clause) !== undefined) ||
+    PrepGroundingVerbs.isBareFrontedScope(
       part.clause,
       part.stems.size,
       idx,
@@ -98,7 +76,7 @@ const isFrontedScopeClause = (
       nextSep,
       part.inParen,
       part.parenHasMetric,
-      isAllGenericAgentStems(part.stems),
+      PrepGroundingParenScope.isAllGenericAgentStems(part.stems),
     )) &&
   nextFronted;
 
@@ -118,9 +96,9 @@ const isSkippedEmptyDelim = (
   state.prevHadOccs &&
   part.stems.size === 0 &&
   part.clause.trim() === '' &&
-  (emptyDelimSepRe.test(part.sep) ||
-    coordScopeSepRe.test(part.sep) ||
-    (part.inParen && !parenBreakSepRe.test(part.sep)) ||
+  (PrepGroundingVerbs.emptyDelimSepRe.test(part.sep) ||
+    PrepGroundingTails.coordScopeSepRe.test(part.sep) ||
+    (part.inParen && !PrepGroundingVerbs.parenBreakSepRe.test(part.sep)) ||
     (/^[;.!?]+$/u.test(part.sep) && /^[;.!?)\]]+$/u.test(nextSep)));
 
 const canKeepFrontedGroup = (
@@ -132,26 +110,31 @@ const canKeepFrontedGroup = (
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
   (part.stems.size === 0 ||
-    frontedBridgeSepRe.test(nextSep) ||
-    frontedOpenSepRe.test(nextSep) ||
-    parenSepRe.test(nextSep)) &&
-  (state.activeScope.size === 0 || scopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
-  !hasClauseActionVerb(part.clause, metricActionGlobalRe) &&
-  !hasCompletedClauseVerb(part.clause, finiteClauseVerbRe) &&
-  isFrontedSepLink(part.sep, frontedBridgeSepRe, state.frontedSepSeen);
+    PrepGroundingTails.frontedBridgeSepRe.test(nextSep) ||
+    PrepGroundingVerbs.frontedOpenSepRe.test(nextSep) ||
+    PrepGroundingVerbs.parenSepRe.test(nextSep)) &&
+  (state.activeScope.size === 0 ||
+    PrepGroundingTails.scopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
+  !PrepGroundingVerbs.hasClauseActionVerb(part.clause, metricActionGlobalRe) &&
+  !PrepGroundingVerbs.hasCompletedClauseVerb(part.clause, PrepGroundingTails.finiteClauseVerbRe) &&
+  PrepGroundingVerbs.isFrontedSepLink(
+    part.sep,
+    PrepGroundingTails.frontedBridgeSepRe,
+    state.frontedSepSeen,
+  );
 
 const isPreservedParenAside = (state: SentenceScopeState, part: ParsedClause, hasVerb: boolean) =>
   part.inParen &&
   !part.parenHasMetric &&
-  (isParenAsideClause(
+  (PrepGroundingParenScope.isParenAsideClause(
     part.clause,
     part.stems,
-    frontedPrepClauseRe.test(part.clause),
+    PrepGroundingTails.frontedPrepClauseRe.test(part.clause),
     state.scopePending,
     state.prevHadOccs,
   ) ||
     ((state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
-      (parenBreakSepRe.test(part.sep) || hasVerb)));
+      (PrepGroundingVerbs.parenBreakSepRe.test(part.sep) || hasVerb)));
 
 const closeParenSepRe = /^[)\]]+$/u;
 const openParenSepRe = /^[([]+$/u;
@@ -161,7 +144,7 @@ const clauseBreakSepRe =
 const trailingScopePrepRe = /\b(?:at|in|for|across|during|within|on|from)\s+([^()[\]]+)$/iu;
 
 const isPpLink = (sep: string, nf: boolean) =>
-  frontedBridgeSepRe.test(sep) || (/^[([]+$/u.test(sep) && nf);
+  PrepGroundingTails.frontedBridgeSepRe.test(sep) || (/^[([]+$/u.test(sep) && nf);
 
 const tryTrailingScopePp = (
   state: SentenceScopeState,
@@ -173,7 +156,7 @@ const tryTrailingScopePp = (
     return false;
   }
   const tail = trailingScopePrepRe.exec(part.clause)?.[1];
-  const ppStems = tail ? clauseSubjectStemsOf(tail) : undefined;
+  const ppStems = tail ? PrepGroundingLex.clauseSubjectStemsOf(tail) : undefined;
   if (!ppStems || ppStems.size === 0) {
     return false;
   }
@@ -202,7 +185,7 @@ const applyEmptyCarry = (
     addStems(state.carry, part.stems);
     state.sentenceSubjects = state.carry;
   }
-  state.carryIsPrep ||= frontedPrepClauseRe.test(part.clause) && !hasVerb;
+  state.carryIsPrep ||= PrepGroundingTails.frontedPrepClauseRe.test(part.clause) && !hasVerb;
   if (isFronted) {
     state.activeScope = chained ? state.activeScope : new Set();
     addStems(state.activeScope, part.stems);
@@ -226,7 +209,7 @@ export function applyEmptyScopePart(
   nextSep = '',
 ): void {
   if (isSkippedEmptyDelim(state, part, absorbed, nextSep)) {
-    if (state.frontedGroupId >= 0 && frontedSepRe.test(part.sep)) {
+    if (state.frontedGroupId >= 0 && PrepGroundingVerbs.frontedSepRe.test(part.sep)) {
       state.frontedSepSeen = true;
     }
     return;
@@ -235,8 +218,8 @@ export function applyEmptyScopePart(
     state.carryHasVerb = false;
   }
   const hasVerb =
-    hasClauseActionVerb(part.clause, metricActionGlobalRe) ||
-    hasCompletedClauseVerb(part.clause, finiteClauseVerbRe);
+    PrepGroundingVerbs.hasClauseActionVerb(part.clause, metricActionGlobalRe) ||
+    PrepGroundingVerbs.hasCompletedClauseVerb(part.clause, PrepGroundingTails.finiteClauseVerbRe);
   if (!absorbed && isPreservedParenAside(state, part, hasVerb)) {
     return;
   }
@@ -248,13 +231,16 @@ export function applyEmptyScopePart(
     !(state.carryHasVerb && part.inParen) &&
     isFrontedScopeClause(part, idx, nextFronted, state, nextSep, hasVerb);
   const chainedFronted =
-    isFronted && state.scopePending && (frontedSepRe.test(part.sep) || part.inParen);
+    isFronted &&
+    state.scopePending &&
+    (PrepGroundingVerbs.frontedSepRe.test(part.sep) || part.inParen);
   const keepFronted = canKeepFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
-  resetSpanCache(state.span);
+  PrepGroundingVerbs.resetSpanCache(state.span);
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
-  state.frontedSepSeen = keepFronted && (state.frontedSepSeen || frontedOpenSepRe.test(part.sep));
+  state.frontedSepSeen =
+    keepFronted && (state.frontedSepSeen || PrepGroundingVerbs.frontedOpenSepRe.test(part.sep));
   state.chainUntil = [-1, -1];
   const ppOk = isPpLink(nextSep, nextFronted);
   applyEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, ppOk);
@@ -264,7 +250,10 @@ const advanceEmptyFollowState = (
   part: ParsedClause,
   follow: { sawDelim: boolean; closedParen: boolean },
 ): void => {
-  if (frontedSepRe.test(part.sep) || (follow.closedParen && openParenSepRe.test(part.sep))) {
+  if (
+    PrepGroundingVerbs.frontedSepRe.test(part.sep) ||
+    (follow.closedParen && openParenSepRe.test(part.sep))
+  ) {
     follow.sawDelim = true;
     follow.closedParen = false;
   } else if (closeParenSepRe.test(part.sep)) {
@@ -281,7 +270,7 @@ const advanceEmptyFollowState = (
 
 /** Precomputes whether a clause is followed by a fronted-scope delimiter in `O(N)`. */
 export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): ReadonlyArray<boolean> {
-  const out = Array.from<boolean>({ length: parsed.length }).fill(false);
+  const out = globalThis.Array.from<boolean>({ length: parsed.length }).fill(false);
   let nextNonEmpty: ParsedClause | undefined;
   let nextIdx = -1;
   const follow = { sawDelim: false, closedParen: false };
@@ -290,8 +279,8 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
     if (nextNonEmpty !== undefined) {
       out[i] =
         follow.sawDelim ||
-        frontedSepRe.test(nextNonEmpty.sep) ||
-        isEnclosedFrontedClose(
+        PrepGroundingVerbs.frontedSepRe.test(nextNonEmpty.sep) ||
+        PrepGroundingVerbs.isEnclosedFrontedClose(
           part?.sep ?? '',
           (part?.occs.length ?? 0) > 0,
           nextNonEmpty.sep,
@@ -317,13 +306,17 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
 
 const isFrontedOccScope = (p: ParsedClause, i: number, nf: boolean, s: SentenceScopeState) =>
   p.occs.some((o) => o.qualifier === undefined) &&
-  !metricActionVerbRe.test(p.clause) &&
-  !finiteClauseVerbRe.test(p.clause) &&
-  (frontedPrepClauseRe.test(p.clause) || (i === 0 && p.stems.size <= 3) || s.carryIsPrep) &&
+  !PrepGroundingTails.metricActionVerbRe.test(p.clause) &&
+  !PrepGroundingTails.finiteClauseVerbRe.test(p.clause) &&
+  (PrepGroundingTails.frontedPrepClauseRe.test(p.clause) ||
+    (i === 0 && p.stems.size <= 3) ||
+    s.carryIsPrep) &&
   nf;
 
 function frontedOccScopeStems(part: ParsedClause, carry: StemSet): Set<string> {
-  const unitStems = new Set(part.occs.flatMap((occ) => [...nounTagsOf(occ), ...unitTagsOf(occ)]));
+  const unitStems = new Set(
+    part.occs.flatMap((occ) => [...nounTagsOf(occ), ...PrepGroundingTails.unitTagsOf(occ)]),
+  );
   const out = new Set<string>(carry);
   for (const s of part.stems) {
     if (!unitStems.has(s)) {
@@ -359,7 +352,7 @@ export function updateOccScope(
     state.scopePending = false;
     state.activeScope = contrastSepRe.test(part.sep)
       ? new Set()
-      : scopeForNonQualPart(state.activeScope, part.stems);
+      : PrepGroundingTails.scopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
 }
@@ -374,7 +367,11 @@ export function assignGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  const canInheritFronted = isFrontedSepLink(partSep, frontedBridgeSepRe, state.frontedSepSeen);
+  const canInheritFronted = PrepGroundingVerbs.isFrontedSepLink(
+    partSep,
+    PrepGroundingTails.frontedBridgeSepRe,
+    state.frontedSepSeen,
+  );
   if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && canInheritFronted) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;

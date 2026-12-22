@@ -1,33 +1,33 @@
-import { publicBankRecordsOf } from '@repo/bank/contract/public';
-import { bankVersionOf } from '@repo/bank/contract/tree';
+import * as Public from '@repo/bank/contract/public';
+import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
-import { generalResumeId } from '@repo/jobs/contract/resume';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
-import { syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
-import { findFit } from '@repo/jobs/repo/fits';
-import { findJob } from '@repo/jobs/repo/jobs';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
 import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
-import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
+import * as Resumes from '@repo/jobs/repo/resumes';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { resumeGuardMismatch, resumeGuardSnapshotOf } from '@repo/jobs/service/prompt-guard';
+import * as PromptGuard from '@repo/jobs/service/prompt-guard';
+import * as Publication from '@repo/jobs/service/publication.server';
 import type { ResumeProfile } from '@repo/jobs/service/resume';
-import { publicProfileOf } from '@repo/profile/contract/checks';
+import * as Checks from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Clock, Effect } from 'effect';
 
 /** The current sources of a resume. Only a job's private resume reads private records. */
-export const resumeSourcesOf = (db: DrizzleDatabase, organizationId: string, id: string) =>
+export const resumeSourcesOf = (db: SqlDatabase, organizationId: string, id: string) =>
   Effect.gen(function* () {
     const records = yield* bankRecordsOf(db, organizationId);
-    const bank = id === generalResumeId ? publicBankRecordsOf(records) : records;
+    const bank = id === Resume.generalResumeId ? Public.publicBankRecordsOf(records) : records;
     const row = yield* profileRecordOf(db, organizationId);
-    const source = row && id === generalResumeId ? publicProfileOf(row) : row;
+    const source = row && id === Resume.generalResumeId ? Checks.publicProfileOf(row) : row;
     const profile = {
       headline: source?.headline ?? '',
       pitch: source?.pitch ?? '',
@@ -38,18 +38,18 @@ export const resumeSourcesOf = (db: DrizzleDatabase, organizationId: string, id:
 
 /** The version of the sources of a resume: the bank with its technologies, and the headline and pitch. */
 export const versionOf = (records: BankRecords, of: ResumeProfile) =>
-  `${bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${JSON.stringify([of, records.education, records.certifications])}`;
+  `${Tree.bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${JSON.stringify([of, records.education, records.certifications])}`;
 
-type JobRow = NonNullable<Effect.Success<ReturnType<typeof findJob>>>;
-type FitRow = NonNullable<Effect.Success<ReturnType<typeof findFit>>>;
+type JobRow = NonNullable<Effect.Success<ReturnType<typeof Jobs.findJob>>>;
+type FitRow = NonNullable<Effect.Success<ReturnType<typeof Fits.findFit>>>;
 
 function verifyGuardAndSync(
-  tx: DrizzleDatabase,
+  tx: SqlDatabase,
   currentJob: JobRow | null,
   currentFit: FitRow | null,
   draft: {
-    readonly startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null;
-    readonly expectedListing?: ListingSnapshot;
+    readonly startGuard: ReturnType<typeof PromptGuard.resumeGuardSnapshotOf> | null;
+    readonly expectedListing?: ListingSnapshot | undefined;
     readonly allowFlagged: boolean;
   },
 ) {
@@ -57,19 +57,26 @@ function verifyGuardAndSync(
     if (!currentJob) {
       return { guardFailed: false, changes: [] as const };
     }
-    const rawGuard = resumeGuardSnapshotOf(currentJob, currentFit);
+    const rawGuard = PromptGuard.resumeGuardSnapshotOf(currentJob, currentFit);
     const rawMismatch =
-      !draft.startGuard || resumeGuardMismatch(draft.startGuard, rawGuard, draft.allowFlagged);
-    const overCap = currentJob.promptAlerts.length > promptAlertLimits.alerts;
+      !draft.startGuard ||
+      PromptGuard.resumeGuardMismatch(draft.startGuard, rawGuard, draft.allowFlagged);
+    const overCap = currentJob.promptAlerts.length > PromptRules.promptAlertLimits.alerts;
     if (overCap) {
       return { guardFailed: rawMismatch, changes: [] as const };
     }
-    const synced = yield* syncJobAlerts(tx, currentJob, [], draft.expectedListing);
-    const syncedGuard = resumeGuardSnapshotOf(synced.job, currentFit);
+    const synced = yield* JobAlerts.syncJobAlerts(
+      tx,
+      currentJob,
+      [],
+      draft.expectedListing,
+      currentFit,
+    );
+    const syncedGuard = PromptGuard.resumeGuardSnapshotOf(synced.job, currentFit);
     const guardFailed =
       rawMismatch ||
       !draft.startGuard ||
-      resumeGuardMismatch(draft.startGuard, syncedGuard, draft.allowFlagged);
+      PromptGuard.resumeGuardMismatch(draft.startGuard, syncedGuard, draft.allowFlagged);
     return { guardFailed, changes: synced.changes };
   });
 }
@@ -84,21 +91,26 @@ export function commitWriteResult(
     readonly lines: ReadonlyArray<ResumeLine>;
     readonly bank: BankRecords;
     readonly version: string;
-    readonly startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null;
-    readonly expectedListing?: ListingSnapshot;
+    readonly startGuard: ReturnType<typeof PromptGuard.resumeGuardSnapshotOf> | null;
+    readonly expectedListing?: ListingSnapshot | undefined;
     readonly allowFlagged: boolean;
   },
 ) {
-  const general = jobId === generalResumeId;
-  return commitAsSystem(organizationId, key, (tx) =>
+  const general = jobId === Resume.generalResumeId;
+  return Publication.commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
-      const current = yield* findResume(tx, organizationId, jobId);
-      const currentJob = general ? null : yield* findJob(tx, organizationId, jobId);
-      const currentFit = general ? null : yield* findFit(tx, organizationId, jobId);
+      const current = yield* Resumes.findResume(tx, organizationId, jobId);
+      const currentJob = general ? null : yield* Jobs.findJob(tx, organizationId, jobId);
+      const currentFit = general ? null : yield* Fits.findFit(tx, organizationId, jobId);
       if (!current || (!general && !currentJob)) {
         return [];
       }
-      const { guardFailed, changes } = yield* verifyGuardAndSync(tx, currentJob, currentFit, draft);
+      const { guardFailed, changes } = yield* verifyGuardAndSync(
+        tx,
+        currentJob ?? null,
+        currentFit ?? null,
+        draft,
+      );
       const latest = yield* resumeSourcesOf(tx, organizationId, jobId);
       const changed = draft.version !== versionOf(latest.bank, latest.profile);
       const failed = draft.problem !== '' || changed || guardFailed;
@@ -108,7 +120,7 @@ export function commitWriteResult(
         current.lines.length > 0 && JSON.stringify(current.lines) !== JSON.stringify(draft.lines);
       const snapshots =
         !failed && changedLines
-          ? appendResumeSnapshot(current.snapshots, {
+          ? ResumeSnapshots.appendResumeSnapshot(current.snapshots, {
               lines: current.lines,
               bankVersion: current.bankVersion,
               reason: 'rewrite',
@@ -118,8 +130,8 @@ export function commitWriteResult(
           : current.snapshots;
       return [
         ...changes,
-        resumeChange(
-          yield* saveResume(tx, {
+        Resumes.resumeChange(
+          yield* Resumes.saveResume(tx, {
             ...current,
             state: failed ? 'failed' : 'ready',
             problem: failed ? failureProblem : '',
@@ -127,7 +139,7 @@ export function commitWriteResult(
             snapshots,
             bankVersion: failed
               ? current.bankVersion
-              : bankVersionOf(
+              : Tree.bankVersionOf(
                   draft.bank.roles,
                   draft.bank.projects,
                   draft.bank.facts,

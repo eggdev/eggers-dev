@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { reportOf } from '@tools/journeys/verify';
+import * as Verify from '@tools/journeys/verify';
 import type { MeasuredJourney, MeasuredRun } from '@tools/journeys/verify';
 
 const clean = { asShown: [], largestText: [] };
@@ -12,8 +12,8 @@ const passing = (device: string): MeasuredRun => ({
 });
 
 test('every journey passed with no screen finding ends with the clean line and exits 0', () => {
-  const report = reportOf(
-    [{ journey: 'polls-sync', runs: [passing('Phone'), passing('Desktop')] }],
+  const report = Verify.reportOf(
+    [{ journey: 'notes-sync', runs: [passing('Phone'), passing('Desktop')] }],
     0,
   );
   expect(report.exitCode).toBe(0);
@@ -35,10 +35,8 @@ test('one failed journey exits 1, names the failure, and counts it in the last l
       },
     ],
   };
-  const journeys: Array<MeasuredJourney> = [
-    { journey: 'polls-sync', runs: [passing('Phone'), failed] },
-  ];
-  const report = reportOf(journeys, 1);
+  const journeys: MeasuredJourney[] = [{ journey: 'notes-sync', runs: [passing('Phone'), failed] }];
+  const report = Verify.reportOf(journeys, 1);
   expect(report.exitCode).toBe(1);
   expect(report.text).toContain('  Tablet: failed (layout-shift): The layout shift on / is 0.2.');
   expect(report.text).toContain('    Screen: not recorded');
@@ -65,7 +63,7 @@ test('a passed journey with screen findings exits 0, lists each finding, and cou
       },
     ],
   };
-  const report = reportOf([{ journey: 'polls-sync', runs: [findings] }], 0);
+  const report = Verify.reportOf([{ journey: 'notes-sync', runs: [findings] }], 0);
   expect(report.exitCode).toBe(0);
   expect(report.text).toContain('    Outcomes: signed-in');
   expect(report.text).toContain(
@@ -78,7 +76,7 @@ test('a passed journey with screen findings exits 0, lists each finding, and cou
 });
 
 test('a runner that exits 1 with every measure clean still exits 1 and says so', () => {
-  const report = reportOf([{ journey: 'polls-sync', runs: [passing('Phone')] }], 1);
+  const report = Verify.reportOf([{ journey: 'notes-sync', runs: [passing('Phone')] }], 1);
   expect(report.exitCode).toBe(1);
   expect(report.text).toContain('The runner exited with code 1. Read its output above.');
   expect(report.text.split('\n').at(-1)).toBe(
@@ -87,10 +85,10 @@ test('a runner that exits 1 with every measure clean still exits 1 and says so',
 });
 
 test('the report says that no device ran, for each native app of the repository', () => {
-  const report = reportOf([{ journey: 'polls-sync', runs: [passing('Phone')] }], 0, ['app']);
+  const report = Verify.reportOf([{ journey: 'notes-sync', runs: [passing('Phone')] }], 0, ['app']);
   expect(report.text).toContain(
     'Native: not run. This report holds the web runs only, and apps/app also runs on a device.',
   );
   expect(report.exitCode).toBe(0);
-  expect(reportOf([], 0).text).not.toContain('Native:');
+  expect(Verify.reportOf([], 0).text).not.toContain('Native:');
 });

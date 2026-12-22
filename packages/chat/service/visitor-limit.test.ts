@@ -1,20 +1,14 @@
 import { expect, test } from 'bun:test';
 
-import { chatQuestions } from '@repo/chat/repo/schema';
-import { migrateChat } from '@repo/chat/runtime/server.server';
-import {
-  publicChatLimit,
-  visitorKeyOf,
-  visitorLimit,
-  visitorOf,
-} from '@repo/chat/service/visitor-limit';
+import * as ServerServer from '@repo/chat/runtime/server.server';
+import * as VisitorLimit from '@repo/chat/service/visitor-limit';
 import type { Verdict } from '@repo/chat/service/visitor-limit';
-import { Database } from '@repo/sync/service/database';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database2 from '@repo/sync/service/database';
+import * as Database3 from '@repo/sync/testing/database';
 import { Effect } from 'effect';
 
 const settings = {
-  ...publicChatLimit,
+  ...VisitorLimit.publicChatLimit,
   perVisitor: 2,
   visitorWindowMs: 60_000,
   overall: 3,
@@ -25,15 +19,17 @@ const settings = {
 const verdicts = (asks: ReadonlyArray<readonly [string, number]>, limits = settings) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const results: Array<Verdict> = [];
+      const db = yield* Database2.Database;
+      const results: Verdict[] = [];
       for (const [visitor, now] of asks) {
         // A new limit for each question, as after each sleep of the object: only the table remembers.
-        results.push(yield* visitorLimit(limits).take(db, visitor, now));
+        results.push(yield* VisitorLimit.visitorLimit(limits).take(db, visitor, now));
       }
-      const rows = yield* db.select().from(chatQuestions);
+      const rows = yield* db.unsafe<{ readonly visitor: string; readonly at: number }>(
+        'SELECT visitor, at FROM chat_questions',
+      );
       return { results, rows };
-    }).pipe(Effect.provide(DatabaseTest(migrateChat))),
+    }).pipe(Effect.provide(Database3.DatabaseTest(ServerServer.migrateChat))),
   );
 
 test('a visitor gets the window again once the oldest question leaves it', async () => {
@@ -81,19 +77,21 @@ test('the table holds no address, no refused question, and nothing older than th
 });
 
 test('the visitor is the address that the page server names, or one shared window', () => {
-  expect(visitorOf({ 'x-visitor-address': ' 203.0.113.7 ' })).toBe('203.0.113.7');
-  expect(visitorOf({})).toBe('unnamed');
+  expect(VisitorLimit.visitorOf({ 'x-visitor-address': ' 203.0.113.7 ' })).toBe('203.0.113.7');
+  expect(VisitorLimit.visitorOf({})).toBe('unnamed');
 });
 
 test('an IPv6 visitor is the /64 of its network, so rotating addresses inside it does not escape the limit', async () => {
-  expect(visitorKeyOf('2001:db8:85a3:0012:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:85a3:12::/64');
-  expect(visitorKeyOf('2001:DB8:85A3:12::1')).toBe('2001:db8:85a3:12::/64');
-  expect(visitorKeyOf('2001:db8::1')).toBe('2001:db8:0:0::/64');
-  expect(visitorKeyOf('203.0.113.7')).toBe('203.0.113.7');
+  expect(VisitorLimit.visitorKeyOf('2001:db8:85a3:0012:aaaa:bbbb:cccc:dddd')).toBe(
+    '2001:db8:85a3:12::/64',
+  );
+  expect(VisitorLimit.visitorKeyOf('2001:DB8:85A3:12::1')).toBe('2001:db8:85a3:12::/64');
+  expect(VisitorLimit.visitorKeyOf('2001:db8::1')).toBe('2001:db8:0:0::/64');
+  expect(VisitorLimit.visitorKeyOf('203.0.113.7')).toBe('203.0.113.7');
   const { results } = await verdicts(
     [
-      [visitorOf({ 'x-visitor-address': '2001:db8:85a3:12::1' }), 0],
-      [visitorOf({ 'x-visitor-address': '2001:db8:85a3:12::2' }), 1],
+      [VisitorLimit.visitorOf({ 'x-visitor-address': '2001:db8:85a3:12::1' }), 0],
+      [VisitorLimit.visitorOf({ 'x-visitor-address': '2001:db8:85a3:12::2' }), 1],
     ],
     { ...settings, perVisitor: 1 },
   );

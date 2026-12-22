@@ -6,10 +6,16 @@ import path from 'node:path';
 import { gateProblem } from '@tools/lint/gate-policy.mjs';
 
 const root = path.resolve(import.meta.dir, '../..');
-const gates = { '/feature': { gate: 'lib/feature.ts', routes: 'app/feature' } };
+const gates = {
+  '/feature': {
+    gate: 'lib/feature.ts',
+    routes: ['app/feature', 'apps/native/src/app.ts'],
+    constructors: ['AppRoute.Feature'],
+  },
+};
 
 /** Lints files in a scratch project that gates `/feature`, and lists `file:line` for each finding. */
-async function lint(files: Record<string, string>): Promise<Array<string>> {
+async function lint(files: Record<string, string>): Promise<string[]> {
   const directory = await mkdtemp(path.join(tmpdir(), 'gate-rule-'));
   try {
     for (const [name, source] of Object.entries(files)) {
@@ -40,7 +46,7 @@ async function lint(files: Record<string, string>): Promise<Array<string>> {
     return result.diagnostics
       .filter((item: { code: string }) => item.code === 'repo-gates(one-gate)')
       .map(
-        (item: { filename: string; labels: Array<{ span: { line: number } }> }) =>
+        (item: { filename: string; labels: { span: { line: number } }[] }) =>
           `${item.filename}:${item.labels[0]?.span.line}`,
       )
       .toSorted();
@@ -72,4 +78,14 @@ export const screen = '/feature/:id';
 `,
     }),
   ).toEqual(['app/home.tsx:2', 'app/home.tsx:3']);
+});
+
+test('Effect UI links and typed Router commands must use the feature gate', async () => {
+  expect(
+    await lint({
+      'features/other/web/view.ts':
+        "h.a.attr('href', '/feature'); Router.push(AppRoute, AppRoute.Feature());",
+      'apps/native/src/app.ts': 'Router.push(AppRoute, AppRoute.Feature());',
+    }),
+  ).toEqual(['features/other/web/view.ts:1', 'features/other/web/view.ts:1']);
 });

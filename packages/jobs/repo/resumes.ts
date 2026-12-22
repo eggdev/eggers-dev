@@ -1,10 +1,10 @@
-import { resumeRecord } from '@repo/jobs/contract/resume';
-import { jobsResumes } from '@repo/jobs/repo/schema';
-import type { ResumeRow } from '@repo/jobs/repo/schema';
-import { deleteChange, upsertChange } from '@repo/sync/contract/change';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as Rows from '@repo/jobs/repo/rows-fits';
+import type { ResumeRow } from '@repo/jobs/repo/rows-fits';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as Change from '@repo/sync/contract/change';
+import type * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 export const resumeToRecord = (row: ResumeRow) => ({
@@ -20,39 +20,46 @@ export const resumeToRecord = (row: ResumeRow) => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 export const resumeChange = (row: ResumeRow) =>
-  upsertChange(resumeRecord, resumeToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Resume.resumeRecord, resumeToRecord(row), {
+    organizationId: row.organizationId,
+  });
 export const resumeRemoval = (row: ResumeRow) =>
-  deleteChange(resumeRecord, resumeToRecord(row), { organizationId: row.organizationId });
-export function findResume(db: DrizzleDatabase, organizationId: string, id: string) {
-  return db
-    .select()
-    .from(jobsResumes)
-    .where(and(eq(jobsResumes.organizationId, organizationId), eq(jobsResumes.id, id)))
-    .pipe(Effect.map((rows) => rows[0]));
+  Change.deleteChange(Resume.resumeRecord, resumeToRecord(row), {
+    organizationId: row.organizationId,
+  });
+export function findResume(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeResumeRow,
+    `SELECT * FROM jobs_resumes WHERE organization_id = ? AND id = ?`,
+    [organizationId, id],
+  ).pipe(Effect.map((rows) => rows[0]));
 }
-export function readResumes(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select()
-    .from(jobsResumes)
-    .where(eq(jobsResumes.organizationId, organizationId))
-    .pipe(Effect.map((rows) => rows.map(resumeToRecord)));
+export function readResumes(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeResumeRow,
+    'SELECT * FROM jobs_resumes WHERE organization_id = ?',
+    [organizationId],
+  ).pipe(Effect.map((rows) => rows.map(resumeToRecord)));
 }
 export function saveResume(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   row: Omit<ResumeRow, 'snapshots'> & { readonly snapshots?: ResumeRow['snapshots'] },
 ) {
   const normalized: ResumeRow = { ...row, snapshots: row.snapshots ?? [] };
-  const { id: _id, organizationId: _organizationId, ...fields } = normalized;
-  return db
-    .insert(jobsResumes)
-    .values(normalized)
-    .onConflictDoUpdate({ target: [jobsResumes.organizationId, jobsResumes.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsResumes))));
+  return Sql.upsert(
+    db,
+    'jobs_resumes',
+    Rows.decodeResumeRow,
+    Rows.encodeResumeRow(normalized),
+  ).pipe(Effect.flatMap(storedRow('jobs_resumes')));
 }
-export function deleteResume(db: DrizzleDatabase, organizationId: string, id: string) {
-  return db
-    .delete(jobsResumes)
-    .where(and(eq(jobsResumes.organizationId, organizationId), eq(jobsResumes.id, id)))
-    .returning();
+export function deleteResume(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeResumeRow,
+    `DELETE FROM jobs_resumes WHERE organization_id = ? AND id = ? RETURNING *`,
+    [organizationId, id],
+  );
 }

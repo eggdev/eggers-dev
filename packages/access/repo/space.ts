@@ -1,14 +1,37 @@
-import { spaceRecord } from '@repo/access/contract/access';
+import * as Access from '@repo/access/contract/access';
 import type { Space } from '@repo/access/contract/access';
-import { spaces } from '@repo/access/repo/schema';
-import type { SpaceRow } from '@repo/access/repo/schema';
-import { upsertChange } from '@repo/sync/contract/change';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Change from '@repo/sync/contract/change';
+import * as Database from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
 
-/** The public record of a row. The table shape stays inside this package. */
+export type SpaceRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly name: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+type RawSpaceRow = {
+  readonly id: unknown;
+  readonly organization_id: unknown;
+  readonly name: unknown;
+  readonly created_at: unknown;
+  readonly updated_at: unknown;
+};
+
+function mapSpaceRow(row: RawSpaceRow): SpaceRow {
+  return {
+    id: Database.asString(row.id),
+    organizationId: Database.asString(row.organization_id),
+    name: Database.asString(row.name),
+    createdAt: Database.fromMs(row.created_at),
+    updatedAt: Database.fromMs(row.updated_at),
+  };
+}
+
 export function toRecord(row: SpaceRow): Space {
   return {
     id: row.id,
@@ -18,7 +41,6 @@ export function toRecord(row: SpaceRow): Space {
   };
 }
 
-/** The row of a record, in one organization. */
 export function toRow(record: Space, organizationId: string): SpaceRow {
   return {
     id: record.id,
@@ -29,23 +51,42 @@ export function toRow(record: Space, organizationId: string): SpaceRow {
   };
 }
 
-/** The change that tells each client in the organization about a space. */
 export function spaceChange(row: SpaceRow) {
-  return upsertChange(spaceRecord, toRecord(row), { organizationId: row.organizationId });
+  return Change.upsertChange(Access.spaceRecord, toRecord(row), {
+    organizationId: row.organizationId,
+  });
 }
 
-export function findSpace(db: DrizzleDatabase, organizationId: string, id: string) {
+export function findSpace(
+  db: SqlDatabase,
+  organizationId: string,
+  id: string,
+): Effect.Effect<SpaceRow | undefined, unknown> {
   return db
-    .select()
-    .from(spaces)
-    .where(and(eq(spaces.id, id), eq(spaces.organizationId, organizationId)))
-    .pipe(Effect.map((rows) => rows[0]));
+    .unsafe<RawSpaceRow>(
+      `SELECT id, organization_id, name, created_at, updated_at FROM spaces
+       WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [id, organizationId],
+    )
+    .pipe(Effect.map((rows) => (rows[0] ? mapSpaceRow(rows[0]) : undefined)));
 }
 
-export function insertSpace(db: DrizzleDatabase, row: SpaceRow) {
+export function insertSpace(db: SqlDatabase, row: SpaceRow) {
   return db
-    .insert(spaces)
-    .values(row)
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(spaces))));
+    .unsafe<RawSpaceRow>(
+      `INSERT INTO spaces (id, organization_id, name, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       RETURNING id, organization_id, name, created_at, updated_at`,
+      [
+        row.id,
+        row.organizationId,
+        row.name,
+        Database.toMs(row.createdAt),
+        Database.toMs(row.updatedAt),
+      ],
+    )
+    .pipe(
+      Effect.map((rows) => rows.map(mapSpaceRow)),
+      Effect.flatMap(storedRow('spaces')),
+    );
 }

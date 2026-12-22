@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { fakeClock } from '@tools/github/fake-run';
-import { isRead, isTransient, withRetry } from '@tools/github/gh-retry';
-import type { Result, Run } from '@tools/github/run';
+import * as FakeRun from '@tools/github/fake-run';
+import * as GhRetry from '@tools/github/gh-retry';
+import type { Result, Run } from '@tools/github/stack';
 
 /** A runner that answers each call in turn, and keeps the commands it ran. The last answer repeats. */
-function sequence(answers: Array<Partial<Result>>) {
-  const calls: Array<string> = [];
+function sequence(answers: Partial<Result>[]) {
+  const calls: string[] = [];
   const run: Run = (command) => {
     calls.push(command.join(' '));
     const answer = answers[Math.min(calls.length - 1, answers.length - 1)];
@@ -20,8 +20,8 @@ const notFound = { ok: false, err: 'HTTP 404: Not Found' };
 
 test('a transient failure is retried, and the read then succeeds', async () => {
   const gh = sequence([unavailable, { ok: true, out: 'main\n' }]);
-  const clock = fakeClock();
-  const result = await withRetry(
+  const clock = FakeRun.fakeClock();
+  const result = await GhRetry.withRetry(
     gh.run,
     clock,
   )(['gh', 'repo', 'view', '--json', 'defaultBranchRef']);
@@ -32,8 +32,8 @@ test('a transient failure is retried, and the read then succeeds', async () => {
 
 test('a failure that is not transient is not retried', async () => {
   const gh = sequence([notFound]);
-  const clock = fakeClock();
-  const result = await withRetry(gh.run, clock)(['gh', 'api', 'repos/eggdev/clutch']);
+  const clock = FakeRun.fakeClock();
+  const result = await GhRetry.withRetry(gh.run, clock)(['gh', 'api', 'repos/eggdev/clutch']);
   expect(result.err).toBe('HTTP 404: Not Found');
   expect(gh.calls).toHaveLength(1);
   expect(clock.slept).toBe(0);
@@ -52,8 +52,8 @@ test('a write is never retried, even on a 5xx that may have taken effect', async
   ];
   for (const command of writes) {
     const gh = sequence([unavailable, { ok: true }]);
-    const clock = fakeClock();
-    const result = await withRetry(gh.run, clock)(command);
+    const clock = FakeRun.fakeClock();
+    const result = await GhRetry.withRetry(gh.run, clock)(command);
     expect(result.ok).toBe(false);
     expect(gh.calls).toHaveLength(1);
     expect(clock.slept).toBe(0);
@@ -67,8 +67,8 @@ test('three transient failures fail with the last error', async () => {
     unavailable,
     { ok: true, out: 'never reached' },
   ]);
-  const clock = fakeClock();
-  const result = await withRetry(gh.run, clock)(['gh', 'pr', 'list', '--state', 'open']);
+  const clock = FakeRun.fakeClock();
+  const result = await GhRetry.withRetry(gh.run, clock)(['gh', 'pr', 'list', '--state', 'open']);
   expect(result).toMatchObject({ ok: false, err: unavailable.err });
   expect(gh.calls).toHaveLength(3);
   expect(clock.slept).toBe(7000);
@@ -83,10 +83,12 @@ test('the transient patterns are the 5xx, no server, timeout and connection rese
     'read tcp: connection reset by peer',
   ];
   for (const err of transient) {
-    expect(isTransient({ ok: false, out: '', err })).toBe(true);
+    expect(GhRetry.isTransient({ ok: false, out: '', err })).toBe(true);
   }
-  expect(isTransient({ ok: false, out: '', err: 'HTTP 404: Not Found' })).toBe(false);
-  expect(isTransient({ ok: false, out: '', err: 'HTTP 422: Validation Failed' })).toBe(false);
+  expect(GhRetry.isTransient({ ok: false, out: '', err: 'HTTP 404: Not Found' })).toBe(false);
+  expect(GhRetry.isTransient({ ok: false, out: '', err: 'HTTP 422: Validation Failed' })).toBe(
+    false,
+  );
 });
 
 test('a read is a gh command that writes nothing', () => {
@@ -102,7 +104,7 @@ test('a read is a gh command that writes nothing', () => {
     ['gh', 'run', 'view', '12'],
   ];
   for (const command of reads) {
-    expect(isRead(command)).toBe(true);
+    expect(GhRetry.isRead(command)).toBe(true);
   }
   const writes = [
     ['gh', 'api', '--method', 'PATCH', 'repos/eggdev/clutch'],
@@ -121,6 +123,6 @@ test('a read is a gh command that writes nothing', () => {
     ['bun', 'tools/clutch.ts', 'risk'],
   ];
   for (const command of writes) {
-    expect(isRead(command)).toBe(false);
+    expect(GhRetry.isRead(command)).toBe(false);
   }
 });

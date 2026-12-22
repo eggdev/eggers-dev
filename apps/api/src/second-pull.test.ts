@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Protocol from '@repo/sync/types/protocol';
 import type { SyncMessage } from '@repo/sync/types/protocol';
 import { Deferred, Effect, Fiber, Queue, Stream } from 'effect';
 import { RpcClient } from 'effect/rpc';
 
-import { socketClient, syncUrl, testServer } from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 /**
  * A second `Pull` on one socket, which starts before the first one ended
@@ -22,9 +22,9 @@ const loads = (message: SyncMessage, group: string) =>
 test('a Load reaches the newest pull of a socket, also after the older pull ends', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const url = yield* syncUrl;
+      const url = yield* Socket.syncUrl;
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         const first = yield* Queue.unbounded<SyncMessage>();
         const second = yield* Queue.unbounded<SyncMessage>();
         const open = (seen: Queue.Queue<SyncMessage>) =>
@@ -67,8 +67,8 @@ test('a Load reaches the newest pull of a socket, also after the older pull ends
           }),
         );
         return { whileBoth, afterEnd };
-      }).pipe(Effect.scoped, Effect.provide(socketClient(url)));
-    }).pipe(Effect.provide(testServer)),
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(url)));
+    }).pipe(Effect.provide(Socket.testServer)),
   );
   expect(result).toEqual({ whileBoth: 'newer', afterEnd: 'newer' });
 }, 30_000);

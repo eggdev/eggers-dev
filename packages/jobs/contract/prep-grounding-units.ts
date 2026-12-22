@@ -1,50 +1,12 @@
-import {
-  applyEmptyScopePart,
-  assignGroupId,
-  computeFrontedFollow,
-  createScopeState,
-  updateOccScope,
-} from '@repo/jobs/contract/prep-grounding-groups';
-import {
-  clauseNumberOccurrencesOf,
-  clauseSubjectStemsOf,
-  expandQualified,
-  isQualifierStem,
-  mergeNonQualifiers,
-  numberClauseSplitRe,
-} from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingGroups from '@repo/jobs/contract/prep-grounding-groups';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import {
-  hasIncompatibleClaimGroup,
-  nextIntraStems,
-  relMatches,
-} from '@repo/jobs/contract/prep-grounding-match';
-import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
-import {
-  collapseMetricFreeParens,
-  parenEmployerScopeOf,
-} from '@repo/jobs/contract/prep-grounding-paren-scope';
-import {
-  allOwnIn,
-  computeClauseInParen,
-  createExtraPairCache,
-  getExtraPairStats,
-  mergeScan,
-  occHasAnyStem,
-  occHasStem,
-  scanExtra,
-  splitSentencesKeepingParens,
-  stripListBullets,
-} from '@repo/jobs/contract/prep-grounding-rel';
+import * as PrepGroundingMatch from '@repo/jobs/contract/prep-grounding-match';
+import * as PrepGroundingParen from '@repo/jobs/contract/prep-grounding-paren';
+import * as PrepGroundingParenScope from '@repo/jobs/contract/prep-grounding-paren-scope';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 import type { ExtraPairCache, StemScan } from '@repo/jobs/contract/prep-grounding-rel';
-import {
-  applyTrailingTail,
-  intraAdvSepRe,
-  isMetricContinuation,
-  metricActionVerbRe,
-  propagateContinuationTail,
-  unionStems,
-} from '@repo/jobs/contract/prep-grounding-tails';
+import * as PrepGroundingTails from '@repo/jobs/contract/prep-grounding-tails';
 import type {
   GroupedOccurrence,
   MutableGroupedOccurrence,
@@ -52,14 +14,9 @@ import type {
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
-import {
-  collectExtraTailStems,
-  frontedSepRe,
-  resetSpanCache,
-  resolveTailNodes,
-} from '@repo/jobs/contract/prep-grounding-verbs';
+import * as PrepGroundingVerbs from '@repo/jobs/contract/prep-grounding-verbs';
 
-const splitNumRe = new RegExp(numberClauseSplitRe.source, 'giu');
+const splitNumRe = new RegExp(PrepGroundingLex.numberClauseSplitRe.source, 'giu');
 
 /**
  * Sentence-level qualifier/subject resolution and metric-to-subject matching
@@ -73,7 +30,8 @@ const prefixBeforeFirstNum = (clause: string): string =>
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
-const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
+const hasClauseAnchor = (c: string) =>
+  PrepGroundingTails.metricActionVerbRe.test(c) || clausePronounRe.test(c);
 
 function findFrontedClause(
   parsed: ReadonlyArray<ParsedClause>,
@@ -87,7 +45,7 @@ function findFrontedClause(
       continue;
     }
     const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : delimFrontedSepRe;
-    if (!(sepRe.test(part.sep) || (entered && intraAdvSepRe.test(part.sep)))) {
+    if (!(sepRe.test(part.sep) || (entered && PrepGroundingTails.intraAdvSepRe.test(part.sep)))) {
       return undefined;
     }
     entered = true;
@@ -108,7 +66,9 @@ function isInitialDelim(sep: string, parsed: ReadonlyArray<ParsedClause>, idx: n
   }
   return (
     prev.stems.size === 0 ||
-    metricActionVerbRe.test(findFrontedClause(parsed, idx + 1, true)?.clause ?? '')
+    PrepGroundingTails.metricActionVerbRe.test(
+      findFrontedClause(parsed, idx + 1, true)?.clause ?? '',
+    )
   );
 }
 
@@ -116,7 +76,10 @@ function delimModeFor(part: ParsedClause, parsed: ReadonlyArray<ParsedClause>, i
   const next = parsed[idx + 1];
   const isInitial = isInitialDelim(part.sep, parsed, idx);
   const dashFronted =
-    /[–—-]/u.test(part.sep) && !/[([\])]/u.test(part.sep) && !!next && frontedSepRe.test(next.sep);
+    /[–—-]/u.test(part.sep) &&
+    !/[([\])]/u.test(part.sep) &&
+    !!next &&
+    PrepGroundingVerbs.frontedSepRe.test(next.sep);
   const isStart = part.sep === '' || /^[;:]$/u.test(part.sep);
   const preferPrev =
     hasClauseAnchor(part.clause) || (/[([–—-]/u.test(part.sep) && !isInitial && !dashFronted);
@@ -140,8 +103,8 @@ function resolveOccStems(
   const joinCoord =
     carry.size > 0 &&
     bareCoordSepRe.test(part.sep) &&
-    !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
-  const joinPrep = carryIsPrep && frontedSepRe.test(part.sep) && carry.size > 0;
+    !PrepGroundingTails.metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
+  const joinPrep = carryIsPrep && PrepGroundingVerbs.frontedSepRe.test(part.sep) && carry.size > 0;
   let resolved: StemSet = occ.subjectStems;
   if (resolved.size > 0 && occIdx === 0 && (joinCoord || joinPrep)) {
     resolved = new Set([...carry, ...resolved]);
@@ -160,15 +123,19 @@ function resolveOccStems(
     next.delete(occ.qualifier);
     return next;
   }
-  if (yearCarry.size > 0 && frontedSepRe.test(part.sep) && ![...resolved].some(isQualifierStem)) {
+  if (
+    yearCarry.size > 0 &&
+    PrepGroundingVerbs.frontedSepRe.test(part.sep) &&
+    ![...resolved].some(PrepGroundingLex.isQualifierStem)
+  ) {
     resolved = new Set([...resolved, ...yearCarry]);
   }
-  const merged = mergeNonQualifiers(
+  const merged = PrepGroundingLex.mergeNonQualifiers(
     resolved,
     carry.size > 0 ? carry : sentenceSubjects,
     prevSentenceSubjects,
   );
-  return expandQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
+  return PrepGroundingLex.expandQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
 }
 
 function pushResolvedOcc(
@@ -178,7 +145,7 @@ function pushResolvedOcc(
   qualOnly: boolean,
   absorbed: boolean,
   groupId: number,
-  out: Array<MutableGroupedOccurrence>,
+  out: MutableGroupedOccurrence[],
 ): void {
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
@@ -199,7 +166,7 @@ function pushResolvedOcc(
   }
   const nextTail =
     state.activeScope.size > 0 && occ.qualifier === undefined
-      ? unionStems(occ.tailStems, state.activeScope)
+      ? PrepGroundingTails.unionStems(occ.tailStems, state.activeScope)
       : occ.tailStems;
   out.push({ ...occ, subjectStems: resolved, tailStems: new Set(nextTail), groupId });
 }
@@ -209,15 +176,15 @@ function sentenceNumberOccurrencesOf(
   prevSentenceSubjects: StemSet,
   groupSeq: { next: number },
 ) {
-  const rawParts = splitDelimKeepingAdverbialYet(sentence, splitNumRe);
+  const rawParts = PrepGroundingParen.splitDelimKeepingAdverbialYet(sentence, splitNumRe);
   const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
   const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
-  const occsList = clauses.map(clauseNumberOccurrencesOf);
-  const { inParen, parenHasMetric } = computeClauseInParen(
+  const occsList = clauses.map(PrepGroundingLex.clauseNumberOccurrencesOf);
+  const { inParen, parenHasMetric } = PrepGroundingRel.computeClauseInParen(
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
-  const parsed: Array<ParsedClause> = collapseMetricFreeParens(
+  const parsed: ParsedClause[] = PrepGroundingParenScope.collapseMetricFreeParens(
     rawParts,
     clauses,
     seps,
@@ -226,29 +193,58 @@ function sentenceNumberOccurrencesOf(
     parenHasMetric,
   ).map((part) => {
     const emp =
-      part.inParen && !part.parenHasMetric ? parenEmployerScopeOf(part.clause) : undefined;
-    return { ...part, stems: clauseSubjectStemsOf(emp ?? part.clause) };
+      part.inParen && !part.parenHasMetric
+        ? PrepGroundingParenScope.parenEmployerScopeOf(part.clause)
+        : undefined;
+    return { ...part, stems: PrepGroundingLex.clauseSubjectStemsOf(emp ?? part.clause) };
   });
-  const state: SentenceScopeState = createScopeState();
-  const frontedFollow = computeFrontedFollow(parsed);
-  const out: Array<MutableGroupedOccurrence> = [];
+  const state: SentenceScopeState = PrepGroundingGroups.createScopeState();
+  const frontedFollow = PrepGroundingGroups.computeFrontedFollow(parsed);
+  const out: MutableGroupedOccurrence[] = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyTrailingTail(parsed, i, state, out);
+    const { qualOnly, absorbed } = PrepGroundingTails.applyTrailingTail(parsed, i, state, out);
     const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
-      applyEmptyScopePart(state, part, i, nextFronted, absorbed, parsed[i + 1]?.sep ?? '');
+      PrepGroundingGroups.applyEmptyScopePart(
+        state,
+        part,
+        i,
+        nextFronted,
+        absorbed,
+        parsed[i + 1]?.sep ?? '',
+      );
       continue;
     }
     const cont =
-      !absorbed && !qualOnly && isMetricContinuation(part, state, out, state.prevHadOccs);
-    const frontedOcc = updateOccScope(state, part, i, nextFronted, absorbed, qualOnly, cont);
+      !absorbed &&
+      !qualOnly &&
+      PrepGroundingTails.isMetricContinuation(part, state, out, state.prevHadOccs);
+    const frontedOcc = PrepGroundingGroups.updateOccScope(
+      state,
+      part,
+      i,
+      nextFronted,
+      absorbed,
+      qualOnly,
+      cont,
+    );
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
-    const groupId = assignGroupId(state, part.sep, absorbed, qualOnly, cont, frontedOcc, groupSeq);
+    const groupId = PrepGroundingGroups.assignGroupId(
+      state,
+      part.sep,
+      absorbed,
+      qualOnly,
+      cont,
+      frontedOcc,
+      groupSeq,
+    );
     const clauseStart = out.length;
     const intraCur = { i: 0 };
     for (const [occIdx, occ] of part.occs.entries()) {
       const intra =
-        occ.subjectStems.size === 0 ? nextIntraStems(part.occs, intraCur, occIdx) : undefined;
+        occ.subjectStems.size === 0
+          ? PrepGroundingMatch.nextIntraStems(part.occs, intraCur, occIdx)
+          : undefined;
       const resolved = resolveOccStems(
         occ,
         occIdx,
@@ -264,16 +260,16 @@ function sentenceNumberOccurrencesOf(
     state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
       if (cont && state.prevClauseStart >= 0) {
-        propagateContinuationTail(
+        PrepGroundingTails.propagateContinuationTail(
           state,
           out,
           state.prevClauseStart,
           clauseStart,
-          clauseSubjectStemsOf(prefixBeforeFirstNum(part.clause)),
+          PrepGroundingLex.clauseSubjectStemsOf(prefixBeforeFirstNum(part.clause)),
         );
       } else {
         state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
-        resetSpanCache(state.span);
+        PrepGroundingVerbs.resetSpanCache(state.span);
       }
     }
     if (!qualOnly) {
@@ -284,7 +280,7 @@ function sentenceNumberOccurrencesOf(
       state.yearCarry = new Set();
     }
   }
-  resolveTailNodes(out);
+  PrepGroundingVerbs.resolveTailNodes(out);
   const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
@@ -294,8 +290,8 @@ function numberOccurrencesOf(
   groupSeq: { next: number },
 ): ReadonlyArray<GroupedOccurrence> {
   let prev: StemSet = new Set();
-  return splitSentencesKeepingParens(
-    stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
+  return PrepGroundingRel.splitSentencesKeepingParens(
+    PrepGroundingRel.stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
   ).flatMap((sentence) => {
     const result = sentenceNumberOccurrencesOf(sentence, prev, groupSeq);
     prev = result.nextPrev;
@@ -312,7 +308,7 @@ function scanCandStems(
   let shared = false;
   let unbacked = false;
   for (const item of stems) {
-    if (occHasStem(src, item)) {
+    if (PrepGroundingRel.occHasStem(src, item)) {
       shared = true;
     } else if (strict || allSrc.has(item)) {
       return { failed: true, shared: false, unbacked: false };
@@ -324,7 +320,11 @@ function scanCandStems(
 }
 
 const unitsAndRelMatch = (cand: GroupedOccurrence, src: GroupedOccurrence): boolean => {
-  if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
+  if (
+    cand.digits !== src.digits ||
+    (cand.plus && !src.plus) ||
+    !PrepGroundingMatch.relMatches(cand.rel, src.rel)
+  ) {
     return false;
   }
   const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);
@@ -344,10 +344,10 @@ function matchesSourceOccurrence(
   if (!unitsAndRelMatch(cand, src)) {
     return false;
   }
-  if (!occHasAnyStem(cand)) {
-    return !occHasAnyStem(src);
+  if (!PrepGroundingRel.occHasAnyStem(cand)) {
+    return !PrepGroundingRel.occHasAnyStem(src);
   }
-  if (!occHasAnyStem(src)) {
+  if (!PrepGroundingRel.occHasAnyStem(src)) {
     return (
       !strictSubjects &&
       cand.tailStems.size === 0 &&
@@ -355,16 +355,23 @@ function matchesSourceOccurrence(
       ![...cand.subjectStems].some((item) => allSrc.has(item))
     );
   }
-  let res = mergeScan(
+  let res = PrepGroundingRel.mergeScan(
     scanCandStems(cand.subjectStems, src, allSrc, strictSubjects),
     scanCandStems(cand.tailStems, src, allSrc, false),
   );
   if (res.failed) {
     return false;
   }
-  const stats = getExtraPairStats(extraCache, cand.extraTail, src.extraTail, allSrc);
-  res = mergeScan(res, scanExtra(src, stats));
-  return !res.failed && res.shared && (!res.unbacked || allOwnIn(src, cand, stats));
+  const stats = PrepGroundingRel.getExtraPairStats(
+    extraCache,
+    cand.extraTail,
+    src.extraTail,
+    allSrc,
+  );
+  res = PrepGroundingRel.mergeScan(res, PrepGroundingRel.scanExtra(src, stats));
+  return (
+    !res.failed && res.shared && (!res.unbacked || PrepGroundingRel.allOwnIn(src, cand, stats))
+  );
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */
@@ -380,12 +387,12 @@ export function hasNumberUnitMismatch(
   const srcSeq = { next: 0 };
   const sourceOccs = sources.flatMap((src) => numberOccurrencesOf(src, srcSeq));
   const allSrc = new Set([
-    ...sources.flatMap((src) => [...clauseSubjectStemsOf(src)]),
+    ...sources.flatMap((src) => [...PrepGroundingLex.clauseSubjectStemsOf(src)]),
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
-  collectExtraTailStems(sourceOccs, allSrc);
-  const extraCache: ExtraPairCache = createExtraPairCache();
-  return hasIncompatibleClaimGroup(candOccs, sourceOccs, allSrc, (cand, src) =>
+  PrepGroundingVerbs.collectExtraTailStems(sourceOccs, allSrc);
+  const extraCache: ExtraPairCache = PrepGroundingRel.createExtraPairCache();
+  return PrepGroundingMatch.hasIncompatibleClaimGroup(candOccs, sourceOccs, allSrc, (cand, src) =>
     matchesSourceOccurrence(cand, src, allSrc, strictSubjects, extraCache),
   );
 }

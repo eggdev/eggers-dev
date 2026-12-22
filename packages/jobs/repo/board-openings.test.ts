@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { boardIndexCounts, replaceBoardOpenings } from '@repo/jobs/repo/board-openings';
-import { queryBoardOpenings } from '@repo/jobs/repo/board-openings-search';
-import { boardSummaryToRow, saveBoardSummary } from '@repo/jobs/repo/board-summaries';
-import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
-import { JobsTest } from '@repo/jobs/testing/jobs';
-import { Database } from '@repo/sync/service/database';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 const orgA = 'org-alpha';
@@ -14,7 +14,7 @@ const now = Date.parse('2026-12-12T12:00:00.000Z');
 const hourMs = 3_600_000;
 const dayMs = 86_400_000;
 
-const sampleDirectory: ReadonlyArray<DirectoryBoard> = directoryBoardsOf(
+const sampleDirectory: ReadonlyArray<DirectoryBoard> = DirectoryBoards.directoryBoardsOf(
   'alpha\talpha.example\tboard\tashby\talpha\thttps://jobs.ashbyhq.com/alpha',
   'alpha.example\tstartup\t45\tSan Francisco, CA\tAI Infrastructure',
 );
@@ -23,7 +23,7 @@ test('replaceBoardOpenings chunks >15-row batches under DO parameter limits, ded
   const board = { provider: 'ashby' as const, eu: false, name: 'alpha', postingId: '' };
   const boardUrl = 'https://jobs.ashbyhq.com/alpha';
   const manyOpenings = [
-    ...Array.from({ length: 22 }, (_, i) => ({
+    ...globalThis.Array.from({ length: 22 }, (_, i) => ({
       postingId: `swe-${i}`,
       title: i === 0 ? 'ExpiringLead Software Engineer' : `Software Engineer ${i}`,
       place: 'Remote',
@@ -73,8 +73,8 @@ test('replaceBoardOpenings chunks >15-row batches under DO parameter limits, ded
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const inserted = yield* replaceBoardOpenings(db, {
+      const db = yield* Database2.Database;
+      const inserted = yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgA,
         board,
         boardUrl,
@@ -83,9 +83,9 @@ test('replaceBoardOpenings chunks >15-row batches under DO parameter limits, ded
         checkedAt: new Date(now),
         now,
       });
-      yield* saveBoardSummary(
+      yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(
+        BoardSummaries.boardSummaryToRow(
           {
             id: 'ashby:alpha',
             boardUrl,
@@ -100,22 +100,22 @@ test('replaceBoardOpenings chunks >15-row batches under DO parameter limits, ded
           orgA,
         ),
       );
-      const page1 = yield* queryBoardOpenings(
+      const page1 = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { mode: 'openings', pageSize: 10 },
         sampleDirectory,
         now,
       );
-      const beforeExpirySearch = yield* queryBoardOpenings(
+      const beforeExpirySearch = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { mode: 'openings', q: 'ExpiringLead' },
         sampleDirectory,
         now,
       );
-      const laterCounts = yield* boardIndexCounts(db, orgA, now + 3 * hourMs);
-      const laterPage = yield* queryBoardOpenings(
+      const laterCounts = yield* BoardOpenings.boardIndexCounts(db, orgA, now + 3 * hourMs);
+      const laterPage = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { mode: 'openings', q: 'ExpiringLead' },
@@ -123,7 +123,7 @@ test('replaceBoardOpenings chunks >15-row batches under DO parameter limits, ded
         now + 3 * hourMs,
       );
       return { inserted, page1, beforeExpirySearch, laterCounts, laterPage };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
 
   expect(outcome.inserted).toBe(22);
@@ -140,8 +140,8 @@ test('queryBoardOpenings marks duplicate company+title names non-unique across s
   const boardUrl = 'https://jobs.ashbyhq.com/alpha';
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* replaceBoardOpenings(db, {
+      const db = yield* Database2.Database;
+      yield* BoardOpenings.replaceBoardOpenings(db, {
         organizationId: orgA,
         board,
         boardUrl,
@@ -181,21 +181,21 @@ test('queryBoardOpenings marks duplicate company+title names non-unique across s
         checkedAt: new Date(now),
         now,
       });
-      const page0 = yield* queryBoardOpenings(
+      const page0 = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { mode: 'openings', page: 0, pageSize: 1 },
         sampleDirectory,
         now,
       );
-      const page1 = yield* queryBoardOpenings(
+      const page1 = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { mode: 'openings', page: 1, pageSize: 1 },
         sampleDirectory,
         now,
       );
-      const remoteOnly = yield* queryBoardOpenings(
+      const remoteOnly = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
         orgA,
         { mode: 'openings', workplace: 'Remote', pageSize: 10 },
@@ -203,7 +203,7 @@ test('queryBoardOpenings marks duplicate company+title names non-unique across s
         now,
       );
       return { page0, page1, remoteOnly };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
 
   expect(outcome.page0.openings[0]).toMatchObject({

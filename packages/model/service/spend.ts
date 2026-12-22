@@ -1,5 +1,5 @@
-import { monthOf, monthlyModelBudgetUsd } from '@repo/model/contract/budget';
-import { claudePrices, workersAiPrices } from '@repo/model/service/model';
+import * as Budget from '@repo/model/contract/budget';
+import * as ModelService from '@repo/model/service/model';
 import type { Model, ModelChatRequest, ModelRequest } from '@repo/model/service/model';
 import type { Charge, Provider } from '@repo/model/service/provider';
 import { LedgerFailed } from '@repo/model/types/ledger-failed';
@@ -180,10 +180,10 @@ const perMillion = (tokens: number, price: number) => (tokens * price) / 1_000_0
 
 /** The counts of one Workers AI call, as its usage names them. */
 export type WorkersAiCounts = {
-  readonly neurons?: number | null;
-  readonly prompt?: number;
-  readonly completion?: number;
-  readonly cached?: number | null;
+  readonly neurons?: number | null | undefined;
+  readonly prompt?: number | undefined;
+  readonly completion?: number | undefined;
+  readonly cached?: number | null | undefined;
 };
 
 /**
@@ -195,7 +195,7 @@ export type WorkersAiCounts = {
  */
 export function workersAiCostOf(counts: WorkersAiCounts): number | undefined {
   if (isAmount(counts.neurons)) {
-    return (counts.neurons * workersAiPrices.perThousandNeurons) / 1000;
+    return (counts.neurons * ModelService.workersAiPrices.perThousandNeurons) / 1000;
   }
   const { prompt, completion } = counts;
   const cached = counts.cached ?? 0;
@@ -203,9 +203,9 @@ export function workersAiCostOf(counts: WorkersAiCounts): number | undefined {
     return undefined;
   }
   return (
-    perMillion(prompt - cached, workersAiPrices.perMillionInput) +
-    perMillion(cached, workersAiPrices.perMillionCachedInput) +
-    perMillion(completion, workersAiPrices.perMillionOutput)
+    perMillion(prompt - cached, ModelService.workersAiPrices.perMillionInput) +
+    perMillion(cached, ModelService.workersAiPrices.perMillionCachedInput) +
+    perMillion(completion, ModelService.workersAiPrices.perMillionOutput)
   );
 }
 
@@ -234,10 +234,10 @@ export function claudeCostOf(usage: ClaudeCounts): number | undefined {
     return undefined;
   }
   return (
-    perMillion(usage.input_tokens, claudePrices.perMillionInput) +
-    perMillion(read, claudePrices.perMillionCacheRead) +
-    perMillion(write, claudePrices.perMillionCacheWrite) +
-    perMillion(usage.output_tokens, claudePrices.perMillionOutput)
+    perMillion(usage.input_tokens, ModelService.claudePrices.perMillionInput) +
+    perMillion(read, ModelService.claudePrices.perMillionCacheRead) +
+    perMillion(write, ModelService.claudePrices.perMillionCacheWrite) +
+    perMillion(usage.output_tokens, ModelService.claudePrices.perMillionOutput)
   );
 }
 
@@ -246,14 +246,14 @@ export type HoldPrices = { readonly perMillionInput: number; readonly perMillion
 
 /** The hold prices of Workers AI: an uncached input token, and an output token. */
 export const workersAiHold: HoldPrices = {
-  perMillionInput: workersAiPrices.perMillionInput,
-  perMillionOutput: workersAiPrices.perMillionOutput,
+  perMillionInput: ModelService.workersAiPrices.perMillionInput,
+  perMillionOutput: ModelService.workersAiPrices.perMillionOutput,
 };
 
 /** The hold prices of Claude: a cache write, its dearest input token, and an output token. */
 export const claudeHold: HoldPrices = {
-  perMillionInput: claudePrices.perMillionCacheWrite,
-  perMillionOutput: claudePrices.perMillionOutput,
+  perMillionInput: ModelService.claudePrices.perMillionCacheWrite,
+  perMillionOutput: ModelService.claudePrices.perMillionOutput,
 };
 
 /**
@@ -289,7 +289,9 @@ const promptOfChat = (request: ModelChatRequest) => [
   request.said,
 ];
 
-const thisMonth = Clock.currentTimeMillis.pipe(Effect.map((millis) => monthOf(new Date(millis))));
+const thisMonth = Clock.currentTimeMillis.pipe(
+  Effect.map((millis) => Budget.monthOf(new Date(millis))),
+);
 
 /** This month so far, settled and held, which `GET /studio/chat/spend` shows the owner. */
 export const thisMonthSpend = (ledger: SpendLedger) => thisMonth.pipe(Effect.flatMap(ledger.month));
@@ -307,7 +309,7 @@ const admit = (ledger: SpendLedger, usd: number) =>
   Effect.gen(function* () {
     const month = yield* thisMonth;
     const admitted = yield* ledger
-      .reserve(month, usd, monthlyModelBudgetUsd)
+      .reserve(month, usd, Budget.monthlyModelBudgetUsd)
       .pipe(
         Effect.catchTag('LedgerFailed', () =>
           Effect.fail(new ModelFailed({ problem: 'busy', detail: 'The spend ledger failed.' })),

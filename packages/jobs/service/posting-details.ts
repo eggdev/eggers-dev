@@ -1,6 +1,6 @@
-import { applicationLimits } from '@repo/jobs/contract/applications';
+import * as Applications from '@repo/jobs/contract/applications';
 import type { Workplace } from '@repo/jobs/contract/applications';
-import { plainText } from '@repo/jobs/service/html-text';
+import * as HtmlText from '@repo/jobs/service/html-text';
 
 /*
  * The details of a posting beside its text, as each board writes them: the
@@ -8,7 +8,7 @@ import { plainText } from '@repo/jobs/service/html-text';
  * `postings.ts` reads each board with them.
  */
 
-const line = (text: string, max: number) => plainText(text, max).replaceAll('\n', ' ');
+const line = (text: string, max: number) => HtmlText.plainText(text, max).replaceAll('\n', ' ');
 
 /** A time a board gives, as an ISO time, or '' when it gives none or one that is not a time. */
 export function timeOf(value: string | number | null | undefined): string {
@@ -37,11 +37,14 @@ export function payOf(
     return '';
   }
   const range = [...new Set(amounts)].map((value) => amount.format(value)).join('–');
-  return line([range, currency ?? '', per].filter(Boolean).join(' '), applicationLimits.pay);
+  return line(
+    [range, currency ?? '', per].filter(Boolean).join(' '),
+    Applications.applicationLimits.pay,
+  );
 }
 
 /** Lever's pay intervals, in words. */
-export const leverIntervals: Record<string, string> = {
+export const leverIntervals: globalThis.Record<string, string> = {
   'per-year-salary': 'a year',
   'per-month-salary': 'a month',
   'per-week-salary': 'a week',
@@ -50,19 +53,19 @@ export const leverIntervals: Record<string, string> = {
 };
 
 /** The workplace of each value of Lever's and Ashby's `workplaceType`. */
-export const leverWorkplaces: Record<string, Workplace> = {
+export const leverWorkplaces: globalThis.Record<string, Workplace> = {
   remote: 'Remote',
   hybrid: 'Hybrid',
   'on-site': 'On-site',
 };
-export const ashbyWorkplaces: Record<string, Workplace> = {
+export const ashbyWorkplaces: globalThis.Record<string, Workplace> = {
   Remote: 'Remote',
   Hybrid: 'Hybrid',
   OnSite: 'On-site',
 };
 
 /** Ashby's kinds of employment, in words. */
-export const ashbyEmployment: Record<string, string> = {
+export const ashbyEmployment: globalThis.Record<string, string> = {
   FullTime: 'Full-time',
   PartTime: 'Part-time',
   Intern: 'Internship',

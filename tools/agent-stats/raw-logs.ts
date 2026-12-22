@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 
 import type { AgentKey, Tokens } from '@repo/bank/contract/agent-stats';
-import { dayIn } from '@tools/agent-stats/t3-runs';
-import { added, tokensFrom, zeroTokens } from '@tools/agent-stats/usage';
+import * as T3Runs from '@tools/agent-stats/t3-runs';
+import * as Usage from '@tools/agent-stats/usage';
 import type { MachineRead } from '@tools/agent-stats/usage';
 import { Glob } from 'bun';
 
@@ -30,12 +30,8 @@ const number = (value: unknown) =>
 type Counted = { readonly agent: AgentKey; readonly day: string; readonly tokens: Tokens };
 
 /** The responses of one Claude Code log, each once by its message and request. */
-export function claudeResponses(
-  lines: string,
-  timeZone: string,
-  seen: Set<string>,
-): Array<Counted> {
-  const counted: Array<Counted> = [];
+export function claudeResponses(lines: string, timeZone: string, seen: Set<string>): Counted[] {
+  const counted: Counted[] = [];
   for (const line of lines.split('\n')) {
     if (!line.includes('"usage"')) {
       continue;
@@ -46,24 +42,28 @@ export function claudeResponses(
     } catch {
       continue;
     }
-    if (!isRecord(parsed) || !isRecord(parsed.message) || !isRecord(parsed.message.usage)) {
+    if (
+      !isRecord(parsed) ||
+      !isRecord(parsed['message']) ||
+      !isRecord(parsed['message']['usage'])
+    ) {
       continue;
     }
-    const { usage, id } = parsed.message;
-    const key = `${String(id)}:${String(parsed.requestId)}`;
-    const time = Date.parse(typeof parsed.timestamp === 'string' ? parsed.timestamp : '');
+    const { usage, id } = parsed['message'];
+    const key = `${String(id)}:${String(parsed['requestId'])}`;
+    const time = Date.parse(typeof parsed['timestamp'] === 'string' ? parsed['timestamp'] : '');
     if (seen.has(key) || Number.isNaN(time)) {
       continue;
     }
     seen.add(key);
     counted.push({
       agent: 'claude-code',
-      day: dayIn(time, timeZone),
-      tokens: tokensFrom({
-        uncachedInput: number(usage.input_tokens),
-        cachedInput: number(usage.cache_read_input_tokens),
-        cacheCreation: number(usage.cache_creation_input_tokens),
-        output: number(usage.output_tokens),
+      day: T3Runs.dayIn(time, timeZone),
+      tokens: Usage.tokensFrom({
+        uncachedInput: number(usage['input_tokens']),
+        cachedInput: number(usage['cache_read_input_tokens']),
+        cacheCreation: number(usage['cache_creation_input_tokens']),
+        output: number(usage['output_tokens']),
         reasoning: 0,
         costUsd: 0,
       }),
@@ -73,8 +73,8 @@ export function claudeResponses(
 }
 
 /** The responses of one Codex log, from its `token_count` events. */
-export function codexResponses(lines: string, timeZone: string): Array<Counted> {
-  const counted: Array<Counted> = [];
+export function codexResponses(lines: string, timeZone: string): Counted[] {
+  const counted: Counted[] = [];
   let lastTotal = -1;
   for (const line of lines.split('\n')) {
     if (!line.includes('"token_count"')) {
@@ -86,30 +86,30 @@ export function codexResponses(lines: string, timeZone: string): Array<Counted> 
     } catch {
       continue;
     }
-    const payload = isRecord(parsed) ? parsed.payload : undefined;
-    const info = isRecord(payload) ? payload.info : undefined;
-    if (!isRecord(parsed) || !isRecord(info) || !isRecord(info.last_token_usage)) {
+    const payload = isRecord(parsed) ? parsed['payload'] : undefined;
+    const info = isRecord(payload) ? payload['info'] : undefined;
+    if (!isRecord(parsed) || !isRecord(info) || !isRecord(info['last_token_usage'])) {
       continue;
     }
-    const running = isRecord(info.total_token_usage)
-      ? number(info.total_token_usage.total_tokens)
+    const running = isRecord(info['total_token_usage'])
+      ? number(info['total_token_usage']['total_tokens'])
       : -2;
-    const time = Date.parse(typeof parsed.timestamp === 'string' ? parsed.timestamp : '');
+    const time = Date.parse(typeof parsed['timestamp'] === 'string' ? parsed['timestamp'] : '');
     if (running === lastTotal || Number.isNaN(time)) {
       continue;
     }
     lastTotal = running;
-    const last = info.last_token_usage;
-    const cached = number(last.cached_input_tokens);
+    const last = info['last_token_usage'];
+    const cached = number(last['cached_input_tokens']);
     counted.push({
       agent: 'codex',
-      day: dayIn(time, timeZone),
-      tokens: tokensFrom({
-        uncachedInput: Math.max(0, number(last.input_tokens) - cached),
+      day: T3Runs.dayIn(time, timeZone),
+      tokens: Usage.tokensFrom({
+        uncachedInput: Math.max(0, number(last['input_tokens']) - cached),
         cachedInput: cached,
-        cacheCreation: number(last.cache_write_input_tokens),
-        output: number(last.output_tokens),
-        reasoning: number(last.reasoning_output_tokens),
+        cacheCreation: number(last['cache_write_input_tokens']),
+        output: number(last['output_tokens']),
+        reasoning: number(last['reasoning_output_tokens']),
         costUsd: 0,
       }),
     });
@@ -152,7 +152,7 @@ export async function readRawLogs(
       }
       for (const item of counted) {
         const ofDay = days[item.day] ?? {};
-        ofDay[item.agent] = added(ofDay[item.agent] ?? zeroTokens, item.tokens);
+        ofDay[item.agent] = Usage.added(ofDay[item.agent] ?? Usage.zeroTokens, item.tokens);
         days[item.day] = ofDay;
       }
     }

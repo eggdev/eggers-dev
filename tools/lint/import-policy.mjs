@@ -1,7 +1,9 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { parse } from 'yaml';
+
+import { packageCycle } from './package-cycle.mjs';
 
 /** The `vi` and `jest` methods whose first argument is a module specifier. */
 const mockMethods = new Set([
@@ -70,9 +72,11 @@ export const sections = {
   repo: 'private',
   service: 'public',
   jobs: 'public',
+  workflows: 'public',
   runtime: 'apps',
   ui: 'public',
   testing: 'tests',
+  fixtures: 'samples',
 };
 /** Sections that hold server code. Client code never imports them. */
 const serverSections = new Set(['config', 'repo', 'service', 'jobs']);
@@ -156,65 +160,6 @@ function isServerFile(file, filename) {
 
 const repoTarget = (value) => value.match(/^@repo\/([^/]+)\//u)?.[1];
 
-/** Adds each `@repo/<name>` import under `directory` to `edges`, past build output in `out-tsc`. */
-function collectEdges(directory, edges) {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'out-tsc' || entry.name.startsWith('.')) {
-      continue;
-    }
-    const entryPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      collectEdges(entryPath, edges);
-    } else if (/\.[cm]?[jt]sx?$/u.test(entry.name)) {
-      for (const match of readFileSync(entryPath, 'utf-8').matchAll(
-        /(?:\bfrom|\bimport|\brequire\s*\(|\bimport\s*\()\s*['"`]@repo\/([^/'"`]+)\//gu,
-      )) {
-        edges.add(match[1]);
-      }
-    }
-  }
-}
-
-const graphs = new Map();
-/** Package-to-package edges from every source and test file under `packages/`. */
-function graphOf(root) {
-  if (graphs.has(root)) {
-    return graphs.get(root);
-  }
-  const graph = new Map();
-  const packages = path.join(root, 'packages');
-  if (existsSync(packages)) {
-    for (const entry of readdirSync(packages, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        const edges = new Set();
-        collectEdges(path.join(packages, entry.name), edges);
-        edges.delete(entry.name);
-        graph.set(entry.name, edges);
-      }
-    }
-  }
-  graphs.set(root, graph);
-  return graph;
-}
-/** The package path from `from` back to `to`, or null when there is none. */
-function pathBetween(graph, from, to) {
-  const queue = [[from]];
-  const seen = new Set([from]);
-  while (queue.length) {
-    const route = queue.shift();
-    for (const next of graph.get(route.at(-1)) ?? []) {
-      if (next === to) {
-        return [...route, next];
-      }
-      if (!seen.has(next)) {
-        seen.add(next);
-        queue.push([...route, next]);
-      }
-    }
-  }
-  return null;
-}
-
 /** The identifier at the root of a member chain: `vi` for `vi.mock.calls`. */
 function rootName(node) {
   let current = node;
@@ -236,6 +181,7 @@ export const ruleNames = [
   'testing-imports',
   'no-internal-mocks',
   'no-reexports',
+  'namespace-imports',
 ];
 
 /** Whether a language applies to a file, by package name, path inside a package or file pattern. */
@@ -335,6 +281,66 @@ function report(context, rule, descriptor, value = valueOf(descriptor.node)) {
   }
 }
 
+const runtimeExportCounts = new Map();
+
+/** Resolves an internal project alias (`@repo/`, `@features/`, `@tools/`, `@/`) to a file on disk, or null. */
+function resolveProjectFile(file, specifier) {
+  let base = null;
+  if (specifier.startsWith('@repo/')) {
+    base = path.join(file.root, 'packages', specifier.slice('@repo/'.length));
+  } else if (specifier.startsWith('@features/')) {
+    base = path.join(file.root, 'features', specifier.slice('@features/'.length));
+  } else if (specifier.startsWith('@tools/')) {
+    base = path.join(file.root, 'tools', specifier.slice('@tools/'.length));
+  } else if (specifier.startsWith('@/') && file.tier === 'apps' && file.name) {
+    base = path.join(file.root, 'apps', file.name, 'src', specifier.slice(2));
+  }
+  if (!base) {
+    return null;
+  }
+  for (const ext of ['.ts', '.tsx', '.mjs', '.js']) {
+    const candidate = `${base}${ext}`;
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return existsSync(base) ? base : null;
+}
+
+/** Counts distinct runtime value exports declared in `targetFile`, cached per lint run. */
+function countRuntimeExports(targetFile) {
+  if (runtimeExportCounts.has(targetFile)) {
+    return runtimeExportCounts.get(targetFile);
+  }
+  const text = readFileSync(targetFile, 'utf-8');
+  const names = new Set();
+  for (const match of text.matchAll(
+    /^export\s+(?:declare\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|enum)\s+([A-Za-z_$][\w$]*)/gmu,
+  )) {
+    names.add(match[1]);
+  }
+  for (const match of text.matchAll(/^export\s+(?!type\b)\{([^}]+)\}/gmu)) {
+    for (const part of match[1].split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed || trimmed.startsWith('type ')) {
+        continue;
+      }
+      const alias = trimmed
+        .split(/\s+as\s+/u)
+        .at(-1)
+        ?.trim();
+      if (alias) {
+        names.add(alias);
+      }
+    }
+  }
+  runtimeExportCounts.set(targetFile, names.size);
+  return names.size;
+}
+
+/** StyleX files require named imports for compile-time static evaluation. */
+const isStylexSpecifier = (value) => value.endsWith('.stylex') || /\/styles\//u.test(value);
+
 export default {
   meta: { name: 'repo-imports' },
   rules: {
@@ -350,7 +356,14 @@ export default {
       create(context) {
         return specifiers((source) => {
           const value = valueOf(source);
-          if (typeof value === 'string' && notAnAlias(value)) {
+          if (
+            typeof value === 'string' &&
+            notAnAlias(value) &&
+            !(
+              /\/tools\/lint\/[^/]+\.mjs$/u.test(filenameOf(context)) &&
+              /^\.\/[^/]+\.mjs$/u.test(value)
+            )
+          ) {
             report(context, 'aliases-only', { node: source, messageId: 'alias' });
           }
         });
@@ -498,7 +511,7 @@ export default {
           if (!target || target === file.name) {
             return;
           }
-          const cycle = pathBetween(graphOf(file.root), target, file.name);
+          const cycle = packageCycle(file.root, target, file.name);
           if (cycle) {
             report(context, 'no-cycles', {
               node: source,
@@ -654,6 +667,53 @@ export default {
           }
         };
         return { ExportNamedDeclaration: check, ExportAllDeclaration: check };
+      },
+    },
+    'namespace-imports': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          namespace:
+            "Import multi-export project module `{{specifier}}` as a namespace (`import * as Name from '{{specifier}}'`) instead of naming its exports. See .agents/traits/import-modules-as-namespaces.md.",
+        },
+      },
+      create(context) {
+        const file = locate(filenameOf(context));
+        if (!file) {
+          return {};
+        }
+        return {
+          ImportDeclaration(node) {
+            if (node.importKind === 'type') {
+              return;
+            }
+            const specifier = valueOf(node.source);
+            if (
+              typeof specifier !== 'string' ||
+              !internal(specifier) ||
+              specifier.startsWith('.') ||
+              isStylexSpecifier(specifier)
+            ) {
+              return;
+            }
+            const hasValueNamed = node.specifiers.some(
+              (item) => item.type === 'ImportSpecifier' && item.importKind !== 'type',
+            );
+            if (!hasValueNamed) {
+              return;
+            }
+            const resolved = resolveProjectFile(file, specifier);
+            if (resolved && countRuntimeExports(resolved) > 1) {
+              report(
+                context,
+                'namespace-imports',
+                { node, messageId: 'namespace', data: { specifier } },
+                specifier,
+              );
+            }
+          },
+        };
       },
     },
   },

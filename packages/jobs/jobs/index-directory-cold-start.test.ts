@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test';
 
-import { indexDirectoryBoards } from '@repo/jobs/jobs/index-directory';
-import { findBoardIndex } from '@repo/jobs/repo/board-openings';
-import { queryBoardOpenings } from '@repo/jobs/repo/board-openings-search';
-import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { org, runOnce } from '@repo/jobs/testing/discovery';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as IndexDirectory from '@repo/jobs/jobs/index-directory';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
+import * as JobBoardsModule from '@repo/jobs/service/job-boards';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import { ConfigProvider, Effect, Fiber, Layer, Stream } from 'effect';
 
 function deferredSignal() {
@@ -20,9 +20,9 @@ function deferredSignal() {
   return { promise, resolve };
 }
 
-test('cold-start production-scheduled indexDirectory seeds BoardIndex before batch reads so paused runs publish counts mid-batch', async () => {
-  const boards = fakeBoards();
-  const directory = directoryBoardsOf(
+test('a cold-start directory sweep publishes its summaries, openings and pulse together', async () => {
+  const boards = Jobs.fakeBoards();
+  const directory = DirectoryBoards.directoryBoardsOf(
     [
       'Cold 00\tcold00.example\tboard\tgreenhouse\tcold00\thttps://job-boards.greenhouse.io/cold00',
       'Cold 01\tcold01.example\tboard\tgreenhouse\tcold01\thttps://job-boards.greenhouse.io/cold01',
@@ -32,7 +32,7 @@ test('cold-start production-scheduled indexDirectory seeds BoardIndex before bat
   for (const slug of ['cold00', 'cold01']) {
     boards.answer(
       `https://job-boards.greenhouse.io/${slug}`,
-      greenhouseJson(slug, [
+      Fixtures.greenhouseJson(slug, [
         { id: `${slug}-1`, title: 'Software Engineer', place: 'Remote', html: '<p>SWE</p>' },
       ]),
     );
@@ -40,12 +40,12 @@ test('cold-start production-scheduled indexDirectory seeds BoardIndex before bat
 
   const secondPaused = deferredSignal();
   const releaseSecond = deferredSignal();
-  const pausedBoards: typeof boards & { readonly layer: Layer.Layer<JobBoards> } = {
+  const pausedBoards: typeof boards & { readonly layer: Layer.Layer<JobBoardsModule.JobBoards> } = {
     ...boards,
     layer: Layer.unwrap(
       Effect.gen(function* () {
-        const inner = yield* JobBoards;
-        return Layer.succeed(JobBoards)({
+        const inner = yield* JobBoardsModule.JobBoards;
+        return Layer.succeed(JobBoardsModule.JobBoards)({
           readBoard: (board, keep) =>
             board.name === 'cold01'
               ? Effect.sync(() => secondPaused.resolve()).pipe(
@@ -61,86 +61,66 @@ test('cold-start production-scheduled indexDirectory seeds BoardIndex before bat
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const log = yield* EventLog;
-      const fiber = yield* Effect.forkChild(runOnce(indexDirectoryBoards, 'cold-start-run'));
+      const db = yield* DatabaseModule.Database;
+      const log = yield* EventLogModule.EventLog;
+      const fiber = yield* Effect.forkChild(
+        Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'cold-start-run'),
+      );
       yield* Effect.promise(() => secondPaused.promise);
 
-      for (let i = 0; i < 40; i += 1) {
-        const probe = yield* queryBoardOpenings(
-          db,
-          org,
-          { mode: 'openings' },
-          directory,
-          Date.now(),
-        );
-        if (probe.total >= 1) {
-          break;
-        }
-        yield* Effect.sleep('10 millis');
-      }
-
-      const midSearch = yield* queryBoardOpenings(
+      const midSearch = yield* BoardOpeningsSearch.queryBoardOpenings(
         db,
-        org,
+        Discovery.org,
         { mode: 'openings' },
         directory,
         Date.now(),
       );
-      const midIndex = yield* findBoardIndex(db, org);
-      const pages = yield* Stream.runCollect(log.backlog(org, 0, new Set([`org:${org}`])));
+      const midIndex = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
+      const pages = yield* Stream.runCollect(
+        log.backlog(Discovery.org, 0, new Set([`org:${Discovery.org}`])),
+      );
       const midChanges = pages.flatMap((p) => p.deltas).flatMap((d) => d.changes);
 
       releaseSecond.resolve();
       yield* Fiber.join(fiber);
 
-      const finalIndex = yield* findBoardIndex(db, org);
+      const finalPages = yield* Stream.runCollect(
+        log.backlog(
+          Discovery.org,
+          0,
+          new Set([`org:${Discovery.org}`, `jobs-server:${Discovery.org}`]),
+        ),
+      );
+      const finalDeltas = finalPages.flatMap((page) => page.deltas);
+      const finalIndex = yield* BoardOpenings.findBoardIndex(db, Discovery.org);
       const readsBeforeIdle = [...boards.reads.values()].reduce((sum, count) => sum + count, 0);
-      yield* runOnce(indexDirectoryBoards, 'cold-idle-run');
+      yield* Discovery.runOnce(IndexDirectory.indexDirectoryBoards, 'cold-idle-run');
       const readsAfterIdle = [...boards.reads.values()].reduce((sum, count) => sum + count, 0);
       return {
         midSearch,
         midIndex,
         midChanges,
+        finalDeltas,
         finalIndex,
         idleReads: readsAfterIdle - readsBeforeIdle,
       };
     }).pipe(
-      Effect.provide(JobsTest(pausedBoards, undefined, { ...noSources(), directory })),
+      Effect.provide(Jobs.JobsTest(pausedBoards, undefined, { ...Jobs.noSources(), directory })),
       Effect.provide(
         ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NODE_ENV: 'production' } })),
       ),
     ),
   );
 
-  expect(outcome.midSearch).toMatchObject({
-    total: 1,
-    indexedBoards: 1,
-    indexedOpenings: 1,
-    indexedSweOpenings: 1,
-  });
-  expect(outcome.midIndex).toMatchObject({
-    running: true,
-    indexedBoards: 1,
-    totalBoards: 2,
-    totalOpenings: 1,
-    sweOpenings: 1,
-  });
-  expect(
-    outcome.midChanges.some(
-      (c) => c.model === 'BoardSummary' && c.action === 'upsert' && c.id === 'greenhouse:cold00',
-    ),
-  ).toBe(true);
-  expect(
-    outcome.midChanges.some(
-      (c) =>
-        c.model === 'BoardIndex' &&
-        c.action === 'upsert' &&
-        c.data?.indexedBoards === 1 &&
-        c.data?.totalOpenings === 1 &&
-        c.data?.sweOpenings === 1,
-    ),
-  ).toBe(true);
+  expect(outcome.midSearch).toMatchObject({ total: 0, indexedBoards: 0, indexedOpenings: 0 });
+  expect(outcome.midIndex).toBeUndefined();
+  expect(outcome.midChanges).toEqual([]);
+  expect(outcome.finalDeltas).toHaveLength(1);
+  const changes = outcome.finalDeltas[0]?.changes ?? [];
+  expect(changes.filter((change) => change.model === 'BoardSummary')).toHaveLength(2);
+  expect(changes.filter((change) => change.model === 'StudioPulse')).toEqual([
+    expect.objectContaining({ data: expect.objectContaining({ boardsRev: 1 }) }),
+  ]);
   expect(outcome.finalIndex).toMatchObject({
     running: false,
     cursor: '~done',

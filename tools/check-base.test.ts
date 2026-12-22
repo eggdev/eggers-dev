@@ -3,9 +3,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { changedFiles, defaultBranchBase, findBase } from '@tools/check-base';
+import * as CheckBase from '@tools/check-base';
 
-function git(root: string, ...args: Array<string>) {
+function git(root: string, ...args: string[]) {
   return Bun.spawnSync(['git', '-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
     .stdout.toString()
     .trim();
@@ -30,11 +30,11 @@ async function clone() {
 test('the base is CHECK_BASE, or else the merge base with the remote default branch', async () => {
   const { parent, root, base } = await clone();
   try {
-    expect(findBase(root)).toBe(base);
-    expect(defaultBranchBase(root)).toBe(base);
-    expect(findBase(root, 'HEAD')).toBe(git(root, 'rev-parse', 'HEAD'));
-    expect(findBase(root, '0'.repeat(40))).toBeNull();
-    expect(() => findBase(root, 'nope')).toThrow('CHECK_BASE is nope');
+    expect(CheckBase.findBase(root)).toBe(base);
+    expect(CheckBase.defaultBranchBase(root)).toBe(base);
+    expect(CheckBase.findBase(root, 'HEAD')).toBe(git(root, 'rev-parse', 'HEAD'));
+    expect(CheckBase.findBase(root, '0'.repeat(40))).toBeNull();
+    expect(() => CheckBase.findBase(root, 'nope')).toThrow('CHECK_BASE is nope');
   } finally {
     await rm(parent, { recursive: true, force: true });
   }
@@ -45,7 +45,7 @@ test('the changed files hold commits, edits and untracked files', async () => {
   try {
     await writeFile(path.join(root, 'a.txt'), 'edited\n');
     await writeFile(path.join(root, 'c.txt'), 'new\n');
-    expect(changedFiles(root, base)?.toSorted()).toEqual(['a.txt', 'b.txt', 'c.txt']);
+    expect(CheckBase.changedFiles(root, base)?.toSorted()).toEqual(['a.txt', 'b.txt', 'c.txt']);
   } finally {
     await rm(parent, { recursive: true, force: true });
   }
@@ -55,7 +55,7 @@ test('a repository with no remote has no base', async () => {
   const parent = await mkdtemp(path.join(tmpdir(), 'check-base-'));
   try {
     git(parent, 'init', '--quiet', '--initial-branch=main');
-    expect(findBase(parent)).toBeNull();
+    expect(CheckBase.findBase(parent)).toBeNull();
   } finally {
     await rm(parent, { recursive: true, force: true });
   }

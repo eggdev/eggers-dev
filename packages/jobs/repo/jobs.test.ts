@@ -1,14 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
-import {
-  companyToRecord,
-  companyToRow,
-  jobToRecord,
-  jobToRow,
-  preferencesToRecord,
-  preferencesToRow,
-} from '@repo/jobs/repo/jobs';
+import * as Jobs from '@repo/jobs/repo/jobs';
 
 const at = '2026-11-21T12:00:00.000Z';
 
@@ -79,13 +72,15 @@ test('a watched company, its preferences and a job become rows and come back the
       { kind: 'canary-trap', quote: 'Include "kiwi".', reason: 'Trap', avoidTerms: ['kiwi'] },
     ],
   };
-  expect(companyToRecord(companyToRow(company, 'org-a'))).toEqual(company);
-  expect(preferencesToRecord(preferencesToRow(preferences, 'org-a'))).toEqual(preferences);
-  expect(jobToRecord(jobToRow(job, 'org-a'))).toEqual(job);
+  expect(Jobs.companyToRecord(Jobs.companyToRow(company, 'org-a'))).toEqual(company);
+  expect(Jobs.preferencesToRecord(Jobs.preferencesToRow(preferences, 'org-a'))).toEqual(
+    preferences,
+  );
+  expect(Jobs.jobToRecord(Jobs.jobToRow(job, 'org-a'))).toEqual(job);
   // A catalog job reads as pulled on a build that knows no `foundBy`.
   const catalog: Job = { ...job, source: 'pull', foundBy: 'catalog' };
-  expect(jobToRow(catalog, 'org-a').source).toBe('catalog');
-  expect(jobToRecord(jobToRow(catalog, 'org-a'))).toEqual(catalog);
+  expect(Jobs.jobToRow(catalog, 'org-a').source).toBe('catalog');
+  expect(Jobs.jobToRecord(Jobs.jobToRow(catalog, 'org-a'))).toEqual(catalog);
 });
 
 test('a job that a client read before the application fields comes back empty and not applied', () => {
@@ -106,7 +101,7 @@ test('a job that a client read before the application fields comes back empty an
     foundAt: at,
     updatedAt: at,
   };
-  expect(jobToRecord(jobToRow(bare, 'org-a'))).toEqual({
+  expect(Jobs.jobToRecord(Jobs.jobToRow(bare, 'org-a'))).toEqual({
     ...bare,
     repostCount: 0,
     foundBy: '',

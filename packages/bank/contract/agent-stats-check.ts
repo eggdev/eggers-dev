@@ -1,4 +1,4 @@
-import { agentKeys, agentStatsLimits } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type {
   AgentStatsDocument,
   GithubAgent,
@@ -13,23 +13,7 @@ import type {
   UsageMonth,
   UsageStats,
 } from '@repo/bank/contract/agent-stats';
-import {
-  agent,
-  agents,
-  amount,
-  atMost,
-  count,
-  day,
-  list,
-  month,
-  months,
-  object,
-  refuse,
-  RefusedError,
-  sourceTime,
-  sum,
-  time,
-} from '@repo/bank/contract/agent-stats-fields';
+import * as StatsFields from '@repo/bank/contract/agent-stats-fields';
 import type { Fields } from '@repo/bank/contract/agent-stats-fields';
 
 /*
@@ -42,7 +26,7 @@ import type { Fields } from '@repo/bank/contract/agent-stats-fields';
  */
 
 function githubAgent(value: unknown, path: string, asOf: string): GithubAgent {
-  const fields = object(value, path, [
+  const fields = StatsFields.object(value, path, [
     'agent',
     'commits',
     'pullRequests',
@@ -51,46 +35,62 @@ function githubAgent(value: unknown, path: string, asOf: string): GithubAgent {
     'months',
   ]);
   const item: GithubAgent = {
-    agent: agent(fields.agent, `${path}.agent`),
-    commits: count(fields.commits, `${path}.commits`),
-    pullRequests: count(fields.pullRequests, `${path}.pullRequests`),
-    firstCommit: day(fields.firstCommit, `${path}.firstCommit`, asOf, true),
-    firstPullRequest: day(fields.firstPullRequest, `${path}.firstPullRequest`, asOf, true),
-    months: months(
-      list(fields.months, `${path}.months`, agentStatsLimits.months, (raw, at): GithubMonth => {
-        const entry = object(raw, at, ['month', 'commits', 'pullRequests']);
-        return {
-          month: month(entry.month, `${at}.month`, asOf),
-          commits: count(entry.commits, `${at}.commits`),
-          pullRequests: count(entry.pullRequests, `${at}.pullRequests`),
-        };
-      }),
+    agent: StatsFields.agent(fields['agent'], `${path}.agent`),
+    commits: StatsFields.count(fields['commits'], `${path}.commits`),
+    pullRequests: StatsFields.count(fields['pullRequests'], `${path}.pullRequests`),
+    firstCommit: StatsFields.day(fields['firstCommit'], `${path}.firstCommit`, asOf, true),
+    firstPullRequest: StatsFields.day(
+      fields['firstPullRequest'],
+      `${path}.firstPullRequest`,
+      asOf,
+      true,
+    ),
+    months: StatsFields.months(
+      StatsFields.list(
+        fields['months'],
+        `${path}.months`,
+        AgentStats.agentStatsLimits.months,
+        (raw, at): GithubMonth => {
+          const entry = StatsFields.object(raw, at, ['month', 'commits', 'pullRequests']);
+          return {
+            month: StatsFields.month(entry['month'], `${at}.month`, asOf),
+            commits: StatsFields.count(entry['commits'], `${at}.commits`),
+            pullRequests: StatsFields.count(entry['pullRequests'], `${at}.pullRequests`),
+          };
+        },
+      ),
       `${path}.months`,
     ),
   };
   if (item.commits > 0 !== (item.firstCommit !== '')) {
-    refuse(`${path}.firstCommit`, 'must name a day exactly when there are commits.');
+    StatsFields.refuse(`${path}.firstCommit`, 'must name a day exactly when there are commits.');
   }
   if (item.pullRequests > 0 !== (item.firstPullRequest !== '')) {
-    refuse(`${path}.firstPullRequest`, 'must name a day exactly when there are pull requests.');
+    StatsFields.refuse(
+      `${path}.firstPullRequest`,
+      'must name a day exactly when there are pull requests.',
+    );
   }
   if (
-    sum(item.months, (entry) => entry.commits) !== item.commits ||
-    sum(item.months, (entry) => entry.pullRequests) !== item.pullRequests
+    StatsFields.sum(item.months, (entry) => entry.commits) !== item.commits ||
+    StatsFields.sum(item.months, (entry) => entry.pullRequests) !== item.pullRequests
   ) {
-    refuse(`${path}.months`, 'do not add up to the commits and pull requests.');
+    StatsFields.refuse(`${path}.months`, 'do not add up to the commits and pull requests.');
   }
   return item;
 }
 
 function githubOf(value: unknown, asOf: string): GithubStats {
-  const fields = object(value, 'github', ['asOf', 'agents']);
-  const at = sourceTime(fields.asOf, 'github.asOf', asOf);
+  const fields = StatsFields.object(value, 'github', ['asOf', 'agents']);
+  const at = StatsFields.sourceTime(fields['asOf'], 'github.asOf', asOf);
   return {
     asOf: at,
-    agents: agents(
-      list(fields.agents, 'github.agents', agentKeys.length, (raw, path) =>
-        githubAgent(raw, path, at),
+    agents: StatsFields.agents(
+      StatsFields.list(
+        fields['agents'],
+        'github.agents',
+        AgentStats.agentKeys.length,
+        (raw, path) => githubAgent(raw, path, at),
       ),
       'github.agents',
     ),
@@ -98,13 +98,17 @@ function githubOf(value: unknown, asOf: string): GithubStats {
 }
 
 function span(fields: Fields, path: string): T3Span {
-  const runs = count(fields.runs, `${path}.runs`);
-  const threads = count(fields.threads, `${path}.threads`);
-  atMost(threads, runs, `${path}.threads`, 'the runs');
+  const runs = StatsFields.count(fields['runs'], `${path}.runs`);
+  const threads = StatsFields.count(fields['threads'], `${path}.threads`);
+  StatsFields.atMost(threads, runs, `${path}.threads`, 'the runs');
   return {
     runs,
     threads,
-    agentHours: amount(fields.agentHours, `${path}.agentHours`, agentStatsLimits.hours),
+    agentHours: StatsFields.amount(
+      fields['agentHours'],
+      `${path}.agentHours`,
+      AgentStats.agentStatsLimits.hours,
+    ),
   };
 }
 
@@ -113,11 +117,11 @@ const modelPattern = /^[\w.:/@-]{1,80}$/u;
 function model(value: unknown, path: string): string {
   return typeof value === 'string' && modelPattern.test(value)
     ? value
-    : refuse(path, 'is not the name of a model.');
+    : StatsFields.refuse(path, 'is not the name of a model.');
 }
 
 function t3Agent(value: unknown, path: string, asOf: string): T3Agent {
-  const fields = object(value, path, [
+  const fields = StatsFields.object(value, path, [
     'agent',
     'runs',
     'threads',
@@ -130,30 +134,37 @@ function t3Agent(value: unknown, path: string, asOf: string): T3Agent {
     'models',
   ]);
   const item: T3Agent = {
-    agent: agent(fields.agent, `${path}.agent`),
+    agent: StatsFields.agent(fields['agent'], `${path}.agent`),
     ...span(fields, path),
-    pullRequests: count(fields.pullRequests, `${path}.pullRequests`),
-    merged: count(fields.merged, `${path}.merged`),
-    projects: count(fields.projects, `${path}.projects`),
-    firstUse: day(fields.firstUse, `${path}.firstUse`, asOf),
-    lastUse: day(fields.lastUse, `${path}.lastUse`, asOf),
-    models: list(fields.models, `${path}.models`, agentStatsLimits.models, model),
+    pullRequests: StatsFields.count(fields['pullRequests'], `${path}.pullRequests`),
+    merged: StatsFields.count(fields['merged'], `${path}.merged`),
+    projects: StatsFields.count(fields['projects'], `${path}.projects`),
+    firstUse: StatsFields.day(fields['firstUse'], `${path}.firstUse`, asOf),
+    lastUse: StatsFields.day(fields['lastUse'], `${path}.lastUse`, asOf),
+    models: StatsFields.list(
+      fields['models'],
+      `${path}.models`,
+      AgentStats.agentStatsLimits.models,
+      model,
+    ),
   };
-  atMost(item.merged, item.pullRequests, `${path}.merged`, 'the pull requests');
+  StatsFields.atMost(item.merged, item.pullRequests, `${path}.merged`, 'the pull requests');
   if (item.lastUse < item.firstUse) {
-    refuse(`${path}.lastUse`, 'is before the first use.');
+    StatsFields.refuse(`${path}.lastUse`, 'is before the first use.');
   }
   return item;
 }
 
 function t3Of(value: unknown, asOf: string): T3Stats {
-  const fields = object(value, 't3', ['asOf', 'agents', 'total', 'last30Days']);
-  const at = sourceTime(fields.asOf, 't3.asOf', asOf);
-  const items = agents(
-    list(fields.agents, 't3.agents', agentKeys.length, (raw, path) => t3Agent(raw, path, at)),
+  const fields = StatsFields.object(value, 't3', ['asOf', 'agents', 'total', 'last30Days']);
+  const at = StatsFields.sourceTime(fields['asOf'], 't3.asOf', asOf);
+  const items = StatsFields.agents(
+    StatsFields.list(fields['agents'], 't3.agents', AgentStats.agentKeys.length, (raw, path) =>
+      t3Agent(raw, path, at),
+    ),
     't3.agents',
   );
-  const totals = object(fields.total, 't3.total', [
+  const totals = StatsFields.object(fields['total'], 't3.total', [
     'runs',
     'threads',
     'agentHours',
@@ -165,26 +176,26 @@ function t3Of(value: unknown, asOf: string): T3Stats {
   ]);
   const total = {
     ...span(totals, 't3.total'),
-    pullRequests: count(totals.pullRequests, 't3.total.pullRequests'),
-    merged: count(totals.merged, 't3.total.merged'),
-    projects: count(totals.projects, 't3.total.projects'),
-    peakParallel: count(totals.peakParallel, 't3.total.peakParallel', 1000),
-    firstUse: day(totals.firstUse, 't3.total.firstUse', at, items.length === 0),
+    pullRequests: StatsFields.count(totals['pullRequests'], 't3.total.pullRequests'),
+    merged: StatsFields.count(totals['merged'], 't3.total.merged'),
+    projects: StatsFields.count(totals['projects'], 't3.total.projects'),
+    peakParallel: StatsFields.count(totals['peakParallel'], 't3.total.peakParallel', 1000),
+    firstUse: StatsFields.day(totals['firstUse'], 't3.total.firstUse', at, items.length === 0),
   };
-  atMost(total.merged, total.pullRequests, 't3.total.merged', 'the pull requests');
-  if (sum(items, (item) => item.runs) !== total.runs) {
-    refuse('t3.total.runs', 'is not the sum of the runs of the agents.');
+  StatsFields.atMost(total.merged, total.pullRequests, 't3.total.merged', 'the pull requests');
+  if (StatsFields.sum(items, (item) => item.runs) !== total.runs) {
+    StatsFields.refuse('t3.total.runs', 'is not the sum of the runs of the agents.');
   }
   const last30Days = span(
-    object(fields.last30Days, 't3.last30Days', ['runs', 'threads', 'agentHours']),
+    StatsFields.object(fields['last30Days'], 't3.last30Days', ['runs', 'threads', 'agentHours']),
     't3.last30Days',
   );
-  atMost(last30Days.runs, total.runs, 't3.last30Days.runs', 'the runs in all');
+  StatsFields.atMost(last30Days.runs, total.runs, 't3.last30Days.runs', 'the runs in all');
   return { asOf: at, agents: items, total, last30Days };
 }
 
 function tokens(value: unknown, path: string): Tokens {
-  const fields = object(value, path, [
+  const fields = StatsFields.object(value, path, [
     'total',
     'uncachedInput',
     'cachedInput',
@@ -193,18 +204,25 @@ function tokens(value: unknown, path: string): Tokens {
     'reasoning',
     'costUsd',
   ]);
-  const most = agentStatsLimits.tokens;
+  const most = AgentStats.agentStatsLimits.tokens;
   const read: Tokens = {
-    total: count(fields.total, `${path}.total`, most),
-    uncachedInput: count(fields.uncachedInput, `${path}.uncachedInput`, most),
-    cachedInput: count(fields.cachedInput, `${path}.cachedInput`, most),
-    cacheCreation: count(fields.cacheCreation, `${path}.cacheCreation`, most),
-    output: count(fields.output, `${path}.output`, most),
-    reasoning: count(fields.reasoning, `${path}.reasoning`, most),
-    costUsd: amount(fields.costUsd, `${path}.costUsd`, agentStatsLimits.costUsd),
+    total: StatsFields.count(fields['total'], `${path}.total`, most),
+    uncachedInput: StatsFields.count(fields['uncachedInput'], `${path}.uncachedInput`, most),
+    cachedInput: StatsFields.count(fields['cachedInput'], `${path}.cachedInput`, most),
+    cacheCreation: StatsFields.count(fields['cacheCreation'], `${path}.cacheCreation`, most),
+    output: StatsFields.count(fields['output'], `${path}.output`, most),
+    reasoning: StatsFields.count(fields['reasoning'], `${path}.reasoning`, most),
+    costUsd: StatsFields.amount(
+      fields['costUsd'],
+      `${path}.costUsd`,
+      AgentStats.agentStatsLimits.costUsd,
+    ),
   };
   if (read.uncachedInput + read.cachedInput + read.cacheCreation + read.output !== read.total) {
-    refuse(`${path}.total`, 'is not uncached input, cached input, cache creation and output.');
+    StatsFields.refuse(
+      `${path}.total`,
+      'is not uncached input, cached input, cache creation and output.',
+    );
   }
   return read;
 }
@@ -212,43 +230,62 @@ function tokens(value: unknown, path: string): Tokens {
 const hostPattern = /^[0-9a-f]{12}$/u;
 
 function machine(value: unknown, path: string, asOf: string): UsageMachine {
-  const fields = object(value, path, ['host', 'label', 'source', 'since', 'until', 'agents']);
+  const fields = StatsFields.object(value, path, [
+    'host',
+    'label',
+    'source',
+    'since',
+    'until',
+    'agents',
+  ]);
   const { host, label, source } = fields;
   if (typeof host !== 'string' || !hostPattern.test(host)) {
-    refuse(`${path}.host`, 'is not a hash of 12 hex digits.');
+    StatsFields.refuse(`${path}.host`, 'is not a hash of 12 hex digits.');
   }
-  if (typeof label !== 'string' || label.trim() === '' || label.length > agentStatsLimits.label) {
-    refuse(`${path}.label`, `is not a name of 1 to ${String(agentStatsLimits.label)} characters.`);
+  if (
+    typeof label !== 'string' ||
+    label.trim() === '' ||
+    label.length > AgentStats.agentStatsLimits.label
+  ) {
+    StatsFields.refuse(
+      `${path}.label`,
+      `is not a name of 1 to ${String(AgentStats.agentStatsLimits.label)} characters.`,
+    );
   }
   if (source !== 't3-summary' && source !== 'raw-logs') {
-    refuse(`${path}.source`, 'is not t3-summary or raw-logs.');
+    StatsFields.refuse(`${path}.source`, 'is not t3-summary or raw-logs.');
   }
   const item: UsageMachine = {
     host,
     label,
     source,
-    since: day(fields.since, `${path}.since`, asOf),
-    until: day(fields.until, `${path}.until`, asOf),
-    agents: agents(
-      list(fields.agents, `${path}.agents`, agentKeys.length, (raw, at) => {
-        const entry = object(raw, at, ['agent', 'tokens', 'sessions']);
-        return {
-          agent: agent(entry.agent, `${at}.agent`),
-          tokens: tokens(entry.tokens, `${at}.tokens`),
-          sessions: count(entry.sessions, `${at}.sessions`),
-        };
-      }),
+    since: StatsFields.day(fields['since'], `${path}.since`, asOf),
+    until: StatsFields.day(fields['until'], `${path}.until`, asOf),
+    agents: StatsFields.agents(
+      StatsFields.list(
+        fields['agents'],
+        `${path}.agents`,
+        AgentStats.agentKeys.length,
+        (raw, at) => {
+          const entry = StatsFields.object(raw, at, ['agent', 'tokens', 'sessions']);
+          return {
+            agent: StatsFields.agent(entry['agent'], `${at}.agent`),
+            tokens: tokens(entry['tokens'], `${at}.tokens`),
+            sessions: StatsFields.count(entry['sessions'], `${at}.sessions`),
+          };
+        },
+      ),
       `${path}.agents`,
     ),
   };
   if (item.since > item.until) {
-    refuse(`${path}.since`, 'is after `until`.');
+    StatsFields.refuse(`${path}.since`, 'is after `until`.');
   }
   return item;
 }
 
 function usageAgent(value: unknown, path: string, asOf: string): UsageAgent {
-  const fields = object(value, path, [
+  const fields = StatsFields.object(value, path, [
     'agent',
     'last90Days',
     'allTime',
@@ -257,24 +294,33 @@ function usageAgent(value: unknown, path: string, asOf: string): UsageAgent {
     'months',
   ]);
   const item: UsageAgent = {
-    agent: agent(fields.agent, `${path}.agent`),
-    last90Days: tokens(fields.last90Days, `${path}.last90Days`),
-    allTime: tokens(fields.allTime, `${path}.allTime`),
-    since: day(fields.since, `${path}.since`, asOf),
-    activeDays: count(fields.activeDays, `${path}.activeDays`, 100_000),
-    months: months(
-      list(fields.months, `${path}.months`, agentStatsLimits.months, (raw, at): UsageMonth => {
-        const entry = object(raw, at, ['month', 'tokens', 'activeDays']);
-        return {
-          month: month(entry.month, `${at}.month`, asOf),
-          tokens: count(entry.tokens, `${at}.tokens`, agentStatsLimits.tokens),
-          activeDays: count(entry.activeDays, `${at}.activeDays`, 31),
-        };
-      }),
+    agent: StatsFields.agent(fields['agent'], `${path}.agent`),
+    last90Days: tokens(fields['last90Days'], `${path}.last90Days`),
+    allTime: tokens(fields['allTime'], `${path}.allTime`),
+    since: StatsFields.day(fields['since'], `${path}.since`, asOf),
+    activeDays: StatsFields.count(fields['activeDays'], `${path}.activeDays`, 100_000),
+    months: StatsFields.months(
+      StatsFields.list(
+        fields['months'],
+        `${path}.months`,
+        AgentStats.agentStatsLimits.months,
+        (raw, at): UsageMonth => {
+          const entry = StatsFields.object(raw, at, ['month', 'tokens', 'activeDays']);
+          return {
+            month: StatsFields.month(entry['month'], `${at}.month`, asOf),
+            tokens: StatsFields.count(
+              entry['tokens'],
+              `${at}.tokens`,
+              AgentStats.agentStatsLimits.tokens,
+            ),
+            activeDays: StatsFields.count(entry['activeDays'], `${at}.activeDays`, 31),
+          };
+        },
+      ),
       `${path}.months`,
     ),
   };
-  atMost(
+  StatsFields.atMost(
     item.last90Days.total,
     item.allTime.total,
     `${path}.last90Days.total`,
@@ -284,25 +330,34 @@ function usageAgent(value: unknown, path: string, asOf: string): UsageAgent {
 }
 
 function usageOf(value: unknown, asOf: string): UsageStats {
-  const fields = object(value, 'usage', ['asOf', 'since', 'until', 'machines', 'agents']);
-  const at = sourceTime(fields.asOf, 'usage.asOf', asOf);
-  const since = day(fields.since, 'usage.since', at);
-  const until = day(fields.until, 'usage.until', at);
+  const fields = StatsFields.object(value, 'usage', [
+    'asOf',
+    'since',
+    'until',
+    'machines',
+    'agents',
+  ]);
+  const at = StatsFields.sourceTime(fields['asOf'], 'usage.asOf', asOf);
+  const since = StatsFields.day(fields['since'], 'usage.since', at);
+  const until = StatsFields.day(fields['until'], 'usage.until', at);
   if (since > until) {
-    refuse('usage.since', 'is after `until`.');
+    StatsFields.refuse('usage.since', 'is after `until`.');
   }
-  const machines = list(fields.machines, 'usage.machines', agentStatsLimits.machines, (raw, path) =>
-    machine(raw, path, at),
+  const machines = StatsFields.list(
+    fields['machines'],
+    'usage.machines',
+    AgentStats.agentStatsLimits.machines,
+    (raw, path) => machine(raw, path, at),
   );
   const hosts = new Set<string>();
   for (const [index, item] of machines.entries()) {
     const path = `usage.machines[${String(index)}]`;
     if (hosts.has(item.host)) {
-      refuse(`${path}.host`, 'counts a host that another machine counts already.');
+      StatsFields.refuse(`${path}.host`, 'counts a host that another machine counts already.');
     }
     hosts.add(item.host);
     if (item.since < since || item.until > until) {
-      refuse(`${path}.since`, 'is not a span inside the window of the usage.');
+      StatsFields.refuse(`${path}.since`, 'is not a span inside the window of the usage.');
     }
   }
   return {
@@ -310,8 +365,8 @@ function usageOf(value: unknown, asOf: string): UsageStats {
     since,
     until,
     machines,
-    agents: agents(
-      list(fields.agents, 'usage.agents', agentKeys.length, (raw, path) =>
+    agents: StatsFields.agents(
+      StatsFields.list(fields['agents'], 'usage.agents', AgentStats.agentKeys.length, (raw, path) =>
         usageAgent(raw, path, at),
       ),
       'usage.agents',
@@ -329,26 +384,35 @@ export function readAgentStats(
   now: number,
 ): { readonly document: AgentStatsDocument } | { readonly problem: string } {
   try {
-    const fields = object(value, 'document', ['version', 'asOf', 'github', 't3', 'usage']);
-    if (fields.version !== 1) {
-      refuse('document.version', 'is not 1.');
+    const fields = StatsFields.object(value, 'document', [
+      'version',
+      'asOf',
+      'github',
+      't3',
+      'usage',
+    ]);
+    if (fields['version'] !== 1) {
+      StatsFields.refuse('document.version', 'is not 1.');
     }
-    const asOf = time(fields.asOf, 'document.asOf');
+    const asOf = StatsFields.time(fields['asOf'], 'document.asOf');
     const at = Date.parse(asOf);
-    if (at > now + agentStatsLimits.aheadMs || at < now - agentStatsLimits.oldestMs) {
-      refuse('document.asOf', 'is in the future, or more than 30 days ago.');
+    if (
+      at > now + AgentStats.agentStatsLimits.aheadMs ||
+      at < now - AgentStats.agentStatsLimits.oldestMs
+    ) {
+      StatsFields.refuse('document.asOf', 'is in the future, or more than 30 days ago.');
     }
     return {
       document: {
         version: 1,
         asOf,
-        github: fields.github === null ? null : githubOf(fields.github, asOf),
-        t3: fields.t3 === null ? null : t3Of(fields.t3, asOf),
-        usage: fields.usage === null ? null : usageOf(fields.usage, asOf),
+        github: fields['github'] === null ? null : githubOf(fields['github'], asOf),
+        t3: fields['t3'] === null ? null : t3Of(fields['t3'], asOf),
+        usage: fields['usage'] === null ? null : usageOf(fields['usage'], asOf),
       },
     };
   } catch (error) {
-    if (error instanceof RefusedError) {
+    if (error instanceof StatsFields.RefusedError) {
       return { problem: error.message };
     }
     throw error;

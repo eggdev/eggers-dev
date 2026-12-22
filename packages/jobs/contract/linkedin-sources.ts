@@ -1,17 +1,17 @@
-import { publicBankRecordsOf } from '@repo/bank/contract/public';
+import * as Public from '@repo/bank/contract/public';
 import type { BankRecords } from '@repo/bank/contract/public';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { bankTree } from '@repo/bank/contract/tree';
-import { linkedinLimits } from '@repo/jobs/contract/linkedin';
-import { careerEnvelopeOf, monthWords } from '@repo/jobs/contract/resume-career';
-import { claimProblem } from '@repo/jobs/contract/resume-claims';
-import { digestOf } from '@repo/sync/contract/manifest';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Tree from '@repo/bank/contract/tree';
+import * as Linkedin from '@repo/jobs/contract/linkedin';
+import * as ResumeCareer from '@repo/jobs/contract/resume-career';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as Manifest from '@repo/sync/contract/manifest';
 
 type ProfileLines = { readonly headline: string; readonly pitch: string };
 type Section = 'headline' | 'about' | 'entry';
 
 export function linkedInBankOf(records: BankRecords): BankRecords {
-  const bank = publicBankRecordsOf(records);
+  const bank = Public.publicBankRecordsOf(records);
   return {
     ...bank,
     technologies: bank.technologies.filter(
@@ -64,7 +64,7 @@ function versionWithSources(bank: BankRecords, digest: string) {
 }
 
 export const linkedInBankVersion = (bank: BankRecords, profile: ProfileLines) =>
-  versionWithSources(bank, digestOf(versionOf(bank, profile)));
+  versionWithSources(bank, Manifest.digestOf(versionOf(bank, profile)));
 
 export const linkedInEditedVersion = (bank: BankRecords, bankVersion: string) =>
   versionWithSources(bank, bankVersion.split('\n', 1)[0] ?? '');
@@ -73,7 +73,7 @@ export const linkedInVersionMatches = (
   bank: BankRecords,
   profile: ProfileLines,
   bankVersion: string,
-) => bankVersion.split('\n', 1)[0] === digestOf(versionOf(bank, profile));
+) => bankVersion.split('\n', 1)[0] === Manifest.digestOf(versionOf(bank, profile));
 
 export function linkedInSourcesRemoved(bank: BankRecords, bankVersion: string) {
   const sources = new Set(sourceIdsOf(bank));
@@ -84,14 +84,15 @@ export function linkedInSourcesRemoved(bank: BankRecords, bankVersion: string) {
 }
 
 export function linkedInRolesOf(bank: BankRecords) {
-  const roles = bankTree(bank.roles, bank.projects, bank.facts).roles.filter(
+  const roles = Tree.bankTree(bank.roles, bank.projects, bank.facts).roles.filter(
     ({ role }) => role.resumeRole !== 'omit',
   );
   return [
-    ...roles.filter(({ role }) => !isSideRole(role)),
+    ...roles.filter(({ role }) => !RoleKind.isSideRole(role)),
     ...roles.filter(
       ({ role, projects }) =>
-        isSideRole(role) && projects.some(({ facts }) => facts.some(({ text }) => text.trim())),
+        RoleKind.isSideRole(role) &&
+        projects.some(({ facts }) => facts.some(({ text }) => text.trim())),
     ),
   ];
 }
@@ -103,8 +104,8 @@ export function roleTexts(role: BankRecords['roles'][number]) {
     role.employer,
     role.legalName ?? '',
     role.location ?? '',
-    ...monthWords(role.start),
-    ...monthWords(role.end),
+    ...ResumeCareer.monthWords(role.start),
+    ...ResumeCareer.monthWords(role.end),
     ...(role.end ? [] : ['Present']),
   ].filter(Boolean);
 }
@@ -126,7 +127,7 @@ export function projectTexts(project: BankRecords['projects'][number], bank: Ban
 }
 
 export function summarySourcesOf(bank: BankRecords, profile: ProfileLines) {
-  const { jobCareer, sideCareer } = careerEnvelopeOf(
+  const { jobCareer, sideCareer } = ResumeCareer.careerEnvelopeOf(
     new Map(bank.roles.map((role) => [role.id, role])),
     new Map(bank.projects.map((project) => [project.id, project])),
     bank.technologies,
@@ -141,8 +142,8 @@ export function summarySourcesOf(bank: BankRecords, profile: ProfileLines) {
       school.degree,
       school.field,
       school.honors,
-      ...monthWords(school.start),
-      ...monthWords(school.end),
+      ...ResumeCareer.monthWords(school.start),
+      ...ResumeCareer.monthWords(school.end),
     ]),
     ...bank.certifications.flatMap((item) => [item.name, item.issuer, item.year]),
   ].filter(Boolean);
@@ -182,7 +183,7 @@ export function linkedInTextProblem(
   value: string,
   sources: ReadonlyArray<string>,
 ): string | undefined {
-  const max = linkedinLimits[section];
+  const max = Linkedin.linkedinLimits[section];
   if (value.length > max) {
     return `Use at most ${max.toLocaleString('en-US')} characters.`;
   }
@@ -191,7 +192,7 @@ export function linkedInTextProblem(
   }
   let problem: string | null = null;
   for (const line of value.split(/\r?\n/u)) {
-    problem = claimProblem(line.replace(/^\s*[-•*]\s+/u, ''), sources);
+    problem = ResumeClaims.claimProblem(line.replace(/^\s*[-•*]\s+/u, ''), sources);
     if (problem) {
       break;
     }

@@ -1,10 +1,10 @@
 # Maintain verification
 
-Read the committed verify skill and feature index. Select the requested scope;
+Read the committed verify skill and configured flows. Select the requested scope;
 a full maintenance pass covers every mapped flow, while a task-specific update
 names the subset it covers. Do not report a partial pass as a complete audit.
 
-1. Check index entries against journey files and executable flow names.
+1. Check configured flows against the journey files and commands they execute.
 2. Read the source entry points for each selected journey and relevant changes.
    Identify expected observations that may have drifted. Source review does not
    replace execution.

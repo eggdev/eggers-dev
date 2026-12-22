@@ -1,37 +1,43 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { readJobs } from '@repo/jobs/repo/jobs';
-import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 10, 21, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  PullBoards.pullBoards,
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const platform = { id: '101', title: 'Platform Engineer', place: 'Oslo', html: '<p>Run it.</p>' };
 const data = { id: '102', title: 'Data Engineer', place: 'Remote', html: '<p>Keep it.</p>' };
@@ -61,8 +67,8 @@ test('saving a stale opening preserves a matching typed application and permits 
         matchByName: true,
         at: nextAt(),
       }).pipe(Effect.flip);
-      const db = yield* Database;
-      const before = yield* readJobs(db, org);
+      const db = yield* Database2.Database;
+      const before = yield* Jobs.readJobs(db, org);
       // The board lists two separate requisitions with this title.
       yield* act(addJobServer, {
         ...boardJob,
@@ -79,8 +85,8 @@ test('saving a stale opening preserves a matching typed application and permits 
         matchByName: false,
         at: nextAt(),
       });
-      return { refused, before, after: yield* readJobs(db, org) };
-    }).pipe(Effect.provide(JobsTest(fakeBoards()))),
+      return { refused, before, after: yield* Jobs.readJobs(db, org) };
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards()))),
   );
   expect(result.refused).toMatchObject({
     code: 'invalid-value',
@@ -92,7 +98,7 @@ test('saving a stale opening preserves a matching typed application and permits 
 });
 
 test('an unreadable source link refuses the save before creating a job', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs2.fakeBoards();
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const refusal = yield* act(addJobServer, {
@@ -103,8 +109,8 @@ test('an unreadable source link refuses the save before creating a job', async (
         read: true,
         at: nextAt(),
       }).pipe(Effect.flip);
-      return { refusal, jobs: (yield* readJobs(yield* Database, org)).jobs };
-    }).pipe(Effect.provide(JobsTest(boards))),
+      return { refusal, jobs: (yield* Jobs.readJobs(yield* Database2.Database, org)).jobs };
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   expect(result.refusal).toMatchObject({ code: 'invalid-value' });
   expect(result.jobs).toHaveLength(0);
@@ -112,13 +118,16 @@ test('an unreadable source link refuses the save before creating a job', async (
 });
 
 test('a pull and a read of one posting keep the time it went up and the details its board gives', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs2.fakeBoards();
   boards.answer(
     'https://jobs.lever.co/ottermile',
-    leverJson('ottermile', [{ ...platform, remote: true }]),
+    Fixtures.leverJson('ottermile', [{ ...platform, remote: true }]),
   );
-  boards.answer('https://jobs.ashbyhq.com/brindle', ashbyJson('brindle', [data]));
-  boards.answer('https://boards.greenhouse.io/fernwick', greenhouseJson('fernwick', [platform]));
+  boards.answer('https://jobs.ashbyhq.com/brindle', Fixtures.ashbyJson('brindle', [data]));
+  boards.answer(
+    'https://boards.greenhouse.io/fernwick',
+    Fixtures.greenhouseJson('fernwick', [platform]),
+  );
   const after = await Effect.runPromise(
     Effect.gen(function* () {
       yield* act(addCompanyServer, {
@@ -141,8 +150,8 @@ test('a pull and a read of one posting keep the time it went up and the details 
         at: nextAt(),
       });
       yield* runJobs;
-      return yield* readJobs(yield* Database, org);
-    }).pipe(Effect.provide(JobsTest(boards))),
+      return yield* Jobs.readJobs(yield* Database2.Database, org);
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
   const byCompany = new Map(after.jobs.map((job) => [job.company, job]));
   expect(byCompany.get('Ottermile')).toMatchObject({

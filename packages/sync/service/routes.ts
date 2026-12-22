@@ -1,4 +1,4 @@
-import { matches } from '@repo/sync/contract/fields';
+import * as Fields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import type { PayloadFields } from '@repo/sync/contract/job';
 import type { RouteDeclaration, RouteMethod } from '@repo/sync/contract/route';
@@ -61,5 +61,5 @@ export function bodyOf<F extends PayloadFields>(
   } catch {
     return undefined;
   }
-  return matches(declaration.body, value) ? value : undefined;
+  return Fields.matches(declaration.body, value) ? value : undefined;
 }

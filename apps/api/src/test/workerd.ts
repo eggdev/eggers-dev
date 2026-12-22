@@ -57,7 +57,7 @@ export type Runtime = {
  * either: that binding always calls Cloudflare, which needs a login and costs
  * neurons. So the model is off unless `vars` names a provider.
  */
-function apiConfig(vars: Record<string, string>): string {
+function apiConfig(vars: globalThis.Record<string, string>): string {
   const config = Bun.JSONC.parse(readFileSync(nodePath.join(apiFolder, 'wrangler.jsonc'), 'utf-8'));
   if (typeof config !== 'object' || config === null || !('vars' in config)) {
     throw new Error('apps/api/wrangler.jsonc has no vars.');
@@ -84,7 +84,7 @@ function apiConfig(vars: Record<string, string>): string {
  * settings of the API Worker. Wrangler reads no `.env` file and no variable
  * of this process, so the run is the same on every machine.
  */
-export async function startRuntime(vars: Record<string, string>): Promise<Runtime> {
+export async function startRuntime(vars: globalThis.Record<string, string>): Promise<Runtime> {
   const port = freePort();
   const state = mkdtempSync(nodePath.join(tmpdir(), 'eggers-dev-workerd-'));
   const config = nodePath.join(state, 'api.wrangler.json');
@@ -110,8 +110,8 @@ export async function startRuntime(vars: Record<string, string>): Promise<Runtim
     {
       cwd: apiFolder,
       env: {
-        PATH: process.env.PATH ?? '',
-        HOME: process.env.HOME ?? '',
+        PATH: process.env['PATH'] ?? '',
+        HOME: process.env['HOME'] ?? '',
         WRANGLER_SEND_METRICS: 'false',
         CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
         CI: '1',
@@ -173,8 +173,8 @@ export async function startRuntime(vars: Record<string, string>): Promise<Runtim
 const pieces = ['I built ', 'the payment ', 'ledger.'];
 
 /** One event of the streamed Messages API, as Server-Sent Events. */
-const event = (data: Record<string, unknown>) =>
-  `event: ${String(data.type)}\ndata: ${JSON.stringify(data)}\n\n`;
+const event = (data: globalThis.Record<string, unknown>) =>
+  `event: ${String(data['type'])}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /**
  * The answer of the fake Claude API to a call that does not stream, such as
@@ -213,7 +213,7 @@ export function fakeClaude() {
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({
         async start(controller) {
-          const send = (data: Record<string, unknown>) =>
+          const send = (data: globalThis.Record<string, unknown>) =>
             controller.enqueue(encoder.encode(event(data)));
           send({
             type: 'message_start',
@@ -254,7 +254,7 @@ export function fakeClaude() {
 }
 
 function firstChoiceCriterion(criteria: unknown): string {
-  if (Array.isArray(criteria)) {
+  if (globalThis.Array.isArray(criteria)) {
     return String(criteria[0] ?? '');
   }
   if (typeof criteria === 'object' && criteria !== null) {
@@ -263,7 +263,7 @@ function firstChoiceCriterion(criteria: unknown): string {
   return '';
 }
 
-function layaAnswerFor(question: unknown): Record<string, unknown> {
+function layaAnswerFor(question: unknown): globalThis.Record<string, unknown> {
   if (typeof question !== 'object' || question === null) {
     return { type: 'noul', noul: 0.9, confidence: 0.9, answer_confidence: 0.9 };
   }
@@ -280,7 +280,7 @@ function layaAnswerFor(question: unknown): Record<string, unknown> {
     };
   }
   if (type === 'score') {
-    const length = Array.isArray(criteria) ? criteria.length : 5;
+    const length = globalThis.Array.isArray(criteria) ? criteria.length : 5;
     const top = Math.max(0, length - 1);
     return {
       type: 'score',
@@ -298,7 +298,7 @@ function layaAnswerFor(question: unknown): Record<string, unknown> {
  * `/v1/systemone` and `/v1/systemone/batch` without spawning a container.
  */
 export function fakeLaya() {
-  const requests: Array<{ path: string; body: unknown }> = [];
+  const requests: { path: string; body: unknown }[] = [];
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
@@ -323,9 +323,9 @@ export function fakeLaya() {
       if (pathname === '/v1/systemone/batch') {
         const states: unknown =
           typeof body === 'object' && body !== null ? Reflect.get(body, 'states') : undefined;
-        const count = Array.isArray(states) ? states.length : 0;
+        const count = globalThis.Array.isArray(states) ? states.length : 0;
         return Response.json({
-          results: Array.from({ length: count }, () => ({
+          results: globalThis.Array.from({ length: count }, () => ({
             model: 'multilingual',
             answers,
             usage: { input_tokens: 40, output_tokens: 0 },

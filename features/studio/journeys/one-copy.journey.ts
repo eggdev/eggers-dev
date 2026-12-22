@@ -1,7 +1,7 @@
 /**
  * one-copy: The owner types a name and a headline in the studio, and a visitor's next load of the public page shows both, with no publish step.
  * State: retained
- * Contract: docs/contributing/architecture/owner-edits-profile.md
+ * Contract: Profile, profile/edit
  * Actor and platform: the dev actor in the studio, then a visitor in a second browser context with no local data, web
  * Entry: a cold deep link to `/studio/profile`, then `/` on the second device
  * Prerequisites: the dev servers, from `mise exec -- bun run dev`
@@ -23,22 +23,8 @@
  * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
  * Limits: it proves the name, the headline, the search title and the switch. The unit tests of `apps/app/lib/public-page/seo.test.ts` prove the description, the preview image and the escaping. The unit tests of `packages/profile` prove the other fields, the checks and the public fields of the route. The second device has no local database, so the page that it shows came from the server. The public chat shows only with a model key, so this journey does not look for it: `apps/app/lib/public-page/source.test.ts` proves when it shows. The native run has one device, so it proves only the edit.
  */
-import { journey } from '@repo/journeys/testing/journey';
-import {
-  accessible,
-  field,
-  fill,
-  gone,
-  heading,
-  onSecond,
-  open,
-  see,
-  serverHead,
-  shot,
-  tap,
-  text,
-  webOnly,
-} from '@repo/journeys/testing/steps';
+import * as Journey from '@repo/journeys/testing/journey';
+import * as Steps from '@repo/journeys/testing/steps';
 
 const name = 'Avery Lindqvist';
 const headline = 'Data engineer who keeps pipelines quiet';
@@ -48,24 +34,24 @@ const inSearch = 'Show this page in search engines';
 const axe = 'axe reads a web page';
 const oneDevice = 'a native run has one device';
 
-export const oneCopy = journey('a profile edit in the studio shows on the public page', [
-  open('/studio/profile'),
-  see(heading('Profile', 1)),
-  see(text('Changes save as you type.')),
-  webOnly(accessible('profile open'), axe),
-  shot('profile-open'),
-  fill(field('Name'), name),
-  fill(field('Headline'), headline),
+export const oneCopy = Journey.journey('a profile edit in the studio shows on the public page', [
+  Steps.open('/studio/profile'),
+  Steps.see(Steps.heading('Profile', 1)),
+  Steps.see(Steps.text('Changes save as you type.')),
+  Steps.webOnly(Steps.accessible('profile open'), axe),
+  Steps.shot('profile-open'),
+  Steps.fill(Steps.field('Name'), name),
+  Steps.fill(Steps.field('Headline'), headline),
   // Leaving the field saves it at once, without the pause after typing.
-  tap(field('Name')),
-  see(text('All changes saved')),
-  webOnly(onSecond(open('/')), oneDevice),
-  webOnly(onSecond(see(heading(name, 1))), oneDevice),
-  webOnly(onSecond(see(text(headline))), oneDevice),
-  webOnly(onSecond(accessible('public page with the profile')), oneDevice),
+  Steps.tap(Steps.field('Name')),
+  Steps.see(Steps.text('All changes saved')),
+  Steps.webOnly(Steps.onSecond(Steps.open('/')), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.heading(name, 1))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.see(Steps.text(headline))), oneDevice),
+  Steps.webOnly(Steps.onSecond(Steps.accessible('public page with the profile')), oneDevice),
   // The profile has no pitch, so the headline describes the page.
-  onSecond(
-    serverHead('/', {
+  Steps.onSecond(
+    Steps.serverHead('/', {
       status: 200,
       title: `${name} · ${headline}`,
       description: headline,
@@ -74,20 +60,26 @@ export const oneCopy = journey('a profile edit in the studio shows on the public
       structuredData: { type: 'ProfilePage', name },
     }),
   ),
-  fill(field('Search title'), searchTitle),
-  tap(field('Name')),
-  see(text('All changes saved')),
-  onSecond(
-    serverHead('/', { title: searchTitle, previewTitle: searchTitle, robots: 'index, follow' }),
+  Steps.fill(Steps.field('Search title'), searchTitle),
+  Steps.tap(Steps.field('Name')),
+  Steps.see(Steps.text('All changes saved')),
+  Steps.onSecond(
+    Steps.serverHead('/', {
+      title: searchTitle,
+      previewTitle: searchTitle,
+      robots: 'index, follow',
+    }),
   ),
-  tap(field(inSearch)),
-  see(text('Search engines are asked not to list this page.')),
-  see(text('All changes saved')),
-  onSecond(serverHead('/', { title: searchTitle, robots: 'noindex, nofollow', canonical: null })),
-  onSecond(serverHead('/sitemap.xml', { status: 200, sitemapPages: 0 })),
-  tap(field(inSearch)),
-  gone(text('Search engines are asked not to list this page.')),
-  see(text('All changes saved')),
-  onSecond(serverHead('/', { robots: 'index, follow', canonical: '/' })),
-  onSecond(serverHead('/sitemap.xml', { status: 200, sitemapPages: 1 })),
+  Steps.tap(Steps.field(inSearch)),
+  Steps.see(Steps.text('Search engines are asked not to list this page.')),
+  Steps.see(Steps.text('All changes saved')),
+  Steps.onSecond(
+    Steps.serverHead('/', { title: searchTitle, robots: 'noindex, nofollow', canonical: null }),
+  ),
+  Steps.onSecond(Steps.serverHead('/sitemap.xml', { status: 200, sitemapPages: 0 })),
+  Steps.tap(Steps.field(inSearch)),
+  Steps.gone(Steps.text('Search engines are asked not to list this page.')),
+  Steps.see(Steps.text('All changes saved')),
+  Steps.onSecond(Steps.serverHead('/', { robots: 'index, follow', canonical: '/' })),
+  Steps.onSecond(Steps.serverHead('/sitemap.xml', { status: 200, sitemapPages: 1 })),
 ]);

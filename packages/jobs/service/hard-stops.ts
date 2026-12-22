@@ -1,10 +1,10 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
-import { payCurrencies } from '@repo/jobs/contract/hard-stops';
+import * as HardStops from '@repo/jobs/contract/hard-stops';
 import type { FitStop, PayCurrency } from '@repo/jobs/contract/hard-stops';
-import { matchesAnyPlace } from '@repo/jobs/contract/places';
+import * as Places from '@repo/jobs/contract/places';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import type { JobRow } from '@repo/jobs/repo/schema';
-import { countriesIn, covers, escape, ownedCountries } from '@repo/jobs/service/countries';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Countries from '@repo/jobs/service/countries';
 
 /**
  * The hard stops of a job: fixed rules, run before any model reads it, as an
@@ -71,7 +71,7 @@ export function workplaceOfJob(job: StopJob): Workplace | '' {
   return workplaceOfText(job.place) || workplaceOfText(job.posting);
 }
 
-const workplaceWords: Record<Workplace, string> = {
+const workplaceWords: globalThis.Record<Workplace, string> = {
   Remote: 'remote',
   Hybrid: 'hybrid',
   'On-site': 'on-site',
@@ -101,7 +101,7 @@ const authorizationPatterns = [
 function askedAuthorization(posting: string): { countries: ReadonlyArray<string>; quote: string } {
   for (const pattern of authorizationPatterns) {
     for (const match of posting.matchAll(pattern)) {
-      const asked = countriesIn(match[1] ?? '');
+      const asked = Countries.countriesIn(match[1] ?? '');
       if (asked.length > 0) {
         return { countries: asked, quote: quoteOf(posting, match.index) };
       }
@@ -145,8 +145,8 @@ const symbols: ReadonlyArray<readonly [string, PayCurrency]> = [
   ['£', 'GBP'],
 ];
 
-const symbolPattern = symbols.map(([symbol]) => escape(symbol)).join('|');
-const codePattern = payCurrencies.join('|');
+const symbolPattern = symbols.map(([symbol]) => Countries.escape(symbol)).join('|');
+const codePattern = HardStops.payCurrencies.join('|');
 const amountPattern = String.raw`\d{1,3}(?:[,.  ]\d{3})+|\d+(?:\.\d+)?\s?[kK]\b|\d{4,7}`;
 
 /** A pay amount as a number: "120,000", "120k", "120.000" or "120000". */
@@ -172,7 +172,9 @@ const notPay =
  * field with no currency, or one that is not yearly, reads as none.
  */
 function payOfField(pay: string): Pay | undefined {
-  const currency = payCurrencies.find((code) => new RegExp(`\\b${code}\\b`, 'u').test(pay));
+  const currency = HardStops.payCurrencies.find((code) =>
+    new RegExp(`\\b${code}\\b`, 'u').test(pay),
+  );
   const amounts = [...pay.matchAll(new RegExp(amountPattern, 'gu'))].map((match) =>
     amountOf(match[0]),
   );
@@ -199,7 +201,7 @@ function payOfText(posting: string): Pay | undefined {
     const [whole, symbol, low = '', high, code] = match;
     const after = posting.slice(match.index + whole.length, match.index + whole.length + 30);
     const currency =
-      payCurrencies.find((known) => known === code) ??
+      HardStops.payCurrencies.find((known) => known === code) ??
       symbols.find(([mark]) => mark === symbol)?.[1];
     if (!currency || notPay.test(after) || otherPeriods.test(after)) {
       continue;
@@ -245,15 +247,17 @@ function placeStop(
     };
   }
   if (workplace === 'Remote') {
-    const open = countriesIn(place);
-    return owned.length > 0 && open.length > 0 && !open.some((country) => covers(owned, country))
+    const open = Countries.countriesIn(place);
+    return owned.length > 0 &&
+      open.length > 0 &&
+      !open.some((country) => Countries.covers(owned, country))
       ? {
           kind: 'place',
           text: `This remote job is open in ${listWords(open)}, and you can work in ${listWords(owned)}.`,
         }
       : undefined;
   }
-  return place !== '' && places.length > 0 && !matchesAnyPlace(place, places)
+  return place !== '' && places.length > 0 && !Places.matchesAnyPlace(place, places)
     ? {
         kind: 'place',
         text: `This job is ${workplaceWords[workplace]} in ${place}, which is not one of your places.`,
@@ -267,7 +271,8 @@ function authorizationStop(job: StopJob, owned: ReadonlyArray<string>): FitStop 
     return undefined;
   }
   const asked = askedAuthorization(job.posting);
-  return asked.countries.length > 0 && !asked.countries.some((country) => covers(owned, country))
+  return asked.countries.length > 0 &&
+    !asked.countries.some((country) => Countries.covers(owned, country))
     ? {
         kind: 'authorization',
         text: `The posting asks for the right to work in ${listWords(asked.countries)}, and you can work in ${listWords(owned)}: “${asked.quote}”`,
@@ -316,7 +321,9 @@ function payStop(job: StopJob, preferences: PreferenceLists): FitStop | undefine
  *   below the floor.
  */
 export function hardStopsOf(job: StopJob, preferences: PreferenceLists): ReadonlyArray<FitStop> {
-  const owned = ownedCountries(preferences.authorizedIn.filter((item) => item.trim() !== ''));
+  const owned = Countries.ownedCountries(
+    preferences.authorizedIn.filter((item) => item.trim() !== ''),
+  );
   return [
     placeStop(job, preferences, owned),
     authorizationStop(job, owned),

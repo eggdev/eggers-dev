@@ -1,31 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import {
-  canTick,
-  defaultTicks,
-  matchingRoles,
-  pickARole,
-  previewChanged,
-  previewImport,
-  roleKey,
-  setTick,
-} from '@repo/bank/contract/import-plan';
-import { importSteps } from '@repo/bank/contract/import-steps';
-import { bankTree } from '@repo/bank/contract/tree';
-import {
-  blockOf,
-  blockWith,
-  certification,
-  empty,
-  fact,
-  mined,
-  minedBlock,
-  minedRole,
-  onBank,
-  project,
-  role,
-  school,
-} from '@repo/bank/testing/import';
+import * as ImportPlan from '@repo/bank/contract/import-plan';
+import * as ImportSteps from '@repo/bank/contract/import-steps';
+import * as Tree from '@repo/bank/contract/tree';
+import * as ImportTesting from '@repo/bank/testing/import';
 
 /*
  * What an import finds in the bank already: a role whose months overlap, a
@@ -35,91 +13,127 @@ import {
 
 test('with no role of the same start, a role whose months overlap matches, and the preview says the bank keeps its months', () => {
   // The resume says 2019-03; the bank says 2019-04.
-  const existing = role({ start: '2019-05', end: '2022-07' });
-  const tree = bankTree([existing], [], []);
-  const block = blockWith({ role: { ...minedBlock.role, start: '2019-03' } });
-  const preview = previewImport(block, tree, onBank);
+  const existing = ImportTesting.role({ start: '2019-05', end: '2022-07' });
+  const tree = Tree.bankTree([existing], [], []);
+  const block = ImportTesting.blockWith({
+    role: { ...ImportTesting.minedBlock.role, start: '2019-03' },
+  });
+  const preview = ImportPlan.previewImport(block, tree, ImportTesting.onBank);
   expect(preview.role?.match).toBe(existing);
   expect(preview.role?.byOverlap).toBe(true);
   expect(preview.home).toBe(existing);
-  expect(defaultTicks(preview).has(roleKey)).toBe(false);
+  expect(ImportPlan.defaultTicks(preview).has(ImportPlan.roleKey)).toBe(false);
   // A role held now runs to now.
-  const current = role({ start: '2021-06', end: '' });
-  expect(matchingRoles(bankTree([current], [], []), { ...minedRole, end: '' })).toEqual([current]);
+  const current = ImportTesting.role({ start: '2021-06', end: '' });
+  expect(
+    ImportPlan.matchingRoles(Tree.bankTree([current], [], []), {
+      ...ImportTesting.minedRole,
+      end: '',
+    }),
+  ).toEqual([current]);
   // The exact start wins over an overlap.
-  const exact = role({ id: 'r-exact', start: '2019-04', end: '2019-12' });
-  expect(matchingRoles(bankTree([existing, exact], [], []), minedRole)).toEqual([exact]);
+  const exact = ImportTesting.role({ id: 'r-exact', start: '2019-04', end: '2019-12' });
+  expect(
+    ImportPlan.matchingRoles(Tree.bankTree([existing, exact], [], []), ImportTesting.minedRole),
+  ).toEqual([exact]);
   // Another employer, or another kind, never matches by overlap.
   expect(
-    matchingRoles(bankTree([role({ employer: 'Fernwick', start: '2020-01' })], [], []), minedRole),
+    ImportPlan.matchingRoles(
+      Tree.bankTree([ImportTesting.role({ employer: 'Fernwick', start: '2020-01' })], [], []),
+      ImportTesting.minedRole,
+    ),
   ).toEqual([]);
   expect(
-    matchingRoles(bankTree([role({ kind: 'side', start: '2020-01' })], [], []), minedRole),
+    ImportPlan.matchingRoles(
+      Tree.bankTree([ImportTesting.role({ kind: 'side', start: '2020-01' })], [], []),
+      ImportTesting.minedRole,
+    ),
   ).toEqual([]);
 });
 
 test('promotions at one employer stay apart, and two overlapping roles leave the match to the owner', () => {
-  const junior = role({ id: 'r-junior', start: '2019-04', end: '2020-12' });
-  const senior = role({ id: 'r-senior', start: '2020-12', end: '2022-08' });
-  const promoted = { ...minedRole, start: '2021-01', end: '2022-08' };
+  const junior = ImportTesting.role({ id: 'r-junior', start: '2019-04', end: '2020-12' });
+  const senior = ImportTesting.role({ id: 'r-senior', start: '2020-12', end: '2022-08' });
+  const promoted = { ...ImportTesting.minedRole, start: '2021-01', end: '2022-08' };
   // The senior role, from the month the junior one ended: only the senior one overlaps.
-  expect(matchingRoles(bankTree([junior, senior], [], []), promoted)).toEqual([senior]);
+  expect(ImportPlan.matchingRoles(Tree.bankTree([junior, senior], [], []), promoted)).toEqual([
+    senior,
+  ]);
   // A block role across both titles overlaps both: the preview picks none.
-  const block = blockWith({
-    role: { ...minedBlock.role, start: '2019-05', end: '2022-08' },
+  const block = ImportTesting.blockWith({
+    role: { ...ImportTesting.minedBlock.role, start: '2019-05', end: '2022-08' },
   });
-  const preview = previewImport(block, bankTree([junior, senior], [], []), onBank);
+  const preview = ImportPlan.previewImport(
+    block,
+    Tree.bankTree([junior, senior], [], []),
+    ImportTesting.onBank,
+  );
   expect(preview.role?.match).toBeUndefined();
   expect(preview.role?.ambiguous.map((item) => item.id).toSorted()).toEqual([
     'r-junior',
     'r-senior',
   ]);
-  expect(preview.projects[0]?.blocked).toBe(pickARole);
+  expect(preview.projects[0]?.blocked).toBe(ImportPlan.pickARole);
 });
 
 test('a fact that the bank says already, in any project and in other words, arrives unticked with the fact it repeats', () => {
-  const tree = bankTree(
+  const tree = Tree.bankTree(
     [
-      role({}),
-      role({
+      ImportTesting.role({}),
+      ImportTesting.role({
         id: 'r-other',
         employer: 'Fernwick',
         start: '2010-01',
         end: '2012-01',
       }),
     ],
-    [project({ id: 'p-elsewhere', roleId: 'r-other', name: 'Courier app' })],
+    [ImportTesting.project({ id: 'p-elsewhere', roleId: 'r-other', name: 'Courier app' })],
     [
-      fact({
+      ImportTesting.fact({
         projectId: 'p-elsewhere',
         text: 'cut route time, from 40s to 2s!',
       }),
     ],
   );
-  const preview = previewImport(blockOf(mined), tree, onBank);
+  const preview = ImportPlan.previewImport(
+    ImportTesting.blockOf(ImportTesting.mined),
+    tree,
+    ImportTesting.onBank,
+  );
   const [first] = preview.projects[0]?.facts ?? [];
   expect(first?.same).toEqual({
     text: 'cut route time, from 40s to 2s!',
     project: 'Courier app',
     inBank: true,
   });
-  const ticks = defaultTicks(preview);
+  const ticks = ImportPlan.defaultTicks(preview);
   expect(ticks.has('p0')).toBe(true);
   expect(ticks.has('p0.f0')).toBe(false);
   // The owner may tick it to add it anyway, and ticking the project again leaves it unticked.
-  expect(canTick(preview, ticks, 'p0.f0')).toBe(true);
-  expect(setTick(preview, ticks, 'p0.f0', true).has('p0.f0')).toBe(true);
-  const again = setTick(preview, setTick(preview, ticks, 'p0', false), 'p0', true);
+  expect(ImportPlan.canTick(preview, ticks, 'p0.f0')).toBe(true);
+  expect(ImportPlan.setTick(preview, ticks, 'p0.f0', true).has('p0.f0')).toBe(true);
+  const again = ImportPlan.setTick(
+    preview,
+    ImportPlan.setTick(preview, ticks, 'p0', false),
+    'p0',
+    true,
+  );
   expect(again.has('p0.f0')).toBe(false);
-  expect(importSteps(preview, ticks, 'base').filter((step) => step.kind === 'fact')).toEqual([]);
+  expect(
+    ImportSteps.importSteps(preview, ticks, 'base').filter((step) => step.kind === 'fact'),
+  ).toEqual([]);
 });
 
 /** What the preview finds for an imported fact against a bank that holds one other fact. */
 const sameOf = (bank: string, imported: string) =>
-  previewImport(
-    blockWith({ projects: [{ name: 'Costs', facts: [{ text: imported }] }] }),
-    bankTree([role({})], [project({ name: 'Old' })], [fact({ text: bank })]),
-    onBank,
+  ImportPlan.previewImport(
+    ImportTesting.blockWith({ projects: [{ name: 'Costs', facts: [{ text: imported }] }] }),
+    Tree.bankTree(
+      [ImportTesting.role({})],
+      [ImportTesting.project({ name: 'Old' })],
+      [ImportTesting.fact({ text: bank })],
+    ),
+    ImportTesting.onBank,
   ).projects[0]?.facts[0]?.same;
 
 test('facts that differ in a number, or in words that matter, are not the same', () => {
@@ -149,23 +163,23 @@ test('facts that differ in a number, or in words that matter, are not the same',
 
 test('a private fact and an agent stats fact count as in the bank, as does one of no employer', () => {
   const statsLine = 'Ran 4,210 Claude Code agent runs in 2026.';
-  const tree = bankTree(
+  const tree = Tree.bankTree(
     [],
     [
-      project({
+      ImportTesting.project({
         id: 'agent-stats',
         roleId: '',
         name: 'Working with AI agents',
       }),
     ],
     [
-      fact({
+      ImportTesting.fact({
         id: 'agent-stats-runs',
         projectId: 'agent-stats',
         text: statsLine,
         source: 'agent-stats',
       }),
-      fact({
+      ImportTesting.fact({
         id: 'f-private',
         projectId: 'agent-stats',
         text: 'Kept a secret.',
@@ -173,7 +187,7 @@ test('a private fact and an agent stats fact count as in the bank, as does one o
       }),
     ],
   );
-  const block = blockWith({
+  const block = ImportTesting.blockWith({
     projects: [
       {
         name: 'New',
@@ -181,7 +195,8 @@ test('a private fact and an agent stats fact count as in the bank, as does one o
       },
     ],
   });
-  const facts = previewImport(block, tree, onBank).projects[0]?.facts ?? [];
+  const facts =
+    ImportPlan.previewImport(block, tree, ImportTesting.onBank).projects[0]?.facts ?? [];
   expect(facts.map((item) => item.same?.project)).toEqual([
     'Working with AI agents',
     'Working with AI agents',
@@ -189,7 +204,7 @@ test('a private fact and an agent stats fact count as in the bank, as does one o
 });
 
 test('a fact twice in one block goes in once: the second copy arrives unticked', () => {
-  const block = blockWith({
+  const block = ImportTesting.blockWith({
     projects: [
       { name: 'First', facts: [{ text: 'Shipped the app to 2 stores.' }] },
       {
@@ -198,82 +213,115 @@ test('a fact twice in one block goes in once: the second copy arrives unticked',
       },
     ],
   });
-  const preview = previewImport(block, empty, onBank);
+  const preview = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank);
   expect(preview.projects[0]?.facts[0]?.same).toBeUndefined();
   expect(preview.projects[1]?.facts[0]?.same).toEqual({
     text: 'Shipped the app to 2 stores.',
     project: 'First',
     inBank: false,
   });
-  expect([...defaultTicks(preview)].filter((key) => key.includes('.f')).toSorted()).toEqual([
-    'p0.f0',
-    'p1.f1',
-  ]);
+  expect(
+    [...ImportPlan.defaultTicks(preview)].filter((key) => key.includes('.f')).toSorted(),
+  ).toEqual(['p0.f0', 'p1.f1']);
 });
 
 test('a project whose name differs only in punctuation from one in its role is flagged', () => {
-  const tree = bankTree([role({})], [project({ name: 'Route-planner rewrite!' })], []);
-  const preview = previewImport(blockOf(mined), tree, onBank);
+  const tree = Tree.bankTree(
+    [ImportTesting.role({})],
+    [ImportTesting.project({ name: 'Route-planner rewrite!' })],
+    [],
+  );
+  const preview = ImportPlan.previewImport(
+    ImportTesting.blockOf(ImportTesting.mined),
+    tree,
+    ImportTesting.onBank,
+  );
   expect(preview.projects[0]?.exists).toBe(true);
-  expect(defaultTicks(preview).has('p0')).toBe(false);
+  expect(ImportPlan.defaultTicks(preview).has('p0')).toBe(false);
   // A project of that name under another role is not in the way.
-  const elsewhere = bankTree(
+  const elsewhere = Tree.bankTree(
     [
-      role({}),
-      role({
+      ImportTesting.role({}),
+      ImportTesting.role({
         id: 'r-other',
         employer: 'Fernwick',
         start: '2010-01',
         end: '2012-01',
       }),
     ],
-    [project({ roleId: 'r-other' })],
+    [ImportTesting.project({ roleId: 'r-other' })],
     [],
   );
-  expect(previewImport(blockOf(mined), elsewhere, onBank).projects[0]?.exists).toBe(false);
+  expect(
+    ImportPlan.previewImport(
+      ImportTesting.blockOf(ImportTesting.mined),
+      elsewhere,
+      ImportTesting.onBank,
+    ).projects[0]?.exists,
+  ).toBe(false);
 });
 
 test('a school or certification that the bank holds arrives unticked, and the owner may tick it', () => {
   const credentials = {
-    education: [school({ school: 'fernwick  university.', degree: 'B.Sc' })],
-    certifications: [certification({ name: 'CLOUD ARCHITECT', issuer: '' })],
+    education: [ImportTesting.school({ school: 'fernwick  university.', degree: 'B.Sc' })],
+    certifications: [ImportTesting.certification({ name: 'CLOUD ARCHITECT', issuer: '' })],
   };
-  const held = previewImport(blockOf(mined), empty, onBank, credentials);
+  const held = ImportPlan.previewImport(
+    ImportTesting.blockOf(ImportTesting.mined),
+    ImportTesting.empty,
+    ImportTesting.onBank,
+    credentials,
+  );
   expect(held.education[0]?.exists).toBe(true);
   expect(held.certifications[0]?.exists).toBe(true);
-  const ticks = defaultTicks(held);
+  const ticks = ImportPlan.defaultTicks(held);
   expect(ticks.has('e0')).toBe(false);
   expect(ticks.has('c0')).toBe(false);
-  expect(canTick(held, ticks, 'e0')).toBe(true);
-  expect(setTick(held, ticks, 'c0', true).has('c0')).toBe(true);
+  expect(ImportPlan.canTick(held, ticks, 'e0')).toBe(true);
+  expect(ImportPlan.setTick(held, ticks, 'c0', true).has('c0')).toBe(true);
   // Another degree is another school; another issuer is another certification.
-  const other = previewImport(blockOf(mined), empty, onBank, {
-    education: [school({ degree: 'MSc' })],
-    certifications: [certification({ issuer: 'Stratus' })],
-  });
+  const other = ImportPlan.previewImport(
+    ImportTesting.blockOf(ImportTesting.mined),
+    ImportTesting.empty,
+    ImportTesting.onBank,
+    {
+      education: [ImportTesting.school({ degree: 'MSc' })],
+      certifications: [ImportTesting.certification({ issuer: 'Stratus' })],
+    },
+  );
   expect(other.education[0]?.exists).toBe(false);
   expect(other.certifications[0]?.exists).toBe(false);
 });
 
 test('a technology the bank has already still goes on a new project', () => {
-  const tree = bankTree([role({})], [project({ name: 'Old work' })], []);
-  const preview = previewImport(blockOf(mined), tree, onBank);
-  expect(defaultTicks(preview).has('p0.t0')).toBe(true);
+  const tree = Tree.bankTree(
+    [ImportTesting.role({})],
+    [ImportTesting.project({ name: 'Old work' })],
+    [],
+  );
+  const preview = ImportPlan.previewImport(
+    ImportTesting.blockOf(ImportTesting.mined),
+    tree,
+    ImportTesting.onBank,
+  );
+  expect(ImportPlan.defaultTicks(preview).has('p0.t0')).toBe(true);
 });
 
 test('a preview built again says when a fact, school or certification came into the bank', () => {
-  const block = blockOf(mined);
-  const before = previewImport(block, empty, onBank);
-  const said = bankTree([], [project({ roleId: '' })], [fact({})]);
-  expect(previewChanged(before, previewImport(block, said, onBank))).toBe(true);
-  const schooled = previewImport(block, empty, onBank, {
-    education: [school({})],
+  const block = ImportTesting.blockOf(ImportTesting.mined);
+  const before = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank);
+  const said = Tree.bankTree([], [ImportTesting.project({ roleId: '' })], [ImportTesting.fact({})]);
+  expect(
+    ImportPlan.previewChanged(before, ImportPlan.previewImport(block, said, ImportTesting.onBank)),
+  ).toBe(true);
+  const schooled = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank, {
+    education: [ImportTesting.school({})],
     certifications: [],
   });
-  expect(previewChanged(before, schooled)).toBe(true);
-  const certified = previewImport(block, empty, onBank, {
+  expect(ImportPlan.previewChanged(before, schooled)).toBe(true);
+  const certified = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank, {
     education: [],
-    certifications: [certification({})],
+    certifications: [ImportTesting.certification({})],
   });
-  expect(previewChanged(before, certified)).toBe(true);
+  expect(ImportPlan.previewChanged(before, certified)).toBe(true);
 });

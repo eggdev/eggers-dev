@@ -1,18 +1,19 @@
-import { jobsFits } from '@repo/jobs/repo/schema';
-import type { FitRow } from '@repo/jobs/repo/schema';
-import { jobsDeepAttempts } from '@repo/jobs/repo/triage-schema';
-import type { DeepAttemptRow } from '@repo/jobs/repo/triage-schema';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq, gte, or, sql } from 'drizzle-orm';
+import type { DeepAttemptRow } from '@repo/jobs/repo/rows-boards';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /** Records one deep LLM attempt idempotently by attempt key for daily-cap accounting. */
-export function recordDeepAttempt(db: DrizzleDatabase, row: DeepAttemptRow) {
-  return db.insert(jobsDeepAttempts).values(row).onConflictDoNothing();
+export function recordDeepAttempt(db: SyncDb.SqlDatabase, row: DeepAttemptRow) {
+  return db.unsafe(
+    `INSERT INTO jobs_deep_attempts (organization_id, id, job_id, requested_at)
+     VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    [row.organizationId, row.id, row.jobId, SyncDb.toMs(row.requestedAt)],
+  );
 }
 
 /** Backfills a migrated legacy deep fit into `jobs_deep_attempts` before overwriting `jobs_fits`. */
-export function preserveLegacyDeepAttempt(db: DrizzleDatabase, existing: FitRow | undefined) {
+export function preserveLegacyDeepAttempt(db: SyncDb.SqlDatabase, existing: FitRow | undefined) {
   return Effect.gen(function* () {
     if (!existing || existing.stops.length > 0) {
       return;
@@ -22,17 +23,10 @@ export function preserveLegacyDeepAttempt(db: DrizzleDatabase, existing: FitRow 
     if (legacyAt === null) {
       return;
     }
-    const recorded = yield* db
-      .select({ id: jobsDeepAttempts.id })
-      .from(jobsDeepAttempts)
-      .where(
-        and(
-          eq(jobsDeepAttempts.organizationId, existing.organizationId),
-          eq(jobsDeepAttempts.jobId, existing.id),
-          eq(jobsDeepAttempts.requestedAt, legacyAt),
-        ),
-      )
-      .limit(1);
+    const recorded = yield* db.unsafe(
+      'SELECT 1 FROM jobs_deep_attempts WHERE organization_id = ? AND job_id = ? AND requested_at = ? LIMIT 1',
+      [existing.organizationId, existing.id, SyncDb.toMs(legacyAt)],
+    );
     if (recorded.length > 0) {
       return;
     }
@@ -46,46 +40,28 @@ export function preserveLegacyDeepAttempt(db: DrizzleDatabase, existing: FitRow 
 }
 
 /** Counts deep LLM attempts since `since` plus pre-table legacy `jobs_fits` deep rows. */
-export function countDeepAttemptsSince(db: DrizzleDatabase, organizationId: string, since: Date) {
+export function countDeepAttemptsSince(
+  db: SyncDb.SqlDatabase,
+  organizationId: string,
+  since: Date,
+) {
   return Effect.gen(function* () {
-    const attempts = yield* db
-      .select({
-        id: jobsDeepAttempts.id,
-        jobId: jobsDeepAttempts.jobId,
-        requestedAt: jobsDeepAttempts.requestedAt,
-      })
-      .from(jobsDeepAttempts)
-      .where(
-        and(
-          eq(jobsDeepAttempts.organizationId, organizationId),
-          gte(jobsDeepAttempts.requestedAt, since),
-        ),
-      );
-    const loggedKeys = new Set(
-      attempts.map((attempt) => `${attempt.jobId}:${attempt.requestedAt.getTime()}`),
+    const cutoff = SyncDb.toMs(since);
+    const attempts = yield* db.unsafe<{ job_id: string; requested_at: number }>(
+      'SELECT job_id, requested_at FROM jobs_deep_attempts WHERE organization_id = ? AND requested_at >= ?',
+      [organizationId, cutoff],
     );
-    const fitRows = yield* db
-      .select({
-        id: jobsFits.id,
-        depth: jobsFits.depth,
-        requestedAt: jobsFits.requestedAt,
-        deepRequestedAt: jobsFits.deepRequestedAt,
-      })
-      .from(jobsFits)
-      .where(
-        and(
-          eq(jobsFits.organizationId, organizationId),
-          sql`${jobsFits.stops} = '[]'`,
-          or(
-            gte(jobsFits.deepRequestedAt, since),
-            and(eq(jobsFits.depth, 'deep'), gte(jobsFits.requestedAt, since)),
-          ),
-        ),
-      );
-    const unloggedFits = fitRows.filter((row) => {
-      const fitAt = row.deepRequestedAt ?? (row.depth === 'deep' ? row.requestedAt : null);
-      return fitAt !== null && fitAt >= since && !loggedKeys.has(`${row.id}:${fitAt.getTime()}`);
-    });
-    return loggedKeys.size + unloggedFits.length;
+    const loggedKeys = new Set(
+      attempts.map((attempt) => `${attempt.job_id}:${attempt.requested_at}`),
+    );
+    const fits = yield* db.unsafe<{ id: string; attempt_at: number }>(
+      `SELECT id, coalesce(deep_requested_at, requested_at) AS attempt_at FROM jobs_fits
+       WHERE organization_id = ? AND stops = '[]'
+         AND (deep_requested_at >= ? OR (deep_requested_at IS NULL AND depth = 'deep' AND requested_at >= ?))`,
+      [organizationId, cutoff, cutoff],
+    );
+    return (
+      loggedKeys.size + fits.filter((fit) => !loggedKeys.has(`${fit.id}:${fit.attempt_at}`)).length
+    );
   });
 }

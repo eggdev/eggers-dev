@@ -3,38 +3,38 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import { evidenceBasisOf, prepGroundBankOf } from '@repo/jobs/contract/interview-prep-grounding';
-import { writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
-import { bankPrepPromptOf, checkedInterviewPrep } from '@repo/jobs/service/interview-prep';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as InterviewPrep2 from '@repo/jobs/service/interview-prep';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 18, 10, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `prep-r2:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [writeInterviewPrep];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [WriteInterviewPrep.writeInterviewPrep];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const seedBank = Effect.gen(function* () {
   yield* act(addRoleServer, {
@@ -60,7 +60,7 @@ const seedBank = Effect.gen(function* () {
 });
 
 test('prompt injection in job.place blocks auto-prep, refuses unflagged manual prep, and scrubs place + drops trap terms when allowed', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       roleProblems: [{ problem: 'Scale packet routers', evidence: 'Scale packet routers safely.' }],
@@ -91,15 +91,23 @@ test('prompt injection in job.place blocks auto-prep, refuses unflagged manual p
         at: nextAt(),
       });
       yield* act(setStageServer, { id: 'j-place', stage: 'Interviewing', at: nextAt() });
-      const afterAuto = yield* findInterviewPrep(yield* Database, org, 'j-place');
+      const afterAuto = yield* InterviewPrep.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-place',
+      );
       const refused = yield* act(writeInterviewPrepServer, { id: 'j-place', at: nextAt() }).pipe(
         Effect.result,
       );
       yield* act(writeInterviewPrepServer, { id: 'j-place', allowFlagged: true, at: nextAt() });
       yield* runJobs;
-      const ready = yield* findInterviewPrep(yield* Database, org, 'j-place');
+      const ready = yield* InterviewPrep.findInterviewPrep(
+        yield* Database2.Database,
+        org,
+        'j-place',
+      );
       return { afterAuto, refused, ready };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   expect(outcome.afterAuto).toBeUndefined();
@@ -114,7 +122,7 @@ test('prompt injection in job.place blocks auto-prep, refuses unflagged manual p
 });
 
 test('Hard Invariant 4 rejects unbacked company/scope fabrication, rejects unrelated roleProblems, and grounds Learning citations by L-id', () => {
-  const bankPrompt = bankPrepPromptOf(
+  const bankPrompt = InterviewPrep2.bankPrepPromptOf(
     {
       roles: [
         {
@@ -162,7 +170,7 @@ test('Hard Invariant 4 rejects unbacked company/scope fabrication, rejects unrel
   );
   expect(bankPrompt.factIdOf.get('L1')).toBe('learning:p1');
 
-  const checked = checkedInterviewPrep(
+  const checked = InterviewPrep2.checkedInterviewPrep(
     {
       roleProblems: [
         { problem: 'Scale packet routers cleanly', evidence: 'Operate packet routers reliably.' },
@@ -305,11 +313,13 @@ test('Hard Invariant 4 rejects unit-swapped numbers and bloated answers while se
     ],
   };
 
-  const bankPrompt = bankPrepPromptOf(bank, null);
-  const clientBank = prepGroundBankOf(bank);
-  expect(evidenceBasisOf(['f1'], bankPrompt)).toBe(evidenceBasisOf(['f1'], clientBank));
+  const bankPrompt = InterviewPrep2.bankPrepPromptOf(bank, null);
+  const clientBank = InterviewPrepGrounding.prepGroundBankOf(bank);
+  expect(InterviewPrepGrounding.evidenceBasisOf(['f1'], bankPrompt)).toBe(
+    InterviewPrepGrounding.evidenceBasisOf(['f1'], clientBank),
+  );
 
-  const checked = checkedInterviewPrep(
+  const checked = InterviewPrep2.checkedInterviewPrep(
     {
       roleProblems: [],
       questions: [

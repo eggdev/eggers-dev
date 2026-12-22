@@ -1,24 +1,16 @@
 import type { ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import type { Credentials } from '@repo/bank/contract/public';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { projectsIn } from '@repo/bank/contract/tree';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Tree from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
-import { resumeHeadings, skillLine } from '@repo/jobs/contract/resume-format';
+import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import type { SkillGroup } from '@repo/jobs/contract/resume-format';
-import { currentLine, groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
-import {
-  datesOf,
-  employerOf,
-  headerOf,
-  roleDetail,
-  roleTitle,
-  shortUrl,
-  webHref,
-} from '@repo/jobs/contract/resume-roles';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as ResumeRoles from '@repo/jobs/contract/resume-roles';
 import type { ResumeContactItem } from '@repo/jobs/contract/resume-roles';
-import { skillGroupsOf } from '@repo/jobs/contract/resume-skills';
+import * as ResumeSkills from '@repo/jobs/contract/resume-skills';
 import type { ResumeSkill } from '@repo/jobs/contract/resume-skills';
 import type { Profile } from '@repo/profile/contract/profile';
 
@@ -76,8 +68,8 @@ export type ResumeSources = {
 
 /** The check of `resume-grounding.ts`, built from the screen's records. */
 export function groundingFrom({ tree, technologies, profile, credentials }: ResumeSources) {
-  const nodes = projectsIn(tree);
-  return groundingOf({
+  const nodes = Tree.projectsIn(tree);
+  return ResumeGrounding.groundingOf({
     roles: tree.roles.map((node) => node.role),
     projects: nodes.map((node) => node.project),
     facts: nodes.flatMap((node) => node.facts),
@@ -97,7 +89,7 @@ export function groundingFrom({ tree, technologies, profile, credentials }: Resu
  * names no employer, since there is none.
  */
 function sideDetail(role: Role): string {
-  return [role.title.trim(), shortUrl(role.website ?? ''), datesOf(role)]
+  return [role.title.trim(), ResumeRoles.shortUrl(role.website ?? ''), ResumeRoles.datesOf(role)]
     .filter(Boolean)
     .join(' | ');
 }
@@ -131,20 +123,20 @@ const isNamed = (role: Role) =>
 export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSources): ResumeSections {
   const grounding = groundingFrom(sources);
   const nodeOf = new Map(
-    projectsIn(sources.tree).flatMap((node) =>
+    Tree.projectsIn(sources.tree).flatMap((node) =>
       node.facts.map((fact) => [fact.id, node.project] as const),
     ),
   );
   const omitted = new Set(
     sources.tree.roles.filter(({ role }) => isOmittedRole(role)).map(({ role }) => role.id),
   );
-  const summary: Array<ResumeEntry> = [];
-  const byParent = new Map<string, Array<ResumeEntry>>();
+  const summary: ResumeEntry[] = [];
+  const byParent = new Map<string, ResumeEntry[]>();
   for (const [index, stored] of lines.entries()) {
-    if (stored.part === 'Learning' || !groundedLine(stored, grounding)) {
+    if (stored.part === 'Learning' || !ResumeGrounding.groundedLine(stored, grounding)) {
       continue;
     }
-    const line = currentLine(stored, grounding);
+    const line = ResumeGrounding.currentLine(stored, grounding);
     if (line.factIds.some((id) => omitted.has(nodeOf.get(id)?.roleId ?? ''))) {
       continue;
     }
@@ -171,23 +163,23 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
     summary,
     roles: anyBullet
       ? sources.tree.roles
-          .filter(({ role }) => !isSideRole(role) && !isOmittedRole(role))
+          .filter(({ role }) => !RoleKind.isSideRole(role) && !isOmittedRole(role))
           .flatMap(timeline)
       : [],
     projects: [
       ...sources.tree.roles
-        .filter(({ role }) => isSideRole(role) && !isOmittedRole(role))
+        .filter(({ role }) => RoleKind.isSideRole(role) && !isOmittedRole(role))
         .flatMap(withEntries)
         .map(({ role, entries }) => {
-          const url = shortUrl(role.website ?? '');
-          const href = webHref(role.website ?? '');
+          const url = ResumeRoles.shortUrl(role.website ?? '');
+          const href = ResumeRoles.webHref(role.website ?? '');
           return {
             key: role.id,
             name: role.employer.trim() || 'Untitled project',
             part: role.title.trim(),
             url,
             ...(href ? { href } : {}),
-            dates: datesOf(role),
+            dates: ResumeRoles.datesOf(role),
             detail: sideDetail(role),
             entries,
           };
@@ -267,7 +259,7 @@ function educationOf(education: ReadonlyArray<Education>): ResumeDocument['educa
         .map((value) => value.trim())
         .filter(Boolean)
         .join(', ');
-      const dates = datesOf(school);
+      const dates = ResumeRoles.datesOf(school);
       return {
         school: school.school.trim() || school.degree.trim(),
         degree,
@@ -302,21 +294,21 @@ const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) 
 
 /** The resume as the exports write it, from the sections that the screen shows. */
 export function resumeDocumentOf(
-  profile: Parameters<typeof headerOf>[0],
+  profile: Parameters<typeof ResumeRoles.headerOf>[0],
   sections: ResumeSections,
   skills: ReadonlyArray<ResumeSkill>,
   credentials: Credentials,
 ): ResumeDocument {
   const certificationItems = certificationItemsOf(credentials.certifications);
   return {
-    ...headerOf(profile),
+    ...ResumeRoles.headerOf(profile),
     summary: bullets(sections.summary),
     experience: sections.roles.map(({ role, entries }) => ({
-      title: roleTitle(role),
-      employer: employerOf(role),
+      title: ResumeRoles.roleTitle(role),
+      employer: ResumeRoles.employerOf(role),
       location: (role.location ?? '').trim(),
-      dates: datesOf(role),
-      detail: roleDetail(role),
+      dates: ResumeRoles.datesOf(role),
+      detail: ResumeRoles.roleDetail(role),
       bullets: bullets(entries),
     })),
     projects: sections.projects.map(({ name, part, url, href, dates, detail, entries }) => ({
@@ -331,7 +323,7 @@ export function resumeDocumentOf(
     education: educationOf(credentials.education),
     certifications: certificationsOf(certificationItems),
     certificationItems,
-    skills: skillGroupsOf(skills),
+    skills: ResumeSkills.skillGroupsOf(skills),
   };
 }
 
@@ -343,9 +335,9 @@ export function resumeText(document: ResumeDocument): string {
       blocks.push([heading.toUpperCase(), ...lines].join('\n'));
     }
   };
-  section(resumeHeadings.summary, document.summary);
+  section(ResumeFormat.resumeHeadings.summary, document.summary);
   section(
-    resumeHeadings.experience,
+    ResumeFormat.resumeHeadings.experience,
     document.experience.flatMap((role, at) => [
       ...(at > 0 ? [''] : []),
       role.title,
@@ -354,7 +346,7 @@ export function resumeText(document: ResumeDocument): string {
     ]),
   );
   section(
-    resumeHeadings.projects,
+    ResumeFormat.resumeHeadings.projects,
     document.projects.flatMap((project, at) => [
       ...(at > 0 ? [''] : []),
       project.name,
@@ -363,14 +355,14 @@ export function resumeText(document: ResumeDocument): string {
     ]),
   );
   section(
-    resumeHeadings.education,
+    ResumeFormat.resumeHeadings.education,
     document.education.flatMap((school, at) => [
       ...(at > 0 ? [''] : []),
       school.school,
       ...(school.detail ? [school.detail] : []),
     ]),
   );
-  section(resumeHeadings.certifications, document.certifications);
-  section(resumeHeadings.skills, document.skills.map(skillLine));
+  section(ResumeFormat.resumeHeadings.certifications, document.certifications);
+  section(ResumeFormat.resumeHeadings.skills, document.skills.map(ResumeFormat.skillLine));
   return blocks.filter(Boolean).join('\n\n');
 }

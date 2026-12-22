@@ -1,8 +1,8 @@
-import { technologyIdOf } from '@repo/bank/contract/bank';
-import { technologyOf } from '@repo/bank/contract/technologies';
-import { addTechnology } from '@repo/bank/contract/technology-commands';
-import { findProject } from '@repo/bank/repo/bank';
-import { findTechnology, saveTechnology, technologyChange } from '@repo/bank/repo/technologies';
+import * as Bank from '@repo/bank/contract/bank';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as TechnologyCommands from '@repo/bank/contract/technology-commands';
+import * as BankRepo from '@repo/bank/repo/bank';
+import * as TechnologyRepo from '@repo/bank/repo/technologies';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -13,20 +13,20 @@ import { Clock, Effect } from 'effect';
  * A name with no letter or digit, or a key that is not the key of the name,
  * is refused.
  */
-export const addTechnologyServer = serverChange(addTechnology, {
+export const addTechnologyServer = serverChange(TechnologyCommands.addTechnology, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      if (!(yield* findProject(db, organizationId, input.projectId))) {
+      if (!(yield* BankRepo.findProject(db, organizationId, input.projectId))) {
         return yield* refuse('not-found', 'The project of this technology is not in your bank.');
       }
-      const technology = technologyOf(input.name);
+      const technology = Technologies.technologyOf(input.name);
       if (!technology || technology.key !== input.key) {
         return yield* refuse('invalid-value', 'Type the name of a technology, such as Next.js.');
       }
-      const id = technologyIdOf(input.projectId, technology.key);
+      const id = Bank.technologyIdOf(input.projectId, technology.key);
       const at = new Date(yield* Clock.currentTimeMillis);
-      const current = yield* findTechnology(db, organizationId, id);
+      const current = yield* TechnologyRepo.findTechnology(db, organizationId, id);
       const row = current
         ? { ...current, status: 'confirmed' as const, source: 'owner' as const, updatedAt: at }
         : {
@@ -41,6 +41,6 @@ export const addTechnologyServer = serverChange(addTechnology, {
             createdAt: at,
             updatedAt: at,
           };
-      return [technologyChange(yield* saveTechnology(db, row))];
+      return [TechnologyRepo.technologyChange(yield* TechnologyRepo.saveTechnology(db, row))];
     }),
 });

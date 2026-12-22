@@ -1,11 +1,11 @@
-import { workersAiSettings } from '@repo/model/config/model';
+import * as Model from '@repo/model/config/model';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
-import { workersAiModel } from '@repo/model/service/model';
+import * as ModelService from '@repo/model/service/model';
 import type { ModelAnswer, ModelChatRequest, ModelRequest } from '@repo/model/service/model';
 import { ModelProvider } from '@repo/model/service/provider';
 import type { Charge } from '@repo/model/service/provider';
-import { workersAiCostOf, workersAiHold } from '@repo/model/service/spend';
+import * as Spend from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
 import { Effect, Layer, Option, Schema, Stream } from 'effect';
@@ -125,7 +125,7 @@ const usageOf = (usage: Usage | null | undefined) => {
 const costOf = (usage: Usage | undefined) =>
   usage === undefined
     ? undefined
-    : workersAiCostOf({
+    : Spend.workersAiCostOf({
         neurons: usage.neurons,
         prompt: usage.prompt_tokens,
         completion: usage.completion_tokens,
@@ -168,14 +168,14 @@ const ended = ({ stop, usage }: End, maxTokens: number) => {
     return Effect.succeed(counts);
   });
   return Effect.logInfo('A model call ended', {
-    model: workersAiModel,
+    model: ModelService.workersAiModel,
     stopReason: stop ?? 'none',
     ...counts,
   }).pipe(Effect.andThen(check));
 };
 
 const logFailure = ({ problem, detail }: ModelFailed) =>
-  Effect.logWarning('A model call failed', { model: workersAiModel, problem, detail });
+  Effect.logWarning('A model call failed', { model: ModelService.workersAiModel, problem, detail });
 
 /** JSON text, parsed. The error of JSON.parse can quote the text, so it is not kept. */
 const parse = (text: string, detail: string) =>
@@ -227,7 +227,7 @@ export function askWith<A>(
   };
   return Effect.gen(function* () {
     const raw = yield* Effect.tryPromise({
-      try: (signal) => ai.run(workersAiModel, inputs, optionsOf(gateway, signal)),
+      try: (signal) => ai.run(ModelService.workersAiModel, inputs, optionsOf(gateway, signal)),
       catch: failureOf,
     });
     const usage = usageIn(raw);
@@ -297,7 +297,7 @@ export function chatWith(
     let total: Usage | undefined;
     let text = false;
     const opened = Effect.tryPromise({
-      try: () => ai.run(workersAiModel, inputs, optionsOf(gateway, controller.signal)),
+      try: () => ai.run(ModelService.workersAiModel, inputs, optionsOf(gateway, controller.signal)),
       catch: failureOf,
     }).pipe(
       Effect.filterOrFail(isStream, () =>
@@ -349,7 +349,7 @@ export function chatWith(
         Effect.suspend(() => {
           controller.abort();
           return Effect.logDebug('A model talk closed', {
-            model: workersAiModel,
+            model: ModelService.workersAiModel,
             ...usageOf(total ?? summed),
           });
         }),
@@ -366,13 +366,13 @@ function workersAiProviderWith(ai: WorkersAi | null, gateway?: string) {
     ai === null
       ? {
           connected: false,
-          hold: workersAiHold,
+          hold: Spend.workersAiHold,
           ask: () => Effect.fail(notConnected),
           chat: () => Stream.fail(notConnected),
         }
       : {
           connected: true,
-          hold: workersAiHold,
+          hold: Spend.workersAiHold,
           ask: (request, charge) => askWith(ai, gateway, request, charge),
           chat: (request, charge) => chatWith(ai, gateway, request, charge),
         },
@@ -387,7 +387,7 @@ function workersAiProviderWith(ai: WorkersAi | null, gateway?: string) {
 export const WorkersAiLive = Layer.unwrap(
   Effect.gen(function* () {
     const ai = yield* AiBinding;
-    const id = Option.getOrUndefined((yield* workersAiSettings).gatewayId)?.trim();
+    const id = Option.getOrUndefined((yield* Model.workersAiSettings).gatewayId)?.trim();
     return workersAiProviderWith(ai, id === '' ? undefined : id);
   }),
 );

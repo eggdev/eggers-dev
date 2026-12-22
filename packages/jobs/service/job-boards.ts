@@ -1,6 +1,6 @@
 import type { Board } from '@repo/jobs/contract/boards';
-import { boardApiUrl, postingApiUrl } from '@repo/jobs/service/board-urls';
-import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
+import * as BoardUrls from '@repo/jobs/service/board-urls';
+import * as Postings from '@repo/jobs/service/postings';
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer } from 'effect';
@@ -49,7 +49,7 @@ function problemOfStatus(status: number): BoardUnread['problem'] {
  */
 export function readJson(
   url: string,
-  headers: Record<string, string> = {},
+  headers: globalThis.Record<string, string> = {},
   within: Duration.Input = answerWithin,
 ) {
   return Effect.gen(function* () {
@@ -94,9 +94,9 @@ export function readJson(
 /** The job boards through the public API of each provider. */
 export const JobBoardsLive = Layer.succeed(JobBoards)({
   readBoard: (board, keep) =>
-    readJson(boardApiUrl(board)).pipe(
+    readJson(BoardUrls.boardApiUrl(board)).pipe(
       Effect.flatMap((json) => {
-        const postings = postingsOf(board, json, keep);
+        const postings = Postings.postingsOf(board, json, keep);
         return postings
           ? Effect.succeed(postings)
           : Effect.fail(
@@ -105,9 +105,9 @@ export const JobBoardsLive = Layer.succeed(JobBoards)({
       }),
     ),
   readPosting: (board) =>
-    readJson(postingApiUrl(board)).pipe(
+    readJson(BoardUrls.postingApiUrl(board)).pipe(
       Effect.flatMap((json) => {
-        const posting = onePostingOf(board, json);
+        const posting = Postings.onePostingOf(board, json);
         return posting
           ? Effect.succeed(posting)
           : Effect.fail(

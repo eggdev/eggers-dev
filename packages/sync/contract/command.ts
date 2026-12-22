@@ -1,4 +1,4 @@
-import { matches } from '@repo/sync/contract/fields';
+import * as Fields2 from '@repo/sync/contract/fields';
 import type { Fields, TypeOf } from '@repo/sync/contract/fields';
 import type { Model, RecordRow } from '@repo/sync/contract/record';
 
@@ -123,7 +123,7 @@ export function localChange<const Name extends string, const F extends Fields>(
   return {
     name: declared.name,
     replay(draft, input) {
-      if (!matches(declared.input, input)) {
+      if (!Fields2.matches(declared.input, input)) {
         throw new Error(
           `The input of ${declared.name} does not fit its fields. The object pool checks each input before it replays it, so this is a bug in the pool.`,
         );

@@ -3,40 +3,46 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 9, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 test('multi-fact synthesis with inflected verbs sends both facts to the verifier and keeps both citations', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     {
       json: {
@@ -116,8 +122,8 @@ test('multi-fact synthesis with inflected verbs sends both facts to the verifier
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j1');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j1');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   // Verifier request (#2) must include BOTH facts before narrowing runs.
@@ -142,7 +148,7 @@ test('multi-fact synthesis with inflected verbs sends both facts to the verifier
 });
 
 test('summary prompt marks side-project bullets so the writer keeps them separate from employer headers', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     {
       json: {
@@ -226,7 +232,7 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j2' });
       yield* runJobs;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   const summaryQuestion = String(model.requests[2]?.question ?? '');
@@ -240,7 +246,7 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
 });
 
 test('narrowing preserves shared numeric claims, verifies exact kept citations, blocks short-stem leaks, and splits 2-sentence single summaries', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     {
       json: {
@@ -350,8 +356,8 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j3' });
       yield* runJobs;
-      return yield* findResume(yield* Database, org, 'j3');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Resumes.findResume(yield* Database2.Database, org, 'j3');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
 
   // Verifier request (#2) only receives F4 for line 2 (exact narrowed citations), never unkept F5.

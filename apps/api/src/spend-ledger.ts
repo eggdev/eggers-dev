@@ -1,4 +1,4 @@
-import { ledgerOf } from '@repo/model/service/spend';
+import * as Spend from '@repo/model/service/spend';
 import type { SpendLedger } from '@repo/model/service/spend';
 import { LedgerFailed } from '@repo/model/types/ledger-failed';
 import { Effect } from 'effect';
@@ -33,7 +33,7 @@ const spendKey = (month: string) => `model/spend/${month}`;
  * packages, so it keeps one record a month here.
  */
 export function storageSpend(storage: LedgerStorage): SpendLedger {
-  return ledgerOf(
+  return Spend.ledgerOf(
     (month) =>
       Effect.tryPromise({
         try: () => storage.get<unknown>(spendKey(month)),

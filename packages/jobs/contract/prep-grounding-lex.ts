@@ -1,5 +1,5 @@
-import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
-import { extractMetricRel, signOf, stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Pure lexical stemming, inflation detection, short/year qualifier parsing,
@@ -7,7 +7,7 @@ import { extractMetricRel, signOf, stripListBullets } from '@repo/jobs/contract/
  */
 
 const wordSet = (words: string) => new Set(words.split(' '));
-const kvMap = (raw: string): Readonly<Record<string, string>> =>
+const kvMap = (raw: string): Readonly<globalThis.Record<string, string>> =>
   Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
 export const functionWords = wordSet(
   'about across actually after all also and are as basically because been before being between both but can could compared contrast did during each for frankly from had has have honestly how into its okay onto opposed our relative since some such sure than that the their them then there they through use used using versus very via was were well what when where whereas which while will with would yes you your',
@@ -31,7 +31,7 @@ export const namesUnconfirmed = (
   confirmed: ReadonlySet<string>,
   missing: ReadonlyArray<string>,
 ): boolean =>
-  [...findTechnologies([text]), ...checkedNames(missing, [text])].some(
+  [...Technologies.findTechnologies([text]), ...Technologies.checkedNames(missing, [text])].some(
     (m) => !confirmed.has(m.key),
   );
 
@@ -67,7 +67,7 @@ const relPeriodStemRe =
   /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:(?:fiscal|calendar)-)?(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
 
 function extractRelativePeriods(text: string) {
-  const periodStems: Array<string> = [];
+  const periodStems: string[] = [];
   const stripped = text.replace(relPeriodRe, (_, m: string, k: string | undefined, u: string) => {
     const mod = relPeriodModAliases[m.toLowerCase()] ?? m.toLowerCase();
     const unit = relPeriodUnitAliases[u.toLowerCase()] ?? u.toLowerCase();
@@ -97,7 +97,7 @@ export const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boole
 /** Normalized topic stems of `text`, preserving digits and short country/period qualifiers (`US`, `UK`). */
 export const topicStemsOf = (text: string): ReadonlyArray<string> => {
   const { stripped, periodStems } = extractRelativePeriods(text);
-  const stems: Array<string> = [...periodStems];
+  const stems: string[] = [...periodStems];
   for (const [raw] of stripped.matchAll(/[\p{L}\p{N}]+/gu)) {
     const low = raw.toLowerCase();
     if (/\d/u.test(raw) || isShortQualifierToken(raw, low)) {
@@ -134,11 +134,11 @@ const clauseBoundaryWords = new Set([...scopePrepWords, ...hardBoundaryWords]);
 
 /** Every numeric token in `text`, stripped of thousands separators and preserving unary minus. */
 export const numbersIn = (text: string): ReadonlyArray<string> => {
-  const clean = stripListBullets(text);
+  const clean = PrepGroundingRel.stripListBullets(text);
   const ms = [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)];
   return ms.map(
     (m, i) =>
-      `${signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
+      `${PrepGroundingRel.signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
   );
 };
 
@@ -173,12 +173,7 @@ const isSubjStem = (t: string) =>
 export const clauseSubjectStemsOf = (text: string): ReadonlySet<string> =>
   new Set(topicStemsOf(text).filter(isSubjStem));
 
-function collectTailUnits(
-  tail: string,
-  digits: string,
-  aliasPairs: Array<string>,
-  nounPairs: Array<string>,
-) {
+function collectTailUnits(tail: string, digits: string, aliasPairs: string[], nounPairs: string[]) {
   const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
   for (const wordMatch of clause.matchAll(/[\p{L}]{2,}/gu)) {
     const lower = wordMatch[0].toLowerCase();
@@ -290,8 +285,12 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
       /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
     ),
   ];
-  const meta: Array<MatchMeta> = matches.map((match, idx) => {
-    const [sign, head] = signOf(clauseText, match.index, matches[idx - 1]?.index ?? 0);
+  const meta: MatchMeta[] = matches.map((match, idx) => {
+    const [sign, head] = PrepGroundingRel.signOf(
+      clauseText,
+      match.index,
+      matches[idx - 1]?.index ?? 0,
+    );
     return {
       match,
       sign,
@@ -304,8 +303,8 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     const attached = (cur.match[2] ?? '').toLowerCase();
     const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
     const { subjectStems, tailStems } = buildMatchStems(clauseText, meta, idx);
-    const aliasPairs: Array<string> = [];
-    const nounPairs: Array<string> = [];
+    const aliasPairs: string[] = [];
+    const nounPairs: string[] = [];
     if (attachedUnit) {
       aliasPairs.push(`${digits}|${attachedUnit}`);
     } else if (attached !== '' && !cur.qualifier) {
@@ -328,7 +327,7 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     return {
       digits,
       plus: cur.sign === '+',
-      rel: extractMetricRel(cur.head),
+      rel: PrepGroundingRel.extractMetricRel(cur.head),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,

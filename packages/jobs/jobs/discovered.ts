@@ -1,29 +1,30 @@
 import type { Board } from '@repo/jobs/contract/boards';
-import { postingKeyOf } from '@repo/jobs/contract/boards';
-import { jobIndexOf } from '@repo/jobs/contract/dedupe';
-import { jobRecord } from '@repo/jobs/contract/jobs';
-import { suits } from '@repo/jobs/contract/preferences';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Dedupe from '@repo/jobs/contract/dedupe';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Preferences from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { SourceId } from '@repo/jobs/contract/sources';
-import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
-import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { defaultScreenBudgetMs } from '@repo/jobs/jobs/screen-budget';
+import * as CommitParts from '@repo/jobs/jobs/commit-parts';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as ScreenBudget from '@repo/jobs/jobs/screen-budget';
 import type { ScreenOptions } from '@repo/jobs/jobs/screen-budget';
-import { emptyScreening, screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
+import * as ScreenDiscovered from '@repo/jobs/jobs/screen-discovered';
 import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
-import { dismissedAmong } from '@repo/jobs/repo/dismissed';
-import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
-import { jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import type { JobRow, SourceRow } from '@repo/jobs/repo/schema';
-import { findSource, jobKeysOf, saveSource, sourceChange } from '@repo/jobs/repo/sources';
-import { saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
+import * as Dismissed from '@repo/jobs/repo/dismissed';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow, SourceRow } from '@repo/jobs/repo/rows-jobs';
+import * as Sources from '@repo/jobs/repo/sources';
+import * as TriageDigest from '@repo/jobs/repo/triage-digest';
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { Outbox } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Jobs3 from '@repo/sync/service/jobs';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
 
@@ -63,7 +64,7 @@ export function foundOfPosting(
 ): Found {
   return {
     source,
-    postingKey: postingKeyOf(board, posting.postingId),
+    postingKey: Boards.postingKeyOf(board, posting.postingId),
     company,
     title: posting.title,
     place: posting.place,
@@ -81,12 +82,12 @@ export function foundOfPosting(
 
 /** Which postings of a board suit the preferences, by their title, place and remote mark. */
 export function suitsFor(company: string, preferences: PreferenceLists): KeepPosting {
-  return (head) => suits({ ...head, company }, preferences);
+  return (head) => Preferences.suits({ ...head, company }, preferences);
 }
 
-function jobOf(organizationId: string, found: Found, at: Date): JobRow {
+function jobOf(organizationId: string, found: Found, at: Date, quickFit?: FitRow): JobRow {
   return {
-    ...unappliedJob,
+    ...JobsModule.unappliedJob,
     id: `${found.source}:${found.postingKey}`,
     organizationId,
     company: found.company,
@@ -110,7 +111,7 @@ function jobOf(organizationId: string, found: Found, at: Date): JobRow {
     department: found.department,
     pay: found.pay,
     promptAlerts: [
-      ...reconcilePromptAlerts(
+      ...PromptGuard.reconcilePromptAlerts(
         [],
         {
           title: found.title,
@@ -120,6 +121,8 @@ function jobOf(organizationId: string, found: Found, at: Date): JobRow {
           posting: found.posting,
         },
         found.stealthAlerts,
+        false,
+        quickFit,
       ),
     ],
   };
@@ -127,7 +130,7 @@ function jobOf(organizationId: string, found: Found, at: Date): JobRow {
 
 /** Counts newly saved jobs among a list of sync changes (ignoring paired quick fits). */
 export function countAddedJobs(changes: ReadonlyArray<Change>): number {
-  return changes.filter((change) => change.model === jobRecord.name).length;
+  return changes.filter((change) => change.model === Jobs.jobRecord.name).length;
 }
 
 /**
@@ -142,16 +145,16 @@ export function screenFound(
 ) {
   return Effect.gen(function* () {
     if (found.length === 0) {
-      return emptyScreening;
+      return ScreenDiscovered.emptyScreening;
     }
-    const db = yield* Database;
-    const index = jobIndexOf(yield* jobKeysOf(db, organizationId));
-    const dismissed = yield* dismissedAmong(
+    const db = yield* DatabaseModule.Database;
+    const index = Dedupe.jobIndexOf(yield* Sources.jobKeysOf(db, organizationId));
+    const dismissed = yield* Dismissed.dismissedAmong(
       db,
       organizationId,
       found.map((item) => item.postingKey),
     );
-    const candidates: Array<TriageCandidate> = [];
+    const candidates: TriageCandidate[] = [];
     const seenKeys = new Set<string>();
     for (const item of found) {
       if (seenKeys.has(item.postingKey) || dismissed.has(item.postingKey) || index.holds(item)) {
@@ -173,7 +176,7 @@ export function screenFound(
         ...(item.stealthAlerts?.length ? { stealthAlerts: item.stealthAlerts } : {}),
       });
     }
-    return yield* screenDiscovered(organizationId, candidates, at, options);
+    return yield* ScreenDiscovered.screenDiscovered(organizationId, candidates, at, options);
   });
 }
 
@@ -183,23 +186,23 @@ export function screenFound(
  * deleted, none rejected or deferred by rapid triage, and each once. It returns the changes.
  */
 export function addFound(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   found: ReadonlyArray<Found>,
   at: Date,
-  screening: ScreeningOutcome = emptyScreening,
+  screening: ScreeningOutcome = ScreenDiscovered.emptyScreening,
 ) {
   return Effect.gen(function* () {
     if (found.length === 0) {
       return [];
     }
-    const index = jobIndexOf(yield* jobKeysOf(db, organizationId));
-    const dismissed = yield* dismissedAmong(
+    const index = Dedupe.jobIndexOf(yield* Sources.jobKeysOf(db, organizationId));
+    const dismissed = yield* Dismissed.dismissedAmong(
       db,
       organizationId,
       found.map((item) => item.postingKey),
     );
-    const written: Array<Change> = [];
+    const written: Change[] = [];
     for (const item of found) {
       if (
         dismissed.has(item.postingKey) ||
@@ -210,11 +213,11 @@ export function addFound(
         continue;
       }
       index.add(item);
-      const job = yield* saveJob(db, jobOf(organizationId, item, at));
-      written.push(jobChange(job));
       const quickFit = screening.quickFits.get(item.postingKey);
-      if (quickFit && !(yield* findFit(db, organizationId, job.id))) {
-        written.push(fitChange(yield* saveFit(db, quickFit)));
+      const job = yield* JobsModule.saveJob(db, jobOf(organizationId, item, at, quickFit));
+      written.push(JobsModule.jobChange(job));
+      if (quickFit && !(yield* Fits.findFit(db, organizationId, job.id))) {
+        written.push(Fits.fitChange(yield* Fits.saveFit(db, quickFit)));
       }
     }
     return written;
@@ -234,7 +237,7 @@ export function commitFound(
 ) {
   return Effect.gen(function* () {
     const screening = yield* screenFound(organizationId, found, at, {
-      maxDurationMs: defaultScreenBudgetMs,
+      maxDurationMs: ScreenBudget.defaultScreenBudgetMs,
       onBudgetExceeded: 'keep',
     });
     const kept = found.filter(
@@ -242,19 +245,21 @@ export function commitFound(
         !screening.rejectedKeys.has(item.postingKey) &&
         !screening.deferredKeys.has(item.postingKey),
     );
-    const parts = partsOf(
+    const parts = CommitParts.partsOf(
       kept,
-      (item) => sizeOfJob(item) + sizeOfFit(screening.quickFits.get(item.postingKey)),
+      (item) =>
+        CommitParts.sizeOfJob(item) +
+        CommitParts.sizeOfFit(screening.quickFits.get(item.postingKey)),
     );
     let added = 0;
     for (const part of parts) {
-      const partKey = partKeyOf(
+      const partKey = CommitParts.partKeyOf(
         key,
         'add',
         part.map((item) => item.postingKey),
       );
       let partAdded = 0;
-      yield* commitAsSystem(organizationId, partKey, (tx) =>
+      yield* Publication.commitAsSystem(organizationId, partKey, (tx) =>
         Effect.gen(function* () {
           const changes = yield* addFound(tx, organizationId, part, at, screening);
           partAdded = countAddedJobs(changes);
@@ -264,8 +269,8 @@ export function commitFound(
       added += partAdded;
     }
     if (screening.screenedRows.length > 0) {
-      yield* commitAsSystem(organizationId, `${key}:screened`, (tx) =>
-        saveScreenedAndRefreshDigest(tx, organizationId, screening.screenedRows, at),
+      yield* Publication.commitAsSystem(organizationId, `${key}:screened`, (tx) =>
+        TriageDigest.saveScreenedAndRefreshDigest(tx, organizationId, screening.screenedRows, at),
       );
     }
     return added;
@@ -279,13 +284,18 @@ export function commitSource(
   key: string,
   change: (row: SourceRow, at: Date) => SourceRow,
 ) {
-  return commitAsSystem(organizationId, key, (tx) =>
+  return Publication.commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
       const at = yield* now;
-      const row = yield* findSource(tx, organizationId, id, at);
-      const digestChanges = yield* saveScreenedAndRefreshDigest(tx, organizationId, [], at);
+      const row = yield* Sources.findSource(tx, organizationId, id, at);
+      const digestChanges = yield* TriageDigest.saveScreenedAndRefreshDigest(
+        tx,
+        organizationId,
+        [],
+        at,
+      );
       return [
-        sourceChange(yield* saveSource(tx, { ...change(row, at), updatedAt: at })),
+        Sources.sourceChange(yield* Sources.saveSource(tx, { ...change(row, at), updatedAt: at })),
         ...digestChanges,
       ];
     }),
@@ -295,7 +305,12 @@ export function commitSource(
 /** The state of a source, outside a commit, for the decision whether to read at all. */
 export function sourceOf(organizationId: string, id: SourceId) {
   return Effect.gen(function* () {
-    return yield* findSource(yield* Database, organizationId, id, yield* now);
+    return yield* Sources.findSource(
+      yield* DatabaseModule.Database,
+      organizationId,
+      id,
+      yield* now,
+    );
   });
 }
 
@@ -306,10 +321,10 @@ export function sourceOf(organizationId: string, id: SourceId) {
  */
 export function rateFound(organizationId: string, since: Date, run: string) {
   return Effect.gen(function* () {
-    const outbox = yield* Outbox;
+    const outbox = yield* Jobs3.Outbox;
     yield* outbox.enqueue(
-      yield* Database,
-      rateNewJobs,
+      yield* DatabaseModule.Database,
+      RateJob.rateNewJobs,
       { since: since.toISOString() },
       { id: `jobs/rate-new:${organizationId}:${run}`, organizationId },
     );

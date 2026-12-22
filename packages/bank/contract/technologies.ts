@@ -1,6 +1,6 @@
-import { catalog, matchAliasesOf } from '@repo/bank/contract/catalog';
+import * as Catalog from '@repo/bank/contract/catalog';
 import type { CatalogEntry, TechnologyKind } from '@repo/bank/contract/catalog';
-import { bankLimits } from '@repo/bank/contract/limits';
+import * as Limits from '@repo/bank/contract/limits';
 
 /**
  * The technologies of a project: the key of a name, the catalog entry of a
@@ -34,12 +34,12 @@ export function technologyKeyOf(name: string): string {
     .replaceAll('#', 'sharp')
     .replace(/^\./u, 'dot')
     .replaceAll(/[^\p{L}\p{N}]/gu, '')
-    .slice(0, bankLimits.technology);
+    .slice(0, Limits.bankLimits.technology);
 }
 
 const terms = (entry: CatalogEntry) => [
   ...(entry.nameMatch === 'none' ? [] : [entry.name]),
-  ...matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, '')),
+  ...Catalog.matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, '')),
 ];
 
 let index: Map<string, CatalogEntry> | undefined;
@@ -48,7 +48,7 @@ let index: Map<string, CatalogEntry> | undefined;
 function catalogIndex(): Map<string, CatalogEntry> {
   if (!index) {
     index = new Map();
-    for (const entry of catalog) {
+    for (const entry of Catalog.catalog) {
       for (const term of [entry.key, entry.name, ...terms(entry)]) {
         const key = technologyKeyOf(term);
         if (key !== '' && !index.has(key)) {
@@ -91,14 +91,14 @@ export function technologyOf(
   if (entry) {
     return { key: entry.key, name: entry.name, kind: entry.kind };
   }
-  const name = typed.trim().replaceAll(/\s+/gu, ' ').slice(0, bankLimits.technology).trim();
+  const name = typed.trim().replaceAll(/\s+/gu, ' ').slice(0, Limits.bankLimits.technology).trim();
   const key = technologyKeyOf(name);
   return key === '' ? undefined : { key, name, kind: null };
 }
 
 /** The kind of a technology by its key, or null when the catalog lacks it. */
 export function kindOf(key: string): TechnologyKind | null {
-  return catalog.find((entry) => entry.key === key)?.kind ?? null;
+  return Catalog.catalog.find((entry) => entry.key === key)?.kind ?? null;
 }
 
 /**
@@ -117,7 +117,9 @@ export function catalogMatches(
   }
   const rank = (entry: CatalogEntry) => {
     const name = entry.name.toLowerCase();
-    const aliases = matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, '').toLowerCase());
+    const aliases = Catalog.matchAliasesOf(entry).map((alias) =>
+      alias.replace(/^=/u, '').toLowerCase(),
+    );
     if (name.startsWith(query)) {
       return 0;
     }
@@ -126,7 +128,7 @@ export function catalogMatches(
     }
     return name.includes(query) || aliases.some((alias) => alias.includes(query)) ? 2 : 3;
   };
-  return catalog
+  return Catalog.catalog
     .filter((entry) => !taken.has(entry.key))
     .map((entry) => ({ entry, rank: rank(entry) }))
     .filter((item) => item.rank < 3)
@@ -155,9 +157,9 @@ let matchers: ReadonlyArray<Matcher> | undefined;
 
 /** The patterns of each entry: an exact term keeps its case, and stands in its context if it has one. */
 function catalogMatchers(): ReadonlyArray<Matcher> {
-  matchers ??= catalog.map((entry) => {
+  matchers ??= Catalog.catalog.map((entry) => {
     const name = entry.nameMatch === 'none' ? [] : [(entry.nameMatch ? '=' : '') + entry.name];
-    const patterns = [...name, ...matchAliasesOf(entry)].map((alias) => {
+    const patterns = [...name, ...Catalog.matchAliasesOf(entry)].map((alias) => {
       const exact = alias.startsWith('=');
       return exact && entry.context ? entry.context : termPattern(alias.replace(/^=/u, ''), exact);
     });
@@ -184,7 +186,7 @@ export function passageAround(text: string, start: number, end: number): string 
       break;
     }
   }
-  const room = bankLimits.evidence - 2;
+  const room = Limits.bankLimits.evidence - 2;
   if (to - from > room) {
     const middle = Math.round((start + end) / 2);
     from = Math.max(from, Math.min(middle - Math.floor(room / 2), to - room));
@@ -206,7 +208,7 @@ type Hit = {
 
 /** Each place where any of the patterns matches in the texts. */
 function hitsOf(key: string, texts: ReadonlyArray<string>, patterns: ReadonlyArray<RegExp>) {
-  const hits: Array<Hit & { readonly found: string }> = [];
+  const hits: (Hit & { readonly found: string })[] = [];
   for (const [text, value] of texts.entries()) {
     for (const pattern of patterns) {
       for (const found of value.matchAll(pattern)) {
@@ -273,7 +275,7 @@ function firstPassage(key: string, texts: ReadonlyArray<string>, patterns: Reado
  * runs from one part into the next.
  */
 export function findTechnologies(texts: ReadonlyArray<string>): ReadonlyArray<TechnologyMatch> {
-  const found: Array<TechnologyMatch & { readonly at: number }> = [];
+  const found: (TechnologyMatch & { readonly at: number })[] = [];
   for (const { entry, patterns } of catalogMatchers()) {
     const first = firstPassage(entry.key, texts, patterns);
     if (first) {
@@ -305,13 +307,13 @@ export function checkedNames(
   const kept = new Map<string, TechnologyMatch>();
   for (const said of names) {
     const name = said.trim();
-    if (name.length < 2 || name.length > bankLimits.technology) {
+    if (name.length < 2 || name.length > Limits.bankLimits.technology) {
       continue;
     }
     const entry = catalogEntryOf(name);
     if (entry) {
       const named = entry.nameMatch === 'none' ? [] : [(entry.nameMatch ? '=' : '') + entry.name];
-      const patterns = [...named, ...matchAliasesOf(entry)].map((alias) =>
+      const patterns = [...named, ...Catalog.matchAliasesOf(entry)].map((alias) =>
         termPattern(alias.replace(/^=/u, ''), alias.startsWith('=')),
       );
       const first = firstPassage(entry.key, texts, patterns);

@@ -1,8 +1,8 @@
-import { contactKinds, howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
-import { careerPriorities, companyStages } from '@repo/jobs/contract/career-direction';
-import { payCurrencies } from '@repo/jobs/contract/hard-stops';
-import { recommendations } from '@repo/jobs/contract/jobs';
-import { sourceIds } from '@repo/jobs/contract/sources';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as CareerDirection from '@repo/jobs/contract/career-direction';
+import * as HardStops from '@repo/jobs/contract/hard-stops';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Sources from '@repo/jobs/contract/sources';
 
 import type { ToolDefinition } from '@/mcp/protocol';
 
@@ -32,13 +32,22 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
         authorizedIn: stringListSchema,
         needsSponsorship: boolSchema,
         payFloor: intSchema,
-        payCurrency: { type: 'string', enum: [...payCurrencies] },
-        workplaces: { type: 'array', items: { type: 'string', enum: [...workplaces] } },
+        payCurrency: { type: 'string', enum: [...HardStops.payCurrencies] },
+        workplaces: {
+          type: 'array',
+          items: { type: 'string', enum: [...Applications.workplaces] },
+        },
         targetProblems: stringSchema,
         careerDirection: stringSchema,
         workPace: stringSchema,
-        targetStages: { type: 'array', items: { type: 'string', enum: [...companyStages] } },
-        priorities: { type: 'array', items: { type: 'string', enum: [...careerPriorities] } },
+        targetStages: {
+          type: 'array',
+          items: { type: 'string', enum: [...CareerDirection.companyStages] },
+        },
+        priorities: {
+          type: 'array',
+          items: { type: 'string', enum: [...CareerDirection.careerPriorities] },
+        },
       },
       additionalProperties: false,
     },
@@ -113,9 +122,9 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
     inputSchema: {
       type: 'object',
       properties: {
-        stage: { type: 'string', enum: [...stages] },
+        stage: { type: 'string', enum: [...Applications.stages] },
         company: stringSchema,
-        recommendation: { type: 'string', enum: [...recommendations] },
+        recommendation: { type: 'string', enum: [...Jobs.recommendations] },
         limit: { type: 'integer', minimum: 1, maximum: 200 },
       },
       additionalProperties: false,
@@ -159,8 +168,8 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
         title: stringSchema,
         place: stringSchema,
         posting: stringSchema,
-        stage: { type: 'string', enum: [...stages] },
-        appliedVia: { type: 'string', enum: ['', ...howApplied] },
+        stage: { type: 'string', enum: [...Applications.stages] },
+        appliedVia: { type: 'string', enum: ['', ...Applications.howApplied] },
         appliedAt: stringSchema,
         followUpAt: stringSchema,
         followUpInDays: intSchema,
@@ -181,7 +190,7 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
         id: stringSchema,
         jobId: stringSchema,
         name: stringSchema,
-        kind: { type: 'string', enum: [...contactKinds] },
+        kind: { type: 'string', enum: [...Applications.contactKinds] },
         email: stringSchema,
         profileUrl: stringSchema,
         notes: stringSchema,
@@ -259,7 +268,7 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', enum: [...sourceIds] },
+        id: { type: 'string', enum: [...Sources.sourceIds] },
         enabled: boolSchema,
       },
       required: ['id', 'enabled'],

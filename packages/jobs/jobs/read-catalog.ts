@@ -1,44 +1,27 @@
-import { boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { readCatalogJob, sourceLimits } from '@repo/jobs/contract/sources';
+import * as Sources from '@repo/jobs/contract/sources';
 import { catalogToggleParts } from '@repo/jobs/jobs/catalog-toggle';
-import {
-  commitSource,
-  foundOfPosting,
-  now,
-  rateFound,
-  screenFound,
-  sourceOf,
-  suitsFor,
-} from '@repo/jobs/jobs/discovered';
-import {
-  boardReadBudgetOf,
-  currentBudgetMs,
-  hasRunBudget,
-  withRunBudget,
-} from '@repo/jobs/jobs/screen-budget';
+import * as Discovered from '@repo/jobs/jobs/discovered';
+import * as ScreenBudget from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
-import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
-import {
-  leverWaitMillis,
-  nextBoardReadMillis,
-  pacedBoardReadIfBudget,
-} from '@repo/jobs/repo/board-summaries';
-import { companiesOf as watchedCompaniesOf } from '@repo/jobs/repo/jobs';
-import type { SourceRow } from '@repo/jobs/repo/schema';
-import { organizationsWithTitleWords } from '@repo/jobs/repo/sources';
-import { saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
-import { Catalog } from '@repo/jobs/service/catalog';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { SourceRow } from '@repo/jobs/repo/rows-jobs';
+import * as SourcesModule from '@repo/jobs/repo/sources';
+import * as TriageDigest from '@repo/jobs/repo/triage-digest';
+import * as CatalogModule from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
-import { bundledDirectoryBoards } from '@repo/jobs/service/directory-boards';
-import { JobBoards } from '@repo/jobs/service/job-boards';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
+import * as JobBoardsModule from '@repo/jobs/service/job-boards';
 import type { PostingHead } from '@repo/jobs/service/postings';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as JobsModule from '@repo/sync/service/jobs';
 import type { Job } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
-import { Cause, Clock, Effect } from 'effect';
+import { Cause, Clock, Effect, Result } from 'effect';
 
 /**
  * The read of the board catalog. Each 10 minutes one run reads the next 50
@@ -58,8 +41,8 @@ const day = 24 * 60 * 60 * 1000;
 const catalogBoardBudgetMs = 90_000;
 const catalogRunBudgetMs = 150_000;
 
-const nextCatalogTarget: Job<Record<string, never>, never> = {
-  name: readCatalogJob.name,
+const nextCatalogTarget: Job<globalThis.Record<string, never>, never> = {
+  name: Sources.readCatalogJob.name,
   encode: (payload) => payload,
   execute: () => Effect.void,
 };
@@ -74,7 +57,9 @@ type BoardReadResult = {
 };
 
 const directoryBoardUrls = new Set(
-  bundledDirectoryBoards.map((entry) => boardUrlOf(entry.board).toLowerCase()),
+  DirectoryBoards.bundledDirectoryBoards.map((entry) =>
+    Boards.boardUrlOf(entry.board).toLowerCase(),
+  ),
 );
 
 /** The cursor of a day's read that has read each board. */
@@ -84,7 +69,7 @@ export const doneCursor = '~done';
 function nextBatch(
   boards: ReadonlyArray<CatalogBoard>,
   cursor: string,
-  size: number = sourceLimits.catalogBoardsPerRun,
+  size: number = Sources.sourceLimits.catalogBoardsPerRun,
 ): ReadonlyArray<CatalogBoard> {
   return boards.filter((item) => item.key > cursor).slice(0, size);
 }
@@ -113,8 +98,9 @@ const skippedBoard = (key: string, deferred: boolean): BoardReadResult => ({
   deferred,
 });
 
-const leverGapMs = (db: DrizzleDatabase, batch: ReadonlyArray<CatalogBoard>, nowMs: number) =>
-  leverWaitMillis(db, nowMs) > 0 && batch.some((item) => item.board.provider === 'lever')
+const leverGapMs = (db: SqlDatabase, batch: ReadonlyArray<CatalogBoard>, nowMs: number) =>
+  BoardSummaries.leverWaitMillis(db, nowMs) > 0 &&
+  batch.some((item) => item.board.provider === 'lever')
     ? 1000
     : 0;
 
@@ -126,20 +112,20 @@ function readBoard(
   runBudget: RunBudget,
 ) {
   return Effect.gen(function* () {
-    const db = yield* Database;
-    const boards = yield* JobBoards;
+    const db = yield* DatabaseModule.Database;
+    const boards = yield* JobBoardsModule.JobBoards;
     const onBoard = new Set<string>();
-    const heads: Array<PostingHead> = [];
-    const suit = suitsFor(item.company, preferences);
-    const paced = yield* pacedBoardReadIfBudget(
+    const heads: PostingHead[] = [];
+    const suit = Discovered.suitsFor(item.company, preferences);
+    const paced = yield* BoardSummaries.pacedBoardReadIfBudget(
       db,
       item.board.provider,
-      boardReadBudgetOf(runBudget),
+      ScreenBudget.boardReadBudgetOf(runBudget),
       Effect.gen(function* () {
-        const readAt = new Date(yield* nextBoardReadMillis(db));
+        const readAt = new Date(yield* BoardSummaries.nextBoardReadMillis(db));
         const read = yield* boards
           .readBoard(item.board, (head) => {
-            onBoard.add(postingKeyOf(item.board, head.postingId));
+            onBoard.add(Boards.postingKeyOf(item.board, head.postingId));
             heads.push(head);
             return suit(head);
           })
@@ -151,19 +137,19 @@ function readBoard(
       return skippedBoard(item.key, true);
     }
     const { at, read } = paced.value;
-    if (read._tag === 'Failure') {
+    if (Result.isFailure(read)) {
       return skippedBoard(item.key, false);
     }
-    const url = boardUrlOf(item.board);
+    const url = Boards.boardUrlOf(item.board);
     const found = read.success.map((posting) =>
-      foundOfPosting('catalog', item.board, item.company, posting, url),
+      Discovered.foundOfPosting('catalog', item.board, item.company, posting, url),
     );
-    const screening = yield* screenFound(organizationId, found, at, {
+    const screening = yield* Discovered.screenFound(organizationId, found, at, {
       maxDurationMs: catalogBoardBudgetMs,
       budget: runBudget,
       onBudgetExceeded: 'defer',
     });
-    const prefix = postingKeyOf(item.board, '');
+    const prefix = Boards.postingKeyOf(item.board, '');
     const recordSummary = directoryBoardUrls.has(url.toLowerCase());
     const kept = found.filter(
       (entry) =>
@@ -181,9 +167,9 @@ function readBoard(
       at,
     });
     if (screening.screenedRows.length > 0 || recordSummary) {
-      yield* commitAsSystem(organizationId, `${key}:done`, (tx) =>
+      yield* Publication.commitAsSystem(organizationId, `${key}:done`, (tx) =>
         Effect.gen(function* () {
-          const digestChanges = yield* saveScreenedAndRefreshDigest(
+          const digestChanges = yield* TriageDigest.saveScreenedAndRefreshDigest(
             tx,
             organizationId,
             screening.screenedRows,
@@ -192,12 +178,12 @@ function readBoard(
           if (!recordSummary) {
             return digestChanges;
           }
-          const summary = yield* saveBoardSnapshot(tx, {
+          const summary = yield* BoardOpenings.saveBoardSnapshot(tx, {
             organizationId,
             board: item.board,
             boardUrl: url,
             companyName: item.company,
-            openings: dedupeActiveOpenings(heads, at.getTime()),
+            openings: BoardOpenings.dedupeActiveOpenings(heads, at.getTime()),
             at,
           });
           return [...digestChanges, ...summary];
@@ -231,8 +217,8 @@ function politely<E, R>(
   ).pipe(Effect.map(([a, b]) => [...a, ...b]));
 }
 
-function enqueueMoreCatalog(db: DrizzleDatabase, organizationId: string, run: string) {
-  return Outbox.pipe(
+function enqueueMoreCatalog(db: SqlDatabase, organizationId: string, run: string) {
+  return JobsModule.Outbox.pipe(
     Effect.flatMap((outbox) =>
       outbox.enqueue(
         db,
@@ -252,27 +238,30 @@ function readFor(
   runBudget: RunBudget,
 ) {
   return Effect.gen(function* () {
-    const db = yield* Database;
-    const source = yield* sourceOf(organizationId, 'catalog');
+    const db = yield* DatabaseModule.Database;
+    const source = yield* Discovered.sourceOf(organizationId, 'catalog');
     if (!source.enabled) {
       return;
     }
-    const at = yield* now;
+    const at = yield* Discovered.now;
     const fresh = startsDay(source, at);
     if (source.cursor === doneCursor && !fresh) {
       return;
     }
     const watched = new Set(
-      (yield* watchedCompaniesOf(db, organizationId)).map((company) =>
+      (yield* Jobs.companiesOf(db, organizationId)).map((company) =>
         company.boardUrl.toLowerCase(),
       ),
     );
-    const boards = (yield* Catalog).filter(
-      (item) => !watched.has(boardUrlOf(item.board).toLowerCase()),
+    const boards = (yield* CatalogModule.Catalog).filter(
+      (item) => !watched.has(Boards.boardUrlOf(item.board).toLowerCase()),
     );
     const cursor = fresh ? '' : source.cursor;
     const batch = nextBatch(boards, cursor);
-    if (batch.length > 0 && !hasRunBudget(yield* currentBudgetMs(runBudget), runBudget)) {
+    if (
+      batch.length > 0 &&
+      !ScreenBudget.hasRunBudget(yield* ScreenBudget.currentBudgetMs(runBudget), runBudget)
+    ) {
       yield* enqueueMoreCatalog(db, organizationId, run);
       return;
     }
@@ -296,28 +285,33 @@ function readFor(
     } else {
       nextCursor = lastCompleted?.key ?? cursor;
     }
-    const afterMs = yield* currentBudgetMs(runBudget);
+    const afterMs = yield* ScreenBudget.currentBudgetMs(runBudget);
     const afterWallMs = yield* Clock.currentTimeMillis;
     const shouldContinue =
       firstIncomplete !== -1 &&
       (results.some((result) => result.screened > 0 || result.added > 0 || result.deferred) ||
         firstIncomplete > 0 ||
-        !hasRunBudget(afterMs, runBudget, leverGapMs(db, batch, afterWallMs)));
-    yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({
-      ...row,
-      cursor: nextCursor,
-      cycleStartedAt: fresh ? at : row.cycleStartedAt,
-      progress: (fresh ? 0 : row.progress) + completedPrefix,
-      total: boards.length,
-      lastReadAt: at,
-      // A dead board is common in a catalog; only a run that read no attempted board is a problem.
-      problem: attemptedCount > 0 && readCount === 0 ? 'no-answer' : '',
-    }));
+        !ScreenBudget.hasRunBudget(afterMs, runBudget, leverGapMs(db, batch, afterWallMs)));
+    yield* Discovered.commitSource(
+      organizationId,
+      'catalog',
+      `jobs/catalog:${run}:state`,
+      (row) => ({
+        ...row,
+        cursor: nextCursor,
+        cycleStartedAt: fresh ? at : row.cycleStartedAt,
+        progress: (fresh ? 0 : row.progress) + completedPrefix,
+        total: boards.length,
+        lastReadAt: at,
+        // A dead board is common in a catalog; only a run that read no attempted board is a problem.
+        problem: attemptedCount > 0 && readCount === 0 ? 'no-answer' : '',
+      }),
+    );
     if (shouldContinue) {
       yield* enqueueMoreCatalog(db, organizationId, run);
     }
     if (added > 0) {
-      yield* rateFound(organizationId, at, `catalog:${run}`);
+      yield* Discovered.rateFound(organizationId, at, `catalog:${run}`);
     }
   });
 }
@@ -327,30 +321,34 @@ function readFor(
  * preferences hold a title word. A failure of one organization is logged,
  * and the next run goes on from the last commit.
  */
-export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
-  withRunBudget(catalogRunBudgetMs, (runBudget) =>
-    Effect.gen(function* () {
-      const allOrgs = yield* organizationsWithTitleWords(yield* Database);
-      const targets =
-        organizationId === null
-          ? allOrgs
-          : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
-      for (const preferences of targets) {
-        yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
-          Effect.catchCause((cause) =>
-            Cause.hasInterrupts(cause)
-              ? Effect.failCause(cause)
-              : Effect.logError('A read of the board catalog failed', cause),
-          ),
+export const readCatalog = JobsModule.defineJob(
+  Sources.readCatalogJob,
+  (_payload, { jobId, organizationId }) =>
+    ScreenBudget.withRunBudget(catalogRunBudgetMs, (runBudget) =>
+      Effect.gen(function* () {
+        const allOrgs = yield* SourcesModule.organizationsWithTitleWords(
+          yield* DatabaseModule.Database,
         );
-      }
-    }),
-  ),
+        const targets =
+          organizationId === null
+            ? allOrgs
+            : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
+        for (const preferences of targets) {
+          yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
+            Effect.catchCause((cause) =>
+              Cause.hasInterrupts(cause)
+                ? Effect.failCause(cause)
+                : Effect.logError('A read of the board catalog failed', cause),
+            ),
+          );
+        }
+      }),
+    ),
 );
 
 /** The read of the catalog, each 10 minutes: 144 runs of 50 boards a day. */
-export const readCatalogOften = defineSchedule('jobs/read-catalog', {
-  every: `${(24 * 60) / sourceLimits.catalogRunsPerDay} minutes`,
+export const readCatalogOften = JobsModule.defineSchedule('jobs/read-catalog', {
+  every: `${(24 * 60) / Sources.sourceLimits.catalogRunsPerDay} minutes`,
   job: readCatalog,
   payload: {},
 });

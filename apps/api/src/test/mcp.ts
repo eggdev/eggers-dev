@@ -6,8 +6,8 @@ import { Cause, ConfigProvider, Effect, Exit, Layer } from 'effect';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { JWK } from 'jose';
 
-import { ActorsAccess, ServiceTokensAccess } from '@/access';
-import { syncUrl, testServerWith } from '@/test/socket';
+import * as Access from '@/access';
+import * as Socket from '@/test/socket';
 
 /*
  * Stand-in Cloudflare Access team with RS256 keys for testing POST /studio/mcp.
@@ -22,8 +22,8 @@ export const importClientId = 'import-client.access';
 export const statsAudience = 'aud-agent-stats-test';
 export const statsClientId = 'stats-client.access';
 
-function toRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
+function toRecord(value: unknown): globalThis.Record<string, unknown> {
+  return value && typeof value === 'object' && !globalThis.Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
     : {};
 }
@@ -71,10 +71,10 @@ export async function startAccessTeam() {
       }),
     );
   const serviceTokens = (setUp = true) =>
-    ServiceTokensAccess.pipe(Layer.provide(config(setUp)), Layer.orDie);
+    Access.ServiceTokensAccess.pipe(Layer.provide(config(setUp)), Layer.orDie);
   const fullApi = (setUp: boolean) =>
-    testServerWith(
-      Layer.orDie(ActorsAccess.pipe(Layer.provide(config(setUp)))),
+    Socket.testServerWith(
+      Layer.orDie(Access.ActorsAccess.pipe(Layer.provide(config(setUp)))),
       undefined,
       undefined,
       serviceTokens(setUp),
@@ -102,16 +102,16 @@ export async function startAccessTeam() {
 
 export const assertion = (value: string) => ({ 'cf-access-jwt-assertion': value });
 
-export const baseUrl = syncUrl.pipe(
+export const baseUrl = Socket.syncUrl.pipe(
   Effect.map((url) => url.replace('ws', 'http').replace(/\/sync$/u, '')),
 );
 
 export type RpcResponse = {
   readonly status: number;
-  readonly body: Record<string, unknown> | null;
+  readonly body: globalThis.Record<string, unknown> | null;
 };
 
-export function mcpCaller(base: string, headers: Record<string, string>) {
+export function mcpCaller(base: string, headers: globalThis.Record<string, string>) {
   return (payload: unknown) =>
     Effect.promise(async (): Promise<RpcResponse> => {
       const response = await fetch(new URL('/studio/mcp', base), {
@@ -131,7 +131,7 @@ export function callTool(
   send: (payload: unknown) => Effect.Effect<RpcResponse>,
   id: number,
   name: string,
-  args: Record<string, unknown> = {},
+  args: globalThis.Record<string, unknown> = {},
 ) {
   return send({
     jsonrpc: '2.0',
@@ -140,11 +140,11 @@ export function callTool(
     params: { name, arguments: args },
   }).pipe(
     Effect.map((res) => {
-      const result = toRecord(res.body?.result);
+      const result = toRecord(res.body?.['result']);
       return {
         status: res.status,
-        isError: result.isError === true,
-        data: toRecord(result.structuredContent),
+        isError: result['isError'] === true,
+        data: toRecord(result['structuredContent']),
       };
     }),
   );

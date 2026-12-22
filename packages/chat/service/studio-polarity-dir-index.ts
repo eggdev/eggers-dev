@@ -6,19 +6,19 @@
 export type Dir = 'increase' | 'decrease';
 export type DirIndex = {
   hasAny: boolean;
-  readonly unique: Array<ReadonlySet<string>>;
+  readonly unique: ReadonlySet<string>[];
   readonly keys: Set<string>;
-  readonly byToken: Map<string, Array<number>>;
+  readonly byToken: Map<string, number[]>;
   readonly overlapCache: Map<string, number>;
   readonly freqCache: Map<string, number>;
 };
-export type UnmatchedMap = Map<Dir, Map<string, Array<ReadonlySet<string>>>>;
+export type UnmatchedMap = Map<Dir, Map<string, ReadonlySet<string>[]>>;
 const rareThreshold = 64;
 export const keyOf = (s: ReadonlySet<string>): string => [...s].toSorted().join('\0');
-export const projOf = (s: ReadonlySet<string>, inc: DirIndex, dec: DirIndex): Array<string> =>
+export const projOf = (s: ReadonlySet<string>, inc: DirIndex, dec: DirIndex): string[] =>
   [...s].filter((t) => inc.byToken.has(t) || dec.byToken.has(t)).toSorted();
 
-const pushList = <K, V>(map: Map<K, Array<V>>, key: K, val: V): void => {
+const pushList = <K, V>(map: Map<K, V[]>, key: K, val: V): void => {
   const list = map.get(key);
   if (list) {
     list.push(val);
@@ -92,8 +92,8 @@ function isCoveredByIndex(targets: ReadonlySet<string>, other: DirIndex): boolea
 function buildUnmatchedByRarest(
   own: DirIndex,
   other: DirIndex,
-): Map<string, Array<ReadonlySet<string>>> {
-  const out = new Map<string, Array<ReadonlySet<string>>>();
+): Map<string, ReadonlySet<string>[]> {
+  const out = new Map<string, ReadonlySet<string>[]>();
   for (const targets of own.unique) {
     if (isCoveredByIndex(targets, other)) {
       continue;
@@ -166,8 +166,8 @@ export function bestOverlapOf(proj: ReadonlyArray<string>, idx: DirIndex): numbe
     idx.overlapCache.set(key, present.length);
     return present.length;
   }
-  const rare: Array<string> = [];
-  const freq: Array<string> = [];
+  const rare: string[] = [];
+  const freq: string[] = [];
   for (const tok of present) {
     ((idx.byToken.get(tok)?.length ?? 0) <= rareThreshold ? rare : freq).push(tok);
   }
@@ -340,7 +340,7 @@ function scanNegBounds(text: string, maxIdx: number, onHit: (s: number, e: numbe
 export function chatNegatedCopulaBoundSpans(
   clause: string,
 ): ReadonlyArray<readonly [number, number]> {
-  const spans: Array<readonly [number, number]> = [];
+  const spans: (readonly [number, number])[] = [];
   scanNegBounds(clause, Number.POSITIVE_INFINITY, (s, e) => {
     spans.push([s, e]);
     return false;

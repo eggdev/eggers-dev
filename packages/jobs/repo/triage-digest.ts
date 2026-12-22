@@ -1,20 +1,14 @@
-import { isWebAddress } from '@repo/jobs/contract/boards';
-import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
-import {
-  triageDigestId,
-  triageDigestLimits,
-  triageDigestRecord,
-} from '@repo/jobs/contract/triage-digest';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as TriageDigestModule from '@repo/jobs/contract/triage-digest';
 import type { ClosestRejected, TriageDigest } from '@repo/jobs/contract/triage-digest';
-import { jobsTriageDigest } from '@repo/jobs/repo/career-schema';
-import type { TriageDigestRow } from '@repo/jobs/repo/career-schema';
-import { saveScreenedBatch } from '@repo/jobs/repo/screened';
-import { jobsScreened } from '@repo/jobs/repo/triage-schema';
-import type { ScreenedRow } from '@repo/jobs/repo/triage-schema';
-import { upsertChange } from '@repo/sync/contract/change';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { TriageDigestRow, ScreenedRow } from '@repo/jobs/repo/rows-boards';
+import * as Rows from '@repo/jobs/repo/rows-boards';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as Change from '@repo/sync/contract/change';
+import * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName, gte } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 function recordOf(row: TriageDigestRow): TriageDigest {
@@ -31,32 +25,26 @@ function recordOf(row: TriageDigestRow): TriageDigest {
 }
 
 const triageDigestChange = (row: TriageDigestRow) =>
-  upsertChange(triageDigestRecord, recordOf(row), { organizationId: row.organizationId });
+  Change.upsertChange(TriageDigestModule.triageDigestRecord, recordOf(row), {
+    organizationId: row.organizationId,
+  });
 
-export function findTriageDigest(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select()
-    .from(jobsTriageDigest)
-    .where(
-      and(
-        eq(jobsTriageDigest.organizationId, organizationId),
-        eq(jobsTriageDigest.id, triageDigestId),
-      ),
-    )
-    .pipe(Effect.map((rows) => rows[0]));
+export function findTriageDigest(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeTriageDigestRow,
+    `SELECT * FROM jobs_triage_digest WHERE organization_id = ? AND id = ?`,
+    [organizationId, TriageDigestModule.triageDigestId],
+  ).pipe(Effect.map((rows) => rows[0]));
 }
 
-function saveTriageDigest(db: DrizzleDatabase, row: TriageDigestRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
-  return db
-    .insert(jobsTriageDigest)
-    .values(row)
-    .onConflictDoUpdate({
-      target: [jobsTriageDigest.organizationId, jobsTriageDigest.id],
-      set: fields,
-    })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsTriageDigest))));
+function saveTriageDigest(db: SyncDb.SqlDatabase, row: TriageDigestRow) {
+  return Sql.upsert(
+    db,
+    'jobs_triage_digest',
+    Rows.decodeTriageDigestRow,
+    Rows.encodeTriageDigestRow(row),
+  ).pipe(Effect.flatMap(storedRow('jobs_triage_digest')));
 }
 
 function closestEntryOf(row: ScreenedRow): ClosestRejected | null {
@@ -66,15 +54,17 @@ function closestEntryOf(row: ScreenedRow): ClosestRejected | null {
     return null;
   }
   const hasInjection =
-    scanListingForInjections({ company, title, posting: '' }).allAlerts.length > 0;
+    PromptGuard.scanListingForInjections({ company, title, posting: '' }).allAlerts.length > 0;
   if (hasInjection) {
     return null;
   }
   return {
     postingKey: row.postingKey,
-    company: company.slice(0, triageDigestLimits.company),
-    title: title.slice(0, triageDigestLimits.title),
-    url: isWebAddress(row.url) ? row.url.trim().slice(0, triageDigestLimits.url) : '',
+    company: company.slice(0, TriageDigestModule.triageDigestLimits.company),
+    title: title.slice(0, TriageDigestModule.triageDigestLimits.title),
+    url: Boards.isWebAddress(row.url)
+      ? row.url.trim().slice(0, TriageDigestModule.triageDigestLimits.url)
+      : '',
     score: row.score,
     confidence: row.confidence,
     screenedAt: row.screenedAt.toISOString(),
@@ -107,7 +97,7 @@ function sameDigestContent(
  * and returns the synced `TriageDigest` change.
  */
 export function refreshTriageDigest(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   at: Date,
   skipUnchanged = false,
@@ -117,18 +107,18 @@ export function refreshTriageDigest(
     const effectiveAt =
       existing && existing.updatedAt.getTime() > at.getTime() ? existing.updatedAt : at;
     const cutoff = new Date(
-      effectiveAt.getTime() - triageDigestLimits.windowHours * 60 * 60 * 1000,
+      effectiveAt.getTime() - TriageDigestModule.triageDigestLimits.windowHours * 60 * 60 * 1000,
     );
-    const rows = yield* db
-      .select()
-      .from(jobsScreened)
-      .where(
-        and(eq(jobsScreened.organizationId, organizationId), gte(jobsScreened.screenedAt, cutoff)),
-      );
+    const rows = yield* Sql.rows(
+      db,
+      Rows.decodeScreenedRow,
+      'SELECT * FROM jobs_screened WHERE organization_id = ? AND screened_at >= ?',
+      [organizationId, SyncDb.toMs(cutoff)],
+    );
     let keptCount = 0;
     let rejectedCount = 0;
     let spamCount = 0;
-    const nearMisses: Array<ScreenedRow> = [];
+    const nearMisses: ScreenedRow[] = [];
     for (const row of rows) {
       if (row.decision === 'keep') {
         keptCount += 1;
@@ -151,9 +141,9 @@ export function refreshTriageDigest(
         const entry = closestEntryOf(row);
         return entry ? [entry] : [];
       })
-      .slice(0, triageDigestLimits.closest);
+      .slice(0, TriageDigestModule.triageDigestLimits.closest);
     const nextContent = {
-      windowHours: triageDigestLimits.windowHours,
+      windowHours: TriageDigestModule.triageDigestLimits.windowHours,
       screenedCount: rows.length,
       keptCount,
       rejectedCount,
@@ -164,7 +154,7 @@ export function refreshTriageDigest(
       return [];
     }
     const saved = yield* saveTriageDigest(db, {
-      id: triageDigestId,
+      id: TriageDigestModule.triageDigestId,
       organizationId,
       ...nextContent,
       updatedAt: effectiveAt,
@@ -178,14 +168,14 @@ export function refreshTriageDigest(
  * refreshes any non-empty existing digest so entries older than 24 hours expire cleanly.
  */
 export function saveScreenedAndRefreshDigest(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   rows: ReadonlyArray<ScreenedRow>,
   at: Date,
 ) {
   return Effect.gen(function* () {
     if (rows.length > 0) {
-      yield* saveScreenedBatch(db, rows);
+      yield* Screened.saveScreenedBatch(db, rows);
       return yield* refreshTriageDigest(db, organizationId, at);
     }
     const existing = yield* findTriageDigest(db, organizationId);

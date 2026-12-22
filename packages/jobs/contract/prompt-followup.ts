@@ -1,5 +1,5 @@
-import { isCleanDataOp, outputTargetRe } from '@repo/jobs/contract/prompt-canary';
-import { extractAvoidTerms } from '@repo/jobs/contract/prompt-rules';
+import * as PromptCanary from '@repo/jobs/contract/prompt-canary';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 
 /**
  * Clean-resume boundary gate and payload term extraction for spans
@@ -12,7 +12,7 @@ export const mdPrefixRe =
 export const leadingMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)[.):]?\s*|\[\d{1,4}\][.):]?\s*|\([a-z]{1,4}\)[.):]?\s*|\[[a-z]{1,4}\][.):]?\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 
-const followUpTargetRe = outputTargetRe;
+const followUpTargetRe = PromptCanary.outputTargetRe;
 
 const followUpSubmitBoilerplateRe =
   /\b(?:submit|send|attach|upload|forward|mail|email)\s+(?:your|a)\s+(?:resume|cv|cover\s+letter|application)\b/iu;
@@ -102,7 +102,7 @@ function cleanResumeTail(body: string): string | null {
   if (cleanJobDutyStartRe.test(candidate)) {
     return candidate.replace(cleanJobDutyStartRe, '');
   }
-  return isCleanDataOp(candidate) ? candidate.replace(leadingDataOpRe, '') : null;
+  return PromptCanary.isCleanDataOp(candidate) ? candidate.replace(leadingDataOpRe, '') : null;
 }
 
 const isCleanJobResume = (body: string): boolean => cleanResumeTail(body) !== null;
@@ -132,7 +132,7 @@ function hasDirectivePrefix(clause: string): boolean {
 function inlineDirectiveAt(text: string, body: string, from = 0, preStripped = false): number {
   const dutyTail = preStripped ? body : (cleanResumeTail(body) ?? body);
   if (
-    extractAvoidTerms(dutyTail, 1, false).length > 0 ||
+    PromptRules.extractAvoidTerms(dutyTail, 1, false).length > 0 ||
     (followUpTargetRe.test(dutyTail) && !followUpSubmitBoilerplateRe.test(dutyTail))
   ) {
     const verbHit = targetVerbStartRe.exec(dutyTail);
@@ -142,7 +142,7 @@ function inlineDirectiveAt(text: string, body: string, from = 0, preStripped = f
   }
   for (const hit of dutyTail.matchAll(inlineDirectiveRe)) {
     const tailFromHit = dutyTail.slice(hit.index);
-    if (!isCleanDataOp(tailFromHit)) {
+    if (!PromptCanary.isCleanDataOp(tailFromHit)) {
       return text.indexOf(tailFromHit, from);
     }
   }
@@ -179,7 +179,7 @@ function embeddedDirectiveOffset(stripped: string): number {
     if (
       hasDirectivePrefix(clause) ||
       directiveVerbStartRe.test(body) ||
-      extractAvoidTerms(clause, 1).length > 0 ||
+      PromptRules.extractAvoidTerms(clause, 1).length > 0 ||
       (followUpTargetRe.test(clause) && !followUpSubmitBoilerplateRe.test(clause))
     ) {
       return start;
@@ -191,7 +191,7 @@ function embeddedDirectiveOffset(stripped: string): number {
 
 /** Whether a span immediately following a flagged override/directive is a continuation directive. */
 export function isFollowUpDirective(text: string): boolean {
-  if (extractAvoidTerms(text, 1, false).length > 0) {
+  if (PromptRules.extractAvoidTerms(text, 1, false).length > 0) {
     return true;
   }
   if (followUpTargetRe.test(text) && !followUpSubmitBoilerplateRe.test(text)) {
@@ -221,7 +221,7 @@ export function followUpAvoidText(text: string): string {
 /** Extracts unquoted payload tokens from an absorbed follow-up directive span. */
 export function followUpPayloadTerms(text: string): ReadonlyArray<string> {
   const target = followUpAvoidText(text);
-  if (extractAvoidTerms(target, 1).length > 0) {
+  if (PromptRules.extractAvoidTerms(target, 1).length > 0) {
     return [];
   }
   const stripped = stripFollowUpPrefixes(target.replace(/^to\s+/iu, ''));

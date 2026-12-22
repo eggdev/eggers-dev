@@ -1,13 +1,8 @@
-import { domainOf, normal } from '@tools/company-list-parts';
+import * as CompanyListParts from '@tools/company-list-parts';
 import type { Subject } from '@tools/company-list-parts';
-import {
-  boardsOnPage,
-  careersLinksOf,
-  foundBoardOf,
-  looksLikeCareers,
-} from '@tools/company-site-parts';
+import * as CompanySiteParts from '@tools/company-site-parts';
 import type { FoundBoard, Page } from '@tools/company-site-parts';
-import { candidateKey } from '@tools/job-catalog-parts';
+import * as JobCatalogParts from '@tools/job-catalog-parts';
 
 /*
  * Reads a company's own site for the company list: its home page, and the
@@ -41,11 +36,9 @@ async function ownPage(url: string): Promise<Page | undefined> {
 }
 
 /** What a company's own site says: its careers page, and the boards its pages link to. */
-export async function siteOf(
-  subject: Subject,
-): Promise<{ careers: string; boards: Array<FoundBoard> }> {
+export async function siteOf(subject: Subject): Promise<{ careers: string; boards: FoundBoard[] }> {
   const { domain } = subject;
-  const boards: Array<FoundBoard> = [];
+  const boards: FoundBoard[] = [];
   if (domain === '') {
     return { careers: '', boards };
   }
@@ -53,19 +46,24 @@ export async function siteOf(
   if (!home) {
     return { careers: '', boards };
   }
-  const homeDomain = domainOf(home.url);
+  const homeDomain = CompanyListParts.domainOf(home.url);
   const fromUrl = (url: string) => {
-    const board = foundBoardOf(url);
+    const board = CompanySiteParts.foundBoardOf(url);
     if (board) {
       boards.push(board);
     }
   };
   fromUrl(home.url);
-  boards.push(...boardsOnPage(home.html, home.url));
-  const names = new Set([normal(subject.name), normal(subject.slug)]);
+  boards.push(...CompanySiteParts.boardsOnPage(home.html, home.url));
+  const names = new Set([
+    CompanyListParts.normal(subject.name),
+    CompanyListParts.normal(subject.slug),
+  ]);
   const links = new Set([
-    ...careersLinksOf(home.html, home.url, homeDomain, names),
-    ...(homeDomain === domain ? [] : careersLinksOf(home.html, home.url, domain, names)),
+    ...CompanySiteParts.careersLinksOf(home.html, home.url, homeDomain, names),
+    ...(homeDomain === domain
+      ? []
+      : CompanySiteParts.careersLinksOf(home.html, home.url, domain, names)),
   ]);
   const toVisit = [...links].slice(0, 2);
   if (toVisit.length === 0) {
@@ -80,7 +78,11 @@ export async function siteOf(
     }
     visited.add(url);
     const page = await ownPage(url);
-    if (!page || (visited.has(page.url) && page.url !== url) || !looksLikeCareers(page)) {
+    if (
+      !page ||
+      (visited.has(page.url) && page.url !== url) ||
+      !CompanySiteParts.looksLikeCareers(page)
+    ) {
       continue;
     }
     visited.add(page.url);
@@ -88,13 +90,15 @@ export async function siteOf(
       careers = page.url;
     }
     fromUrl(page.url);
-    const found = boardsOnPage(page.html, page.url);
+    const found = CompanySiteParts.boardsOnPage(page.html, page.url);
     boards.push(...found);
     // A careers page that names no board may lead to its open roles on another page.
     if (found.length === 0 && toVisit.length < 4) {
-      const deeper = careersLinksOf(page.html, page.url, domainOf(page.url)).find(
-        (link) => !visited.has(link) && link !== url,
-      );
+      const deeper = CompanySiteParts.careersLinksOf(
+        page.html,
+        page.url,
+        CompanyListParts.domainOf(page.url),
+      ).find((link) => !visited.has(link) && link !== url);
       if (deeper) {
         toVisit.push(deeper);
       }
@@ -102,7 +106,10 @@ export async function siteOf(
   }
   const seen = new Set<string>();
   const unique = boards.filter((board) => {
-    const key = board.kind === 'board' ? candidateKey(board.candidate) : board.url.toLowerCase();
+    const key =
+      board.kind === 'board'
+        ? JobCatalogParts.candidateKey(board.candidate)
+        : board.url.toLowerCase();
     if (seen.has(key)) {
       return false;
     }

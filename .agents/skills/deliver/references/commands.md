@@ -1,51 +1,15 @@
 # Commands
 
-Each step of delivery has one repeatable command. Use it instead of a raw `gh`
-or `git` sequence, so every session does the same thing. Run each one through
-`mise exec --`, so the pinned tools run. `bun run pr --help` prints the pull
-request commands.
+Use the repo's command for each step. Run through `mise exec --` to select pinned tools.
 
-## Start work
+- `mise exec -- bun run clutch --help` lists the project commands and their options.
+- `mise exec -- bun run pr --help` lists pull request commands. Follow the [pull request
+  workflow](./pull-requests.md) for destination decisions and [babysit](../../babysit-pr/SKILL.md)
+  for each review round.
+- `mise exec -- bun run pr land [--issue CL-123] [--dry-run]` lands a task branch on
+  the default branch under Sprig. See [land](./pull-requests.md#land).
+- `mise exec -- bun run validate` is the delivery gate. Use `--changed` for iteration.
+- See [releases](../../../../docs/contributing/setup/releases.md) for release recovery.
 
-| Command                                              | Use it when                                                                     | It replaces                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `gh issue list`                                      | You need the next open issue.                                                   | Guessing what is open.                         |
-| `gh issue create --title <title> --body-file <file>` | You file a new issue. The repository is public, so write facts and no secrets.  | A note that the next session never reads.      |
-| `git worktree add <path> -b <branch> origin/main`    | You start a task beside other work in this repository. See [worktrees](../../../../docs/contributing/setup/worktrees.md). | Sharing one checkout between two tasks.        |
-
-## Check
-
-| Command                      | Use it when                                                              | It replaces                                                |
-| ---------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `bun run validate`           | Before each push and before you say "done".                              | Running checks one by one.                                 |
-| `bun run validate --changed` | While you work, to check only what the change affects.                   | Waiting for the full `validate` after each edit.           |
-| `bun run visual pull <pr>`   | The `journeys` check failed on screenshots that you changed on purpose.  | Rendering baselines on your machine, which never match CI. |
-
-`validate` prints the output of each failed task inline, so read it there.
-
-## The pull request loop
-
-See [pull requests](./pull-requests.md) for the rules behind each one. The
-session that opened the PR takes it to green, and then merges it, itself.
-
-| Command                                              | Use it when                                                  | It replaces                                 |
-| ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
-| `bun run pr open --title <title> --body-file <file>` | You open a PR, or push to one. Add `--force` after a rebase. | `git push` and `gh pr create`.              |
-| `bun run pr status <number>`                         | Before each decision about the PR.                           | `gh pr checks` and reading the merge state. |
-| `bun run pr wait <number>`                           | After a push, to wait for the checks.                        | A `gh pr checks --watch` or `sleep` loop.   |
-| `bun run pr failures <number>`                       | A check failed.                                              | Digging in `gh run view --log`.             |
-| `bun run pr merge <number>`                          | The owner approved and the checks are green.                 | `gh pr merge` after checking by hand.       |
-
-## Deploy
-
-A merge to the default branch ships by deploying, not by a version. See
-[deploy](../../../../docs/contributing/setup/deploy.md).
-
-## Do not hand-roll
-
-- A loop of `gh pr checks` or `sleep`. Use `pr wait`.
-- Digging in `gh run view --log`. Use `pr failures`.
-- `gh pr merge`. Use `pr merge`, which waits for green checks first.
-
-The agent shell hook prints a hint when a session runs one of these `gh`
-commands. It never blocks the command.
+Use `pr wait`, `pr failures`, `pr merge` and `pr land` instead of rebuilding those workflows
+with host commands. The owner grades review verdicts. Do not react on the owner's behalf.

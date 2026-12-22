@@ -262,7 +262,7 @@ function resolveNodeSet(start: TailNode, cache: Map<TailNode, ReadonlySet<string
     cache.set(start, start.stems);
     return start.stems;
   }
-  const chain: Array<TailNode> = [];
+  const chain: TailNode[] = [];
   let cur: TailNode | undefined = start;
   while (cur && !cache.has(cur)) {
     chain.push(cur);

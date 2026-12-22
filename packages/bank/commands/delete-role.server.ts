@@ -1,15 +1,7 @@
-import { deleteRole } from '@repo/bank/contract/bank';
-import {
-  deleteFactsOf,
-  deleteProjects,
-  deleteRoles,
-  factRemoval,
-  projectIdsOf,
-  projectRemoval,
-  roleRemoval,
-} from '@repo/bank/repo/bank';
-import { deleteSuggestionsOf, suggestionRemoval } from '@repo/bank/repo/suggestions';
-import { deleteTechnologiesOf, technologyRemoval } from '@repo/bank/repo/technologies';
+import * as Bank from '@repo/bank/contract/bank';
+import * as BankRepo from '@repo/bank/repo/bank';
+import * as SuggestionRepo from '@repo/bank/repo/suggestions';
+import * as TechnologyRepo from '@repo/bank/repo/technologies';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Effect } from 'effect';
 
@@ -18,22 +10,26 @@ import { Effect } from 'effect';
  * one transaction. Each client gets a delete for each record. A role that
  * is gone already changes nothing.
  */
-export const deleteRoleServer = serverChange(deleteRole, {
+export const deleteRoleServer = serverChange(Bank.deleteRole, {
   run: (input, { db, actor }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      const projectIds = yield* projectIdsOf(db, organizationId, input.id);
-      const facts = yield* deleteFactsOf(db, organizationId, projectIds);
-      const technologies = yield* deleteTechnologiesOf(db, organizationId, projectIds);
-      const suggestions = yield* deleteSuggestionsOf(db, organizationId, projectIds);
-      const projects = yield* deleteProjects(db, organizationId, projectIds);
-      const roles = yield* deleteRoles(db, organizationId, [input.id]);
+      const projectIds = yield* BankRepo.projectIdsOf(db, organizationId, input.id);
+      const facts = yield* BankRepo.deleteFactsOf(db, organizationId, projectIds);
+      const technologies = yield* TechnologyRepo.deleteTechnologiesOf(
+        db,
+        organizationId,
+        projectIds,
+      );
+      const suggestions = yield* SuggestionRepo.deleteSuggestionsOf(db, organizationId, projectIds);
+      const projects = yield* BankRepo.deleteProjects(db, organizationId, projectIds);
+      const roles = yield* BankRepo.deleteRoles(db, organizationId, [input.id]);
       return [
-        ...facts.map(factRemoval),
-        ...technologies.map(technologyRemoval),
-        ...suggestions.map(suggestionRemoval),
-        ...projects.map(projectRemoval),
-        ...roles.map(roleRemoval),
+        ...facts.map(BankRepo.factRemoval),
+        ...technologies.map(TechnologyRepo.technologyRemoval),
+        ...suggestions.map(SuggestionRepo.suggestionRemoval),
+        ...projects.map(BankRepo.projectRemoval),
+        ...roles.map(BankRepo.roleRemoval),
       ];
     }),
 });

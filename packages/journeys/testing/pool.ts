@@ -1,100 +1,52 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { RecordRow } from '@repo/sync/contract/record';
-import type { SavedRecord } from '@repo/sync/types/local-database';
 import type { Transaction } from '@repo/sync/types/protocol';
+import { syncCacheKey } from '@repo/sync/types/records';
+import type { PoolState as SyncPoolState } from '@repo/sync/types/records';
 
 /**
- * Reads the object pool of a web page, as the app keeps it in IndexedDB. The
- * app writes the pool after each change, so a journey reads what the device
- * holds without a new code path in the app. The types are the sync package's
- * own types, imported as types only, so a change to the pool shows here at
- * compile time. See docs/contributing/end-to-end-testing.md#agent-and-pool.
+ * Reads the live sync store cache of a web page from `localStorage`, where
+ * Effect's `KeyValueStore` persists the confirmed snapshot and in-flight
+ * transactions. See docs/contributing/end-to-end-testing.md#agent-and-pool.
  */
 
-/** One record of the pool, as the server sent it. */
+/** One record of the sync store, as the server sent it. */
 export type PoolRow = RecordRow;
 
 /** A transaction that the page ran and that the server has not answered yet. */
 export type PoolPending = Transaction;
 
-/**
- * The rows of the pool: one for each confirmed record, and one for each
- * transaction without an answer. A deleted record has a row with no record.
- */
+/** The cached tables and in-flight transactions stored for the page. */
 export type PoolState = {
-  readonly records: ReadonlyArray<SavedRecord>;
+  readonly tables: SyncPoolState['tables'];
   readonly pending: ReadonlyArray<PoolPending>;
 };
 
-/**
- * What the page's IndexedDB holds in the stores `records` and `transactions`,
- * or `undefined` when no database has those stores yet. The journey does not
- * know the name that the app gave its database: it reads the one database
- * that has the stores. Each database it opens exists already, so no open
- * creates one or blocks the app's own upgrade. Two databases with the stores
- * are an error, because the journey cannot tell which one the app reads.
- */
-export function poolState(page: Page): Promise<PoolState | undefined> {
-  const state = page.evaluate(async () => {
-    const found: Array<IDBDatabase> = [];
-    for (const { name } of await indexedDB.databases()) {
-      if (name === undefined) {
-        continue;
-      }
-      const request = indexedDB.open(name);
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        request.addEventListener('success', () => resolve(request.result));
-        request.addEventListener('error', () => reject(request.error));
-      });
-      if (db.objectStoreNames.contains('records') && db.objectStoreNames.contains('transactions')) {
-        found.push(db);
-      } else {
-        db.close();
-      }
-    }
-    const [db, ...others] = found;
-    if (db === undefined) {
-      return null;
-    }
-    if (others.length > 0) {
-      const names = found.map((item) => item.name).join(', ');
-      for (const item of found) {
-        item.close();
-      }
-      throw new Error(
-        `${found.length} databases of this page have the stores of the pool: ${names}. The journey reads one.`,
-      );
-    }
-    const tx = db.transaction(['records', 'transactions'], 'readonly');
-    const all = (store: string) =>
-      new Promise<Array<unknown>>((resolve, reject) => {
-        const get = tx.objectStore(store).getAll();
-        get.addEventListener('success', () => resolve(get.result));
-        get.addEventListener('error', () => reject(get.error));
-      });
-    const [rows, pending] = await Promise.all([all('records'), all('transactions')]);
-    db.close();
-    return { records: rows, pending } as PoolState;
-  });
-  return state.then((value) => value ?? undefined);
+/** Reads the page's cached sync state from `localStorage`, or `undefined` when absent. */
+export async function poolState(page: Page): Promise<PoolState | undefined> {
+  const raw = await page.evaluate((key) => window.localStorage.getItem(key), syncCacheKey);
+  if (!raw) {
+    return undefined;
+  }
+  const parsed = JSON.parse(raw) as Partial<SyncPoolState>;
+  return {
+    tables: parsed.tables ?? {},
+    pending: parsed.pending ?? [],
+  };
 }
 
-/** The records of one model in the pool, such as `Note`, or none when the pool has none of them. */
+/** The records of one model in the sync store, such as `Note`, or none when absent. */
 export async function records(page: Page, model: string): Promise<ReadonlyArray<PoolRow>> {
   const state = await poolState(page);
-  return (
-    state?.records.flatMap((record) =>
-      record.model === model && record.row !== null ? [record.row] : [],
-    ) ?? []
-  );
+  return state?.tables[model] ?? [];
 }
 
 /** The commands that the page has sent and the server has not answered yet, by name. */
-async function pendingCommands(page: Page): Promise<Array<string>> {
+async function pendingCommands(page: Page): Promise<string[]> {
   const state = await poolState(page);
   if (state === undefined) {
-    return ['the pool has no state yet'];
+    return ['the sync store has no cached state yet'];
   }
   return state.pending.map((item) => item.command);
 }

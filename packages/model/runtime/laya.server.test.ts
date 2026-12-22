@@ -1,17 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import {
-  DecisionModelLive,
-  layaDecisionWith,
-  layaHttpTransport,
-} from '@repo/model/runtime/laya.server';
+import * as LayaServer from '@repo/model/runtime/laya.server';
 import { LayaBinding } from '@repo/model/service/decision-binding';
 import type { LayaTransport } from '@repo/model/service/decision-binding';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionQuestion } from '@repo/model/service/decision-model';
 import { ConfigProvider, Effect, Layer } from 'effect';
 
-const sampleQuestions: Readonly<Record<string, DecisionQuestion>> = {
+const sampleQuestions: Readonly<globalThis.Record<string, DecisionQuestion>> = {
   career_relevant: {
     type: 'noul',
     instructions: 'Does this job fit a software engineering career?',
@@ -57,7 +53,7 @@ function fakeTransport(
     signal?: AbortSignal | null,
   ) => Response | Promise<Response>,
 ) {
-  const calls: Array<{ path: string; body: unknown }> = [];
+  const calls: { path: string; body: unknown }[] = [];
   const transport: LayaTransport = {
     fetch: (path, init) => {
       const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
@@ -71,7 +67,7 @@ function fakeTransport(
 const runFail = (transport: LayaTransport, within?: '20 millis') =>
   Effect.runPromise(
     Effect.result(
-      layaDecisionWith(transport, within ? { within } : {}).decide({
+      LayaServer.layaDecisionWith(transport, within ? { within } : {}).decide({
         state: 'x',
         questions: sampleQuestions,
       }),
@@ -80,7 +76,7 @@ const runFail = (transport: LayaTransport, within?: '20 millis') =>
 
 test('decide posts Laya single payload using instructions and decodes calibrated answers', async () => {
   const { transport, calls } = fakeTransport(() => Response.json(sampleAnswer));
-  const decision = layaDecisionWith(transport);
+  const decision = LayaServer.layaDecisionWith(transport);
   const result = await Effect.runPromise(
     decision.decide({ state: 'Profile\nPosting', questions: sampleQuestions, maxLen: 2048 }),
   );
@@ -119,7 +115,7 @@ test('decide posts Laya single payload using instructions and decodes calibrated
 
 test('decideBatch chunks states above the batch size and returns empty array for zero states', async () => {
   const { transport, calls } = fakeTransport((_path, body) => {
-    const { states } = body as { states: Array<string> };
+    const { states } = body as { states: string[] };
     return Response.json({
       results: states.map((s, idx) => ({
         ...sampleAnswer,
@@ -127,7 +123,7 @@ test('decideBatch chunks states above the batch size and returns empty array for
       })),
     });
   });
-  const decision = layaDecisionWith(transport, { batchSize: 2 });
+  const decision = LayaServer.layaDecisionWith(transport, { batchSize: 2 });
   expect(
     await Effect.runPromise(decision.decideBatch({ states: [], questions: sampleQuestions })),
   ).toEqual([]);
@@ -140,7 +136,7 @@ test('decideBatch chunks states above the batch size and returns empty array for
     }),
   );
   expect(calls).toHaveLength(3);
-  expect(calls.map((c) => (c.body as { states: Array<string> }).states)).toEqual([
+  expect(calls.map((c) => (c.body as { states: string[] }).states)).toEqual([
     ['a', 'bb'],
     ['ccc', 'dddd'],
     ['eeeee'],
@@ -161,7 +157,10 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
     const { transport } = fakeTransport(() => new Response('sensitive-body-text', { status }));
     const outcome = await Effect.runPromise(
       Effect.result(
-        layaDecisionWith(transport).decide({ state: 'SecretProfile', questions: sampleQuestions }),
+        LayaServer.layaDecisionWith(transport).decide({
+          state: 'SecretProfile',
+          questions: sampleQuestions,
+        }),
       ),
     );
     expect(outcome).toMatchObject({ _tag: 'Failure', failure: { problem: expectedProblem } });
@@ -200,30 +199,30 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
 
 test('clamps batchSize override, rejects empty choice probabilities, and aborts/cancels stalled response bodies', async () => {
   const { transport: clampTransport, calls: clampCalls } = fakeTransport((_path, body) => {
-    const { states } = body as { states: Array<string> };
+    const { states } = body as { states: string[] };
     return Response.json({ results: states.map(() => sampleAnswer) });
   });
   await Effect.runPromise(
-    layaDecisionWith(clampTransport, { batchSize: 32 }).decideBatch({
-      states: Array.from({ length: 33 }, (_, i) => `s${i}`),
+    LayaServer.layaDecisionWith(clampTransport, { batchSize: 32 }).decideBatch({
+      states: globalThis.Array.from({ length: 33 }, (_, i) => `s${i}`),
       questions: sampleQuestions,
     }),
   );
-  expect(clampCalls.map((c) => (c.body as { states: Array<string> }).states.length)).toEqual([
+  expect(clampCalls.map((c) => (c.body as { states: string[] }).states.length)).toEqual([
     16, 16, 1,
   ]);
 
   const { transport: lowTransport, calls: lowCalls } = fakeTransport((_path, body) => {
-    const { states } = body as { states: Array<string> };
+    const { states } = body as { states: string[] };
     return Response.json({ results: states.map(() => sampleAnswer) });
   });
   await Effect.runPromise(
-    layaDecisionWith(lowTransport, { batchSize: 0 }).decideBatch({
+    LayaServer.layaDecisionWith(lowTransport, { batchSize: 0 }).decideBatch({
       states: ['a', 'b'],
       questions: sampleQuestions,
     }),
   );
-  expect(lowCalls.map((c) => (c.body as { states: Array<string> }).states.length)).toEqual([1, 1]);
+  expect(lowCalls.map((c) => (c.body as { states: string[] }).states.length)).toEqual([1, 1]);
 
   const emptyProbs = fakeTransport(() =>
     Response.json({
@@ -313,7 +312,7 @@ test('clamps batchSize override, rejects empty choice probabilities, and aborts/
   expect(canceled).toBe(true);
 });
 
-const runLive = (env: Record<string, string>, binding: LayaTransport | null) =>
+const runLive = (env: globalThis.Record<string, string>, binding: LayaTransport | null) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const model = yield* DecisionModel;
@@ -323,7 +322,7 @@ const runLive = (env: Record<string, string>, binding: LayaTransport | null) =>
       };
     }).pipe(
       Effect.provide(
-        DecisionModelLive.pipe(
+        LayaServer.DecisionModelLive.pipe(
           Layer.provide(Layer.succeed(LayaBinding)(binding)),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
         ),
@@ -350,10 +349,10 @@ test('DecisionModelLive uses LayaBinding by default, disconnects on off or missi
   });
   expect(calls).toHaveLength(1);
 
-  expect(layaHttpTransport('')).toBeNull();
-  expect(layaHttpTransport('ftp://laya.local')).toBeNull();
-  expect(layaHttpTransport('not a url')).toBeNull();
-  expect(layaHttpTransport('http://127.0.0.1:8000/')).not.toBeNull();
+  expect(LayaServer.layaHttpTransport('')).toBeNull();
+  expect(LayaServer.layaHttpTransport('ftp://laya.local')).toBeNull();
+  expect(LayaServer.layaHttpTransport('not a url')).toBeNull();
+  expect(LayaServer.layaHttpTransport('http://127.0.0.1:8000/')).not.toBeNull();
 });
 
 test('decide and decideBatch forward structured key-value DecisionState payloads verbatim', async () => {
@@ -362,7 +361,7 @@ test('decide and decideBatch forward structured key-value DecisionState payloads
       ? Response.json({ results: [sampleAnswer, sampleAnswer] })
       : Response.json(sampleAnswer),
   );
-  const decision = layaDecisionWith(transport);
+  const decision = LayaServer.layaDecisionWith(transport);
   const state = {
     title: 'Senior Software Engineer',
     department: 'Engineering',

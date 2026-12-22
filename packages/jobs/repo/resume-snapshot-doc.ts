@@ -1,15 +1,15 @@
-import { publicBankRecordsOf } from '@repo/bank/contract/public';
-import { bankTree } from '@repo/bank/contract/tree';
+import * as Public from '@repo/bank/contract/public';
+import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { generalResumeId } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { resumeDocumentOf, resumeSections } from '@repo/jobs/contract/resume-document';
+import * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import type { ResumeSources } from '@repo/jobs/contract/resume-document';
-import { skillsOf } from '@repo/jobs/contract/resume-skills';
-import { findFit } from '@repo/jobs/repo/fits';
-import { publicProfileOf } from '@repo/profile/contract/checks';
+import * as ResumeSkills from '@repo/jobs/contract/resume-skills';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Checks from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /**
@@ -17,22 +17,22 @@ import { Effect } from 'effect';
  * snapshot time so later edits to bank facts or profile fields never alter saved snapshots.
  */
 export function snapshotDocumentFromDb(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   resumeId: string,
   lines: ReadonlyArray<ResumeLine>,
 ) {
   return Effect.gen(function* () {
-    const general = resumeId === generalResumeId;
+    const general = resumeId === Resume.generalResumeId;
     const [records, row, fit] = yield* Effect.all([
       bankRecordsOf(db, organizationId),
       profileRecordOf(db, organizationId),
-      general ? Effect.succeed(null) : findFit(db, organizationId, resumeId),
+      general ? Effect.succeed(null) : Fits.findFit(db, organizationId, resumeId),
     ]);
-    const bank = general ? publicBankRecordsOf(records) : records;
-    const profile = row && general ? publicProfileOf(row) : (row ?? undefined);
+    const bank = general ? Public.publicBankRecordsOf(records) : records;
+    const profile = row && general ? Checks.publicProfileOf(row) : (row ?? undefined);
     const sources: ResumeSources = {
-      tree: bankTree(bank.roles, bank.projects, bank.facts),
+      tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
       technologies: bank.technologies,
       profile,
       credentials: {
@@ -40,15 +40,15 @@ export function snapshotDocumentFromDb(
         certifications: bank.certifications ?? [],
       },
     };
-    const sections = resumeSections(
+    const sections = ResumeDocument.resumeSections(
       lines.filter((line) => !line.refused),
       sources,
     );
     const postingSkillKeys = (fit?.technologies ?? []).map((tech) => tech.key);
-    return resumeDocumentOf(
+    return ResumeDocument.resumeDocumentOf(
       sources.profile,
       sections,
-      skillsOf(sections, sources, postingSkillKeys),
+      ResumeSkills.skillsOf(sections, sources, postingSkillKeys),
       sources.credentials,
     );
   });

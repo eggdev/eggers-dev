@@ -1,19 +1,19 @@
 import { expect, test } from 'bun:test';
 
-import { ActorsTest, testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
-import { pullBoardsJob } from '@repo/jobs/contract/board-openings';
-import { readCatalogJob } from '@repo/jobs/contract/sources';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
-import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { nextAt, org, prefer, runOnce } from '@repo/jobs/testing/discovery';
-import { greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
-import { EventLog } from '@repo/sync/service/event-log';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as BoardOpenings from '@repo/jobs/contract/board-openings';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
+import * as RoutesServer from '@repo/jobs/runtime/routes.server';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as EventLog2 from '@repo/sync/service/event-log';
+import * as Jobs2 from '@repo/sync/service/jobs';
 import { Clock, Deferred, Duration, Effect, Fiber, Layer } from 'effect';
 import { HttpServerRequest } from 'effect/http';
 
@@ -29,7 +29,7 @@ const gapsAtLeast1s = (times: ReadonlyArray<number>) =>
 
 function makeVirtualClock(startMs: number) {
   let nowMs = startMs;
-  const timers: Array<{ at: number; wake: () => void; cancelled: boolean }> = [];
+  const timers: { at: number; wake: () => void; cancelled: boolean }[] = [];
   const ns = () => BigInt(nowMs) * 1_000_000n;
   const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => nowMs,
@@ -121,7 +121,7 @@ function forkTimed<A, E, R>(
 }
 
 const runPull = (jobId: string) =>
-  pullBoards.execute(
+  PullBoards.pullBoards.execute(
     { companyId: '' },
     {
       jobId,
@@ -133,27 +133,27 @@ const runPull = (jobId: string) =>
 
 const openBoard = (url: string) => {
   const req = new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`);
-  return readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
+  return RoutesServer.readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
 };
 
 const watchFor = (organizationId: string, id: string, name: string, boardUrl: string) =>
-  EventLog.pipe(
+  EventLog2.EventLog.pipe(
     Effect.flatMap((log) =>
       log.commit(organizationId, `watch:${organizationId}:${id}`, (tx) =>
         addCompanyServer.run(
-          { id, name, boardUrl, at: nextAt() },
-          { db: tx, actor: { userId: testActor.userId, organizationId } },
+          { id, name, boardUrl, at: Discovery.nextAt() },
+          { db: tx, actor: { userId: Actor.testActor.userId, organizationId } },
         ),
       ),
     ),
   );
 
-type BoardRead = JobBoards['Service']['readBoard'];
+type BoardRead = JobBoards2.JobBoards['Service']['readBoard'];
 
 function withInstrumented<E, R>(
-  baseLayer: Layer.Layer<R | JobBoards | Outbox, E>,
+  baseLayer: Layer.Layer<R | JobBoards2.JobBoards | Jobs2.Outbox, E>,
   clock: { readonly nowMs: () => number },
-  times: Array<number>,
+  times: number[],
   wrapRead?: (
     board: Parameters<BoardRead>[0],
     keep: Parameters<BoardRead>[1],
@@ -162,11 +162,10 @@ function withInstrumented<E, R>(
 ) {
   let inFlight = 0;
   let peakAtOnce = 0;
-  const enqueued: Array<{ id: string; name: string; organizationId: string | null; at: number }> =
-    [];
+  const enqueued: { id: string; name: string; organizationId: string | null; at: number }[] = [];
   const instrumentedBoards = Layer.effect(
-    JobBoards,
-    JobBoards.pipe(
+    JobBoards2.JobBoards,
+    JobBoards2.JobBoards.pipe(
       Effect.map((inner) => ({
         ...inner,
         readBoard: (board, keep) => {
@@ -192,8 +191,8 @@ function withInstrumented<E, R>(
     ),
   );
   const instrumentedOutbox = Layer.effect(
-    Outbox,
-    Outbox.pipe(
+    Jobs2.Outbox,
+    Jobs2.Outbox.pipe(
       Effect.map((inner) => ({
         ...inner,
         enqueue: (db, job, payload, options) => {
@@ -216,18 +215,18 @@ function withInstrumented<E, R>(
 }
 
 test('pacedBoardReadIfBudget checks headroom before queuing when gate is busy at 209.5 s', async () => {
-  const boards = fakeBoards();
-  boards.answer('https://boards.greenhouse.io/ghslow', greenhouseJson('ghslow', []));
-  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [posting('w1')]));
+  const boards = Jobs.fakeBoards();
+  boards.answer('https://boards.greenhouse.io/ghslow', Fixtures.greenhouseJson('ghslow', []));
+  boards.answer('https://jobs.lever.co/levwatch', Fixtures.leverJson('levwatch', [posting('w1')]));
   for (const name of ['lev1', 'lev2', 'lev3', 'lev4']) {
-    boards.answer(`https://jobs.lever.co/${name}`, leverJson(name, [posting(name)]));
+    boards.answer(`https://jobs.lever.co/${name}`, Fixtures.leverJson(name, [posting(name)]));
   }
   const vClock = makeVirtualClock(0);
-  const times: Array<number> = [];
+  const times: number[] = [];
   let ghslowDone = false;
   const liveReady = Deferred.makeUnsafe<null>();
   const instrumented = withInstrumented(
-    Layer.merge(ActorsTest(), JobsTest(boards)),
+    Layer.merge(Actor.ActorsTest(), Jobs.JobsTest(boards)),
     vClock,
     times,
     (board, keep, innerRead) =>
@@ -276,7 +275,7 @@ test('pacedBoardReadIfBudget checks headroom before queuing when gate is busy at
   expect(boards.reads.get('lever:levwatch')).toBeUndefined();
   expect(instrumented.enqueued).toContainEqual({
     id: 'jobs/pull-more:org-b:cb:pull-209500',
-    name: pullBoardsJob.name,
+    name: BoardOpenings.pullBoardsJob.name,
     organizationId: 'org-b',
     at: 209_500,
   });
@@ -285,22 +284,26 @@ test('pacedBoardReadIfBudget checks headroom before queuing when gate is busy at
 });
 
 test('pullBoards bounds wait behind 26 8.5s reads and both budgeted jobs defer behind a 250s hung read', async () => {
-  const boards = fakeBoards('8500 millis');
-  const liveUrls = Array.from(
+  const boards = Jobs.fakeBoards('8500 millis');
+  const liveUrls = globalThis.Array.from(
     { length: 26 },
     (_, i) => `https://jobs.lever.co/lev${String(i + 1).padStart(2, '0')}`,
   );
   for (const url of liveUrls) {
-    boards.answer(url, leverJson(url.slice(url.lastIndexOf('/') + 1), [posting('p1')]));
+    boards.answer(url, Fixtures.leverJson(url.slice(url.lastIndexOf('/') + 1), [posting('p1')]));
   }
-  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [posting('w1')]));
+  boards.answer('https://jobs.lever.co/levwatch', Fixtures.leverJson('levwatch', [posting('w1')]));
   const vClock = makeVirtualClock(0);
-  const times: Array<number> = [];
-  const observed = withInstrumented(Layer.merge(ActorsTest(), JobsTest(boards)), vClock, times);
+  const times: number[] = [];
+  const observed = withInstrumented(
+    Layer.merge(Actor.ActorsTest(), Jobs.JobsTest(boards)),
+    vClock,
+    times,
+  );
 
   const res26 = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* watchFor(org, 'cw', 'LevWatch', 'https://jobs.lever.co/levwatch');
+      yield* watchFor(Discovery.org, 'cw', 'LevWatch', 'https://jobs.lever.co/levwatch');
       const liveFibers = yield* Effect.all(liveUrls.map((u) => Effect.forkChild(openBoard(u))));
       yield* flushMacro();
       const pullTask = yield* forkTimed(vClock, runPull('pull-26'));
@@ -318,25 +321,28 @@ test('pullBoards bounds wait behind 26 8.5s reads and both budgeted jobs defer b
   expect(res26.liveEndAt).toBe(246_000);
   expect(boards.reads.get('lever:levwatch')).toBeUndefined();
   expect(observed.enqueued).toContainEqual({
-    id: `jobs/pull-more:${org}:cw:pull-26`,
-    name: pullBoardsJob.name,
-    organizationId: org,
+    id: `jobs/pull-more:${Discovery.org}:cw:pull-26`,
+    name: BoardOpenings.pullBoardsJob.name,
+    organizationId: Discovery.org,
     at: res26.pullDoneAt ?? -1,
   });
   expect(times).toHaveLength(26);
   expect(gapsAtLeast1s(times)).toBe(true);
   expect(observed.peak()).toBe(1);
 
-  const boards2 = fakeBoards();
+  const boards2 = Jobs.fakeBoards();
   for (const name of ['levhung', 'levwatch', 'levcat', 'levafter']) {
-    boards2.answer(`https://jobs.lever.co/${name}`, leverJson(name, [posting(name)]));
+    boards2.answer(`https://jobs.lever.co/${name}`, Fixtures.leverJson(name, [posting(name)]));
   }
   const vClock2 = makeVirtualClock(0);
-  const times2: Array<number> = [];
+  const times2: number[] = [];
   const hungLayer = withInstrumented(
     Layer.merge(
-      ActorsTest(),
-      JobsTest(boards2, undefined, { ...noSources(), catalog: catalogOf('lever\tlevcat\tLevCat') }),
+      Actor.ActorsTest(),
+      Jobs.JobsTest(boards2, undefined, {
+        ...Jobs.noSources(),
+        catalog: Catalog.catalogOf('lever\tlevcat\tLevCat'),
+      }),
     ),
     vClock2,
     times2,
@@ -348,11 +354,14 @@ test('pullBoards bounds wait behind 26 8.5s reads and both budgeted jobs defer b
 
   const resHung = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* watchFor(org, 'cw', 'LevWatch', 'https://jobs.lever.co/levwatch');
-      yield* prefer({ titleWords: ['software engineer'] });
+      yield* watchFor(Discovery.org, 'cw', 'LevWatch', 'https://jobs.lever.co/levwatch');
+      yield* Discovery.prefer({ titleWords: ['software engineer'] });
       const hungTask = yield* forkTimed(vClock2, openBoard('https://jobs.lever.co/levhung'));
       yield* flushMacro();
-      const catTask = yield* forkTimed(vClock2, runOnce(readCatalog, 'cat-hung'));
+      const catTask = yield* forkTimed(
+        vClock2,
+        Discovery.runOnce(ReadCatalog.readCatalog, 'cat-hung'),
+      );
       const pullTask = yield* forkTimed(vClock2, runPull('pull-hung'));
       yield* driveVirtual(
         vClock2,
@@ -378,15 +387,15 @@ test('pullBoards bounds wait behind 26 8.5s reads and both budgeted jobs defer b
   expect(boards2.reads.get('lever:levcat')).toBeUndefined();
   expect(boards2.reads.get('lever:levwatch')).toBeUndefined();
   expect(hungLayer.enqueued).toContainEqual({
-    id: `jobs/catalog-more:${org}:cat-hung`,
-    name: readCatalogJob.name,
-    organizationId: org,
+    id: `jobs/catalog-more:${Discovery.org}:cat-hung`,
+    name: Sources.readCatalogJob.name,
+    organizationId: Discovery.org,
     at: 119_000,
   });
   expect(hungLayer.enqueued).toContainEqual({
-    id: `jobs/pull-more:${org}:cw:pull-hung`,
-    name: pullBoardsJob.name,
-    organizationId: org,
+    id: `jobs/pull-more:${Discovery.org}:cw:pull-hung`,
+    name: BoardOpenings.pullBoardsJob.name,
+    organizationId: Discovery.org,
     at: 209_000,
   });
   expect(resHung.afterStatus).toBe(200);

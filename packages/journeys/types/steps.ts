@@ -5,20 +5,16 @@
  * a journey without a browser. See docs/contributing/end-to-end-testing.md#data-journeys.
  */
 
-/** What a step acts on or checks: a button, a heading, a field, or a text. */
+/** What a step acts on or checks: a button, a link, a heading, a field, or a text. */
 export type Target =
   | { readonly kind: 'button'; readonly name: string }
+  | { readonly kind: 'link'; readonly name: string }
   | { readonly kind: 'heading'; readonly name: string; readonly level?: number }
   | { readonly kind: 'field'; readonly label: string; readonly value?: string }
   | { readonly kind: 'text'; readonly text: string };
 
-/** The device that runs a step. A web journey can use two browser contexts; a native journey has one. */
-export type Device = 'first' | 'second';
-
-/** What the page shows when an outcome holds: its path, a visible text, or both. */
-export type OutcomeExpected =
-  | { readonly url: string; readonly text?: string }
-  | { readonly url?: string; readonly text: string };
+/** The edge or size of an element's box that a motion changes. */
+export type MotionAxis = 'x' | 'y' | 'width' | 'height';
 
 /**
  * The head of a page as the server sends it, before any script runs. A field
@@ -27,19 +23,21 @@ export type OutcomeExpected =
 export type ServerHead = {
   readonly status?: number;
   readonly title?: string;
-  /** The content of `<meta name="description">`. */
   readonly description?: string | null;
-  /** The content of `<meta name="robots">`. */
   readonly robots?: string | null;
-  /** The path of `<link rel="canonical">`, which must be absolute on the origin of the page. */
   readonly canonical?: string | null;
-  /** The `@type` of the JSON-LD, and the `name` of its main entity. */
   readonly structuredData?: { readonly type: string; readonly name: string } | null;
-  /** The content of `<meta property="og:title">`. */
   readonly previewTitle?: string | null;
-  /** The number of pages that a sitemap lists: its `<url>` elements. */
   readonly sitemapPages?: number;
 };
+
+/** The device that runs a step. A web journey can use two browser contexts; a native journey has one. */
+export type Device = 'first' | 'second';
+
+/** What the page shows when an outcome holds: its path, a visible text, or both. */
+export type OutcomeExpected =
+  | { readonly url: string; readonly text?: string }
+  | { readonly url?: string; readonly text: string };
 
 /**
  * The fields that each step may carry. `only: 'web'` leaves a step out of the
@@ -55,16 +53,30 @@ type Common = {
 /** One step of a journey, as data. The `do` field names the action. */
 export type Step = Common &
   (
+    | {
+        readonly do: 'email';
+        readonly target: Target;
+        readonly domain: string;
+        readonly only: 'web';
+        readonly why: string;
+      }
+    | {
+        readonly do: 'inbox-code';
+        readonly target: Target;
+        readonly only: 'web';
+        readonly why: string;
+      }
+    | { readonly do: 'inbox-link'; readonly only: 'web'; readonly why: string }
     | { readonly do: 'open'; readonly path: string }
     | { readonly do: 'tap'; readonly target: Target }
     | { readonly do: 'fill'; readonly target: Target; readonly text: string }
-    | { readonly do: 'submit'; readonly target: Target }
-    /** Picks one choice of a select, by the words the choice shows. */
     | { readonly do: 'choose'; readonly target: Target; readonly option: string }
+    | { readonly do: 'submit'; readonly target: Target }
     | { readonly do: 'see'; readonly target: Target; readonly within?: number }
     | { readonly do: 'gone'; readonly target: Target }
     | { readonly do: 'offline'; readonly offline: boolean }
     | { readonly do: 'advance'; readonly ms: number }
+    | { readonly do: 'main-ready'; readonly only: 'web'; readonly why: string }
     | { readonly do: 'settled' }
     | {
         readonly do: 'holds';
@@ -78,14 +90,20 @@ export type Step = Common &
     | {
         readonly do: 'server-text';
         readonly path: string;
-        /** Reads the path on the API, as the organization of the run, in place of the web app. */
         readonly api: boolean;
-        /** Each text that the body must hold. */
         readonly holds: ReadonlyArray<string>;
-        /** Each text that the body must never hold. */
         readonly lacks: ReadonlyArray<string>;
       }
     | { readonly do: 'outcome'; readonly name: string; readonly expected: OutcomeExpected }
+    | {
+        readonly do: 'motion';
+        readonly name: string;
+        /** The element that moves. */
+        readonly target: Target;
+        readonly axis: MotionAxis;
+        readonly only: 'web';
+        readonly why: string;
+      }
   );
 
 /** A journey as data: its title and its steps. */

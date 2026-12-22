@@ -4,24 +4,26 @@
  *   mise exec -- bun run visual pull <pr>
  *
  * CI is the only renderer. The `journeys` job uploads each changed or new
- * screenshot as the `visual-screenshots` artifact, at its baseline path. This
- * copies them into the checkout. Commit them, and give the reason in the PR
+ * screenshot as the `visual-screenshots` artifact, at its baseline path, and
+ * local CI keeps it under
+ * `~/.local/state/local-ci/logs/<owner>__<repo>/<head>/journeys-artifacts/`.
+ * This unzips the artifact of the PR's head commit into the checkout. Commit them, and give the reason in the PR
  * body. See docs/contributing/setup/verification.md#screenshots.
  */
 import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { retrying } from '@tools/github/command';
-import { must } from '@tools/github/github';
-import type { Run } from '@tools/github/run';
+import * as GithubCommand from '@tools/github/command';
+import * as Github from '@tools/github/github';
+import type { Run } from '@tools/github/stack';
 
 export const artifactName = 'visual-screenshots';
 
 const usage = 'Usage: mise exec -- bun run visual pull <pr number>';
 
 /** Each file under `folder`, as a path relative to it. */
-async function filesIn(folder: string): Promise<Array<string>> {
+async function filesIn(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const files = entries
     .filter((entry) => entry.isFile())
@@ -36,8 +38,8 @@ export const isBaseline = (file: string) =>
 
 /** Copies each baseline in `from` to `root`. Returns the paths it added and changed. */
 export async function copyShots(from: string, root: string) {
-  const added: Array<string> = [];
-  const changed: Array<string> = [];
+  const added: string[] = [];
+  const changed: string[] = [];
   const files = await filesIn(from);
   for (const file of files.map((item) => item.split(path.sep).join('/'))) {
     if (!isBaseline(file)) {
@@ -56,9 +58,14 @@ export async function copyShots(from: string, root: string) {
   return { added, changed };
 }
 
-/** The ID of the latest CI run on the PR's head commit. */
-async function ciRun(run: Run, pr: string) {
-  const head = await must(run, [
+export async function pull(
+  run: Run,
+  root: string,
+  pr: string,
+  log = console.log,
+  stateDir = path.join(homedir(), '.local/state/local-ci'),
+) {
+  const head = await Github.must(run, [
     'gh',
     'pr',
     'view',
@@ -68,37 +75,41 @@ async function ciRun(run: Run, pr: string) {
     '-q',
     '.headRefOid',
   ]);
-  const id = await must(run, [
+  const repo = await Github.must(run, [
     'gh',
-    'run',
-    'list',
-    '--workflow',
-    'ci.yml',
-    '--commit',
-    head,
-    '--limit',
-    '1',
+    'repo',
+    'view',
     '--json',
-    'databaseId',
+    'nameWithOwner',
     '-q',
-    '.[0].databaseId // ""',
+    '.nameWithOwner',
   ]);
-  if (!id) {
-    throw new Error(`No CI run exists for the head of PR ${pr} (${head.slice(0, 7)}) yet.`);
-  }
-  return id;
-}
-
-export async function pull(run: Run, root: string, pr: string, log = console.log) {
-  const id = await ciRun(run, pr);
+  const artifacts = path.join(
+    stateDir,
+    'logs',
+    repo.replace('/', '__'),
+    head,
+    'journeys-artifacts',
+  );
   const folder = await mkdtemp(path.join(tmpdir(), 'visual-pull-'));
   try {
-    const download = await run(['gh', 'run', 'download', id, '-n', artifactName, '-D', folder]);
-    if (!download.ok) {
+    const files = await readdir(artifacts, { recursive: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') {
+          return [];
+        }
+        throw error;
+      },
+    );
+    const zips = files.filter((file) => path.basename(file) === `${artifactName}.zip`);
+    if (zips.length === 0) {
       log(
-        `CI run ${id} has no ${artifactName} artifact: no screenshot changed, or the run is not finished. Wait for the journeys job.`,
+        `Local CI ${head} has no ${artifactName} artifact in ${artifacts}. Wait for the journeys job.`,
       );
       return 1;
+    }
+    for (const zip of zips) {
+      await Github.must(run, ['unzip', '-o', path.join(artifacts, zip), '-d', folder]);
     }
     const { added, changed } = await copyShots(folder, root);
     for (const file of added) {
@@ -125,7 +136,11 @@ if (import.meta.main) {
     process.exit(2);
   }
   try {
-    process.exitCode = await pull(retrying, path.resolve(import.meta.dir, '../..'), pr);
+    process.exitCode = await pull(
+      GithubCommand.retrying,
+      path.resolve(import.meta.dir, '../..'),
+      pr,
+    );
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

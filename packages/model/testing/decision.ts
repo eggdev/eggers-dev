@@ -13,44 +13,40 @@ import { Effect, Layer } from 'effect';
 
 export type DecisionEvaluator = (
   state: DecisionState,
-  questions: Readonly<Record<string, DecisionQuestion>>,
-) => Readonly<Record<string, DecisionAnswer>> | DecisionProblem;
+  questions: Readonly<globalThis.Record<string, DecisionQuestion>>,
+) => Readonly<globalThis.Record<string, DecisionAnswer>> | DecisionProblem;
 
 export type FakeDecisionModel = {
-  readonly calls: Array<DecisionRequest>;
-  readonly batches: Array<DecisionBatchRequest>;
+  readonly calls: DecisionRequest[];
+  readonly batches: DecisionBatchRequest[];
   readonly layer: Layer.Layer<DecisionModel>;
 };
 
 function defaultAnswerFor(question: DecisionQuestion): DecisionAnswer {
-  switch (question.type) {
-    case 'noul': {
-      return { type: 'noul', noul: 0.9, confidence: 0.9, answerConfidence: 0.9 };
-    }
-    case 'score': {
-      const top = Math.max(0, question.criteria.length - 1);
-      return {
-        type: 'score',
-        score: top * 0.85,
-        probabilities: { [String(top)]: 0.85 },
-        confidence: 0.85,
-        answerConfidence: 0.85,
-      };
-    }
-    case 'choice': {
-      const keys = Array.isArray(question.criteria)
-        ? question.criteria
-        : Object.keys(question.criteria);
-      const first = keys[0] ?? '';
-      return {
-        type: 'choice',
-        choice: first,
-        probabilities: { [first]: 0.9 },
-        confidence: 0.9,
-        answerConfidence: 0.9,
-      };
-    }
+  if (question.type === 'noul') {
+    return { type: 'noul', noul: 0.9, confidence: 0.9, answerConfidence: 0.9 };
   }
+  if (question.type === 'score') {
+    const top = Math.max(0, question.criteria.length - 1);
+    return {
+      type: 'score',
+      score: top * 0.85,
+      probabilities: { [String(top)]: 0.85 },
+      confidence: 0.85,
+      answerConfidence: 0.85,
+    };
+  }
+  const keys = globalThis.Array.isArray(question.criteria)
+    ? question.criteria
+    : Object.keys(question.criteria);
+  const first = keys[0] ?? '';
+  return {
+    type: 'choice',
+    choice: first,
+    probabilities: { [first]: 0.9 },
+    confidence: 0.9,
+    answerConfidence: 0.9,
+  };
 }
 
 function stateBytes(state: DecisionState): number {
@@ -59,8 +55,8 @@ function stateBytes(state: DecisionState): number {
 
 function defaultEvaluate(
   _state: DecisionState,
-  questions: Readonly<Record<string, DecisionQuestion>>,
-): Readonly<Record<string, DecisionAnswer>> {
+  questions: Readonly<globalThis.Record<string, DecisionQuestion>>,
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return Object.fromEntries(
     Object.entries(questions).map(([qid, question]) => [qid, defaultAnswerFor(question)]),
   );
@@ -73,12 +69,12 @@ function defaultEvaluate(
 export function fakeDecisionModel(
   evaluate: DecisionEvaluator = defaultEvaluate,
 ): FakeDecisionModel {
-  const calls: Array<DecisionRequest> = [];
-  const batches: Array<DecisionBatchRequest> = [];
+  const calls: DecisionRequest[] = [];
+  const batches: DecisionBatchRequest[] = [];
 
   const runOne = (
     state: DecisionState,
-    questions: Readonly<Record<string, DecisionQuestion>>,
+    questions: Readonly<globalThis.Record<string, DecisionQuestion>>,
   ): Effect.Effect<DecisionResult, DecisionFailed> =>
     Effect.suspend(() => {
       const outcome = evaluate(state, questions);

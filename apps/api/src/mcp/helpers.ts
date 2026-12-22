@@ -1,8 +1,9 @@
 import type { Actor } from '@repo/identity/types/actor';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import type { EventLog } from '@repo/sync/service/event-log';
-import { settle } from '@repo/sync/service/settle';
-import { Clock, Effect } from 'effect';
+import * as Settle from '@repo/sync/service/settle';
+import { Clock, Effect, Result } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 
 import type { ToolCallOutput } from '@/mcp/protocol';
 
@@ -31,16 +32,16 @@ export type CommandResult =
 export function runCommand<R>(
   commands: CommandMap<R>,
   command: string,
-  input: Record<string, unknown>,
+  input: globalThis.Record<string, unknown>,
   actor: Actor,
 ): Effect.Effect<CommandResult, never, R | EventLog> {
   return Effect.gen(function* () {
-    const settled = yield* settle(
+    const settled = yield* Settle.settle(
       commands.get(command),
-      { id: crypto.randomUUID(), command, input },
+      { id: SecureRandom.uuidV4Unsafe(), command, input },
       actor,
     ).pipe(Effect.result);
-    if (settled._tag === 'Failure') {
+    if (Result.isFailure(settled)) {
       return {
         ok: false,
         code: 'unavailable',
@@ -60,7 +61,7 @@ export function runCommand<R>(
 
 export const nowIso = Clock.currentTimeMillis.pipe(Effect.map((ms) => new Date(ms).toISOString()));
 
-export function toolOk(data: Readonly<Record<string, unknown>>): ToolCallOutput {
+export function toolOk(data: Readonly<globalThis.Record<string, unknown>>): ToolCallOutput {
   return {
     content: [{ type: 'text', text: JSON.stringify(data) }],
     structuredContent: data,
@@ -69,7 +70,7 @@ export function toolOk(data: Readonly<Record<string, unknown>>): ToolCallOutput 
 
 export function toolErr(
   message: string,
-  extra: Readonly<Record<string, unknown>> = {},
+  extra: Readonly<globalThis.Record<string, unknown>> = {},
 ): ToolCallOutput {
   const data = { error: message, ...extra };
   return {
@@ -84,14 +85,14 @@ export function toolErr(
  * command, omitting `updatedAt` noise when other fields changed.
  */
 export function changedFields(
-  before: Readonly<Record<string, unknown>> | null,
-  after: Readonly<Record<string, unknown>> | null,
-): Record<string, { readonly before: unknown; readonly after: unknown }> {
+  before: Readonly<globalThis.Record<string, unknown>> | null,
+  after: Readonly<globalThis.Record<string, unknown>> | null,
+): globalThis.Record<string, { readonly before: unknown; readonly after: unknown }> {
   if (!after) {
     return {};
   }
   const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after)]);
-  const diff: Record<string, { readonly before: unknown; readonly after: unknown }> = {};
+  const diff: globalThis.Record<string, { readonly before: unknown; readonly after: unknown }> = {};
   for (const key of keys) {
     const prev = before?.[key];
     const next = after[key];
@@ -100,39 +101,47 @@ export function changedFields(
     }
   }
   if (Object.keys(diff).length > 1 && 'updatedAt' in diff) {
-    delete diff.updatedAt;
+    delete diff['updatedAt'];
   }
   return diff;
 }
 
-export function reqString(args: Record<string, unknown>, key: string): string | null {
+export function reqString(args: globalThis.Record<string, unknown>, key: string): string | null {
   const value = args[key];
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
-export function optString(args: Record<string, unknown>, key: string): string | undefined {
+export function optString(
+  args: globalThis.Record<string, unknown>,
+  key: string,
+): string | undefined {
   const value = args[key];
   return typeof value === 'string' ? value : undefined;
 }
 
-export function optBool(args: Record<string, unknown>, key: string): boolean | undefined {
+export function optBool(
+  args: globalThis.Record<string, unknown>,
+  key: string,
+): boolean | undefined {
   const value = args[key];
   return typeof value === 'boolean' ? value : undefined;
 }
 
-export function optInt(args: Record<string, unknown>, key: string): number | undefined {
+export function optInt(args: globalThis.Record<string, unknown>, key: string): number | undefined {
   const value = args[key];
   return typeof value === 'number' && Number.isInteger(value) ? value : undefined;
 }
 
 /** Returns the caller's own property value when present, preserving invalid values for contract validation. */
-export function rawField(args: Record<string, unknown>, key: string): unknown {
+export function rawField(args: globalThis.Record<string, unknown>, key: string): unknown {
   return Object.hasOwn(args, key) ? args[key] : undefined;
 }
 
 /** Copies only defined properties from `entries` into a new object. */
-export function definedFields(entries: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+export function definedFields(
+  entries: globalThis.Record<string, unknown>,
+): globalThis.Record<string, unknown> {
+  const out: globalThis.Record<string, unknown> = {};
   for (const [key, value] of Object.entries(entries)) {
     if (value !== undefined) {
       out[key] = value;
@@ -141,5 +150,5 @@ export function definedFields(entries: Record<string, unknown>): Record<string, 
   return out;
 }
 
-export const recordOf = (value: unknown): Readonly<Record<string, unknown>> | null =>
+export const recordOf = (value: unknown): Readonly<globalThis.Record<string, unknown>> | null =>
   value && typeof value === 'object' ? Object.fromEntries(Object.entries(value)) : null;

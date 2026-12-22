@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import { chromium } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { atLargestText, screenProblems } from '@repo/journeys/testing/screen';
+import * as Screen from '@repo/journeys/testing/screen';
 
 /**
  * The screen checks in a real Chromium, since the checks read the layout that
@@ -32,7 +32,7 @@ async function pageWith(html: string): Promise<{ page: Page; close: () => Promis
 
 test('a page that scrolls sideways gives the sentence of its width', async () => {
   const { page, close } = await pageWith('<div style="width: 2000px; height: 10px"></div>');
-  expect(await screenProblems(page)).toEqual([
+  expect(await Screen.screenProblems(page)).toEqual([
     'The page scrolls sideways: its width is 2000 px and the window is 400 px.',
   ]);
   await close();
@@ -42,7 +42,7 @@ test('a clipped text that is wider than its box gives the sentence of its first 
   const { page, close } = await pageWith(
     '<p style="width: 100px; overflow: hidden; white-space: nowrap">A long sentence that does not fit in the box</p>',
   );
-  expect(await screenProblems(page)).toEqual([
+  expect(await Screen.screenProblems(page)).toEqual([
     '<p> "A long sentence that does not fit in the" is wider than its box, and it clips its text.',
   ]);
   await close();
@@ -52,7 +52,7 @@ test('a visible text past the right edge of the window gives the sentence that n
   const { page, close } = await pageWith(
     '<p style="position: fixed; left: 350px; top: 0; white-space: nowrap">Right side text here</p>',
   );
-  expect(await screenProblems(page)).toEqual([
+  expect(await Screen.screenProblems(page)).toEqual([
     '<p> "Right side text here" extends past the right edge of the window.',
   ]);
   await close();
@@ -62,13 +62,13 @@ test('a clean page, and a clipped text that shows an ellipsis, give no sentence'
   const { page, close } = await pageWith(
     '<main><h1>Title</h1><p>Short text.</p><p style="width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">A long sentence that is cut</p></main>',
   );
-  expect(await screenProblems(page)).toEqual([]);
+  expect(await Screen.screenProblems(page)).toEqual([]);
   await close();
 });
 
 test('atLargestText sets the root font size to 200% and puts the old value back', async () => {
   const { page, close } = await pageWith('<p id="text">Text</p>');
-  const seen = await atLargestText(page, () =>
+  const seen = await Screen.atLargestText(page, () =>
     page.evaluate(
       () => getComputedStyle(document.querySelector('#text') ?? document.body).fontSize,
     ),
@@ -80,14 +80,13 @@ test('atLargestText sets the root font size to 200% and puts the old value back'
 
 test('atLargestText puts the old font size back when the run throws', async () => {
   const { page, close } = await pageWith('<p>Text</p>');
-  // Let Playwright finish restoring the page before Bun checks the rejection.
   const failure = new Error('The run failed.');
-  const caught = await atLargestText(page, () => {
+  const result = await Screen.atLargestText(page, () => {
     throw failure;
   })
     .then(() => null)
     .catch((error: unknown) => error);
-  expect(caught).toBe(failure);
+  expect(result).toBe(failure);
   expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe('');
   await close();
 });

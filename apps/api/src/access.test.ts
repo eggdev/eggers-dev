@@ -1,20 +1,20 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
-import { statsDocument } from '@repo/bank/testing/agent-stats';
+import * as AgentStats from '@repo/bank/testing/agent-stats';
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
 import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused';
-import { SyncRpcs } from '@repo/sync/types/protocol';
-import { SessionEnded } from '@repo/sync/types/session-ended';
-import { SessionExpired } from '@repo/sync/types/session-expired';
+import * as Protocol from '@repo/sync/types/protocol';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
+import * as SessionExpired2 from '@repo/sync/types/session-expired';
 import { Cause, ConfigProvider, Deferred, Effect, Exit, Layer, Stream } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { JWK } from 'jose';
 
-import { ActorsAccess, ServiceTokensAccess, owner, ownerOf, teamOrigin } from '@/access';
-import { syncUrl, testServerWith, watchedSocketClient } from '@/test/socket';
+import * as Access from '@/access';
+import * as Socket from '@/test/socket';
 
 /*
  * A stand-in for Cloudflare Access: a team with its own signing key, whose
@@ -72,7 +72,9 @@ const env = () => ({
 
 /** The production actors, configured for the stand-in team. */
 const actors = () =>
-  ActorsAccess.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: env() }))));
+  Access.ActorsAccess.pipe(
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: env() }))),
+  );
 
 /** What a failed check means to the sync server: an ended session, an expired sign-in, or a server fault. */
 function outcomeOf(exit: Exit.Exit<unknown, unknown>) {
@@ -80,10 +82,10 @@ function outcomeOf(exit: Exit.Exit<unknown, unknown>) {
     return exit.value;
   }
   const failure = Cause.squash(exit.cause);
-  if (failure instanceof SessionEnded) {
+  if (failure instanceof SessionEnded2.SessionEnded) {
     return 'ended';
   }
-  return failure instanceof SessionExpired ? 'expired' : 'fault';
+  return failure instanceof SessionExpired2.SessionExpired ? 'expired' : 'fault';
 }
 
 /** The actor that the production Layer finds for these headers, or what its failure means. */
@@ -100,11 +102,11 @@ async function actorOf(headers: RequestHeaders) {
 const assertion = (value: string) => ({ 'cf-access-jwt-assertion': value });
 
 test('each Access token reads as the owner, an ended session, an expired sign-in or a server fault', async () => {
-  const cases: Array<[string, Promise<string> | string, unknown]> = [
-    ["the owner's token", token(), owner],
-    ['the email in another case', token({ email: 'AVERY@example.test' }), owner],
-    ['a clock 10 s late', token({ exp: now() - 10 }), owner],
-    ['a clock 10 s early', token({ nbf: now() + 10 }), owner],
+  const cases: [string, Promise<string> | string, unknown][] = [
+    ["the owner's token", token(), Access.owner],
+    ['the email in another case', token({ email: 'AVERY@example.test' }), Access.owner],
+    ['a clock 10 s late', token({ exp: now() - 10 }), Access.owner],
+    ['a clock 10 s early', token({ nbf: now() + 10 }), Access.owner],
     ['a verified token of another person', token({ email: 'x@example.test' }), 'ended'],
     ["the owner's token 2 minutes past its time", token({ exp: now() - 120 }), 'expired'],
     ['a token 2 minutes early', token({ nbf: now() + 120 }), 'fault'],
@@ -125,13 +127,13 @@ const unreadableKeys = () => Promise.reject(new Error('The certs address did not
 
 test('keys of the team that cannot be read are a server fault, so no client deletes its data', async () => {
   const exit = await Effect.runPromiseExit(
-    ownerOf({ teamDomain, audience, ownerEmail }, unreadableKeys, assertion(await token())),
+    Access.ownerOf({ teamDomain, audience, ownerEmail }, unreadableKeys, assertion(await token())),
   );
   expect(outcomeOf(exit)).toBe('fault');
 });
 
 /** The close code of a socket that sends `headers`, `open` when it stays open, or `refused`. */
-function socketOutcome(url: string, headers: Record<string, string>) {
+function socketOutcome(url: string, headers: globalThis.Record<string, string>) {
   return new Promise<number | 'open' | 'refused'>((resolve) => {
     const socket = new WebSocket(url, { headers });
     let opened = false;
@@ -149,8 +151,8 @@ function socketOutcome(url: string, headers: Record<string, string>) {
 test('on the whole API, a stranger never gets a socket, the profile stays empty, and the owner gets in', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const url = yield* syncUrl;
-      const outcome = (headers: Record<string, string>) =>
+      const url = yield* Socket.syncUrl;
+      const outcome = (headers: globalThis.Record<string, string>) =>
         Effect.promise(() => socketOutcome(url, headers));
       const strangers = [
         yield* outcome({}),
@@ -162,12 +164,12 @@ test('on the whole API, a stranger never gets a socket, the profile stays empty,
       );
       const profile = yield* Effect.promise(() =>
         fetch(new URL('/public/profile', url.replace('ws', 'http')), {
-          headers: { 'x-dev-organization-id': owner.organizationId },
+          headers: { 'x-dev-organization-id': Access.owner.organizationId },
         }).then((response) => response.json()),
       );
       const theOwner = yield* outcome(assertion(yield* Effect.promise(() => token())));
       return { strangers, late, profile, theOwner };
-    }).pipe(Effect.provide(testServerWith(Layer.orDie(actors())))),
+    }).pipe(Effect.provide(Socket.testServerWith(Layer.orDie(actors())))),
   );
   expect(result.strangers).toEqual(['refused', 'refused', 4401]);
   expect(result.late).toBe(4408);
@@ -181,7 +183,9 @@ function ownerThenExpired() {
   return Layer.succeed(Actors)({
     fromHeaders: () => {
       calls += 1;
-      return calls === 1 ? Effect.succeed(owner) : Effect.die(new SessionExpired({ code: 4408 }));
+      return calls === 1
+        ? Effect.succeed(Access.owner)
+        : Effect.die(new SessionExpired2.SessionExpired({ code: 4408 }));
     },
   });
 }
@@ -189,27 +193,29 @@ function ownerThenExpired() {
 test('a sign-in that expires on an open socket closes it with 4408, not 4401, so the client keeps its edits', async () => {
   const code = await Effect.runPromise(
     Effect.gen(function* () {
-      const { client, code: closed } = yield* watchedSocketClient(yield* syncUrl);
+      const { client, code: closed } = yield* Socket.watchedSocketClient(yield* Socket.syncUrl);
       return yield* Effect.gen(function* () {
-        const rpc = yield* RpcClient.make(SyncRpcs);
+        const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
         yield* rpc
           .Pull({ lastSyncId: 0, groups: [] })
           .pipe(Stream.runDrain, Effect.ignoreCause, Effect.forkScoped);
         return yield* Deferred.await(closed);
       }).pipe(Effect.scoped, Effect.provide(client));
-    }).pipe(Effect.provide(testServerWith(ownerThenExpired()))),
+    }).pipe(Effect.provide(Socket.testServerWith(ownerThenExpired()))),
   );
   expect(code).toBe(4408);
 });
 
 test('the team domain reads as a bare host, as Zero Trust shows it, or as a full URL', () => {
-  expect(teamOrigin('team.cloudflareaccess.com')).toBe('https://team.cloudflareaccess.com');
-  expect(teamOrigin(' team.cloudflareaccess.com/ ')).toBe('https://team.cloudflareaccess.com');
-  expect(teamOrigin('https://team.cloudflareaccess.com/')).toBe(
+  expect(Access.teamOrigin('team.cloudflareaccess.com')).toBe('https://team.cloudflareaccess.com');
+  expect(Access.teamOrigin(' team.cloudflareaccess.com/ ')).toBe(
     'https://team.cloudflareaccess.com',
   );
-  expect(teamOrigin('http://127.0.0.1:4321')).toBe('http://127.0.0.1:4321');
-  expect(() => teamOrigin('')).toThrow();
+  expect(Access.teamOrigin('https://team.cloudflareaccess.com/')).toBe(
+    'https://team.cloudflareaccess.com',
+  );
+  expect(Access.teamOrigin('http://127.0.0.1:4321')).toBe('http://127.0.0.1:4321');
+  expect(() => Access.teamOrigin('')).toThrow();
 });
 
 /*
@@ -239,7 +245,7 @@ function serviceToken(
 
 /** The production machine callers, configured for the stand-in team, with the stats token set up or not. */
 const serviceTokens = (setUp = true, domain = '') =>
-  ServiceTokensAccess.pipe(
+  Access.ServiceTokensAccess.pipe(
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromEnv({
@@ -274,8 +280,8 @@ async function machineOf(headers: RequestHeaders, setUp = true, domain = '') {
 }
 
 test('only the configured service token, on its own application, passes for agent stats', async () => {
-  const cases: Array<[string, Promise<string> | string, typeof owner | string]> = [
-    ['the stats token', serviceToken(), owner],
+  const cases: [string, Promise<string> | string, typeof Access.owner | string][] = [
+    ['the stats token', serviceToken(), Access.owner],
     ['another service token', serviceToken({ commonName: 'other.access' }), 'refused'],
     ["the owner's own token on the stats application", token({ aud: statsAudience }), 'refused'],
     [
@@ -307,7 +313,7 @@ test('every other route refuses a service token: it is never the owner', async (
 test('on the whole API, the stats token uploads agent stats and reaches no other studio route', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const base = (yield* syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
+      const base = (yield* Socket.syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
       const call = (path: string, init: RequestInit) =>
         Effect.promise(() =>
           fetch(new URL(path, base), init).then(async (response) => ({
@@ -318,8 +324,8 @@ test('on the whole API, the stats token uploads agent stats and reaches no other
       const machine = assertion(yield* Effect.promise(() => serviceToken()));
       const person = assertion(yield* Effect.promise(() => token({ aud: statsAudience })));
       const studio = assertion(yield* Effect.promise(() => token()));
-      const body = JSON.stringify(statsDocument(new Date().toISOString()));
-      const upload = (headers: Record<string, string>) =>
+      const body = JSON.stringify(AgentStats.statsDocument(new Date().toISOString()));
+      const upload = (headers: globalThis.Record<string, string>) =>
         call('/studio/agent-stats', { method: 'POST', headers, body });
       const asOwner = yield* upload(person);
       const asStudio = yield* upload(studio);
@@ -337,7 +343,7 @@ test('on the whole API, the stats token uploads agent stats and reaches no other
         socketOutcome(`${base.replace('http', 'ws')}/sync`, machine),
       );
       const bank = yield* call('/public/bank', {
-        headers: { 'x-dev-organization-id': owner.organizationId },
+        headers: { 'x-dev-organization-id': Access.owner.organizationId },
       });
       return {
         asOwner,
@@ -352,7 +358,9 @@ test('on the whole API, the stats token uploads agent stats and reaches no other
         bank,
       };
     }).pipe(
-      Effect.provide(testServerWith(Layer.orDie(actors()), undefined, undefined, serviceTokens())),
+      Effect.provide(
+        Socket.testServerWith(Layer.orDie(actors()), undefined, undefined, serviceTokens()),
+      ),
     ),
   );
   // The owner signs in for the studio, not for the collector's token.

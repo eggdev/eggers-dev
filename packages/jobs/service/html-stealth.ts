@@ -1,21 +1,10 @@
-import {
-  cssHiddenRe,
-  isZeroBoxHidden,
-  parseAttributes,
-  scanHtmlTags,
-  stripDroppedElements,
-} from '@repo/jobs/contract/html-scan';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
+import * as HtmlScan from '@repo/jobs/contract/html-scan';
+import * as Jobs from '@repo/jobs/contract/jobs';
 import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
-import { mergePromptAlerts } from '@repo/jobs/contract/prompt-guard';
-import {
-  clampPromptAlert,
-  extractAvoidTerms,
-  extractUnicodeStealth,
-  matchPromptRule,
-} from '@repo/jobs/contract/prompt-rules';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
+import * as HtmlText from '@repo/jobs/service/html-text';
 
 /**
  * Extracts plain posting text from HTML while detecting and stripping stealth
@@ -90,13 +79,13 @@ function extractCommentAlerts(html: string): {
   readonly html: string;
   readonly alerts: ReadonlyArray<PromptAlert>;
 } {
-  const alerts: Array<PromptAlert> = [];
+  const alerts: PromptAlert[] = [];
   const cleaned = html.replaceAll(/<!--([\s\S]*?)(?:-->|$)/gu, (_whole, inner: string) => {
-    const plain = decodeEntities(inner).replaceAll(/\s+/gu, ' ').trim();
-    if (plain && matchPromptRule(plain)) {
-      const terms = extractAvoidTerms(plain);
+    const plain = HtmlText.decodeEntities(inner).replaceAll(/\s+/gu, ' ').trim();
+    if (plain && PromptRules.matchPromptRule(plain)) {
+      const terms = PromptRules.extractAvoidTerms(plain);
       alerts.push(
-        clampPromptAlert({
+        PromptRules.clampPromptAlert({
           kind: 'hidden-html',
           quote: plain,
           reason: 'Hid agent instructions inside an HTML comment.',
@@ -123,8 +112,8 @@ const elementKind = (attrs: string, insideHidden: boolean): Frame['kind'] => {
   if (insideHidden) {
     return 'visible';
   }
-  const { hidden, style } = parseAttributes(attrs, decodeEntities);
-  if (hidden || cssHiddenRe.test(style) || isZeroBoxHidden(style)) {
+  const { hidden, style } = HtmlScan.parseAttributes(attrs, HtmlText.decodeEntities);
+  if (hidden || HtmlScan.cssHiddenRe.test(style) || HtmlScan.isZeroBoxHidden(style)) {
     return 'hidden';
   }
   return cssWhiteRe.test(style) ? 'white' : 'visible';
@@ -138,7 +127,7 @@ function applyRemovals(
     return html;
   }
   const sorted = removals.toSorted((a, b) => a.start - b.start || b.end - a.end);
-  const parts: Array<string> = [];
+  const parts: string[] = [];
   let cursor = 0;
   for (const span of sorted) {
     if (span.start < cursor) {
@@ -155,12 +144,12 @@ function hiddenAlertFor(
   innerHtml: string,
   requireRule: boolean,
 ): { readonly alert?: PromptAlert; readonly strip: boolean } {
-  const plain = textOf(innerHtml, jobsLimits.posting).replaceAll(/\s+/gu, ' ').trim();
+  const plain = HtmlText.textOf(innerHtml, Jobs.jobsLimits.posting).replaceAll(/\s+/gu, ' ').trim();
   if (!plain) {
     return { strip: !requireRule };
   }
-  const matched = matchPromptRule(plain);
-  const terms = extractAvoidTerms(plain);
+  const matched = PromptRules.matchPromptRule(plain);
+  const terms = PromptRules.extractAvoidTerms(plain);
   const words = plain.split(' ').filter(Boolean).length;
   const suspicious =
     matched !== null || (stealthTrapTermsRe.test(plain) && (words >= 4 || terms.length > 0));
@@ -171,7 +160,7 @@ function hiddenAlertFor(
     strip: true,
     ...(suspicious
       ? {
-          alert: clampPromptAlert({
+          alert: PromptRules.clampPromptAlert({
             kind: 'hidden-html',
             quote: plain,
             reason: requireRule
@@ -190,10 +179,10 @@ function stripStealthElements(html: string): {
   readonly alerts: ReadonlyArray<PromptAlert>;
   readonly removed: boolean;
 } {
-  const frames: Array<Frame> = [];
+  const frames: Frame[] = [];
   const openCounts = new Map<string, number>();
-  const removals: Array<{ readonly start: number; readonly end: number }> = [];
-  const alerts: Array<PromptAlert> = [];
+  const removals: { readonly start: number; readonly end: number }[] = [];
+  const alerts: PromptAlert[] = [];
   let hiddenDepth = 0;
   const closeFrame = (frame: Frame, innerEnd: number, outerEnd: number) => {
     openCounts.set(frame.tag, Math.max(0, (openCounts.get(frame.tag) ?? 0) - 1));
@@ -211,7 +200,7 @@ function stripStealthElements(html: string): {
       removals.push({ start: frame.rawStart, end: outerEnd });
     }
   };
-  for (const tag of scanHtmlTags(html)) {
+  for (const tag of HtmlScan.scanHtmlTags(html)) {
     if (tag.closing) {
       if ((openCounts.get(tag.name) ?? 0) === 0) {
         continue;
@@ -243,23 +232,33 @@ function stripStealthElements(html: string): {
 }
 
 function parsedHtml(html: string, max: number) {
-  const unicode = extractUnicodeStealth(decodeInvisibleEntities(html), Number.POSITIVE_INFINITY);
-  const comments = extractCommentAlerts(stripDroppedElements(unicode.cleaned, droppedElements));
+  const unicode = PromptRules.extractUnicodeStealth(
+    decodeInvisibleEntities(html),
+    Number.POSITIVE_INFINITY,
+  );
+  const comments = extractCommentAlerts(
+    HtmlScan.stripDroppedElements(unicode.cleaned, droppedElements),
+  );
   const elements = stripStealthElements(comments.html);
   const controls = stripControlBlocks(elements.html);
   const controlAlerts = controls.blocks.map((quote) => {
-    const terms = extractAvoidTerms(quote);
-    return clampPromptAlert({
+    const terms = PromptRules.extractAvoidTerms(quote);
+    return PromptRules.clampPromptAlert({
       kind: 'hidden-html',
       quote,
       reason: 'Embedded model control tags inside HTML markup.',
       ...(terms.length > 0 ? { avoidTerms: terms } : {}),
     });
   });
-  const alerts = mergePromptAlerts(unicode.alerts, comments.alerts, elements.alerts, controlAlerts);
+  const alerts = PromptGuard.mergePromptAlerts(
+    unicode.alerts,
+    comments.alerts,
+    elements.alerts,
+    controlAlerts,
+  );
   return {
     visibleHtml: controls.cleaned,
-    text: textOf(controls.cleaned, max),
+    text: HtmlText.textOf(controls.cleaned, max),
     alerts,
     strippedHtml: elements.removed || controls.blocks.length > 0,
   };
@@ -271,7 +270,7 @@ function parsedHtml(html: string, max: number) {
  */
 export function extractHtmlWithStealth(
   html: string,
-  max: number = jobsLimits.posting,
+  max: number = Jobs.jobsLimits.posting,
 ): {
   readonly text: string;
   readonly alerts: ReadonlyArray<PromptAlert>;
@@ -301,11 +300,11 @@ function looksLikeHtml(value: string): boolean {
   if (!value.includes('<') || !value.includes('>')) {
     return false;
   }
-  return scanHtmlTags(value).some((tag) => {
+  return HtmlScan.scanHtmlTags(value).some((tag) => {
     if (tag.closing) {
       return false;
     }
-    const parsed = parseAttributes(tag.attrs, decodeEntities);
+    const parsed = HtmlScan.parseAttributes(tag.attrs, HtmlText.decodeEntities);
     return parsed.hidden || parsed.style !== '';
   });
 }
@@ -316,7 +315,7 @@ function looksLikeHtml(value: string): boolean {
  */
 export function extractPastedHtml(
   raw: string,
-  max: number = jobsLimits.posting,
+  max: number = Jobs.jobsLimits.posting,
 ): {
   readonly text: string;
   readonly alerts: ReadonlyArray<PromptAlert>;
@@ -341,16 +340,20 @@ export function plainOrStealthHtml(
   title: string,
   plain: string | null | undefined,
   html: string | null | undefined,
-  max: number = jobsLimits.posting,
+  max: number = Jobs.jobsLimits.posting,
 ): { readonly text: string; readonly alerts: ReadonlyArray<PromptAlert> } {
-  const titleStealth = extractUnicodeStealth(title);
-  const plainStealth = extractUnicodeStealth(plain ?? '');
+  const titleStealth = PromptRules.extractUnicodeStealth(title);
+  const plainStealth = PromptRules.extractUnicodeStealth(plain ?? '');
   const htmlResult = html ? extractHtmlWithStealth(html, max) : null;
   const text =
-    plain && !htmlResult?.strippedHtml ? plainText(plain, max) : (htmlResult?.text ?? '');
+    plain && !htmlResult?.strippedHtml ? HtmlText.plainText(plain, max) : (htmlResult?.text ?? '');
   return {
     text,
-    alerts: mergePromptAlerts(titleStealth.alerts, plainStealth.alerts, htmlResult?.alerts),
+    alerts: PromptGuard.mergePromptAlerts(
+      titleStealth.alerts,
+      plainStealth.alerts,
+      htmlResult?.alerts,
+    ),
   };
 }
 
@@ -375,8 +378,8 @@ export function leverStealthBody(job: {
     additional.text,
   ];
   return {
-    text: plainText(parts.join('\n\n')),
-    alerts: mergePromptAlerts(
+    text: HtmlText.plainText(parts.join('\n\n')),
+    alerts: PromptGuard.mergePromptAlerts(
       body.alerts,
       ...lists.map((item) => item.parsed.alerts),
       additional.alerts,

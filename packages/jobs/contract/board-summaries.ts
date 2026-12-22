@@ -1,10 +1,10 @@
-import { workplaces } from '@repo/jobs/contract/applications';
+import * as Applications from '@repo/jobs/contract/applications';
 import type { Workplace } from '@repo/jobs/contract/applications';
 import type { Board } from '@repo/jobs/contract/boards';
+import { jobsServerGroup } from '@repo/jobs/contract/server-group';
 import { isSoftwareRole } from '@repo/jobs/contract/software-roles';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, text } from '@repo/sync/contract/fields';
-import { record } from '@repo/sync/contract/record';
+import * as Fields from '@repo/sync/contract/fields';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 export const boardSummaryLimits = {
@@ -17,19 +17,19 @@ export const boardSummaryLimits = {
  * server reads that board via on-demand inspection, hourly watch pulls, or
  * the daily catalog sweep.
  */
-export const boardSummaryRecord = record('BoardSummary', {
+export const boardSummaryRecord = Record.record('BoardSummary', {
   fields: {
     id: 'string',
-    boardUrl: text({ max: boardSummaryLimits.boardUrl }),
+    boardUrl: Fields.text({ max: boardSummaryLimits.boardUrl }),
     totalOpenings: 'integer',
     sweOpenings: 'integer',
     newestPostedAt: 'string',
     newestSweAt: 'string',
-    workplaces: list(oneOf(...workplaces)),
-    paySummary: text({ max: boardSummaryLimits.paySummary }),
+    workplaces: Fields.list(Fields.oneOf(...Applications.workplaces)),
+    paySummary: Fields.text({ max: boardSummaryLimits.paySummary }),
     checkedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [jobsServerGroup.ofScope],
 });
 export type BoardSummary = RowOf<typeof boardSummaryRecord>;
 
@@ -84,7 +84,7 @@ export function summarizeOpenings(
     }
     totalOpenings += 1;
     newestPostedAt = newerIso(newestPostedAt, opening.postedAt, now);
-    const placeType = workplaces.find((value) => value === opening.workplace);
+    const placeType = Applications.workplaces.find((value) => value === opening.workplace);
     if (placeType) {
       workplaceSet.add(placeType);
     }
@@ -108,7 +108,7 @@ export function summarizeOpenings(
     sweOpenings,
     newestPostedAt,
     newestSweAt,
-    workplaces: workplaces.filter((value) => workplaceSet.has(value)),
+    workplaces: Applications.workplaces.filter((value) => workplaceSet.has(value)),
     paySummary: (swePay || anyPay).slice(0, boardSummaryLimits.paySummary),
     checkedAt,
   };

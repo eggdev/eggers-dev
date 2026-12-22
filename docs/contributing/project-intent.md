@@ -35,7 +35,7 @@ say what is built.
 | Product analytics               | Off                                                                                                             |
 | Feature flags                   | Off                                                                                                             |
 | Inbound webhooks                | Off                                                                                                             |
-| Platforms and profiles          | Web, with the One profile that `apps/app` ships. Native is later.                                               |
+| Platforms and profiles          | Web, with the Effect UI app that `apps/web` ships. Native is later.                                             |
 | Hosting                         | Cloudflare. Secrets live in 1Password.                                                                          |
 | Repository access               | Public. No outside contributions.                                                                               |
 | Static analysis                 | Auto, as `sast: auto` in `clutch.yaml`. It runs CodeQL on a public repository.                                  |

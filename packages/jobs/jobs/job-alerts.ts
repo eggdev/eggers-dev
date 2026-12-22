@@ -1,26 +1,14 @@
 import type { FitDepth } from '@repo/jobs/contract/fit-checks';
-import { fitStatusId } from '@repo/jobs/contract/fit-jobs';
-import {
-  reconcilePromptAlerts,
-  scrubListingWithAlerts,
-  unboundedJobFitAlerts,
-} from '@repo/jobs/contract/prompt-guard';
+import * as FitJobs from '@repo/jobs/contract/fit-jobs';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { preserveLegacyDeepAttempt, recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
-import {
-  deleteFitRow,
-  findFit,
-  findFitStatus,
-  fitChange,
-  fitRemoval,
-  fitStatusChange,
-  saveFit,
-  saveFitStatus,
-} from '@repo/jobs/repo/fits';
-import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
-import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import * as DeepAttempts from '@repo/jobs/repo/deep-attempts';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Publication from '@repo/jobs/service/publication.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
 
@@ -57,11 +45,14 @@ const matchesListingRevision = (job: JobRow, expected?: ListingSnapshot): boolea
 export const isAllInjectionPosting = (
   job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
 ): boolean => {
-  const alerts = unboundedJobFitAlerts(job);
+  const alerts = PromptGuard.unboundedListingAlerts(job);
   if (job.posting.trim() !== '') {
-    return scrubListingWithAlerts(job, alerts).posting.trim() === '';
+    return PromptGuard.scrubListingWithAlerts(job, alerts).posting.trim() === '';
   }
-  return alerts.some((alert) => alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode');
+  return alerts.some(
+    (alert) =>
+      alert.origin !== 'fit' && (alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode'),
+  );
 };
 
 /** How long a rating run may stay `rating` before a replacement rating may start. */
@@ -73,23 +64,32 @@ export const ratingStoppedAfter = 5 * 60 * 1000;
  * and Unicode alerts exclusively so stale rating/resume workers cannot restore them.
  */
 export function syncJobAlerts(
-  tx: DrizzleDatabase,
+  tx: SqlDatabase,
   job: JobRow,
   workerAlerts: ReadonlyArray<PromptAlert>,
   expectedListing?: ListingSnapshot,
+  fitOverride?: FitRow | null,
 ) {
   return Effect.gen(function* () {
+    const fit =
+      fitOverride === undefined ? yield* Fits.findFit(tx, job.organizationId, job.id) : fitOverride;
     const liveWorkerAlerts = matchesListingRevision(job, expectedListing)
       ? workerAlerts.filter(
           (alert) => alert.kind !== 'hidden-html' && alert.kind !== 'hidden-unicode',
         )
       : [];
-    const next = reconcilePromptAlerts([...job.promptAlerts, ...liveWorkerAlerts], job);
+    const next = PromptGuard.reconcilePromptAlerts(
+      [...job.promptAlerts, ...liveWorkerAlerts],
+      job,
+      undefined,
+      false,
+      fit,
+    );
     if (JSON.stringify(job.promptAlerts) === JSON.stringify(next)) {
       return { job, changes: [] as const };
     }
-    const saved = yield* saveJob(tx, { ...job, promptAlerts: [...next] });
-    return { job: saved, changes: [jobChange(saved)] as const };
+    const saved = yield* Jobs.saveJob(tx, { ...job, promptAlerts: [...next] });
+    return { job: saved, changes: [Jobs.jobChange(saved)] as const };
   });
 }
 
@@ -99,13 +99,13 @@ export function syncJobAlerts(
  * retryable, while re-ratings restore `state: 'rated'` with the previous score.
  */
 function releaseStrandedFit(
-  tx: DrizzleDatabase,
+  tx: SqlDatabase,
   organizationId: string,
   jobId: string,
   expectedRequestedAt?: number,
 ) {
   return Effect.gen(function* () {
-    const existing = yield* findFit(tx, organizationId, jobId);
+    const existing = yield* Fits.findFit(tx, organizationId, jobId);
     if (
       existing?.state !== 'rating' ||
       expectedRequestedAt === undefined ||
@@ -114,11 +114,11 @@ function releaseStrandedFit(
       return [];
     }
     if (existing.ratedAt === null) {
-      const deleted = yield* deleteFitRow(tx, organizationId, jobId);
-      return deleted.map(fitRemoval);
+      const deleted = yield* Fits.deleteFitRow(tx, organizationId, jobId);
+      return deleted.map(Fits.fitRemoval);
     }
-    const restored = yield* saveFit(tx, { ...existing, state: 'rated' });
-    return [fitChange(restored)];
+    const restored = yield* Fits.saveFit(tx, { ...existing, state: 'rated' });
+    return [Fits.fitChange(restored)];
   });
 }
 
@@ -135,14 +135,14 @@ export function claimAutoRating(
 ) {
   return Effect.gen(function* () {
     let startedAt: number | undefined;
-    yield* commitAsSystem(organizationId, `${key}:start`, (tx) =>
+    yield* Publication.commitAsSystem(organizationId, `${key}:start`, (tx) =>
       Effect.gen(function* () {
-        const currentJob = yield* findJob(tx, organizationId, jobId);
+        const currentJob = yield* Jobs.findJob(tx, organizationId, jobId);
         if (!currentJob || !matchesListingRevision(currentJob, expectedListing)) {
           return [];
         }
         const at = new Date(yield* Clock.currentTimeMillis);
-        const existing = yield* findFit(tx, organizationId, jobId);
+        const existing = yield* Fits.findFit(tx, organizationId, jobId);
         const alreadyRated =
           !asked &&
           existing?.state === 'rated' &&
@@ -158,15 +158,15 @@ export function claimAutoRating(
         const base = existing ?? makeBlankFit(organizationId, jobId, at);
         const defaultDepth: FitDepth = deep ? 'deep' : 'quick';
         if (deep) {
-          yield* preserveLegacyDeepAttempt(tx, existing);
-          yield* recordDeepAttempt(tx, {
+          yield* DeepAttempts.preserveLegacyDeepAttempt(tx, existing);
+          yield* DeepAttempts.recordDeepAttempt(tx, {
             organizationId,
             id: `${key}:start`,
             jobId,
             requestedAt: at,
           });
         }
-        const saved = yield* saveFit(tx, {
+        const saved = yield* Fits.saveFit(tx, {
           ...base,
           state: 'rating',
           problem: '',
@@ -175,7 +175,7 @@ export function claimAutoRating(
           deepRequestedAt: deep ? at : (existing?.deepRequestedAt ?? null),
         });
         startedAt = saved.requestedAt.getTime();
-        return [...jobChanges, fitChange(saved)];
+        return [...jobChanges, Fits.fitChange(saved)];
       }),
     );
     return startedAt === undefined
@@ -192,9 +192,9 @@ export function releaseAutoProblem(
   expectedListing: ListingSnapshot,
   expectedRequestedAt: number,
 ) {
-  return commitAsSystem(organizationId, key, (tx) =>
+  return Publication.commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
-      const currentJob = yield* findJob(tx, organizationId, jobId);
+      const currentJob = yield* Jobs.findJob(tx, organizationId, jobId);
       if (!currentJob) {
         return [];
       }
@@ -218,19 +218,19 @@ export function commitFitOutcome<E, R>(
   expectedListing: ListingSnapshot | undefined,
   expectedRequestedAt: number | undefined,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
-  afterSave: (tx: DrizzleDatabase, job: JobRow) => Effect.Effect<ReadonlyArray<Change>, E, R>,
+  afterSave: (tx: SqlDatabase, job: JobRow) => Effect.Effect<ReadonlyArray<Change>, E, R>,
   allowQuickUpgrade = false,
 ) {
-  return commitAsSystem(organizationId, key, (tx) =>
+  return Publication.commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
-      const currentJob = yield* findJob(tx, organizationId, jobId);
+      const currentJob = yield* Jobs.findJob(tx, organizationId, jobId);
       if (!currentJob) {
         return [];
       }
       if (!matchesListingRevision(currentJob, expectedListing)) {
         return yield* releaseStrandedFit(tx, organizationId, jobId, expectedRequestedAt);
       }
-      const existing = yield* findFit(tx, organizationId, jobId);
+      const existing = yield* Fits.findFit(tx, organizationId, jobId);
       const at = new Date(yield* Clock.currentTimeMillis);
       const alreadyRated =
         !asked && existing?.state === 'rated' && !(allowQuickUpgrade && existing.depth === 'quick');
@@ -248,14 +248,16 @@ export function commitFitOutcome<E, R>(
       ) {
         return [];
       }
+      const base = existing ?? makeBlankFit(organizationId, jobId, at);
+      const savedFit = yield* Fits.saveFit(tx, makeRow(base, at));
       const { job: savedJob, changes: jobChanges } = yield* syncJobAlerts(
         tx,
         currentJob,
         alerts,
         expectedListing,
+        savedFit,
       );
-      const base = existing ?? makeBlankFit(organizationId, jobId, at);
-      const change = fitChange(yield* saveFit(tx, makeRow(base, at)));
+      const change = Fits.fitChange(savedFit);
       const extra = yield* afterSave(tx, savedJob);
       return [...jobChanges, change, ...extra];
     }),
@@ -264,19 +266,19 @@ export function commitFitOutcome<E, R>(
 
 /** Writes whether the model is connected, when the stored status says otherwise. */
 export function writeFitStatus(organizationId: string, connected: boolean, key: string) {
-  return commitAsSystem(organizationId, key, (tx) =>
+  return Publication.commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
-      const current = yield* findFitStatus(tx, organizationId);
+      const current = yield* Fits.findFitStatus(tx, organizationId);
       if (current?.connected === connected) {
         return [];
       }
       const row = {
-        id: fitStatusId,
+        id: FitJobs.fitStatusId,
         organizationId,
         connected,
         checkedAt: new Date(yield* Clock.currentTimeMillis),
       };
-      return [fitStatusChange(yield* saveFitStatus(tx, row))];
+      return [Fits.fitStatusChange(yield* Fits.saveFitStatus(tx, row))];
     }),
   );
 }
@@ -289,9 +291,9 @@ export function commitJobAlerts(
   key: string,
   expectedListing?: ListingSnapshot,
 ) {
-  return commitAsSystem(organizationId, key, (tx) =>
+  return Publication.commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
-      const current = yield* findJob(tx, organizationId, jobId);
+      const current = yield* Jobs.findJob(tx, organizationId, jobId);
       if (!current) {
         return [];
       }

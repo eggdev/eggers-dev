@@ -17,10 +17,10 @@ export type GroupSummary = {
   readonly tails: Set<string>;
   readonly periods: Set<string>;
   readonly regions: Set<string>;
-  readonly metrics: Array<MetricSig>;
+  readonly metrics: MetricSig[];
 };
 
-export type GidList = { readonly ids: Array<number>; readonly set: Set<number> };
+export type GidList = { readonly ids: number[]; readonly set: Set<number> };
 
 export const sharesAny = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean => {
   const [small, big] = a.size <= b.size ? [a, b] : [b, a];
@@ -35,7 +35,7 @@ export const sharesAny = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean => {
 export const sortedUnique = (xs: Iterable<string>): string =>
   [...new Set(xs)].toSorted().join('\u0001');
 
-export const pushArr = <K, V>(map: Map<K, Array<V>>, key: K, val: V): void => {
+export const pushArr = <K, V>(map: Map<K, V[]>, key: K, val: V): void => {
   const arr = map.get(key);
   if (arr) {
     arr.push(val);
@@ -51,8 +51,8 @@ const bump = (freq: Map<string, number>, seen: Set<string>, item: string): void 
   }
 };
 
-const filterShared = (xs: Iterable<string>, freq: ReadonlyMap<string, number>): Array<string> => {
-  const out: Array<string> = [];
+const filterShared = (xs: Iterable<string>, freq: ReadonlyMap<string, number>): string[] => {
+  const out: string[] = [];
   for (const item of xs) {
     if ((freq.get(item) ?? 0) >= 2) {
       out.push(item);
@@ -117,8 +117,8 @@ function buildFreqs(gids: Iterable<number>, summaries: ReadonlyMap<number, Group
 export function reduceGidLists(
   gidLists: ReadonlyArray<GidList>,
   summaries: ReadonlyMap<number, GroupSummary>,
-): Array<GidList> {
-  const gidIdx = new Map<number, Array<number>>();
+): GidList[] {
+  const gidIdx = new Map<number, number[]>();
   for (const [i, list] of gidLists.entries()) {
     for (const gid of list.ids) {
       pushArr(gidIdx, gid, i);
@@ -130,13 +130,13 @@ export function reduceGidLists(
     return `${sortedUnique(kept)}:${kept.length < xs.size ? 1 : 0}`;
   };
   const seen = new Set<string>();
-  const out: Array<GidList> = gidLists.map(() => ({ ids: [], set: new Set() }));
+  const out: GidList[] = gidLists.map(() => ({ ids: [], set: new Set() }));
   for (const [gid, idxs] of gidIdx) {
     const sum = summaries.get(gid);
     if (!sum) {
       continue;
     }
-    const ms: Array<string> = [];
+    const ms: string[] = [];
     for (const metric of sum.metrics) {
       const sharedUnits = filterShared(metric.units, unitFreq);
       if (sharedUnits.length === 0) {

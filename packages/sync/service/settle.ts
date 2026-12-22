@@ -1,7 +1,7 @@
 import type { Actor } from '@repo/identity/types/actor';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import type { BuiltInRefusal } from '@repo/sync/contract/command';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as ServiceEventLog from '@repo/sync/service/event-log';
 import { CommandRejected } from '@repo/sync/types/command-rejected';
 import type { Outcome, Transaction } from '@repo/sync/types/protocol';
 import { ServerUnavailable } from '@repo/sync/types/server-unavailable';
@@ -13,11 +13,13 @@ function rejected(transaction: Transaction, code: string, reason: string): Outco
 }
 
 /**
- * The reasons of `SqlError` of a failure that passes: a serialization
- * failure, a deadlock, a lock that is not free and a dropped connection. Each
- * driver maps the errors of its engine to these reasons, so the check needs
- * no code of an engine.
+ * The database codes of a failure that passes: SQLite busy/locked contention,
+ * plus Postgres serialization, deadlock, lock-timeout and dropped-connection codes.
  */
+const passingCodes =
+  /^(?:40001|40P01|55P03|08...|57P0[123]|SQLITE_BUSY(?:_.*)?|SQLITE_LOCKED(?:_.*)?)$/u;
+
+/** The reasons of `SqlError` that both drivers give for those codes, and for a dropped connection. */
 const passingReasons = new Set([
   'SerializationError',
   'DeadlockError',
@@ -27,10 +29,10 @@ const passingReasons = new Set([
 
 /**
  * Whether a failure of a server change passes, so the same change can work a
- * moment later. It takes a failure, a defect or a whole `Cause`. Drizzle
- * wraps the error of the driver in a query error whose `cause` is an Effect
- * `Cause`, and the `SqlError` of the driver holds a reason. So the check reads
- * the reason at each step of the chain.
+ * moment later. It takes a failure, a defect or a whole `Cause`. Effect's
+ * `SqlError` holds a typed `reason` (which holds the underlying driver error
+ * and its `code`), so the check reads the reason and code at each step of
+ * the chain.
  */
 export function passingFailure(failure: unknown, depth = 0): boolean {
   if (depth > 8 || typeof failure !== 'object' || failure === null) {
@@ -43,7 +45,14 @@ export function passingFailure(failure: unknown, depth = 0): boolean {
         (Cause.isDieReason(reason) && passingFailure(reason.defect, depth + 1)),
     );
   }
+  if (SqlError.isSqlError(failure)) {
+    return passingFailure(failure.reason, depth + 1);
+  }
   if (SqlError.isSqlErrorReason(failure) && passingReasons.has(failure._tag)) {
+    return true;
+  }
+  const code: unknown = Reflect.get(failure, 'code');
+  if (typeof code === 'string' && passingCodes.test(code)) {
     return true;
   }
   return passingFailure(Reflect.get(failure, 'cause'), depth + 1);
@@ -112,13 +121,14 @@ const failed: BuiltInRefusal = 'failed';
  * once more. When that run fails, the server asks its database for the head
  * of the log. A database that answers means the change itself fails, which
  * is final. A database that does not answer means the write was not tried,
- * as above. The sync socket settles each transaction here.
+ * as above. The sync socket and each agent tool both settle a transaction here,
+ * so the same command gives the same outcome however it arrives.
  */
 export function settle<R>(
   change: ServerChange<R> | undefined,
   transaction: Transaction,
   actor: Actor,
-): Effect.Effect<Outcome, ServerUnavailable, R | EventLog> {
+): Effect.Effect<Outcome, ServerUnavailable, R | ServiceEventLog.EventLog> {
   if (!change) {
     return Effect.succeed(
       rejected(transaction, unknownCommand, `The server has no command ${transaction.command}.`),
@@ -126,7 +136,7 @@ export function settle<R>(
   }
   const finalFailure = rejected(transaction, failed, 'The server could not apply this change.');
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* ServiceEventLog.EventLog;
     const commit = log.commit(actor.organizationId, transaction.id, (db) =>
       change.run(transaction.input, { db, actor }),
     );

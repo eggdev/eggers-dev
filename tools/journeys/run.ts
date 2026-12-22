@@ -1,33 +1,25 @@
 import { appendFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { missingJourneys } from '@tools/check-journeys';
-import { deployOf } from '@tools/deploy';
-import { devApps, urlOf, withLocalhostNames } from '@tools/dev';
-import { journeyWorkers, withHostSlot } from '@tools/host-gate';
-import { changedFiles, selectForCi } from '@tools/journeys/ci-selection';
-import { unprovenCore } from '@tools/journeys/core-proof';
-import { hunt } from '@tools/journeys/hunt';
-import { budgetOf, inboxCommandOf, journeys, webDevices } from '@tools/journeys/journeys';
+import * as CheckJourneys from '@tools/check-journeys';
+import * as Dev from '@tools/dev';
+import type { DevApp } from '@tools/dev';
+import * as DevProxy from '@tools/dev-proxy';
+import * as HostGate from '@tools/host-gate';
+import * as CoreProof from '@tools/journeys/core-proof';
+import * as Hunt from '@tools/journeys/hunt';
+import * as Journeys from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
-import {
-  budgetsOf,
-  deviceRuns,
-  failedRuns,
-  webAttempts,
-  writeMeasures,
-} from '@tools/journeys/measures';
+import * as Measures from '@tools/journeys/measures';
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
-import { deployOnly, productionField, productionJourneys } from '@tools/journeys/production';
-import { startServers, stopServers } from '@tools/journeys/servers';
+import { productionJourneys } from '@tools/journeys/production-proof';
 import { webAppOf } from '@tools/journeys/web-app';
 import type { Platform } from '@tools/native/device-host';
 
 /**
  * Runs one journey: `mise exec -- bun run journey <id>`. `--all` runs every
- * web journey in one browser run. `--ci` adds browser unit tests and
- * checks a trusted PR diff for isolated changes. A web journey runs
+ * web journey in one browser run, as CI and the pre-push hook do. A web journey runs
  * in Playwright against the web app, which `journeys.webApp` in clutch.yaml
  * names, or the one app under apps/ with a web entry, on each device in
  * `webDevices`. Running servers are used again. When
@@ -35,9 +27,9 @@ import type { Platform } from '@tools/native/device-host';
  * then stops only what it started. A journey that runs past its budget fails.
  * A journey runs once on each device, with no retry, so a failed run fails.
  * Each journey writes its measures file.
- * With no web journey, `--all` passes and says so: a warning annotation and a
- * line in the step summary. `--native <ios|android>` runs each native journey
- * on the booted device of the device host. `--hunt <count>` is the nightly
+ * `--all` fails when any feature with web screens lacks a web journey.
+ * With no web screens or journeys it passes and says nothing ran. `--native <ios|android>` runs each native journey
+ * on the device that `AGENT_DEVICE` names. `--hunt <count>` is the nightly
  * flake hunt: it runs each web journey `count` times on each device with no
  * retry, and prints the first-run failures of each journey. It passes when
  * the journeys fail, because it only measures. It writes no measures.
@@ -65,7 +57,7 @@ function guideLink(env: Sink['env']) {
   const { GITHUB_REPOSITORY: repository, GITHUB_SHA: sha } = env;
   const base =
     repository && sha
-      ? `${env.GITHUB_SERVER_URL ?? 'https://github.com'}/${repository}/blob/${sha}/`
+      ? `${env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/blob/${sha}/`
       : '';
   return `${base}docs/contributing/end-to-end-testing.md`;
 }
@@ -75,14 +67,65 @@ function noJourneyNotice(sink: Sink) {
   const link = guideLink(sink.env);
   sink.log('No web journey exists yet. Nothing ran.');
   sink.log(
-    `::warning title=No journey ran::No web journey exists yet, so this check tested nothing. Add one at features/<feature>/journeys/<id>.pw.ts. See ${link}`,
+    `::warning title=No journey ran::No web journey exists yet, so this check tested nothing. Add one at features/<feature>/journeys/<id>.journey.ts. See ${link}`,
   );
-  if (sink.env.GITHUB_STEP_SUMMARY) {
+  if (sink.env['GITHUB_STEP_SUMMARY']) {
     appendFileSync(
-      sink.env.GITHUB_STEP_SUMMARY,
-      `**No journey ran.** The journeys check passed with nothing to run. Add a web journey at \`features/<feature>/journeys/<id>.pw.ts\`. See [end-to-end testing](${link}).\n`,
+      sink.env['GITHUB_STEP_SUMMARY'],
+      `**No journey ran.** The journeys check passed with nothing to run. Add a web journey at \`features/<feature>/journeys/<id>.journey.ts\`. See [end-to-end testing](${link}).\n`,
     );
   }
+}
+
+async function allUp(apps: ReadonlyArray<DevApp>, urls: ReadonlyMap<string, string>) {
+  const states = await Promise.all(
+    apps.map((app) => DevProxy.isUp(urls.get(app.name) ?? '', app.health)),
+  );
+  return states.every(Boolean);
+}
+
+/** Cancel the deadline on exit so it doesn't keep the journey process alive. */
+export async function stopServers(
+  dev: Pick<Bun.Subprocess, 'kill' | 'exited'>,
+  timeoutMs = 15_000,
+) {
+  dev.kill('SIGINT');
+  const deadline = setTimeout(() => dev.kill('SIGKILL'), timeoutMs);
+  try {
+    await dev.exited;
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+/** Starts the missing dev servers through the dev command, and waits until each one answers. */
+async function startServers(
+  root: string,
+  apps: ReadonlyArray<DevApp>,
+  urls: Map<string, string>,
+): Promise<Bun.Subprocess> {
+  const only = apps.map((app) => app.folder).join(',');
+  const dev = Bun.spawn([process.execPath, 'tools/dev.ts', ...(only ? ['--only', only] : [])], {
+    cwd: root,
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+  const until = Date.now() + 180_000;
+  while (Date.now() < until) {
+    if (dev.exitCode !== null) {
+      throw new Error(`The dev command stopped (exit ${dev.exitCode}). Read its output above.`);
+    }
+    // On a fresh machine portless get does not report HTTPS until the proxy writes its TLS marker.
+    for (const app of apps) {
+      urls.set(app.name, Dev.urlOf(root, app.name));
+    }
+    if (await allUp(apps, urls)) {
+      return dev;
+    }
+    await Bun.sleep(500);
+  }
+  await stopServers(dev);
+  throw new Error('The dev servers did not answer within 180 seconds.');
 }
 
 /** The folder that holds the tries that the journey test writes in each run. */
@@ -114,9 +157,8 @@ async function runPlaywright(
   baseUrl: string,
   budgetSeconds: number,
   env: Record<string, string>,
-  workers: number,
   // Each journey runs once on each device.
-  { args = [] as ReadonlyArray<string>, tries = webDevices.length as number } = {},
+  { args = [] as ReadonlyArray<string>, tries = Journeys.webDevices.length as number } = {},
 ) {
   const run = Bun.spawn(
     [
@@ -124,15 +166,13 @@ async function runPlaywright(
       'test',
       '--config',
       'tools/journeys/playwright.config.ts',
-      '--workers',
-      String(workers),
       ...args,
       ...files,
     ],
     {
       cwd: root,
       env: {
-        ...withLocalhostNames(),
+        ...process.env,
         ...env,
         JOURNEY_BASE_URL: baseUrl,
         JOURNEY_BUDGET_MS: String(budgetSeconds * 1000),
@@ -158,45 +198,36 @@ async function runPlaywright(
  * journey, and a line for each device run that failed, which names a measured
  * budget that failed.
  */
-function collect(root: string, selected: ReadonlyArray<Journey>, dir: string) {
-  const runs = new Map<string, Array<DeviceRun>>();
-  const failed: Array<string> = [];
+export function collect(root: string, selected: ReadonlyArray<Journey>, dir: string) {
+  const runs = new Map<string, DeviceRun[]>();
+  const failed: string[] = [];
   for (const journey of selected) {
-    const list = deviceRuns('web', webAttempts(dir, journey));
+    const list = Measures.deviceRuns('web', Measures.webAttempts(dir, journey));
     runs.set(journey.id, list);
-    const where = writeMeasures(root, journey, list);
-    failed.push(...failedRuns(journey, list, where));
+    const where = Measures.writeMeasures(root, journey, list);
+    failed.push(...Measures.failedRuns(journey, list, where));
+    for (const device of Journeys.webDevices) {
+      if (
+        !list.some(
+          (run) =>
+            run.device === device.name &&
+            run.result === 'passed' &&
+            run.attempts.some((attempt) => attempt.status === 'passed'),
+        )
+      ) {
+        failed.push(
+          `${journey.file}: no successful execution record on ${device.name}. See ${where}.`,
+        );
+      }
+    }
   }
   return { runsOf: (journey: Journey) => runs.get(journey.id) ?? [], failed };
 }
 
-/**
- * The journeys that `id` selects: one by its ID, or each web journey for
- * `--all` and `--hunt`, or the PR selection for `--ci`. These omit each
- * `Production: only` journey, which needs a deployed site.
- */
-function select(
-  root: string,
-  all: ReadonlyArray<Journey>,
-  id: string | undefined,
-  productionUrl: string | undefined,
-  sink: Sink,
-): Array<Journey> | string {
-  if (id === '--production') {
-    return productionUrl
-      ? all.filter((item) => item.platform === 'web')
-      : '--production needs the URL to prove.';
-  }
-  if (id === '--all' || id === '--hunt' || id === '--ci') {
-    const web = all.filter(
-      (item) => item.platform === 'web' && productionField(root, item) !== 'only',
-    );
-    if (id !== '--ci') {
-      return web;
-    }
-    const { selected, why } = selectForCi(root, web, changedFiles(root, sink.env.JOURNEY_PR_BASE));
-    sink.log(why);
-    return selected.length ? selected : 'CI requires at least one web journey.';
+/** The journeys that `id` selects: one by its ID, or each web journey for `--all` and `--hunt`. */
+function select(all: ReadonlyArray<Journey>, id: string | undefined): Journey[] | string {
+  if (id === '--production' || id === '--hunt' || id === '--all') {
+    return all.filter((item) => item.platform === 'web');
   }
   const journey = all.find((item) => item.id === id);
   if (journey === undefined) {
@@ -211,9 +242,9 @@ function select(
 
 /** The time budget of a run: the budgets of its journeys added up, in seconds. */
 const budgetSum = (root: string, selected: ReadonlyArray<Journey>) =>
-  selected.reduce((sum, journey) => sum + budgetOf(root, journey), 0);
+  selected.reduce((sum, journey) => sum + Journeys.budgetOf(root, journey), 0);
 
-type Budgets = Exclude<ReturnType<typeof budgetsOf>, string>;
+type Budgets = Exclude<ReturnType<typeof Measures.budgetsOf>, string>;
 
 async function runJourneys(
   root: string,
@@ -221,7 +252,6 @@ async function runJourneys(
   url: string,
   budgets: Budgets,
   sink: Sink,
-  workers: number,
 ) {
   const budget = budgetSum(root, selected);
   const dir = runsDir(root);
@@ -231,11 +261,11 @@ async function runJourneys(
     url,
     budget,
     {
+      ...HostGate.journeyWorkerEnv(sink.env),
       JOURNEY_MEASURES_DIR: dir,
       JOURNEY_BUDGETS: JSON.stringify(budgets),
-      JOURNEY_INBOX: JSON.stringify(inboxCommandOf(root) ?? []),
+      JOURNEY_INBOX: JSON.stringify(Journeys.inboxCommandOf(root) ?? []),
     },
-    workers,
   );
   const { runsOf, failed } = collect(root, selected, dir);
   for (const line of failed) {
@@ -247,40 +277,26 @@ async function runJourneys(
   if (failed.length > 0) {
     return 1;
   }
-  const unproven = unprovenCore(root, selected, runsOf);
+  const unproven = CoreProof.unprovenCore(root, selected, runsOf);
   for (const problem of unproven) {
     sink.error(problem);
   }
   return unproven.length > 0 ? 1 : 0;
 }
 
-/** Runs the journeys that prove a deployed URL. With none, production has no proof. */
-function runProduction(root: string, found: ReadonlyArray<Journey>, url: string, sink: Sink) {
-  const selected = productionJourneys(root, found);
-  const budgets = budgetsOf(root);
+/** Runs the journeys that prove production against a deployed URL. */
+async function runProduction(root: string, found: ReadonlyArray<Journey>, url: string, sink: Sink) {
+  const budgets = Measures.budgetsOf(root);
   if (typeof budgets === 'string') {
     sink.error(budgets);
     return 1;
   }
-  if (selected.length === 0) {
-    sink.error(
-      'No core journey exists, and no journey says `Production: yes`, so production has no proof. Add a journey with a `Core:` line, or a read-only journey with `Production: yes`.',
-    );
+  const selected = await productionJourneys(root, found, sink.env, url);
+  if (typeof selected === 'string') {
+    sink.error(selected);
     return 1;
   }
-  return runJourneys(root, selected, url, budgets, sink, journeyWorkers('--production', sink.env));
-}
-
-/** Runs one `Production: only` journey against the `deploy.url` of clutch.yaml. */
-function runOnDeploy(root: string, journey: Journey, sink: Sink) {
-  const url = deployOf(root)?.url;
-  if (url) {
-    return runProduction(root, [journey], url, sink);
-  }
-  sink.error(
-    `\`${journey.id}\` says \`Production: only\`, and clutch.yaml names no \`deploy.url\` to run it on.`,
-  );
-  return 1;
+  return runJourneys(root, selected, url, budgets, sink);
 }
 
 /** Runs the selected journeys. Returns the exit code. Exported for the runner's tests. */
@@ -291,35 +307,36 @@ export async function main(
   productionUrl?: string,
   repeat?: number,
 ): Promise<number> {
-  const found = select(root, journeys(root), id, productionUrl, sink);
+  const found = select(Journeys.journeys(root), id);
   if (typeof found === 'string') {
     sink.error(found);
     return 1;
   }
-  const onDeploy = deployOnly(root, found, id);
-  if (onDeploy) {
-    return runOnDeploy(root, onDeploy, sink);
-  }
   if (id === '--hunt' && !(Number.isInteger(repeat) && (repeat ?? 0) > 0)) {
     sink.error('--hunt needs a whole number of runs, such as `--hunt 20`.');
+    return 1;
+  }
+  if (id === '--production' && !productionUrl) {
+    sink.error('--production needs the URL to prove.');
     return 1;
   }
   if (productionUrl) {
     return runProduction(root, found, productionUrl, sink);
   }
   const selected = found;
-  const budgets = budgetsOf(root);
+  const budgets = Measures.budgetsOf(root);
   if (typeof budgets === 'string') {
     sink.error(budgets);
     return 1;
   }
-  if (selected.length === 0) {
-    // A feature that ships a screen and has no journey is a gate with no proof.
-    const missing = missingJourneys(root, journeys(root));
+  if (id === '--all') {
+    const missing = CheckJourneys.missingJourneys(root, Journeys.journeys(root), 'web');
     if (missing.length > 0) {
-      sink.error(`No journey ran, and a feature ships a screen:\n${missing.join('\n')}`);
+      sink.error(`Features with web screens need web journeys:\n${missing.join('\n')}`);
       return 1;
     }
+  }
+  if (selected.length === 0) {
     noJourneyNotice(sink);
     return 0;
   }
@@ -328,30 +345,23 @@ export async function main(
     sink.error(web);
     return 1;
   }
-  const workers = journeyWorkers(id === '--ci' ? '--all' : id, sink.env);
-  const apps = devApps(root);
-  const urls = new Map(apps.map((app) => [app.name, urlOf(root, app.name)]));
-  const started = await startServers(root, apps, urls, id === '--ci');
+  const apps = Dev.devApps(root).filter((app) => app.name === web.name || app.health === '/health');
+  const urls = new Map(apps.map((app) => [app.name, Dev.urlOf(root, app.name)]));
+  const started = (await allUp(apps, urls)) ? null : await startServers(root, apps, urls);
   try {
-    // A step that reads a public route of the API, such as `serverText`, finds it here.
-    const api = apps.find((app) => app.folder === 'apps/api');
-    if (api) {
-      process.env.JOURNEY_API_URL = urls.get(api.name);
-    }
     const url = urls.get(web.name) ?? '';
     return id === '--hunt'
-      ? await hunt(root, selected, repeat ?? 0, sink, (env, args, tries) =>
+      ? await Hunt.hunt(root, selected, repeat ?? 0, sink, (env, args, tries) =>
           runPlaywright(
             root,
             selected.map((journey) => journey.file),
             url,
             budgetSum(root, selected),
             { ...env, JOURNEY_BUDGETS: JSON.stringify(budgets) },
-            workers,
             { args, tries },
           ),
         )
-      : await runJourneys(root, selected, url, budgets, sink, workers);
+      : await runJourneys(root, selected, url, budgets, sink);
   } finally {
     if (started) {
       await stopServers(started);
@@ -361,14 +371,18 @@ export async function main(
 
 if (import.meta.main) {
   try {
-    const [first, platform] = process.argv.slice(2);
-    const prod = first === '--production' ? platform : undefined;
-    const huntN = first === '--hunt' ? Number(platform) : undefined;
+    const [first, platform, journey] = process.argv.slice(2);
     process.exitCode =
       first === '--native'
-        ? await nativeMain(process.cwd(), platform as Platform)
-        : await withHostSlot('journeys', 1, () =>
-            main(process.cwd(), first, undefined, prod, huntN),
+        ? await nativeMain(process.cwd(), platform as Platform, journey ? { journey } : {})
+        : await HostGate.withHostSlot('journeys', 1, () =>
+            main(
+              process.cwd(),
+              first,
+              undefined,
+              first === '--production' ? platform : undefined,
+              first === '--hunt' ? Number(platform) : undefined,
+            ),
           );
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

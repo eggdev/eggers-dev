@@ -1,11 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import type { BoardSummary } from '@repo/jobs/contract/board-summaries';
-import { boardSummaryToRow, saveBoardSummary } from '@repo/jobs/repo/board-summaries';
-import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
-import { JobsTest } from '@repo/jobs/testing/jobs';
-import { Database } from '@repo/sync/service/database';
-import { and, eq } from 'drizzle-orm';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as DatabaseModule from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 const orgId = 'org-test';
@@ -29,30 +27,22 @@ const summaryAt = (
 test('saveBoardSummary refuses older writes and accepts newer or equal writes in SQLite', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const first = yield* saveBoardSummary(
+      const db = yield* DatabaseModule.Database;
+      const first = yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(summaryAt('2026-12-11T12:01:00.000Z', 2, 1), orgId),
+        BoardSummaries.boardSummaryToRow(summaryAt('2026-12-11T12:01:00.000Z', 2, 1), orgId),
       );
-      const stale = yield* saveBoardSummary(
+      const stale = yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(summaryAt('2026-12-11T12:00:00.000Z', 1, 0), orgId),
+        BoardSummaries.boardSummaryToRow(summaryAt('2026-12-11T12:00:00.000Z', 1, 0), orgId),
       );
-      const storedAfterStale = yield* db
-        .select()
-        .from(jobsBoardSummaries)
-        .where(
-          and(
-            eq(jobsBoardSummaries.organizationId, orgId),
-            eq(jobsBoardSummaries.id, 'greenhouse:fernwick'),
-          ),
-        );
-      const fresher = yield* saveBoardSummary(
+      const storedAfterStale = yield* BoardSummaries.readBoardSummaries(db, orgId);
+      const fresher = yield* BoardSummaries.saveBoardSummary(
         db,
-        boardSummaryToRow(summaryAt('2026-12-11T12:02:00.000Z', 0, 0), orgId),
+        BoardSummaries.boardSummaryToRow(summaryAt('2026-12-11T12:02:00.000Z', 0, 0), orgId),
       );
       return { first, stale, storedAfterStale, fresher };
-    }).pipe(Effect.provide(JobsTest())),
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
 
   expect(result.first?.totalOpenings).toBe(2);

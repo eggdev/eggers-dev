@@ -1,9 +1,9 @@
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, optional, shape } from '@repo/sync/contract/fields';
+import * as Command from '@repo/sync/contract/command';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 
@@ -14,14 +14,14 @@ const openingFields = {
   department: 'string',
   workplace: 'string',
   postedAt: 'string',
-  pay: optional('string'),
+  pay: Fields.optional('string'),
   url: 'string',
   uniqueName: 'boolean?',
   uniqueUrl: 'boolean?',
 } as const;
 
 export const boardOpeningsFields = {
-  openings: list(shape(openingFields)),
+  openings: Fields.list(Fields.shape(openingFields)),
   checkedAt: 'string',
 } as const;
 
@@ -37,14 +37,14 @@ export const pullId = 'pull';
  * `finishedAt` are '' before the first pull. A company whose `lastReadAt`
  * is before `startedAt` is still waiting while a pull runs.
  */
-export const pullRecord = record('JobPull', {
+export const pullRecord = Record.record('JobPull', {
   fields: {
     id: 'string',
     running: 'boolean',
     startedAt: 'string',
     finishedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Pull = RowOf<typeof pullRecord>;
 
@@ -53,7 +53,7 @@ export type Pull = RowOf<typeof pullRecord>;
  * for the server, so the screen shows the pull as running only once it is.
  * A pull that runs already is not started twice.
  */
-export const pullNow = command('jobs/pull-now', {
+export const pullNow = Command.command('jobs/pull-now', {
   input: { at: 'now' },
   waits: 'server',
   access: 'organization',

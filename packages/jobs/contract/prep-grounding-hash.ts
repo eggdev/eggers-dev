@@ -1,4 +1,4 @@
-import { forExtraBucketMatches, rarestExtraStems } from '@repo/jobs/contract/prep-grounding-rel';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
@@ -130,7 +130,7 @@ const extraCandMetaOf = (
   if (hit) {
     return hit;
   }
-  const known: Array<string> = [];
+  const known: string[] = [];
   let h1 = 0;
   let h2 = 0;
   let hasUnbacked = false;
@@ -165,7 +165,7 @@ function projectStemSet(
   seen: Set<string>,
   acc: { h1: number; h2: number; size: number },
 ) {
-  const out: Array<string> = [];
+  const out: string[] = [];
   let unbacked = false;
   for (const s of set) {
     if (!knownStems.has(s)) {
@@ -217,12 +217,12 @@ export function candMatchInfoOf(
 }
 
 export type BucketIndex<T> = {
-  readonly emptyByDigits: Map<string, Array<T>>;
-  readonly byDigitOwnStem: Map<string, Array<T>>;
-  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
-  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
-  readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
-  readonly exactByDigitHash: Map<string, Array<T>>;
+  readonly emptyByDigits: Map<string, T[]>;
+  readonly byDigitOwnStem: Map<string, T[]>;
+  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, T[]>>;
+  readonly extraSetsByStem: Map<string, ReadonlySet<string>[]>;
+  readonly extraSetsByDigit: Map<string, ReadonlySet<string>[]>;
+  readonly exactByDigitHash: Map<string, T[]>;
   readonly countCache: Map<string, number>;
   readonly stemFreq: Map<string, number>;
   readonly rarestByExtra: Map<ReadonlySet<string>, ReadonlyArray<string>>;
@@ -243,7 +243,7 @@ function countBucket<T>(index: BucketIndex<T>, digits: string, stem: string): nu
     return hit;
   }
   let count = index.byDigitOwnStem.get(key)?.length ?? 0;
-  forExtraBucketMatches(index, digits, stem, (arr) => {
+  PrepGroundingRel.forExtraBucketMatches(index, digits, stem, (arr) => {
     count += arr.length;
   });
   index.countCache.set(key, count);
@@ -268,7 +268,7 @@ function getExtraRepForDigit<T>(
   }
   let best: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
-  for (const s of rarestExtraStems(extra, knownStems, index)) {
+  for (const s of PrepGroundingRel.rarestExtraStems(extra, knownStems, index)) {
     const count = countBucket(index, digits, s);
     if (count < bestCount) {
       best = s;
@@ -282,13 +282,13 @@ function getExtraRepForDigit<T>(
   return best;
 }
 
-function materializeBucket<T>(index: BucketIndex<T>, digits: string, stem: string): Array<T> {
-  const arrays: Array<Array<T>> = [];
+function materializeBucket<T>(index: BucketIndex<T>, digits: string, stem: string): T[] {
+  const arrays: T[][] = [];
   const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
   if (own && own.length > 0) {
     arrays.push(own);
   }
-  forExtraBucketMatches(index, digits, stem, (arr) => {
+  PrepGroundingRel.forExtraBucketMatches(index, digits, stem, (arr) => {
     arrays.push(arr);
   });
   if (arrays.length <= 1) {

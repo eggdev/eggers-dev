@@ -1,5 +1,5 @@
-import { findProfile, toRecord } from '@repo/profile/repo/profile';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as ProfileRepo from '@repo/profile/repo/profile';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /**
@@ -8,6 +8,8 @@ import { Effect } from 'effect';
  * this package. It holds the private fields too, such as the voice: the
  * caller picks what it may pass on.
  */
-export function profileRecordOf(db: DrizzleDatabase, organizationId: string) {
-  return findProfile(db, organizationId).pipe(Effect.map((row) => (row ? toRecord(row) : null)));
+export function profileRecordOf(db: SqlDatabase, organizationId: string) {
+  return ProfileRepo.findProfile(db, organizationId).pipe(
+    Effect.map((row) => (row ? ProfileRepo.toRecord(row) : null)),
+  );
 }

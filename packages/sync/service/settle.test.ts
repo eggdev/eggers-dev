@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { EventLog } from '@repo/sync/service/event-log';
-import { settle } from '@repo/sync/service/settle';
-import { EffectDrizzleQueryError } from 'drizzle-orm/effect-core/errors';
-import { Cause, Effect, Layer, Stream } from 'effect';
+import * as ServiceEventLog from '@repo/sync/service/event-log';
+import * as Settle from '@repo/sync/service/settle';
+import { Effect, Layer, Stream } from 'effect';
 import { SqlError } from 'effect/sql';
 
 const actor = { userId: 'u1', organizationId: 'org-a' };
@@ -26,7 +25,7 @@ function logThat(options: {
 }) {
   let commits = 0;
   const failed = (error: unknown) => (options.dies ? Effect.die(error) : Effect.fail(error));
-  const layer = Layer.succeed(EventLog)({
+  const layer = Layer.succeed(ServiceEventLog.EventLog)({
     // Each run of the effect is one commit, as with the real log.
     commit: () =>
       Effect.suspend(() => {
@@ -46,7 +45,7 @@ function logThat(options: {
 
 function settled(log: ReturnType<typeof logThat>) {
   return Effect.runPromise(
-    settle(change, transaction, actor).pipe(
+    Settle.settle(change, transaction, actor).pipe(
       Effect.map((outcome) => `${outcome.status} ${outcome.code ?? outcome.syncId}`),
       Effect.catchTag('ServerUnavailable', () => Effect.succeed('not tried')),
       Effect.provide(log.layer),
@@ -71,29 +70,20 @@ test('a database that does not answer gives no outcome, so the client keeps the 
   expect(await settled(log)).toBe('not tried');
 });
 
-/**
- * A deadlock, as Drizzle gives it for a query: the query error holds the
- * `SqlError` of the driver, and its reason names the kind of failure.
- */
-const deadlock = new EffectDrizzleQueryError({
-  query: 'insert into cards values (?)',
-  params: undefined,
-  cause: Cause.fail(
-    new SqlError.SqlError({
-      reason: new SqlError.DeadlockError({
-        cause: new Error('deadlock detected'),
-        message: 'Query failed',
-        operation: 'query',
-      }),
-    }),
-  ),
+/** A deadlock, as Effect SQL gives it for a query. */
+const deadlock = new SqlError.SqlError({
+  reason: new SqlError.DeadlockError({
+    cause: Object.assign(new Error('deadlock detected'), { code: '40P01' }),
+    message: 'SqlClient: Query failed',
+    operation: 'query',
+  }),
 });
 
-/** A connection that dropped, as a driver gives it. */
+/** A connection that dropped, as the Postgres driver gives it. */
 const droppedConnection = new SqlError.SqlError({
   reason: new SqlError.ConnectionError({
     cause: new Error('The socket closed.'),
-    message: 'The connection closed',
+    message: 'PgConnection: The connection closed',
     operation: 'query',
   }),
 });

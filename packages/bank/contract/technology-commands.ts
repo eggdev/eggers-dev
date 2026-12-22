@@ -1,6 +1,6 @@
-import { bankLimits } from '@repo/bank/contract/limits';
-import { command } from '@repo/sync/contract/command';
-import { text } from '@repo/sync/contract/fields';
+import * as Limits from '@repo/bank/contract/limits';
+import * as ContractCommand from '@repo/sync/contract/command';
+import * as ContractFields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 
 /*
@@ -8,7 +8,7 @@ import { job } from '@repo/sync/contract/job';
  * `technologyRecord`, is in `bank.ts`, and `bankContract` there lists these.
  */
 
-const technologyText = text({ max: bankLimits.technology });
+const technologyText = ContractFields.text({ max: Limits.bankLimits.technology });
 
 /**
  * Adds a technology that the owner typed to a project, as confirmed. `key`
@@ -16,7 +16,7 @@ const technologyText = text({ max: bankLimits.technology });
  * out. A technology the project holds already, in any state, becomes a
  * confirmed one. The server refuses a key that is not the key of the name.
  */
-export const addTechnology = command('bank/add-technology', {
+export const addTechnology = ContractCommand.command('bank/add-technology', {
   input: { projectId: 'string', key: technologyText, name: technologyText, at: 'now' },
   waits: 'local',
   access: 'organization',
@@ -24,7 +24,7 @@ export const addTechnology = command('bank/add-technology', {
 });
 
 /** Confirms a suggested technology, so it counts. A confirmed one stays as it is. */
-export const confirmTechnology = command('bank/confirm-technology', {
+export const confirmTechnology = ContractCommand.command('bank/confirm-technology', {
   input: { id: 'string', at: 'now' },
   waits: 'local',
   access: 'organization',
@@ -35,7 +35,7 @@ export const confirmTechnology = command('bank/confirm-technology', {
  * Dismisses a suggested technology. The bank remembers it, so the server
  * never suggests it again. A confirmed one stays: the owner removes it.
  */
-export const dismissTechnology = command('bank/dismiss-technology', {
+export const dismissTechnology = ContractCommand.command('bank/dismiss-technology', {
   input: { id: 'string', at: 'now' },
   waits: 'local',
   access: 'organization',
@@ -47,7 +47,7 @@ export const dismissTechnology = command('bank/dismiss-technology', {
  * dismissed, so the server does not suggest it again; the owner may add it
  * again by typing it.
  */
-export const removeTechnology = command('bank/remove-technology', {
+export const removeTechnology = ContractCommand.command('bank/remove-technology', {
   input: { id: 'string', at: 'now' },
   waits: 'local',
   access: 'organization',

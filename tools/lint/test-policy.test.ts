@@ -1,14 +1,14 @@
 import { expect, test } from 'bun:test';
 
-import { lint } from '@tools/testing/lint-imports';
+import * as LintImports from '@tools/testing/lint-imports';
 
 const header = "import { describe, expect, it, test } from 'bun:test';\n\n";
 
 test('a skipped, focused, todo or failing test fails, in every spelling', async () => {
   expect(
-    await lint(
+    await LintImports.lint(
       {
-        'packages/polls/ui/polls.test.ts': `${header}${[
+        'packages/notes/ui/notes.test.ts': `${header}${[
           "test.skip('a', () => { expect(1).toBe(1); });",
           "test.only('b', () => { expect(1).toBe(1); });",
           "test.todo('c');",
@@ -24,15 +24,15 @@ test('a skipped, focused, todo or failing test fails, in every spelling', async 
       ['repo-tests'],
     ),
   ).toEqual(
-    Array.from({ length: 10 }, () => 'packages/polls/ui/polls.test.ts repo-tests/no-hidden-tests'),
+    Array.from({ length: 10 }, () => 'packages/notes/ui/notes.test.ts repo-tests/no-hidden-tests'),
   );
 });
 
 test('a snapshot, a test with no assertion and an existence-only test fail', async () => {
   expect(
-    await lint(
+    await LintImports.lint(
       {
-        'packages/polls/ui/polls.test.ts': `${header}${[
+        'packages/notes/ui/notes.test.ts': `${header}${[
           "test('a', () => { expect({ id: 1 }).toMatchSnapshot(); });",
           "test('b', () => { expect('x').toMatchInlineSnapshot(); });",
           "test('c', () => { const total = 1 + 1; });",
@@ -44,20 +44,20 @@ test('a snapshot, a test with no assertion and an existence-only test fail', asy
       ['repo-tests'],
     ),
   ).toEqual([
-    'packages/polls/ui/polls.test.ts repo-tests/assert-behavior',
-    'packages/polls/ui/polls.test.ts repo-tests/assert-behavior',
-    'packages/polls/ui/polls.test.ts repo-tests/assert-behavior',
-    'packages/polls/ui/polls.test.ts repo-tests/assert-behavior',
-    'packages/polls/ui/polls.test.ts repo-tests/no-snapshots',
-    'packages/polls/ui/polls.test.ts repo-tests/no-snapshots',
+    'packages/notes/ui/notes.test.ts repo-tests/assert-behavior',
+    'packages/notes/ui/notes.test.ts repo-tests/assert-behavior',
+    'packages/notes/ui/notes.test.ts repo-tests/assert-behavior',
+    'packages/notes/ui/notes.test.ts repo-tests/assert-behavior',
+    'packages/notes/ui/notes.test.ts repo-tests/no-snapshots',
+    'packages/notes/ui/notes.test.ts repo-tests/no-snapshots',
   ]);
 });
 
 test('a test that asserts a value, through expect or a named helper, passes', async () => {
   expect(
-    await lint(
+    await LintImports.lint(
       {
-        'packages/polls/ui/polls.test.ts': `${header}${[
+        'packages/notes/ui/notes.test.ts': `${header}${[
           "test('a', () => { expect(rename('x')).toEqual({ title: 'x' }); });",
           "test('b', () => { expect(find()).toBeDefined(); expect(find()?.title).toBe('x'); });",
           "test('c', async () => { await expectRejected(run(), 'not_member'); });",
@@ -65,7 +65,7 @@ test('a test that asserts a value, through expect or a named helper, passes', as
           "describe('e', () => { test('f', () => { expect(1 + 1).toBe(2); }); });",
           "test('g', async () => { await outcome('signed-in', { url: '/home' }); });",
         ].join('\n')}\n`,
-        'packages/polls/ui/polls.ts': 'export const skip = { only: () => 1 };\nskip.only();\n',
+        'packages/notes/ui/notes.ts': 'export const skip = { only: () => 1 };\nskip.only();\n',
       },
       ['repo-tests'],
     ),
@@ -74,20 +74,20 @@ test('a test that asserts a value, through expect or a named helper, passes', as
 
 test('a fixed Bun sleep or a retry option in a test fails, and a wait for an event passes', async () => {
   expect(
-    await lint(
+    await LintImports.lint(
       {
-        'packages/polls/ui/polls.test.ts': `${header}${[
+        'packages/notes/ui/notes.test.ts': `${header}${[
           "test('a', async () => { await Bun.sleep(100); expect(read()).toBe(1); });",
           "test('b', () => { Bun.sleepSync(5); expect(read()).toBe(1); });",
           "test('c', () => { expect(read()).toBe(1); }, { retry: 3 });",
           "describe('d', () => { test('e', () => { expect(1).toBe(1); }); }, { retries: 2 });",
           "test('f', async () => { await saved(); expect(read()).toBe(1); }, { timeout: 500 });",
         ].join('\n')}\n`,
-        'packages/polls/ui/polls.ts': 'export const wait = () => Bun.sleep(1);\n',
+        'packages/notes/ui/notes.ts': 'export const wait = () => Bun.sleep(1);\n',
       },
       ['repo-tests'],
     ),
   ).toEqual(
-    Array.from({ length: 4 }, () => 'packages/polls/ui/polls.test.ts repo-tests/no-sleep-or-retry'),
+    Array.from({ length: 4 }, () => 'packages/notes/ui/notes.test.ts repo-tests/no-sleep-or-retry'),
   );
 });

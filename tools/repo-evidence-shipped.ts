@@ -1,4 +1,4 @@
-import { isSecretPath } from '@tools/repo-evidence-patterns';
+import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
 
 /*
  * Offline, corroborated squash/rebase-safe shipped verification helpers for
@@ -131,7 +131,7 @@ export function isMissingObjectError(stderr: string): boolean {
 }
 
 /** Extracts Jira-style keys and standalone `#N` issue keys (ignoring `owner/repo#N`). */
-export function ticketKeysOf(text: string): Array<string> {
+export function ticketKeysOf(text: string): string[] {
   const jira = text.match(JIRA_KEY_PATTERN) ?? [];
   const local = text.match(LOCAL_ISSUE_PATTERN) ?? [];
   return [...new Set([...jira, ...local])];
@@ -157,13 +157,13 @@ function isSubstantiveLine(line: string): boolean {
 }
 
 /** Parses unified diff (`git show --unified=0`) into substantive added lines by file. */
-export function addedLinesFromPatch(patch: string): Map<string, Array<string>> {
-  const byFile = new Map<string, Array<string>>();
+export function addedLinesFromPatch(patch: string): Map<string, string[]> {
+  const byFile = new Map<string, string[]>();
   let currentFile: string | null = null;
   for (const line of patch.split('\n')) {
     if (line.startsWith('+++ b/')) {
       const candidate = line.slice('+++ b/'.length).trim();
-      currentFile = isSecretPath(candidate) ? null : candidate;
+      currentFile = RepoEvidencePatterns.isSecretPath(candidate) ? null : candidate;
       continue;
     }
     if (line.startsWith('+++ ')) {
@@ -185,8 +185,8 @@ export function addedLinesFromPatch(patch: string): Map<string, Array<string>> {
 /** Builds a map of target-branch subjects and ticket keys to their commit hashes. */
 export function buildTargetLogIndex(root: string, targetRef: string): TargetLogIndex {
   const log = runGitOffline(root, ['log', targetRef, '--format=%H\u001F%s\n%b\u001E']);
-  const subjectHashes = new Map<string, Array<string>>();
-  const ticketHashes = new Map<string, Array<string>>();
+  const subjectHashes = new Map<string, string[]>();
+  const ticketHashes = new Map<string, string[]>();
   if (!log.ok) {
     return { subjectHashes, ticketHashes };
   }
@@ -234,7 +234,7 @@ function nonSecretCommitFiles(ctx: ShippedContext, hash: string): ReadonlyArray<
     ? res.stdout
         .split('\u0000')
         .filter(Boolean)
-        .filter((file) => !isSecretPath(file))
+        .filter((file) => !RepoEvidencePatterns.isSecretPath(file))
         .filter((file) => ctx.relPrefix === '' || file.startsWith(`${ctx.relPrefix}/`))
     : [];
   ctx.commitFilesCache.set(hash, files);
@@ -265,7 +265,7 @@ function hasPostBaseFileOverlap(
 }
 
 function readBlobLines(ctx: ShippedContext, ref: string, file: string): Set<string> | null {
-  if (isSecretPath(file)) {
+  if (RepoEvidencePatterns.isSecretPath(file)) {
     return null;
   }
   const cacheKey = `${ref}:${file}`;

@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test';
 
-import { ActorsTest } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { nextAt } from '@repo/jobs/testing/discovery';
-import { greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { EventLog } from '@repo/sync/service/event-log';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RoutesServer from '@repo/jobs/runtime/routes.server';
+import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as EventLog2 from '@repo/sync/service/event-log';
+import * as Jobs2 from '@repo/sync/service/jobs';
 import { Clock, Deferred, Duration, Effect, Fiber, Layer } from 'effect';
 import { HttpServerRequest } from 'effect/http';
 
@@ -25,7 +25,7 @@ const posting = (id: string) => ({
 function makeMonoWallClock(startMs: number, freezeWall = false, freezeMono = false) {
   let monoMs = startMs;
   let wallMs = startMs;
-  const timers: Array<{ at: number; wake: () => void; cancelled: boolean }> = [];
+  const timers: { at: number; wake: () => void; cancelled: boolean }[] = [];
   const wallNs = () => BigInt(wallMs) * 1_000_000n;
   const monoNs = () => BigInt(freezeMono ? startMs : monoMs) * 1_000_000n;
   const clock: Clock.Clock = {
@@ -129,11 +129,11 @@ function forkTimed<A, E, R>(
 
 const openBoard = (url: string) => {
   const req = new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`);
-  return readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
+  return RoutesServer.readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
 };
 
 const runPull = (jobId: string) =>
-  pullBoards.execute(
+  PullBoards.pullBoards.execute(
     { companyId: '' },
     {
       jobId,
@@ -143,12 +143,11 @@ const runPull = (jobId: string) =>
     },
   );
 
-function withOutboxSpy<E, R>(baseLayer: Layer.Layer<R | Outbox, E>, nowMs: () => number) {
-  const enqueued: Array<{ id: string; name: string; organizationId: string | null; at: number }> =
-    [];
+function withOutboxSpy<E, R>(baseLayer: Layer.Layer<R | Jobs2.Outbox, E>, nowMs: () => number) {
+  const enqueued: { id: string; name: string; organizationId: string | null; at: number }[] = [];
   const spy = Layer.effect(
-    Outbox,
-    Outbox.pipe(
+    Jobs2.Outbox,
+    Jobs2.Outbox.pipe(
       Effect.map((inner) => ({
         ...inner,
         enqueue: (db, job, payload, options) => {
@@ -167,18 +166,18 @@ function withOutboxSpy<E, R>(baseLayer: Layer.Layer<R | Outbox, E>, nowMs: () =>
 }
 
 test('pullBoards expires queued Lever wait when wall clock moves back -25 ms at 208.990 s', async () => {
-  const boards = fakeBoards();
-  boards.answer('https://boards.greenhouse.io/ghslow', greenhouseJson('ghslow', []));
-  boards.answer('https://jobs.lever.co/levhold', leverJson('levhold', [posting('h1')]));
-  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [posting('w1')]));
+  const boards = Jobs.fakeBoards();
+  boards.answer('https://boards.greenhouse.io/ghslow', Fixtures.greenhouseJson('ghslow', []));
+  boards.answer('https://jobs.lever.co/levhold', Fixtures.leverJson('levhold', [posting('h1')]));
+  boards.answer('https://jobs.lever.co/levwatch', Fixtures.leverJson('levwatch', [posting('w1')]));
   const mw = makeMonoWallClock(0);
   const ready = Deferred.makeUnsafe<null>();
   let holdDone = false;
   const spied = withOutboxSpy(
     Layer.provideMerge(
       Layer.effect(
-        JobBoards,
-        JobBoards.pipe(
+        JobBoards2.JobBoards,
+        JobBoards2.JobBoards.pipe(
           Effect.map((inner) => ({
             ...inner,
             readBoard: (board, keep) => {
@@ -199,27 +198,32 @@ test('pullBoards expires queued Lever wait when wall clock moves back -25 ms at 
           })),
         ),
       ),
-      Layer.merge(ActorsTest(), JobsTest(boards)),
+      Layer.merge(Actor.ActorsTest(), Jobs.JobsTest(boards)),
     ),
     mw.monoMs,
   );
   const res = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', 'watch:org-a:ca', (tx) =>
         addCompanyServer.run(
           {
             id: 'ca',
             name: 'GhSlow',
             boardUrl: 'https://boards.greenhouse.io/ghslow',
-            at: nextAt(),
+            at: Discovery.nextAt(),
           },
           { db: tx, actor: { userId: 'u1', organizationId: 'org-a' } },
         ),
       );
       yield* log.commit('org-b', 'watch:org-b:cb', (tx) =>
         addCompanyServer.run(
-          { id: 'cb', name: 'LevWatch', boardUrl: 'https://jobs.lever.co/levwatch', at: nextAt() },
+          {
+            id: 'cb',
+            name: 'LevWatch',
+            boardUrl: 'https://jobs.lever.co/levwatch',
+            at: Discovery.nextAt(),
+          },
           { db: tx, actor: { userId: 'u2', organizationId: 'org-b' } },
         ),
       );
@@ -267,16 +271,22 @@ async function runHungWallCase(
   shiftAtMs?: number,
   shiftMs = 0,
 ) {
-  const boards = fakeBoards();
-  boards.answer('https://jobs.lever.co/levhung', leverJson('levhung', [posting('h1')]));
-  boards.answer('https://jobs.lever.co/levwatch-a', leverJson('levwatch-a', [posting('wa')]));
-  boards.answer('https://jobs.lever.co/levwatch-b', leverJson('levwatch-b', [posting('wb')]));
+  const boards = Jobs.fakeBoards();
+  boards.answer('https://jobs.lever.co/levhung', Fixtures.leverJson('levhung', [posting('h1')]));
+  boards.answer(
+    'https://jobs.lever.co/levwatch-a',
+    Fixtures.leverJson('levwatch-a', [posting('wa')]),
+  );
+  boards.answer(
+    'https://jobs.lever.co/levwatch-b',
+    Fixtures.leverJson('levwatch-b', [posting('wb')]),
+  );
   const mw = makeMonoWallClock(0, freezeWall, freezeMono);
   const spied = withOutboxSpy(
     Layer.provideMerge(
       Layer.effect(
-        JobBoards,
-        JobBoards.pipe(
+        JobBoards2.JobBoards,
+        JobBoards2.JobBoards.pipe(
           Effect.map((inner) => ({
             ...inner,
             readBoard: (board, keep) =>
@@ -286,20 +296,20 @@ async function runHungWallCase(
           })),
         ),
       ),
-      Layer.merge(ActorsTest(), JobsTest(boards)),
+      Layer.merge(Actor.ActorsTest(), Jobs.JobsTest(boards)),
     ),
     mw.monoMs,
   );
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', `watch:org-a:${jobId}`, (tx) =>
         addCompanyServer.run(
           {
             id: 'ca',
             name: 'LevWatchA',
             boardUrl: 'https://jobs.lever.co/levwatch-a',
-            at: nextAt(),
+            at: Discovery.nextAt(),
           },
           { db: tx, actor: { userId: 'u1', organizationId: 'org-a' } },
         ),
@@ -310,7 +320,7 @@ async function runHungWallCase(
             id: 'cb',
             name: 'LevWatchB',
             boardUrl: 'https://jobs.lever.co/levwatch-b',
-            at: nextAt(),
+            at: Discovery.nextAt(),
           },
           { db: tx, actor: { userId: 'u2', organizationId: 'org-b' } },
         ),

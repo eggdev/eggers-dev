@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { FitPoint } from '@repo/jobs/contract/fit-checks';
-import { resumeLimits } from '@repo/jobs/contract/resume';
-import { altitudeOf, clustersOf } from '@repo/jobs/service/resume-altitude';
-import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as ResumeAltitude from '@repo/jobs/service/resume-altitude';
+import * as ResumePlan2 from '@repo/jobs/service/resume-plan';
 import type { PlanBank, ResumePlan } from '@repo/jobs/service/resume-plan';
 
 let tick = 0;
@@ -53,7 +53,7 @@ const chip = (projectId: string, key: string, name: string): ProjectTechnology =
   createdAt: stamp(),
   updatedAt: stamp(),
 });
-const found = (text: string, factIds: Array<string>, kind: FitPoint['kind'] = 'required') =>
+const found = (text: string, factIds: string[], kind: FitPoint['kind'] = 'required') =>
   ({ kind, text, status: 'found', factIds }) satisfies FitPoint;
 
 /** Facts with no words in common, so each one is a cluster of its own. */
@@ -101,7 +101,7 @@ const career: PlanBank = {
 };
 
 test('every job the resume keeps shows, by its budget, and a role marked omit gives no fact', () => {
-  const plan = planResume(career, {}, [], '2026-12');
+  const plan = ResumePlan2.planResume(career, {}, [], '2026-12');
   expect(plan.budgets).toEqual([
     { parent: 'role:lv', min: 4, max: 5, ceiling: 5 },
     // Ended 26 months before the latest role, after 31 months: still primary.
@@ -113,7 +113,7 @@ test('every job the resume keeps shows, by its budget, and a role marked omit gi
   expect(['lv', 'nba', 'ms', 'syn', 'ga'].map((id) => slotsOf(plan, id).length)).toEqual([
     4, 4, 1, 2, 1,
   ]);
-  const omitted = omittedFactIdsOf(career);
+  const omitted = ResumePlan2.omittedFactIdsOf(career);
   expect(omitted).toEqual(new Set(['p-swim-0', 'p-swim-1', 'p-swim-2']));
   expect(plan.slots.some((slot) => slot.factIds.some((id) => omitted.has(id)))).toBe(false);
   expect(plan.slots.map((slot) => slot.slotId)).toEqual(
@@ -125,11 +125,11 @@ test('every job the resume keeps shows, by its budget, and a role marked omit gi
     facts: career.facts.toReversed(),
     roles: career.roles.toReversed(),
   };
-  expect(planResume(shuffled, {}, [], '2026-12')).toEqual(plan);
+  expect(ResumePlan2.planResume(shuffled, {}, [], '2026-12')).toEqual(plan);
 });
 
 test('a concurrent role takes 3 to 4, and budgets scale down when their minimums pass the cap', () => {
-  const concurrent = planResume(
+  const concurrent = ResumePlan2.planResume(
     {
       roles: [role('bar', '2023-08', '', { resumeRole: 'concurrent' })],
       projects: [project('p-bar', 'bar')],
@@ -141,8 +141,8 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
     '2026-12',
   );
   expect(concurrent.budgets).toEqual([{ parent: 'role:bar', min: 3, max: 4, ceiling: 4 }]);
-  const many = Array.from({ length: 7 }, (_, at) => `r${String(at)}`);
-  const crowded = planResume(
+  const many = globalThis.Array.from({ length: 7 }, (_, at) => `r${String(at)}`);
+  const crowded = ResumePlan2.planResume(
     {
       roles: many.map((id, at) =>
         role(id, `20${String(10 + at)}-01`, `20${String(11 + at)}-06`, { resumeRole: 'primary' }),
@@ -157,11 +157,11 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
   );
   // Seven primary roles want 28 bullets at least: each gets 3, so 21 fit.
   expect(crowded.budgets.every((budget) => budget.min === 3)).toBe(true);
-  expect(crowded.slots.length).toBeLessThanOrEqual(resumeLimits.lines);
+  expect(crowded.slots.length).toBeLessThanOrEqual(Resume.resumeLimits.lines);
   expect(many.every((id) => slotsOf(crowded, id).length >= 3)).toBe(true);
   // Fifteen primary roles reserve one bullet each before any role takes a second anchor.
-  const fifteen = Array.from({ length: 15 }, (_, at) => `f${String(at)}`);
-  const packed = planResume(
+  const fifteen = globalThis.Array.from({ length: 15 }, (_, at) => `f${String(at)}`);
+  const packed = ResumePlan2.planResume(
     {
       roles: fifteen.map((id, at) =>
         role(id, `${String(2010 + at)}-01`, `${String(2011 + at)}-06`, { resumeRole: 'primary' }),
@@ -174,11 +174,11 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
     [],
     '2026-12',
   );
-  expect(packed.slots).toHaveLength(resumeLimits.lines);
+  expect(packed.slots).toHaveLength(Resume.resumeLimits.lines);
   expect(fifteen.every((id) => slotsOf(packed, id).length >= 1)).toBe(true);
   // Three primary roles + 18 early roles (21 jobs): every job gets at least 1 slot within the 24 cap.
-  const earlyIds = Array.from({ length: 18 }, (_, at) => `e${String(at)}`);
-  const mixed = planResume(
+  const earlyIds = globalThis.Array.from({ length: 18 }, (_, at) => `e${String(at)}`);
+  const mixed = ResumePlan2.planResume(
     {
       roles: [
         role('p0', '2025-01', '', { resumeRole: 'primary' }),
@@ -196,7 +196,7 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
     [],
     '2026-12',
   );
-  expect(mixed.slots).toHaveLength(resumeLimits.lines);
+  expect(mixed.slots).toHaveLength(Resume.resumeLimits.lines);
   expect(['p0', 'p1', 'p2', ...earlyIds].every((id) => slotsOf(mixed, id).length >= 1)).toBe(true);
 });
 
@@ -228,7 +228,7 @@ const abBank: PlanBank = {
 };
 
 test('a rare skill claims its newest eligible role, without stuffing the newest role, and an older role shows a different topic', () => {
-  const plan = planResume(
+  const plan = ResumePlan2.planResume(
     abBank,
     {},
     [found('A/B testing', ['syn-ab', 'ms-ab', 'nba-ab']), found('Kubernetes', ['ms-k8s'])],
@@ -247,10 +247,17 @@ test('a rare skill claims its newest eligible role, without stuffing the newest 
   expect(slotsOf(plan, 'lv').length).toBeLessThanOrEqual(5);
   expect(slotsOf(plan, 'lv').some((slot) => slot.coveredPointTexts.length > 0)).toBe(false);
   // MakeSpace's second slot skips its A/B work, a topic NBA covers, though that fact holds a number.
-  expect(altitudeOf(abBank.facts.find((each) => each.id === 'ms-ab') as Fact)).toBeGreaterThan(
-    altitudeOf(abBank.facts.find((each) => each.id === 'ms-other') as Fact),
+  expect(
+    ResumeAltitude.altitudeOf(abBank.facts.find((each) => each.id === 'ms-ab') as Fact),
+  ).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(abBank.facts.find((each) => each.id === 'ms-other') as Fact),
   );
-  const backfilled = planResume(abBank, {}, [found('A/B testing', ['nba-ab'])], '2026-12');
+  const backfilled = ResumePlan2.planResume(
+    abBank,
+    {},
+    [found('A/B testing', ['nba-ab'])],
+    '2026-12',
+  );
   expect(slotsOf(backfilled, 'ms').flatMap((slot) => slot.factIds)).not.toContain('ms-ab');
 });
 
@@ -266,7 +273,7 @@ test('flagship work survives keyword matching: each recent primary role reserves
     ],
     technologies: [],
   };
-  const plan = planResume(
+  const plan = ResumePlan2.planResume(
     bank,
     {},
     keywords.map((each) => found(each.text, [each.id])),
@@ -306,7 +313,7 @@ test('every slot holds 1 to 3 facts of one project, a daily measure stays alone,
     ],
     technologies: [chip('p-job', 'go', 'Go')],
   };
-  const clusters = clustersOf(
+  const clusters = ResumeAltitude.clustersOf(
     bank.projects[0] as Project,
     bank.facts.filter((each) => each.projectId === 'p-job'),
     bank.technologies,
@@ -317,7 +324,7 @@ test('every slot holds 1 to 3 facts of one project, a daily measure stays alone,
   expect(clusters.find((cluster) => cluster.isDailyMeasure)?.facts.map((each) => each.id)).toEqual([
     'stats',
   ]);
-  const plan = planResume(
+  const plan = ResumePlan2.planResume(
     bank,
     {},
     [
@@ -344,7 +351,12 @@ test('every slot holds 1 to 3 facts of one project, a daily measure stays alone,
   );
   expect(plan.slots.some((slot) => slot.projectId === 'p-talk')).toBe(false);
   // With no job at all, side work fills the resume.
-  const sideOnly = planResume({ ...bank, roles: [bank.roles[1] as Role] }, {}, [], '2026-12');
+  const sideOnly = ResumePlan2.planResume(
+    { ...bank, roles: [bank.roles[1] as Role] },
+    {},
+    [],
+    '2026-12',
+  );
   expect(sideOnly.slots.map((slot) => slot.projectId)).toEqual(['p-app', 'p-talk']);
 });
 
@@ -356,15 +368,20 @@ test('altitude reads the tier first, then the bank: scale lifts a fact, commit-l
     '88.6% reduction in local warm benchmark from 3.304 ms to 0.376 ms',
   );
   const scale = fact('s', 'p', 'Launched the subscription checkout used by 100K+ subscribers');
-  expect(altitudeOf(scale, p)).toBeGreaterThan(altitudeOf(trivia, p));
-  expect(altitudeOf({ ...trivia, tier: 'architecture' }, p)).toBeGreaterThan(altitudeOf(scale, p));
-  expect(
-    altitudeOf(fact('x', 'p', 'Owned billing'), project('q', 'r', { reach: '1M users' })),
-  ).toBeGreaterThan(altitudeOf(fact('y', 'p', 'Owned billing'), p));
-  expect(altitudeOf(fact('seats', 'p', 'Supported 116 seats'), p)).toBeGreaterThan(
-    altitudeOf(fact('line', 'p', 'Changed line 116'), p),
+  expect(ResumeAltitude.altitudeOf(scale, p)).toBeGreaterThan(ResumeAltitude.altitudeOf(trivia, p));
+  expect(ResumeAltitude.altitudeOf({ ...trivia, tier: 'architecture' }, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(scale, p),
   );
-  expect(altitudeOf(fact('cov', 'p', 'Coverage about 40%'), p)).toBeGreaterThan(
-    altitudeOf(fact('line', 'p', 'Changed line 116'), p),
+  expect(
+    ResumeAltitude.altitudeOf(
+      fact('x', 'p', 'Owned billing'),
+      project('q', 'r', { reach: '1M users' }),
+    ),
+  ).toBeGreaterThan(ResumeAltitude.altitudeOf(fact('y', 'p', 'Owned billing'), p));
+  expect(ResumeAltitude.altitudeOf(fact('seats', 'p', 'Supported 116 seats'), p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(fact('line', 'p', 'Changed line 116'), p),
+  );
+  expect(ResumeAltitude.altitudeOf(fact('cov', 'p', 'Coverage about 40%'), p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(fact('line', 'p', 'Changed line 116'), p),
   );
 });

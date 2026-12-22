@@ -1,5 +1,5 @@
-import { <%= propertyName %>Job } from '@repo/<%= packageName %>/contract/<%= packageName %>';
-import { defineJob } from '@repo/sync/service/jobs';
+import * as Contract from '@repo/<%= packageName %>/contract/<%= packageName %>';
+import * as Jobs from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
 /**
@@ -9,4 +9,4 @@ import { Effect } from 'effect';
  * again, so make `run` safe to repeat. Commit records with `commit`, so each
  * client of their sync groups gets a delta.
  */
-export const <%= propertyName %> = defineJob(<%= propertyName %>Job, () => Effect.void);
+export const <%= propertyName %> = Jobs.defineJob(Contract.<%= propertyName %>Job, () => Effect.void);

@@ -1,9 +1,9 @@
-import { fitDepths } from '@repo/jobs/contract/fit-checks';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { oneOf, optional } from '@repo/sync/contract/fields';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
+import * as Command from '@repo/sync/contract/command';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /** The background jobs of the fit rating. `contract/jobs.ts` lists them in the jobs contract. */
@@ -19,7 +19,7 @@ export const rateJobJob = job('jobs/rate', {
     jobId: 'string',
     asked: 'boolean',
     requestedAt: 'string?',
-    mode: optional(oneOf(...fitDepths)),
+    mode: Fields.optional(Fields.oneOf(...FitChecks.fitDepths)),
   },
 });
 
@@ -40,9 +40,9 @@ export const fitStatusId = 'fit';
  * Whether the studio's model is connected, so a screen offers a rating only
  * when one can run. The server checks it every minute and at each rating.
  */
-export const fitStatusRecord = record('FitStatus', {
+export const fitStatusRecord = Record.record('FitStatus', {
   fields: { id: 'string', connected: 'boolean', checkedAt: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type FitStatus = RowOf<typeof fitStatusRecord>;
 
@@ -51,7 +51,7 @@ export type FitStatus = RowOf<typeof fitStatusRecord>;
  * waits for the server, which marks the rating as running and rates the job
  * after the commit. The model call never runs inside the command.
  */
-export const rateJob = command('jobs/rate-job', {
+export const rateJob = Command.command('jobs/rate-job', {
   input: { id: 'string', at: 'now' },
   waits: 'server',
   access: 'organization',

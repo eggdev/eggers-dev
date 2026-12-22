@@ -1,18 +1,6 @@
-import {
-  isQualifierStem,
-  isShortOrPeriodQualifier,
-  subjectStemsOf,
-} from '@repo/chat/service/studio-metric-lex';
+import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
-import {
-  appendChatSpanTail,
-  chatContSepRe,
-  chatParenBreakSepRe,
-  chatTrailSepRe,
-  isChatFrontedSepLink,
-  isChatSubjectNpLead,
-  syncChatClauseSpan,
-} from '@repo/chat/service/studio-metric-verbs';
+import * as StudioMetricVerbs from '@repo/chat/service/studio-metric-verbs';
 import type { ChatClauseSpanCache, ChatTailNode } from '@repo/chat/service/studio-metric-verbs';
 
 /**
@@ -84,10 +72,10 @@ export const unionChatStems = (a: ChatStemSet, b: ChatStemSet): ChatStemSet => {
 };
 
 export function chatQualKindOf(tok: string): '' | 'period' | 'region' {
-  if (!isShortOrPeriodQualifier(tok)) {
+  if (!StudioMetricLex.isShortOrPeriodQualifier(tok)) {
     return '';
   }
-  return isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
+  return StudioMetricLex.isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
 }
 
 export function chatScopeForNonQualPart(
@@ -176,7 +164,7 @@ function matchesChatRangeLead(
   const stripped = prefix
     .replaceAll(chatRangeWordGlobalRe, ' ')
     .replaceAll(chatRangeAdvGlobalRe, ' ');
-  const stems = subjectStemsOf(stripped);
+  const stems = StudioMetricLex.subjectStemsOf(stripped);
   return [...stems].every((s) => prevSubjs.has(s));
 }
 
@@ -205,12 +193,12 @@ export function isChatMetricContinuation(
   if (
     !prevHadOccs ||
     state.prevClauseStart < 0 ||
-    (!chatContSepRe.test(part.sep) && !chatCoordScopeSepRe.test(part.sep)) ||
+    (!StudioMetricVerbs.chatContSepRe.test(part.sep) && !chatCoordScopeSepRe.test(part.sep)) ||
     chatFiniteVerbRe.test(part.clause)
   ) {
     return false;
   }
-  syncChatClauseSpan(
+  StudioMetricVerbs.syncChatClauseSpan(
     state.span,
     out,
     Math.max(0, state.prevClauseStart),
@@ -236,7 +224,7 @@ function chatCommaChainFeedsNextMetric(
   out: ReadonlyArray<MutableGroupedChatOccurrence>,
   state: ChatScopeState,
 ): boolean {
-  const slot = isChatSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
+  const slot = StudioMetricVerbs.isChatSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
   if (idx < state.chainUntil[slot] && state.chainClauseStart === state.prevClauseStart) {
     return state.chainVal[slot];
   }
@@ -248,7 +236,7 @@ function chatCommaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!isChatFrontedSepLink(next.sep, chatFrontedBridgeSepRe, slot === 1)) {
+    if (!StudioMetricVerbs.isChatFrontedSepLink(next.sep, chatFrontedBridgeSepRe, slot === 1)) {
       break;
     }
     const prevStart = state.prevClauseStart;
@@ -277,7 +265,8 @@ function chatCommaChainFeedsNextMetric(
 }
 
 const isChatInlineParenSep = (part: ChatParsedPart): boolean =>
-  (part.inParen && !chatParenBreakSepRe.test(part.sep)) || /^[([]+$/u.test(part.sep);
+  (part.inParen && !StudioMetricVerbs.chatParenBreakSepRe.test(part.sep)) ||
+  /^[([]+$/u.test(part.sep);
 
 function chatTrailingModifierStems(
   part: ChatParsedPart,
@@ -295,7 +284,8 @@ function chatTrailingModifierStems(
   const nonFeedTail =
     !feedsNextMetric &&
     (/[([]/u.test(part.sep) ||
-      (chatTrailSepRe.test(part.sep) && (hasContLead || qualOnly || smallBareTail)) ||
+      (StudioMetricVerbs.chatTrailSepRe.test(part.sep) &&
+        (hasContLead || qualOnly || smallBareTail)) ||
       (chatCoordScopeSepRe.test(part.sep) && (prevHasTail || hasContLead) && smallBareTail));
   if (!inlineParen && !nonFeedTail) {
     return new Set();
@@ -336,7 +326,7 @@ export function applyChatTrailingTail(
     return { qualOnly, absorbed: false };
   }
   const start = Math.max(0, state.prevClauseStart >= 0 ? state.prevClauseStart : out.length - 1);
-  syncChatClauseSpan(state.span, out, start, chatQualKindOf, chatUnitTagsOf);
+  StudioMetricVerbs.syncChatClauseSpan(state.span, out, start, chatQualKindOf, chatUnitTagsOf);
   const prevHasTail = state.span.hasTail;
   const extra = chatTrailingModifierStems(
     part,
@@ -347,7 +337,7 @@ export function applyChatTrailingTail(
   if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  const { attached, qualsChanged } = appendChatSpanTail(
+  const { attached, qualsChanged } = StudioMetricVerbs.appendChatSpanTail(
     state.span,
     out,
     start,
@@ -382,8 +372,8 @@ export function propagateChatContinuationTail(
     return;
   }
   const start = Math.max(0, prevClauseStart);
-  syncChatClauseSpan(state.span, out, start, chatQualKindOf, chatUnitTagsOf);
-  const { qualsChanged } = appendChatSpanTail(
+  StudioMetricVerbs.syncChatClauseSpan(state.span, out, start, chatQualKindOf, chatUnitTagsOf);
+  const { qualsChanged } = StudioMetricVerbs.appendChatSpanTail(
     state.span,
     out,
     start,

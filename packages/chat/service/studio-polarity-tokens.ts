@@ -1,8 +1,4 @@
-import {
-  genericEntityHeadRe,
-  isQualifiedGenericHead,
-  prepCompoundStemRe,
-} from '@repo/chat/service/studio-polarity-heads';
+import * as StudioPolarityHeads from '@repo/chat/service/studio-polarity-heads';
 
 /**
  * Polarity token extraction and compound-pair adjacency tracking split out of
@@ -15,12 +11,12 @@ export const collectMatchHeadStems = (
   text: string,
   end: number,
   stem: (word: string) => string,
-): Array<string> =>
+): string[] =>
   [
     ...(text.match(/[\p{L}\p{N}]{2,}/gu) ?? []),
     /^\s+([\p{L}\p{N}]+)/u.exec(seg.slice(end))?.[1] ?? '',
   ]
-    .filter((w) => genericEntityHeadRe.test(w))
+    .filter((w) => StudioPolarityHeads.genericEntityHeadRe.test(w))
     .map(stem);
 
 const hyphenRe = /[-\u2010\u2011\u2013]/u;
@@ -59,7 +55,7 @@ const stemChatCompound = (
   }
   const all = token.split(hyphenRe);
   const main = all.map(stem).join('-');
-  if (prepCompoundStemRe.test(main)) {
+  if (StudioPolarityHeads.prepCompoundStemRe.test(main)) {
     return { main, parts: [] };
   }
   const parts = all.filter((p) => p.length >= 2 && !isStop(p)).map(stem);
@@ -80,7 +76,7 @@ type ChatPairItem = {
 function recordChatPairAdjacency(
   norm: string,
   st: ChatPairState,
-  sets: { positive: Set<string>; negated: Set<string>; clausePos: Array<string> },
+  sets: { positive: Set<string>; negated: Set<string>; clausePos: string[] },
   item: ChatPairItem,
 ): void {
   const prevStem = item.neg ? st.pns : st.pps;
@@ -122,7 +118,7 @@ export const isUnnegatedActionPartObj = (seg: string, index: number): boolean =>
   return (
     coordPosVpBeforePartRe.test(beforePart) &&
     !directNegBeforePartRe.test(beforePart) &&
-    !(prevWord !== '' && genericEntityHeadRe.test(prevWord))
+    !(prevWord !== '' && StudioPolarityHeads.genericEntityHeadRe.test(prevWord))
   );
 };
 
@@ -139,8 +135,8 @@ export function recordChatPolarityMatches(
     readonly stem: (word: string) => string;
     readonly isNegated: (start: number, end: number) => boolean;
   },
-): Array<string> {
-  const clausePos: Array<string> = [];
+): string[] {
+  const clausePos: string[] = [];
   const sets = { positive, negated, clausePos };
   const st: ChatPairState = { pns: '', pne: -1, pps: '', ppe: -1 };
   const apply = (s: string, neg: boolean, keep: boolean): void => {
@@ -160,8 +156,14 @@ export function recordChatPolarityMatches(
       continue;
     }
     const keep =
-      genericEntityHeadRe.test(token) &&
-      isQualifiedGenericHead(norm, match.index, end, opts.isTopic, opts.isNegToken);
+      StudioPolarityHeads.genericEntityHeadRe.test(token) &&
+      StudioPolarityHeads.isQualifiedGenericHead(
+        norm,
+        match.index,
+        end,
+        opts.isTopic,
+        opts.isNegToken,
+      );
     const neg = opts.isNegated(match.index, end);
     if (neg && isUnnegatedActionPartObj(norm, match.index)) {
       st.pns = '';

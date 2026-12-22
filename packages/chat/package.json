@@ -6,14 +6,11 @@
     "@repo/access": "workspace:*",
     "@repo/bank": "workspace:*",
     "@repo/identity": "workspace:*",
+    "@repo/jobs": "workspace:*",
     "@repo/model": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
-    "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.0.7"
-  },
-  "devDependencies": {
-    "drizzle-kit": "1.0.0-rc.5"
+    "effect": "4.2.0"
   },
   "nx": {
     "tags": [
@@ -24,13 +21,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/test-budget.ts 60 -- bun test packages/chat"
-        }
-      },
-      "db-generate": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "drizzle-kit generate",
-          "cwd": "packages/chat"
         }
       }
     }

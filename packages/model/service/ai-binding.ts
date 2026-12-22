@@ -10,7 +10,7 @@ export type WorkersAiOptions = {
 export type WorkersAi = {
   readonly run: (
     model: string,
-    inputs: Readonly<Record<string, unknown>>,
+    inputs: Readonly<globalThis.Record<string, unknown>>,
     options?: WorkersAiOptions,
   ) => Promise<unknown>;
 };

@@ -1,34 +1,34 @@
 import { expect, test } from 'bun:test';
 
-import { localChange } from '@repo/sync/contract/command';
-import { createPool } from '@repo/sync/runtime/pool';
-import {
-  poolState,
-  testCommand,
-  testGroup,
-  testModel,
-  testStamps,
-} from '@repo/sync/testing/pool-state';
+import * as ContractCommand from '@repo/sync/contract/command';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as PoolState from '@repo/sync/testing/pool-state';
 
-const card = testModel('Card', { id: 'string', title: 'string' });
-const tag = testModel('Tag', { id: 'string', label: 'string' });
-const rename = testCommand('cards/rename', { id: 'string', title: 'string' }, 'local');
-const renameLocal = localChange(rename, (draft, input) => {
+const card = PoolState.testModel('Card', { id: 'string', title: 'string' });
+const tag = PoolState.testModel('Tag', { id: 'string', label: 'string' });
+const rename = PoolState.testCommand('cards/rename', { id: 'string', title: 'string' }, 'local');
+const renameLocal = ContractCommand.localChange(rename, (draft, input) => {
   const current = draft.get(card, input.id);
   if (current) {
     draft.put(card, { ...current, title: input.title });
   }
 });
-const archive = testCommand('cards/archive', { id: 'string' }, 'server');
-const add = testCommand('cards/add', { id: 'new-id', title: 'string', at: 'now' }, 'local');
-const addLocal = localChange(add, (draft, input) =>
+const archive = PoolState.testCommand('cards/archive', { id: 'string' }, 'server');
+const add = PoolState.testCommand(
+  'cards/add',
+  { id: 'new-id', title: 'string', at: 'now' },
+  'local',
+);
+const addLocal = ContractCommand.localChange(add, (draft, input) =>
   draft.put(card, { id: input.id, title: `${input.title} at ${input.at}` }),
 );
 const declared = { records: [card, tag], commands: [rename, add, archive] };
 
 function warmPool() {
-  const pool = createPool([renameLocal, addLocal], declared, { stamps: testStamps() });
-  pool.load(poolState({ lastSyncId: 3, tables: { Card: [{ id: 'a', title: 'Old' }] } }));
+  const pool = Pool.createPool([renameLocal, addLocal], declared, {
+    stamps: PoolState.testStamps(),
+  });
+  pool.load(PoolState.poolState({ lastSyncId: 3, tables: { Card: [{ id: 'a', title: 'Old' }] } }));
   return pool;
 }
 
@@ -57,7 +57,7 @@ test('a delta from another client rebases the pending change on top', () => {
           id: 'b',
           action: 'upsert',
           data: { title: 'Theirs' },
-          groups: [testGroup],
+          groups: [PoolState.testGroup],
         },
       ],
     },
@@ -70,7 +70,13 @@ test('a delta from another client rebases the pending change on top', () => {
       syncId: 5,
       transactionId: id,
       changes: [
-        { model: 'Card', id: 'a', action: 'upsert', data: { title: 'Mine' }, groups: [testGroup] },
+        {
+          model: 'Card',
+          id: 'a',
+          action: 'upsert',
+          data: { title: 'Mine' },
+          groups: [PoolState.testGroup],
+        },
       ],
     },
   ]);
@@ -84,7 +90,9 @@ test('a delta at or below the last sync ID changes nothing', () => {
     {
       syncId: 3,
       transactionId: null,
-      changes: [{ model: 'Card', id: 'a', action: 'delete', data: null, groups: [testGroup] }],
+      changes: [
+        { model: 'Card', id: 'a', action: 'delete', data: null, groups: [PoolState.testGroup] },
+      ],
     },
   ]);
   expect(pool.get(card, 'a')?.title).toBe('Old');
@@ -127,8 +135,8 @@ test('the pool fills the stamps of an input, and saves them with the transaction
 test('a replay reads the saved stamps, so a reload shows the same record', () => {
   const pool = warmPool();
   pool.run(add, { title: 'New' });
-  const reloaded = createPool([renameLocal, addLocal], declared, {
-    stamps: testStamps('2030-01-01T00:00:00.000Z'),
+  const reloaded = Pool.createPool([renameLocal, addLocal], declared, {
+    stamps: PoolState.testStamps('2030-01-01T00:00:00.000Z'),
   });
   reloaded.load(pool.snapshot());
   expect(reloaded.get(card, 'id-2')?.title).toBe('New at 2026-01-01T00:00:00.000Z');
@@ -141,13 +149,13 @@ test('a stamp that the caller gives is kept', () => {
 });
 
 test('a saved record that does not fit drops every saved record and the sync position, and says so once', () => {
-  const lines: Array<string> = [];
-  const pool = createPool([renameLocal], declared, {
-    stamps: testStamps(),
+  const lines: string[] = [];
+  const pool = Pool.createPool([renameLocal], declared, {
+    stamps: PoolState.testStamps(),
     report: (line) => lines.push(line),
   });
   pool.load(
-    poolState({
+    PoolState.poolState({
       lastSyncId: 3,
       tables: {
         Card: [
@@ -164,29 +172,29 @@ test('a saved record that does not fit drops every saved record and the sync pos
   ]);
   // The sentence is true only when the pool asks for the groups of the dropped copy again.
   expect(pool.loadedGroups()).toEqual([]);
-  expect(pool.requestedGroups()).toEqual([testGroup]);
+  expect(pool.requestedGroups()).toEqual([PoolState.testGroup]);
 });
 
 test('a saved state where every record fits loads whole and reports nothing', () => {
-  const lines: Array<string> = [];
-  const pool = createPool([renameLocal], declared, {
-    stamps: testStamps(),
+  const lines: string[] = [];
+  const pool = Pool.createPool([renameLocal], declared, {
+    stamps: PoolState.testStamps(),
     report: (line) => lines.push(line),
   });
-  pool.load(poolState({ lastSyncId: 3, tables: { Card: [{ id: 'a', title: 'Old' }] } }));
+  pool.load(PoolState.poolState({ lastSyncId: 3, tables: { Card: [{ id: 'a', title: 'Old' }] } }));
   expect(pool.lastSyncId()).toBe(3);
   expect(pool.get(card, 'a')?.title).toBe('Old');
   expect(lines).toEqual([]);
 });
 
 test('a saved command whose input does not fit is refused at load, and the commands behind it run', () => {
-  const lines: Array<string> = [];
-  const pool = createPool([renameLocal], declared, {
-    stamps: testStamps(),
+  const lines: string[] = [];
+  const pool = Pool.createPool([renameLocal], declared, {
+    stamps: PoolState.testStamps(),
     report: (line) => lines.push(line),
   });
   pool.load(
-    poolState({
+    PoolState.poolState({
       lastSyncId: 3,
       tables: { Card: [{ id: 'a', title: 'Old' }] },
       pending: [
@@ -210,13 +218,13 @@ test('a saved command whose input does not fit is refused at load, and the comma
 });
 
 test('a saved command that no contract declares is refused at load', () => {
-  const lines: Array<string> = [];
-  const pool = createPool([renameLocal], declared, {
-    stamps: testStamps(),
+  const lines: string[] = [];
+  const pool = Pool.createPool([renameLocal], declared, {
+    stamps: PoolState.testStamps(),
     report: (line) => lines.push(line),
   });
   pool.load(
-    poolState({
+    PoolState.poolState({
       lastSyncId: 3,
       tables: {},
       pending: [{ id: 't1', command: 'cards/gone', input: {} }],
@@ -229,9 +237,9 @@ test('a saved command that no contract declares is refused at load', () => {
 });
 
 test('a delta record that does not fit is not stored, and the rest of the delta applies', () => {
-  const lines: Array<string> = [];
-  const pool = createPool([renameLocal], declared, {
-    stamps: testStamps(),
+  const lines: string[] = [];
+  const pool = Pool.createPool([renameLocal], declared, {
+    stamps: PoolState.testStamps(),
     report: (line) => lines.push(line),
   });
   pool.applyDeltas([
@@ -239,8 +247,20 @@ test('a delta record that does not fit is not stored, and the rest of the delta 
       syncId: 4,
       transactionId: null,
       changes: [
-        { model: 'Card', id: 'a', action: 'upsert', data: { title: 'Fine' }, groups: [testGroup] },
-        { model: 'Card', id: 'b', action: 'upsert', data: { title: 7 }, groups: [testGroup] },
+        {
+          model: 'Card',
+          id: 'a',
+          action: 'upsert',
+          data: { title: 'Fine' },
+          groups: [PoolState.testGroup],
+        },
+        {
+          model: 'Card',
+          id: 'b',
+          action: 'upsert',
+          data: { title: 7 },
+          groups: [PoolState.testGroup],
+        },
       ],
     },
   ]);
@@ -278,7 +298,9 @@ test('an accepted transaction stays pending until its delta arrives', () => {
 test('a snapshot loads back with its pending transactions applied', () => {
   const pool = warmPool();
   pool.run(rename, { id: 'a', title: 'Offline' });
-  const reloaded = createPool([renameLocal, addLocal], declared, { stamps: testStamps() });
+  const reloaded = Pool.createPool([renameLocal, addLocal], declared, {
+    stamps: PoolState.testStamps(),
+  });
   reloaded.load(pool.snapshot());
   expect(reloaded.get(card, 'a')?.title).toBe('Offline');
   expect(reloaded.unsent()).toHaveLength(1);
@@ -298,7 +320,13 @@ test('after a restore, the pool drops confirmed records and keeps pending work t
       syncId: 1,
       transactionId: null,
       changes: [
-        { model: 'Card', id: 'a', action: 'upsert', data: { title: 'Old' }, groups: [testGroup] },
+        {
+          model: 'Card',
+          id: 'a',
+          action: 'upsert',
+          data: { title: 'Old' },
+          groups: [PoolState.testGroup],
+        },
       ],
     },
   ]);
@@ -307,9 +335,9 @@ test('after a restore, the pool drops confirmed records and keeps pending work t
 });
 
 function twoCards() {
-  const pool = createPool([renameLocal], declared, { stamps: testStamps() });
+  const pool = Pool.createPool([renameLocal], declared, { stamps: PoolState.testStamps() });
   pool.load(
-    poolState({
+    PoolState.poolState({
       lastSyncId: 3,
       tables: {
         Card: [
@@ -346,7 +374,7 @@ test('the ID list stays the same array until the IDs or their order change', () 
 
 test('a change wakes only the watchers of its model and its record', () => {
   const pool = twoCards();
-  const woke: Array<string> = [];
+  const woke: string[] = [];
   pool.watchModel(card, () => woke.push('model:Card'));
   pool.watchModel(tag, () => woke.push('model:Tag'));
   pool.watchRecord(card, 'a', () => woke.push('record:a'));
@@ -367,13 +395,4 @@ test('a watcher stops waking after it unsubscribes', () => {
   stop();
   pool.run(rename, { id: 'a', title: 'New' });
   expect(wakes).toBe(0);
-});
-
-test('a stamped run gives the screen the new ID and time, and queues the same input', () => {
-  const pool = warmPool();
-  const { transactionId, input } = pool.runStamped(add, { title: 'Fresh' });
-  expect(input?.id).toEqual(expect.any(String));
-  expect(pool.get(card, input?.id ?? '')?.title).toBe(`Fresh at ${input?.at}`);
-  expect(pool.isPending(transactionId)).toBe(true);
-  expect(pool.unsent().at(-1)?.input).toEqual(input);
 });

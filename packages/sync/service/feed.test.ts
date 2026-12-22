@@ -1,23 +1,23 @@
 import { afterEach, expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { record } from '@repo/sync/contract/record';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Record from '@repo/sync/contract/record';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
 import type { Granted } from '@repo/sync/service/sync-groups';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database from '@repo/sync/testing/database';
 import type { Change, Delta, SyncMessage } from '@repo/sync/types/protocol';
 import { Effect, Fiber, Layer, Queue, Stream } from 'effect';
 import type { Context } from 'effect';
 
 /** A card of the organization, so each change of `Card` fits a declared record. */
-const cardRecord = record('Card', {
+const cardRecord = Record.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
 const change = (id: string, groups: ReadonlyArray<string>): Change => ({
   model: 'Card',
@@ -27,10 +27,12 @@ const change = (id: string, groups: ReadonlyArray<string>): Change => ({
   groups,
 });
 
-function run<A, E>(program: Effect.Effect<A, E, EventLog>, pageSize?: number) {
+function run<A, E>(program: Effect.Effect<A, E, EventLog2.EventLog>, pageSize?: number) {
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(eventLog([cards], { pageSize }).pipe(Layer.provide(DatabaseTest()))),
+      Effect.provide(
+        EventLog2.eventLog([cards], { pageSize }).pipe(Layer.provide(Database.DatabaseTest())),
+      ),
     ),
   );
 }
@@ -52,7 +54,7 @@ afterEach(() => {
  * first message, so a commit after that message reaches it.
  */
 function open(
-  log: Context.Service.Shape<typeof EventLog>,
+  log: Context.Service.Shape<typeof EventLog2.EventLog>,
   options: { readonly loaded: ReadonlyArray<string>; readonly lastSyncId?: number },
   requests: Queue.Queue<LoadRequest>,
   seen: Queue.Queue<SyncMessage>,
@@ -92,7 +94,7 @@ function summary(messages: ReadonlyArray<SyncMessage>) {
 test('a client gets only the changes of its loaded groups, from the backlog and live', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       // The client holds data up to sync ID 1, so it reads the backlog after it.
       yield* log.commit('org-a', 't0', () => Effect.succeed([change('o', ['space:y'])]));
       yield* log.commit('org-a', 't1', () => Effect.succeed([change('a', ['space:x'])]));
@@ -129,7 +131,7 @@ test('a client gets only the changes of its loaded groups, from the backlog and 
 test('loading a group sends its past changes once, then its live changes', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', 't1', () => Effect.succeed([change('a', ['space:y'])]));
       const requests = yield* Queue.unbounded<LoadRequest>();
       const seen = yield* Queue.unbounded<SyncMessage>();
@@ -152,7 +154,7 @@ test('loading a group sends its past changes once, then its live changes', async
 test('a group the actor may not load is not loaded', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       const requests = yield* Queue.unbounded<LoadRequest>();
       const seen = yield* Queue.unbounded<SyncMessage>();
       const reading = yield* open(log, { loaded: ['org:a'] }, requests, seen, 2);
@@ -170,7 +172,7 @@ test('a group the actor may not load is not loaded', async () => {
 test('a change to the user group asks access again, and a lost group leaves the loaded set', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       const requests = yield* Queue.unbounded<LoadRequest>();
       const seen = yield* Queue.unbounded<SyncMessage>();
       const reading = yield* open(
@@ -205,7 +207,7 @@ function actions(messages: ReadonlyArray<SyncMessage>) {
 }
 
 /** Card `a` is filed in space x, then moves to space y. */
-const moveCard = (log: Context.Service.Shape<typeof EventLog>) =>
+const moveCard = (log: Context.Service.Shape<typeof EventLog2.EventLog>) =>
   Effect.gen(function* () {
     yield* log.commit('org-a', 't1', () => Effect.succeed([change('a', ['space:x'])]));
     yield* log.commit('org-a', 't2', () => Effect.succeed([change('a', ['space:y'])]));
@@ -214,7 +216,7 @@ const moveCard = (log: Context.Service.Shape<typeof EventLog>) =>
 test('the backlog shows a move as a delete to a client of the old group, and as an upsert to one of the new group', async () => {
   const [old, next, neither] = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       // The clients hold data up to sync ID 1, so they read the move in the backlog.
       yield* log.commit('org-a', 't0', () => Effect.succeed([change('o', ['space:z'])]));
       yield* moveCard(log);
@@ -249,7 +251,7 @@ test('the backlog shows a move as a delete to a client of the old group, and as 
 test('a live move reaches each client as what it is for that client', async () => {
   const [old, both] = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', 't1', () => Effect.succeed([change('a', ['space:x'])]));
       const reader = (loaded: ReadonlyArray<string>, seen: Queue.Queue<SyncMessage>) =>
         Queue.unbounded<LoadRequest>().pipe(
@@ -275,7 +277,7 @@ test('a live move reaches each client as what it is for that client', async () =
 test('a group load sends only the records that are in the group now, so a moved record is not sent', async () => {
   const [old, withNew] = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* moveCard(log);
       const loadOld = (loaded: ReadonlyArray<string>) =>
         Effect.gen(function* () {
@@ -295,7 +297,7 @@ test('a group load sends only the records that are in the group now, so a moved 
 });
 
 /** Five cards of space y, one in each event. */
-const fileFive = (log: Context.Service.Shape<typeof EventLog>) =>
+const fileFive = (log: Context.Service.Shape<typeof EventLog2.EventLog>) =>
   Effect.gen(function* () {
     for (const id of ['a', 'b', 'c', 'd', 'e']) {
       yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([change(id, ['space:y'])]));
@@ -306,7 +308,7 @@ const fileFive = (log: Context.Service.Shape<typeof EventLog>) =>
 const loadFive = (pages: boolean, count: number) =>
   run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* fileFive(log);
       const requests = yield* Queue.unbounded<LoadRequest>();
       const seen = yield* Queue.unbounded<SyncMessage>();
@@ -339,7 +341,7 @@ test('a client that does not read pages gets the whole backfill in one message',
 test('a backfill that fills its last page ends with a message that loads the group', async () => {
   const messages = await run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const id of ['a', 'b']) {
         yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([change(id, ['space:y'])]));
       }
@@ -360,7 +362,7 @@ test('a backfill that fills its last page ends with a message that loads the gro
 const fillOpen = (pages: boolean, count: number) =>
   run(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const id of ['a', 'b', 'c']) {
         yield* log.commit('org-a', `t-${id}`, () => Effect.succeed([change(id, ['space:y'])]));
       }

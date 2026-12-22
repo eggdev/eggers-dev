@@ -1,20 +1,21 @@
 import { expect, test } from 'bun:test';
 
-import { ActorsTest } from '@repo/identity/testing/actor';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
-import { addCompany, editPreferences, jobRecord } from '@repo/jobs/contract/jobs';
-import { boardOfJob, setSource, sourceRecord } from '@repo/jobs/contract/sources';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as QueryRoutes from '@repo/jobs/contract/query-routes';
+import * as Sources from '@repo/jobs/contract/sources';
 import { jobsClient } from '@repo/jobs/runtime/client';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { ashbyJson } from '@repo/jobs/testing/fixtures';
-import { JobBoardsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
-import { createPool } from '@repo/sync/runtime/pool';
-import { engine } from '@repo/sync/runtime/transport';
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as Transport from '@repo/sync/runtime/transport';
+import * as Protocol from '@repo/sync/types/protocol';
 import { Effect, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
 
-import { socketClient, syncUrl, testServerWith } from '@/test/socket';
+import * as Socket from '@/test/socket';
 
 const at = '2026-12-01T12:00:00.000Z';
 
@@ -22,18 +23,29 @@ function sessionStays() {
   // The session does not end in this test.
 }
 
-/** Waits until the pool holds what `ready` asks for, checking every 20 ms. */
 const until = (ready: () => boolean) =>
   Effect.sync(ready).pipe(
     Effect.repeat({ until: (done) => done, schedule: Schedule.spaced('20 millis') }),
     Effect.timeout('10 seconds'),
   );
 
-test('a job the catalog finds reaches the client with its source, and watching its company from the job makes it the hourly pull’s', async () => {
-  const boards = fakeBoards();
+type JobItem = {
+  id: string;
+  source: string;
+  foundBy: string;
+  company: string;
+  companyId: string;
+  title: string;
+  url: string;
+  postingKey: string;
+  stage: string;
+};
+
+test('a job the catalog finds is served via query routes with its source, and watching its company links it', async () => {
+  const boards = Jobs2.fakeBoards();
   boards.answer(
     'https://jobs.ashbyhq.com/Quillfeather',
-    ashbyJson('Quillfeather', [
+    Fixtures.ashbyJson('Quillfeather', [
       {
         id: '5f1c',
         title: 'Senior Frontend Engineer',
@@ -44,53 +56,76 @@ test('a job the catalog finds reaches the client with its source, and watching i
       { id: '5f1d', title: 'Account Executive', place: 'Remote', html: '<p>Sell.</p>' },
     ]),
   );
-  const catalog = catalogOf('ashby\tQuillfeather\tQuillfeather');
-  const pool = createPool(jobsClient.localChanges, jobsClient.contract);
+  const catalog = Catalog.catalogOf('ashby\tQuillfeather\tQuillfeather');
+  const pool = Pool.createPool(jobsClient.localChanges, jobsClient.contract);
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const url = yield* syncUrl;
+      const ws = yield* Socket.syncUrl;
+      const origin = ws.replace('ws:', 'http:');
+      const readJobs = () =>
+        Effect.promise(async () => {
+          const body = (await fetch(new URL(QueryRoutes.queryJobs.path, origin)).then((r) =>
+            r.json(),
+          )) as {
+            jobs: JobItem[];
+          };
+          return body.jobs;
+        });
       return yield* Effect.gen(function* () {
-        const client = yield* RpcClient.make(SyncRpcs);
-        yield* Effect.forkScoped(engine(pool, client, 'digest', sessionStays));
-        pool.run(editPreferences, { titleWords: ['frontend engineer'], at });
-        // Turning the catalog off and on reads its next boards at once.
-        pool.run(setSource, { id: 'catalog', enabled: false, at });
-        pool.run(setSource, { id: 'catalog', enabled: true, at: '2026-12-01T12:00:01.000Z' });
-        // The catalog commits each board's jobs before it publishes the completed read.
-        yield* until(
-          () =>
-            pool.ids(jobRecord).length === 1 &&
-            Boolean(pool.get(sourceRecord, 'catalog')?.lastReadAt),
-        );
-        const found = pool.get(jobRecord, pool.ids(jobRecord)[0] ?? '');
-        const source = pool.get(sourceRecord, 'catalog');
-        // "Watch Quillfeather" on the job, as the job screen runs it.
-        const board = found ? boardOfJob(found) : undefined;
-        pool.runStamped(addCompany, {
+        const client = yield* RpcClient.make(Protocol.SyncRpcs);
+        yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', sessionStays));
+        pool.run(Jobs.editPreferences, { titleWords: ['frontend engineer'], at });
+        pool.run(Sources.setSource, { id: 'catalog', enabled: false, at });
+        pool.run(Sources.setSource, {
+          id: 'catalog',
+          enabled: true,
+          at: '2026-12-01T12:00:01.000Z',
+        });
+        yield* until(() => Boolean(pool.get(Sources.sourceRecord, 'catalog')?.lastReadAt));
+        const beforeWatch = yield* readJobs();
+        const found = beforeWatch[0];
+        const source = pool.get(Sources.sourceRecord, 'catalog');
+        const board = found
+          ? Sources.boardOfJob({ ...found, postingKey: found.postingKey ?? '' })
+          : undefined;
+        pool.run(Jobs.addCompany, {
+          id: 'company-quillfeather',
           name: found?.company ?? '',
-          boardUrl: board ? boardUrlOf(board) : '',
+          boardUrl: board ? Boards.boardUrlOf(board) : '',
           at,
         });
-        yield* until(() => pool.get(jobRecord, found?.id ?? '')?.foundBy === '');
+        yield* Effect.gen(function* () {
+          const jobs = yield* readJobs();
+          return jobs[0]?.foundBy === '';
+        }).pipe(
+          Effect.repeat({ until: (done) => done, schedule: Schedule.spaced('25 millis') }),
+          Effect.timeout('10 seconds'),
+        );
+        const afterWatch = yield* readJobs();
         return {
           found,
           source,
-          watched: pool.get(jobRecord, found?.id ?? ''),
-          ids: pool.ids(jobRecord),
+          watched: afterWatch[0],
+          ids: afterWatch.map((job) => job.id),
+          syncedJobIds: pool.ids(Jobs.jobRecord),
         };
-      }).pipe(Effect.scoped, Effect.provide(socketClient(url)));
+      }).pipe(Effect.scoped, Effect.provide(Socket.socketClient(ws)));
     }).pipe(
       Effect.provide(
-        testServerWith(ActorsTest(), JobBoardsTest(boards, { ...noSources(), catalog })),
+        Socket.testServerWith(
+          Actor.ActorsTest(),
+          Jobs2.JobBoardsTest(boards, { ...Jobs2.noSources(), catalog }),
+        ),
       ),
     ),
   );
+  expect(outcome.syncedJobIds).toEqual([]);
   expect(outcome.found).toMatchObject({
+    id: 'catalog:ashby:quillfeather:5f1c',
     source: 'pull',
     foundBy: 'catalog',
     company: 'Quillfeather',
     title: 'Senior Frontend Engineer',
-    postingKey: 'ashby:quillfeather:5f1c',
     stage: 'Found',
   });
   expect(outcome.source).toMatchObject({ enabled: true, progress: 1, total: 1, problem: '' });

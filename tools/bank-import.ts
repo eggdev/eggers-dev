@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 
-import { fencesOf } from '@repo/bank/contract/import';
+import * as Import from '@repo/bank/contract/import';
 import type { ImportRoleSummary, ReportItem } from '@repo/bank/contract/import-report';
 
 /*
@@ -27,7 +27,7 @@ export function blocksOf(text: string): ReadonlyArray<string> {
     JSON.parse(text);
     return [text.trim()];
   } catch {
-    const fences = fencesOf(text).filter((fence) => fence.language === 'bank-import');
+    const fences = Import.fencesOf(text).filter((fence) => fence.language === 'bank-import');
     return fences.length > 0 ? fences.map((fence) => fence.body.trim()) : [text.trim()];
   }
 }
@@ -59,8 +59,8 @@ async function sendBlock(
   env: Env,
   send: typeof fetch = fetch,
 ): Promise<ImportAnswer> {
-  const id = env.BANK_IMPORT_CLIENT_ID ?? '';
-  const secret = env.BANK_IMPORT_CLIENT_SECRET ?? '';
+  const id = env['BANK_IMPORT_CLIENT_ID'] ?? '';
+  const secret = env['BANK_IMPORT_CLIENT_SECRET'] ?? '';
   if (id === '' || secret === '') {
     throw new Error(
       'BANK_IMPORT_CLIENT_ID and BANK_IMPORT_CLIENT_SECRET are not set. Run the import through op-env-run, with the bank-import service token.',

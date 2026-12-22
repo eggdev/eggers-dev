@@ -1,25 +1,27 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import { command, localChange } from '@repo/sync/contract/command';
-import { defineContract } from '@repo/sync/contract/define';
-import { oneOf, text } from '@repo/sync/contract/fields';
+import * as Command from '@repo/sync/contract/command';
+import * as Define from '@repo/sync/contract/define';
+import * as Fields from '@repo/sync/contract/fields';
 import { proveClaims } from '@repo/sync/testing/claims';
-import { testModel } from '@repo/sync/testing/pool-state';
+import * as PoolState from '@repo/sync/testing/pool-state';
 
-const card = testModel('Card', { id: 'string', title: text({ max: 20, min: 1 }) });
+const card = PoolState.testModel('Card', { id: 'string', title: Fields.text({ max: 20, min: 1 }) });
 
-const rename = command('cards/rename', {
-  input: { id: 'string', title: text({ max: 20, min: 1 }) },
+const rename = Command.command('cards/rename', {
+  input: { id: 'string', title: Fields.text({ max: 20, min: 1 }) },
   waits: 'local',
   access: 'organization',
   refuses: [],
 });
 
 /** A contract of one `cards/rename` command, with the local change given. */
-function cards(change: Parameters<typeof localChange<'cards/rename', typeof rename.input>>[1]) {
+function cards(
+  change: Parameters<typeof Command.localChange<'cards/rename', typeof rename.input>>[1],
+) {
   return {
-    contract: defineContract('cards', { records: [card], commands: [rename], loads: [] }),
-    localChanges: [localChange(rename, change)],
+    contract: Define.defineContract('cards', { records: [card], commands: [rename], loads: [] }),
+    localChanges: [Command.localChange(rename, change)],
   };
 }
 
@@ -74,13 +76,13 @@ test('the same seed makes the same inputs, so a failure repeats', () => {
 });
 
 test('a command for which no valid input can be made fails loudly', () => {
-  const pick = command('cards/pick', {
-    input: { status: oneOf() },
+  const pick = Command.command('cards/pick', {
+    input: { status: Fields.oneOf() },
     waits: 'server',
     access: 'organization',
     refuses: [],
   });
-  const contract = defineContract('cards', { records: [card], commands: [pick], loads: [] });
+  const contract = Define.defineContract('cards', { records: [card], commands: [pick], loads: [] });
   const run = () => proveClaims({ contract, localChanges: [] }, { seed: 532 });
   expect(run).toThrow(
     'valid input, run 0: the proof can make no valid input: `oneOf` names no value.\n',
@@ -89,31 +91,31 @@ test('a command for which no valid input can be made fails loudly', () => {
 });
 
 test('the seed comes from CLAIMS_SEED when the test names none', () => {
-  const saved = process.env.CLAIMS_SEED;
-  process.env.CLAIMS_SEED = '9';
+  const saved = process.env['CLAIMS_SEED'];
+  process.env['CLAIMS_SEED'] = '9';
   try {
     expect(proveClaims(keeps).seed).toBe(9);
     expect(proveClaims(keeps, { seed: 4 }).seed).toBe(4);
   } finally {
     if (saved === undefined) {
-      delete process.env.CLAIMS_SEED;
+      delete process.env['CLAIMS_SEED'];
     } else {
-      process.env.CLAIMS_SEED = saved;
+      process.env['CLAIMS_SEED'] = saved;
     }
   }
 });
 
 /** Runs `body` with `CLAIMS_RUNS` set to `value`, and puts the old value back. */
 function withRuns(value: string, body: () => void) {
-  const saved = process.env.CLAIMS_RUNS;
-  process.env.CLAIMS_RUNS = value;
+  const saved = process.env['CLAIMS_RUNS'];
+  process.env['CLAIMS_RUNS'] = value;
   try {
     body();
   } finally {
     if (saved === undefined) {
-      delete process.env.CLAIMS_RUNS;
+      delete process.env['CLAIMS_RUNS'];
     } else {
-      process.env.CLAIMS_RUNS = saved;
+      process.env['CLAIMS_RUNS'] = saved;
     }
   }
 }

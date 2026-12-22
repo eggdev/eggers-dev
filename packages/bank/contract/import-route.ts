@@ -1,4 +1,4 @@
-import { shape } from '@repo/sync/contract/fields';
+import * as ContractFields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { route } from '@repo/sync/contract/route';
 
@@ -91,7 +91,7 @@ export const mineGithubSummaryFields = {
 export const mineGithubResultFields = {
   text: 'string',
   repo: 'string',
-  summary: shape(mineGithubSummaryFields),
+  summary: ContractFields.shape(mineGithubSummaryFields),
 } as const;
 
 export type MineGithubResult = TypeOf<typeof mineGithubResultFields>;

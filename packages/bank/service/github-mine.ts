@@ -1,17 +1,13 @@
-import { nameForm } from '@repo/bank/contract/import-duplicates';
-import { parseGithubRepo } from '@repo/bank/contract/import-route';
+import * as ImportDuplicates from '@repo/bank/contract/import-duplicates';
+import * as ImportRoute from '@repo/bank/contract/import-route';
 import type { MineGithubResult } from '@repo/bank/contract/import-route';
-import {
-  assembleBankImportBlock,
-  clampText,
-  cleanMinedText,
-} from '@repo/bank/service/github-hygiene';
+import * as GithubHygiene from '@repo/bank/service/github-hygiene';
 import type { ExtractedProject, PlannedProject } from '@repo/bank/service/github-hygiene';
-import { isGithubSecretPath } from '@repo/bank/service/github-secret-path';
-import { GithubSource } from '@repo/bank/service/github-source';
+import * as GithubSecretPath from '@repo/bank/service/github-secret-path';
+import * as GithubSourceModule from '@repo/bank/service/github-source';
 import type { GithubEvidence } from '@repo/bank/service/github-source';
-import { GithubUnread } from '@repo/bank/types/github-unread';
-import { Model } from '@repo/model/service/model';
+import * as GithubProblems from '@repo/bank/types/github-unread';
+import * as Models from '@repo/model/service/model';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import { Clock, Effect, Schema } from 'effect';
 
@@ -137,7 +133,7 @@ const decodeProject = Schema.decodeUnknownOption(
 /** Formats a compact ~4–8 KB evidence digest reused as the cached prompt context across passes. */
 function formatGithubDigest(evidence: GithubEvidence): string {
   const { metadata } = evidence;
-  const lines: Array<string> = [
+  const lines: string[] = [
     `Repository: ${metadata.fullName} (${metadata.private ? 'private' : 'public'})`,
     `Default branch: ${metadata.defaultBranch}`,
     `Created: ${metadata.createdAt.slice(0, 10)} | Last pushed: ${metadata.pushedAt.slice(0, 10)}`,
@@ -158,9 +154,9 @@ function formatGithubDigest(evidence: GithubEvidence): string {
   }
 
   const seenSubjects = new Set<string>();
-  const commitLines: Array<string> = [];
+  const commitLines: string[] = [];
   for (const commit of evidence.commits) {
-    const subject = cleanMinedText(commit.subject, 140);
+    const subject = GithubHygiene.cleanMinedText(commit.subject, 140);
     if (subject === '' || /^merge\b/iu.test(subject)) {
       continue;
     }
@@ -179,7 +175,7 @@ function formatGithubDigest(evidence: GithubEvidence): string {
   }
 
   for (const file of evidence.files) {
-    if (isGithubSecretPath(file.path)) {
+    if (GithubSecretPath.isGithubSecretPath(file.path)) {
       continue;
     }
     lines.push('', `--- FILE: ${file.path} ---`, file.content.slice(0, 1800));
@@ -189,17 +185,18 @@ function formatGithubDigest(evidence: GithubEvidence): string {
 
 function dedupePlanned(projects: ReadonlyArray<PlannedProject>, fallbackName: string) {
   const seen = new Set<string>();
-  const out: Array<PlannedProject> = [];
+  const out: PlannedProject[] = [];
   for (const project of projects) {
-    const name = cleanMinedText(project.name, 120) || clampText(project.name, 120);
-    const key = nameForm(name);
+    const name =
+      GithubHygiene.cleanMinedText(project.name, 120) || GithubHygiene.clampText(project.name, 120);
+    const key = ImportDuplicates.nameForm(name);
     if (name === '' || key === '' || seen.has(key)) {
       continue;
     }
     seen.add(key);
     out.push({
       name,
-      focus: cleanMinedText(project.focus, 240),
+      focus: GithubHygiene.cleanMinedText(project.focus, 240),
       paths: project.paths.slice(0, 8),
     });
     if (out.length >= 4) {
@@ -209,7 +206,7 @@ function dedupePlanned(projects: ReadonlyArray<PlannedProject>, fallbackName: st
   if (out.length === 0) {
     return [
       {
-        name: clampText(fallbackName, 120),
+        name: GithubHygiene.clampText(fallbackName, 120),
         focus: 'Core repository architecture and delivery',
         paths: [],
       },
@@ -225,23 +222,27 @@ function dedupePlanned(projects: ReadonlyArray<PlannedProject>, fallbackName: st
 export function mineGithubRepository(
   repoInput: string,
   authorInput = '',
-): Effect.Effect<MineGithubResult, GithubUnread | ModelFailed, GithubSource | Model> {
+): Effect.Effect<
+  MineGithubResult,
+  GithubProblems.GithubUnread | ModelFailed,
+  GithubSourceModule.GithubSource | Models.Model
+> {
   return Effect.gen(function* () {
-    const ref = parseGithubRepo(repoInput);
+    const ref = ImportRoute.parseGithubRepo(repoInput);
     if (!ref) {
-      return yield* new GithubUnread({
+      return yield* new GithubProblems.GithubUnread({
         problem: 'invalid-repo',
         detail: 'Repository input did not parse as a GitHub owner/repo.',
       });
     }
-    const model = yield* Model;
+    const model = yield* Models.Model;
     if (!model.connected) {
       return yield* new ModelFailed({
         problem: 'not-connected',
         detail: 'No model is configured on the API.',
       });
     }
-    const github = yield* GithubSource;
+    const github = yield* GithubSourceModule.GithubSource;
     const evidence = yield* github.collect(ref, authorInput);
     const digest = formatGithubDigest(evidence);
 
@@ -296,7 +297,7 @@ export function mineGithubRepository(
     );
 
     const nowMs = yield* Clock.currentTimeMillis;
-    const assembled = assembleBankImportBlock({
+    const assembled = GithubHygiene.assembleBankImportBlock({
       evidence,
       roleKind: planAnswer.output.roleKind,
       roleTitle: planAnswer.output.roleTitle,

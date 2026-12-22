@@ -18,7 +18,7 @@ function containsPhrase(text: string, phrase: string): boolean {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${body}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(text);
 }
 
-const usStates: Readonly<Record<string, string>> = {
+const usStates: Readonly<globalThis.Record<string, string>> = {
   alabama: 'al',
   alaska: 'ak',
   arizona: 'az',

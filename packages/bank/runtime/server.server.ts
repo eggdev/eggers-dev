@@ -21,23 +21,18 @@ import { editRoleServer } from '@repo/bank/commands/edit-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { removeTechnologyServer } from '@repo/bank/commands/remove-technology.server';
 import { suggestWordingServer } from '@repo/bank/commands/suggest-wording.server';
-import { bankContract } from '@repo/bank/contract/bank';
-import { findTechnologiesOf } from '@repo/bank/jobs/find-technologies';
-import { suggestWordings } from '@repo/bank/jobs/suggest-wording';
+import * as Bank from '@repo/bank/contract/bank';
+import * as FindTechnologies from '@repo/bank/jobs/find-technologies';
+import * as SuggestWording from '@repo/bank/jobs/suggest-wording';
 import { migrations } from '@repo/bank/repo/migrations';
-import {
-  importBankBlockRoute,
-  mineGithubRepoRoute,
-  readPublicBankRoute,
-  uploadAgentStatsRoute,
-} from '@repo/bank/runtime/routes.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { migratePackage } from '@repo/sync/service/migrations';
-import { serverPackage } from '@repo/sync/service/server-package.server';
+import * as Routes from '@repo/bank/runtime/routes.server';
+import type * as SyncDb from '@repo/sync/service/database';
+import * as Migrations from '@repo/sync/service/migrations';
+import * as ServerPackage from '@repo/sync/service/server-package.server';
 
-/** Runs the migrations of the bank tables. drizzle-kit writes them. */
-export function migrateBank(db: DrizzleDatabase) {
-  return migratePackage(db, 'bank', migrations);
+/** Runs the bundled migrations of the bank tables. */
+export function migrateBank(db: SyncDb.SqlDatabase) {
+  return Migrations.migratePackage(db, 'bank', migrations);
 }
 
 /**
@@ -46,7 +41,7 @@ export function migrateBank(db: DrizzleDatabase) {
  * declared job or route with no code, does not compile. The server app lists it in
  * `packages`.
  */
-export const bankServer = serverPackage(bankContract, {
+export const bankServer = ServerPackage.serverPackage(Bank.bankContract, {
   changes: [
     addRoleServer,
     editRoleServer,
@@ -72,7 +67,12 @@ export const bankServer = serverPackage(bankContract, {
     acceptSuggestionServer,
     dismissSuggestionServer,
   ],
-  jobs: [findTechnologiesOf, suggestWordings],
-  routes: [readPublicBankRoute, uploadAgentStatsRoute, importBankBlockRoute, mineGithubRepoRoute],
+  jobs: [FindTechnologies.findTechnologiesOf, SuggestWording.suggestWordings],
+  routes: [
+    Routes.readPublicBankRoute,
+    Routes.uploadAgentStatsRoute,
+    Routes.importBankBlockRoute,
+    Routes.mineGithubRepoRoute,
+  ],
   migrate: migrateBank,
 });

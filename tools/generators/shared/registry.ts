@@ -3,7 +3,7 @@ import ts from 'typescript';
 /**
  * Small, exact edits to registration files: one import line, and one element
  * in one array. A registration file has one array per list, such as
- * `export const commands = [...bankCommands];`, `addChildren([homeRoute])`,
+ * `export const commands = [...notesCommands];`, `addChildren([homeRoute])`,
  * `records: [...]` in a `defineContract` call, or `clientPackage(xContract, [...])`.
  * The edit finds the array with the TypeScript parser, so formatting and
  * comments around it stay as they are.
@@ -47,13 +47,21 @@ function methodArray(node: ts.Node, name: string): ts.ArrayLiteralExpression | n
     : null;
 }
 
+/** Whether `expression` calls `name`, directly (`name(...)`) or on a namespace (`Ns.name(...)`). */
+function callsName(expression: ts.Expression, name: string): boolean {
+  if (ts.isIdentifier(expression)) {
+    return expression.text === name;
+  }
+  return ts.isPropertyAccessExpression(expression) && expression.name.text === name;
+}
+
 /** The last argument of a `<name>(..., [...])` call when it is an array, or `null`. */
 function calleeArray(node: ts.Node, name: string): ts.ArrayLiteralExpression | null {
-  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) {
+  if (!ts.isCallExpression(node) || !callsName(node.expression, name)) {
     return null;
   }
   const last = node.arguments.at(-1);
-  return node.expression.text === name && last && ts.isArrayLiteralExpression(last) ? last : null;
+  return last && ts.isArrayLiteralExpression(last) ? last : null;
 }
 
 /** The array literal that one node holds for a target, or `null` when the node holds none. */
@@ -210,8 +218,7 @@ export function insertBeforeContract(source: string, text: string): string {
           declaration.name.text.endsWith('Contract') &&
           declaration.initializer !== undefined &&
           ts.isCallExpression(declaration.initializer) &&
-          ts.isIdentifier(declaration.initializer.expression) &&
-          declaration.initializer.expression.text === 'defineContract',
+          callsName(declaration.initializer.expression, 'defineContract'),
       ),
   );
   if (!statement) {

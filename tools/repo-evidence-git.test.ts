@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { collectRepoEvidence } from '@tools/repo-evidence';
-import { git, makeTempDir } from '@tools/repo-evidence-git-fixture';
-import { GIT_SECRET_EXCLUDES } from '@tools/repo-evidence-patterns';
-import { runGitOffline } from '@tools/repo-evidence-shipped';
+import * as RepoEvidence from '@tools/repo-evidence';
+import * as RepoEvidenceGitFixture from '@tools/repo-evidence-git-fixture';
+import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
+import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
 
 /*
  * Offline git evidence verification tests: corroborated shipped detection,
@@ -15,8 +15,8 @@ import { runGitOffline } from '@tools/repo-evidence-shipped';
  */
 
 test('verifies shipped commits with corroboration and rejects false positives', () => {
-  const root = makeTempDir();
-  git(root, ['init', '-b', 'main']);
+  const root = RepoEvidenceGitFixture.makeTempDir();
+  RepoEvidenceGitFixture.git(root, ['init', '-b', 'main']);
   mkdirSync(path.join(root, 'src/shared'), { recursive: true });
 
   // Direct commit on main (shipped by ancestor) + shared baseline line.
@@ -30,21 +30,21 @@ test('verifies shipped commits with corroboration and rejects false positives', 
     ].join('\n'),
   );
   writeFileSync(path.join(root, 'src/shared/café.ts'), 'export const cafe = true;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Add shared retry helper'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Add shared retry helper'], {
     GIT_COMMITTER_DATE: '2025-03-10T12:00:00Z',
   });
 
   // Rename created file by same author -> should still appear under new path.
-  git(root, ['mv', 'src/shared/café.ts', 'src/shared/café-v2.ts']);
-  git(root, ['commit', '-m', 'Rename cafe helper module'], {
+  RepoEvidenceGitFixture.git(root, ['mv', 'src/shared/café.ts', 'src/shared/café-v2.ts']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Rename cafe helper module'], {
     GIT_COMMITTER_DATE: '2025-03-12T12:00:00Z',
   });
 
   // Unrelated "wip" commit on main so we can test generic subject rejection.
   writeFileSync(path.join(root, 'src/shared/other.ts'), 'export const other = 1;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'wip'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'wip'], {
     GIT_AUTHOR_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_DATE: '2025-03-15T12:00:00Z',
@@ -52,28 +52,28 @@ test('verifies shipped commits with corroboration and rejects false positives', 
 
   // Commit referencing #1 on main (for testing cross-repo other/repo#1 rejection).
   writeFileSync(path.join(root, 'src/shared/issue.ts'), 'export const issue = 1;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Resolve issue #1'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Resolve issue #1'], {
     GIT_AUTHOR_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_DATE: '2025-03-16T12:00:00Z',
   });
 
   // Squashed branch commit with ticket PROJ-42 and overlapping file -> shipped by ticket.
-  git(root, ['checkout', '-b', 'feat-ticket']);
+  RepoEvidenceGitFixture.git(root, ['checkout', '-b', 'feat-ticket']);
   mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
   writeFileSync(
     path.join(root, 'src/jobs/sync.ts'),
     'import { runWithRetry } from "../shared/retry";\nexport const runSync = () => runWithRetry(3);\n',
   );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'PROJ-42 wip sync worker'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'PROJ-42 wip sync worker'], {
     GIT_COMMITTER_DATE: '2025-04-02T12:00:00Z',
   });
 
   // Squashed branch commit with novel lines landing on main -> shipped by lines.
-  git(root, ['checkout', 'main']);
-  git(root, ['checkout', '-b', 'feat-lines']);
+  RepoEvidenceGitFixture.git(root, ['checkout', 'main']);
+  RepoEvidenceGitFixture.git(root, ['checkout', '-b', 'feat-lines']);
   mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
   writeFileSync(
     path.join(root, 'src/jobs/report.ts'),
@@ -84,24 +84,26 @@ test('verifies shipped commits with corroboration and rejects false positives', 
       '}',
     ].join('\n'),
   );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Draft report builder'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Draft report builder'], {
     GIT_COMMITTER_DATE: '2025-05-15T12:00:00Z',
   });
 
   // Unmerged false-positive probes: generic "wip", cross-repo "other/repo#1", and line already on main.
-  git(root, ['checkout', 'main']);
-  git(root, ['checkout', '-b', 'unmerged-probes']);
+  RepoEvidenceGitFixture.git(root, ['checkout', 'main']);
+  RepoEvidenceGitFixture.git(root, ['checkout', '-b', 'unmerged-probes']);
   writeFileSync(path.join(root, 'src/shared/unshipped-wip.ts'), 'export const unshippedWip = 1;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'wip'], { GIT_COMMITTER_DATE: '2025-06-01T12:00:00Z' });
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'wip'], {
+    GIT_COMMITTER_DATE: '2025-06-01T12:00:00Z',
+  });
 
   writeFileSync(
     path.join(root, 'src/shared/cross-repo.ts'),
     'export const crossRepoOnlyFeature = true;\n',
   );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Follow up on other/repo#1'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Follow up on other/repo#1'], {
     GIT_COMMITTER_DATE: '2025-06-02T12:00:00Z',
   });
 
@@ -115,20 +117,24 @@ test('verifies shipped commits with corroboration and rejects false positives', 
       '}',
     ].join('\n'),
   );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Duplicate existing main line on unmerged branch'], {
-    GIT_COMMITTER_DATE: '2025-06-03T12:00:00Z',
-  });
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(
+    root,
+    ['commit', '-m', 'Duplicate existing main line on unmerged branch'],
+    {
+      GIT_COMMITTER_DATE: '2025-06-03T12:00:00Z',
+    },
+  );
 
   // Land PROJ-42 and report.ts onto main as squashed commits.
-  git(root, ['checkout', 'main']);
+  RepoEvidenceGitFixture.git(root, ['checkout', 'main']);
   mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
   writeFileSync(
     path.join(root, 'src/jobs/sync.ts'),
     'import { runWithRetry } from "../shared/retry";\nexport const runSync = () => runWithRetry(5);\n',
   );
-  git(root, ['add', 'src/jobs/sync.ts']);
-  git(root, ['commit', '-m', 'Ship background sync worker (PROJ-42)'], {
+  RepoEvidenceGitFixture.git(root, ['add', 'src/jobs/sync.ts']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Ship background sync worker (PROJ-42)'], {
     GIT_AUTHOR_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_DATE: '2025-04-05T12:00:00Z',
@@ -143,8 +149,8 @@ test('verifies shipped commits with corroboration and rejects false positives', 
       '}',
     ].join('\n'),
   );
-  git(root, ['add', 'src/jobs/report.ts']);
-  git(root, ['commit', '-m', 'Release reporting module'], {
+  RepoEvidenceGitFixture.git(root, ['add', 'src/jobs/report.ts']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Release reporting module'], {
     GIT_AUTHOR_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_EMAIL: 'maintainer@example.com',
     GIT_COMMITTER_DATE: '2025-05-20T12:00:00Z',
@@ -156,7 +162,7 @@ test('verifies shipped commits with corroboration and rejects false positives', 
     'import { runWithRetry } from "../shared/retry";\nrunWithRetry(1);\n',
   );
 
-  const index = collectRepoEvidence(root, {
+  const index = RepoEvidence.collectRepoEvidence(root, {
     git: { authors: ['alex.dev@example.com'] },
   });
   expect(index.git?.targetRef).toBe('main');
@@ -183,14 +189,14 @@ test('verifies shipped commits with corroboration and rejects false positives', 
 });
 
 test('scopes nested projects, uses fixed-string author match, and reports truncation + full dates', () => {
-  const root = makeTempDir();
-  git(root, ['init', '-b', 'trunk']);
+  const root = RepoEvidenceGitFixture.makeTempDir();
+  RepoEvidenceGitFixture.git(root, ['init', '-b', 'trunk']);
   mkdirSync(path.join(root, 'packages/alpha'), { recursive: true });
   mkdirSync(path.join(root, 'packages/beta'), { recursive: true });
 
   writeFileSync(path.join(root, 'packages/alpha/a.ts'), 'export const a = 1;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Alpha initial module'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Alpha initial module'], {
     GIT_AUTHOR_EMAIL: 'alex.dev@example.com',
     GIT_COMMITTER_EMAIL: 'alex.dev@example.com',
     GIT_COMMITTER_DATE: '2021-02-01T12:00:00Z',
@@ -198,8 +204,8 @@ test('scopes nested projects, uses fixed-string author match, and reports trunca
 
   // Different author whose email would match regex `alex.dev` if `.` were a wildcard.
   writeFileSync(path.join(root, 'packages/alpha/other.ts'), 'export const other = 1;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Other author commit'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Other author commit'], {
     GIT_AUTHOR_EMAIL: 'alexXdev@example.com',
     GIT_COMMITTER_EMAIL: 'alexXdev@example.com',
     GIT_COMMITTER_DATE: '2022-05-01T12:00:00Z',
@@ -207,22 +213,22 @@ test('scopes nested projects, uses fixed-string author match, and reports trunca
 
   // Sibling package commit by alex.dev that must be excluded when scanning packages/alpha.
   writeFileSync(path.join(root, 'packages/beta/b.ts'), 'export const b = 1;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Beta sibling work'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Beta sibling work'], {
     GIT_AUTHOR_EMAIL: 'alex.dev@example.com',
     GIT_COMMITTER_EMAIL: 'alex.dev@example.com',
     GIT_COMMITTER_DATE: '2023-06-01T12:00:00Z',
   });
 
   writeFileSync(path.join(root, 'packages/alpha/a.ts'), 'export const a = 2;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Alpha later update'], {
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Alpha later update'], {
     GIT_AUTHOR_EMAIL: 'alex.dev@example.com',
     GIT_COMMITTER_EMAIL: 'alex.dev@example.com',
     GIT_COMMITTER_DATE: '2025-07-01T12:00:00Z',
   });
 
-  const index = collectRepoEvidence(path.join(root, 'packages/alpha'), {
+  const index = RepoEvidence.collectRepoEvidence(path.join(root, 'packages/alpha'), {
     git: { authors: ['alex.dev@example.com'], maxCommits: 1 },
   });
   expect(index.git?.targetRef).toBe('trunk');
@@ -235,9 +241,9 @@ test('scopes nested projects, uses fixed-string author match, and reports trunca
 });
 
 test('keeps secretariat.json and excludes secret paths from renames and shipped detection', () => {
-  const root = makeTempDir();
-  git(root, ['init', '-b', 'main']);
-  git(root, ['config', 'diff.renames', 'true']);
+  const root = RepoEvidenceGitFixture.makeTempDir();
+  RepoEvidenceGitFixture.git(root, ['init', '-b', 'main']);
+  RepoEvidenceGitFixture.git(root, ['config', 'diff.renames', 'true']);
   const secretPaths = [
     'id_rsa',
     'app-secret.json',
@@ -254,21 +260,21 @@ test('keeps secretariat.json and excludes secret paths from renames and shipped 
   }
   writeFileSync(path.join(root, 'old/tool.ts'), 'export const tool = true;\n');
   writeFileSync(path.join(root, 'secretariat.json'), '{}\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Add fixture files']);
-  git(root, ['mv', 'old/tool.ts', 'new/tool.ts']);
-  git(root, ['commit', '-m', 'Move tool across areas']);
-  git(root, ['checkout', '-b', 'feature']);
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Add fixture files']);
+  RepoEvidenceGitFixture.git(root, ['mv', 'old/tool.ts', 'new/tool.ts']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Move tool across areas']);
+  RepoEvidenceGitFixture.git(root, ['checkout', '-b', 'feature']);
   writeFileSync(
     path.join(root, 'app-secret.json'),
     '{\n  "fixtureMode": "test",\n  "fixtureVersion": 2\n}\n',
   );
-  git(root, ['commit', '-am', 'Draft app configuration']);
-  git(root, ['checkout', 'main']);
-  git(root, ['merge', '--squash', 'feature']);
-  git(root, ['commit', '-m', 'Release app configuration']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-am', 'Draft app configuration']);
+  RepoEvidenceGitFixture.git(root, ['checkout', 'main']);
+  RepoEvidenceGitFixture.git(root, ['merge', '--squash', 'feature']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Release app configuration']);
 
-  const scan = runGitOffline(root, [
+  const scan = RepoEvidenceShipped.runGitOffline(root, [
     'log',
     'main',
     '-M',
@@ -278,12 +284,12 @@ test('keeps secretariat.json and excludes secret paths from renames and shipped 
     '--format=',
     '--',
     '.',
-    ...GIT_SECRET_EXCLUDES,
+    ...RepoEvidencePatterns.GIT_SECRET_EXCLUDES,
   ]);
   expect(scan.ok).toBe(true);
   expect(scan.stdout).toBe('R100\0old/tool.ts\0new/tool.ts\0A\0old/tool.ts\0A\0secretariat.json\0');
 
-  const { git: evidence } = collectRepoEvidence(root, {
+  const { git: evidence } = RepoEvidence.collectRepoEvidence(root, {
     git: { authors: ['alex.dev@example.com'] },
   });
   expect(
@@ -302,18 +308,18 @@ test('keeps secretariat.json and excludes secret paths from renames and shipped 
 test.each(['Add release sync queue (PROJ-42)', 'Draft unrelated work for PROJ-42'])(
   'does not ship an unrelated orphan commit even when its lines match: %s',
   (subject) => {
-    const root = makeTempDir();
-    git(root, ['init', '-b', 'main']);
+    const root = RepoEvidenceGitFixture.makeTempDir();
+    RepoEvidenceGitFixture.git(root, ['init', '-b', 'main']);
     writeFileSync(path.join(root, 'sync.ts'), 'export default null;\n');
-    git(root, ['add', '.']);
-    git(root, ['commit', '-m', 'Add release sync queue (PROJ-42)']);
+    RepoEvidenceGitFixture.git(root, ['add', '.']);
+    RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Add release sync queue (PROJ-42)']);
 
-    git(root, ['checkout', '--orphan', 'unrelated']);
+    RepoEvidenceGitFixture.git(root, ['checkout', '--orphan', 'unrelated']);
     writeFileSync(path.join(root, 'sync.ts'), '// Unrelated module\nexport default null;\n');
-    git(root, ['add', '.']);
-    git(root, ['commit', '-m', subject]);
+    RepoEvidenceGitFixture.git(root, ['add', '.']);
+    RepoEvidenceGitFixture.git(root, ['commit', '-m', subject]);
 
-    const { git: evidence } = collectRepoEvidence(root, {
+    const { git: evidence } = RepoEvidence.collectRepoEvidence(root, {
       git: { authors: ['alex.dev@example.com'] },
     });
     expect(evidence?.targetRef).toBe('main');
@@ -326,22 +332,22 @@ test.each(['Add release sync queue (PROJ-42)', 'Draft unrelated work for PROJ-42
 );
 
 test('requires two novel lines when modifying a file added earlier on the branch', () => {
-  const root = makeTempDir();
-  git(root, ['init', '-b', 'main']);
-  git(root, ['commit', '--allow-empty', '-m', 'Start main']);
-  git(root, ['checkout', '-b', 'feature']);
+  const root = RepoEvidenceGitFixture.makeTempDir();
+  RepoEvidenceGitFixture.git(root, ['init', '-b', 'main']);
+  RepoEvidenceGitFixture.git(root, ['commit', '--allow-empty', '-m', 'Start main']);
+  RepoEvidenceGitFixture.git(root, ['checkout', '-b', 'feature']);
   const file = path.join(root, 'sync.ts');
   writeFileSync(file, 'export const syncEnabled = true;\n');
-  git(root, ['add', 'sync.ts']);
-  git(root, ['commit', '-m', 'Draft sync']);
+  RepoEvidenceGitFixture.git(root, ['add', 'sync.ts']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Draft sync']);
   writeFileSync(file, 'export const syncEnabled = true;\nexport const retryLimit = 3;\n');
-  git(root, ['commit', '-am', 'Add retry limit']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-am', 'Add retry limit']);
 
-  git(root, ['checkout', 'main']);
-  git(root, ['merge', '--squash', 'feature']);
-  git(root, ['commit', '-m', 'Release sync']);
+  RepoEvidenceGitFixture.git(root, ['checkout', 'main']);
+  RepoEvidenceGitFixture.git(root, ['merge', '--squash', 'feature']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Release sync']);
 
-  const { git: evidence } = collectRepoEvidence(root, {
+  const { git: evidence } = RepoEvidence.collectRepoEvidence(root, {
     git: { authors: ['alex.dev@example.com'] },
   });
   const bySubject = new Map(evidence?.commits.map((commit) => [commit.subject, commit]));
@@ -350,9 +356,9 @@ test('requires two novel lines when modifying a file added earlier on the branch
 });
 
 test('uses both target-ref tsconfigs for reuse in a nested project', () => {
-  const root = makeTempDir();
+  const root = RepoEvidenceGitFixture.makeTempDir();
   const project = path.join(root, 'packages/app');
-  git(root, ['init', '-b', 'main']);
+  RepoEvidenceGitFixture.git(root, ['init', '-b', 'main']);
   mkdirSync(project, { recursive: true });
   const writeAliases = (first: string, second: string) => {
     writeFileSync(
@@ -375,25 +381,27 @@ test('uses both target-ref tsconfigs for reuse in a nested project', () => {
     path.join(project, 'app.ts'),
     'import { tool } from "@tool";\nimport { helper } from "@helper";\n',
   );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Configure release module aliases']);
+  RepoEvidenceGitFixture.git(root, ['add', '.']);
+  RepoEvidenceGitFixture.git(root, ['commit', '-m', 'Configure release module aliases']);
   const options = { git: { authors: ['alex.dev@example.com'], branch: 'main' } };
-  const before = collectRepoEvidence(project, options).git?.moduleReuse;
+  const before = RepoEvidence.collectRepoEvidence(project, options).git?.moduleReuse;
   expect(before).toEqual([
     { file: 'helper.ts', importers: 1 },
     { file: 'tool.ts', importers: 1 },
   ]);
 
-  git(root, ['checkout', '-b', 'feature']);
+  RepoEvidenceGitFixture.git(root, ['checkout', '-b', 'feature']);
   writeAliases('unreleased.ts', 'unreleased.ts');
-  git(root, ['commit', '-am', 'Change aliases only on feature']);
-  expect(collectRepoEvidence(project, options).git?.moduleReuse).toEqual(before);
+  RepoEvidenceGitFixture.git(root, ['commit', '-am', 'Change aliases only on feature']);
+  expect(RepoEvidence.collectRepoEvidence(project, options).git?.moduleReuse).toEqual(before);
 });
 
 test('rejects flag-like git ref arguments', () => {
-  const root = makeTempDir();
-  git(root, ['init', '-b', 'main']);
+  const root = RepoEvidenceGitFixture.makeTempDir();
+  RepoEvidenceGitFixture.git(root, ['init', '-b', 'main']);
   expect(() =>
-    collectRepoEvidence(root, { git: { authors: ['alex.dev@example.com'], branch: '--all' } }),
+    RepoEvidence.collectRepoEvidence(root, {
+      git: { authors: ['alex.dev@example.com'], branch: '--all' },
+    }),
   ).toThrow(/branch must not start with '-'/u);
 });

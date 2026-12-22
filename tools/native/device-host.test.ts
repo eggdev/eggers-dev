@@ -1,132 +1,87 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
-import { DeviceHostError, ciHost, deviceHost, localHost } from '@tools/native/device-host';
-import type { Run } from '@tools/native/device-host';
-import { inRepo } from '@tools/testing/in-repo';
+import * as DeviceHost from '@tools/native/device-host';
 
-/** A runner that answers each command from `answers`, by its first words, and keeps the commands. */
-function fakeRun(answers: Record<string, string>) {
-  const commands: Array<string> = [];
-  const run: Run = (command) => {
-    const line = command.join(' ');
-    commands.push(line);
-    const key = Object.keys(answers).find((prefix) => line.startsWith(prefix));
-    return Promise.resolve({
-      exitCode: key ? 0 : 1,
-      output: key ? (answers[key] ?? '') : 'unknown',
-    });
-  };
-  return { run, commands };
+const bound = '/tmp/t3/devices/lease-1/agent-device';
+
+/** A pool host on a fake bound command that answers `output` with `exitCode`, and keeps each call. */
+function fakePool(output = 'ok', exitCode = 0) {
+  const calls: string[] = [];
+  const host = DeviceHost.poolHost({
+    env: { AGENT_DEVICE: bound },
+    exists: (file) => file === bound,
+    run: (command, args) => {
+      calls.push([command, ...args].join(' '));
+      return { exitCode, output };
+    },
+  });
+  return { calls, host };
 }
 
-test('DEVICE_HOST=ci gives the ci host', () => {
-  expect(deviceHost({ DEVICE_HOST: 'ci' }).name).toBe('ci');
+test('with no AGENT_DEVICE, each device call refuses and names the device tools', () => {
+  const host = DeviceHost.poolHost({ env: {}, run: () => ({ exitCode: 0, output: '' }) });
+  expect(() => DeviceHost.runFlow(host, 'a.yaml')).toThrow(DeviceHost.DeviceHostError);
+  expect(() => DeviceHost.install(host, 'App.app')).toThrow('`AGENT_DEVICE` is not set');
+  for (const part of ['device_list', 'device_open', 'AGENT_DEVICE=<path>', '#the-device-pool']) {
+    expect(() => DeviceHost.agentDeviceOf({})).toThrow(part);
+  }
 });
 
-test('the ci host finds the booted simulator and runs Maestro on it', async () => {
-  const { run, commands } = fakeRun({
-    'xcrun simctl list': JSON.stringify({
-      devices: {
-        'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [
-          { udid: 'A1', name: 'iPhone 15', state: 'Shutdown' },
-          { udid: 'B2', name: 'iPhone 16', state: 'Booted' },
-        ],
-      },
-    }),
-    maestro: 'Flow passed',
-  });
-  // The test names its own Java lookup, so it reads the same on a machine with no JDK in the path.
-  const host = ciHost(run, { env: {}, javaRuns: () => Promise.resolve(true), exists: () => false });
-  const device = { platform: 'ios' as const, id: 'B2', name: 'iPhone 16' };
-  expect(await host.bootedDevice('ios')).toEqual(device);
-  expect(await host.runFlow(device, 'features/a/journeys/sign-up.maestro.yaml')).toEqual({
-    exitCode: 0,
-    output: 'Flow passed',
-  });
-  expect(commands.at(-1)).toBe('maestro --device B2 test features/a/journeys/sign-up.maestro.yaml');
-  expect(await host.checkFlow('features/a/journeys/sign-up.maestro.yaml')).toEqual({
-    exitCode: 0,
-    output: 'Flow passed',
-  });
-  expect(commands.at(-1)).toBe('maestro check-syntax features/a/journeys/sign-up.maestro.yaml');
+test('an AGENT_DEVICE path that does not exist is refused, since its device closed', () => {
+  expect(() =>
+    DeviceHost.agentDeviceOf({ AGENT_DEVICE: '/gone/agent-device' }, () => false),
+  ).toThrow(
+    '`AGENT_DEVICE` names /gone/agent-device, which does not exist. The command goes away when its device closes.',
+  );
 });
 
-test('the ci host finds the booted emulator by its AVD name, and none when nothing is booted', async () => {
-  const booted = fakeRun({
-    'adb devices': 'List of devices attached\nemulator-5554\tdevice\n',
-    'adb -s emulator-5554 emu avd name': 'pixel-7-api-35\nOK\n',
-  });
-  expect(await ciHost(booted.run).bootedDevice('android')).toEqual({
-    platform: 'android',
-    id: 'emulator-5554',
-    name: 'pixel-7-api-35',
-  });
-  const none = fakeRun({ 'adb devices': 'List of devices attached\n' });
-  expect(await ciHost(none.run).bootedDevice('android')).toBeNull();
-});
-
-test('the ci host builds nothing', async () => {
-  const { run } = fakeRun({});
-  await expect(ciHost(run).build('apps/mobile', 'ios')).rejects.toBeInstanceOf(DeviceHostError);
-});
-
-const booted = JSON.stringify({
-  devices: { runtime: [{ udid: 'B2', name: 'iPhone 16', state: 'Booted' }] },
-});
-const workspace = 'ios/Clutch.xcworkspace/contents.xcworkspacedata';
-const built = 'ios/build/Build/Products/Debug-iphonesimulator/Clutch.app/Info.plist';
-
-test('DEVICE_HOST=local gives the local host', () => {
-  expect(deviceHost({ DEVICE_HOST: 'local' }).name).toBe('local');
-});
-
-test('the local host prebuilds, builds for any simulator, and installs on the booted device', async () => {
-  const { run, commands } = fakeRun({
-    'bun run': '',
-    xcodebuild: '',
-    'xcrun simctl list': booted,
-    'xcrun simctl install': '',
-  });
-  const result = await inRepo({ [workspace]: '', [built]: '' }, async (root) => {
-    const outcome = await localHost(run).build(root, 'ios');
-    return { ...outcome, commands: commands.map((line) => line.replaceAll(root, 'APP')) };
-  });
-  expect(result.exitCode).toBe(0);
-  expect(result.output).toContain('Installed the build on iPhone 16.');
-  expect(result.commands).toEqual([
-    'bun run --cwd APP prebuild:native --platform ios',
-    'xcodebuild -workspace APP/ios/Clutch.xcworkspace -scheme Clutch -configuration Debug -sdk iphonesimulator -destination generic/platform=iOS Simulator -derivedDataPath APP/ios/build -quiet build',
-    'xcrun simctl list devices booted --json',
-    'xcrun simctl install B2 APP/ios/build/Build/Products/Debug-iphonesimulator/Clutch.app',
+test('install and runFlow call the bound command with install and replay --maestro', () => {
+  const { calls, host } = fakePool();
+  DeviceHost.install(host, '/builds/App.app');
+  expect(DeviceHost.runFlow(host, 'sign-up.maestro.yaml')).toEqual({ exitCode: 0, output: 'ok' });
+  expect(calls).toEqual([
+    `${bound} install /builds/App.app`,
+    `${bound} replay sign-up.maestro.yaml --maestro --timeout 900000`,
   ]);
+  expect(() => DeviceHost.install(fakePool('not an app bundle', 1).host, 'x.app')).toThrow(
+    'not an app',
+  );
 });
 
-test('the local host builds with no booted device, boots none, and names the install command', async () => {
-  const { run, commands } = fakeRun({
-    'bun run': '',
-    xcodebuild: '',
-    'xcrun simctl list': JSON.stringify({ devices: {} }),
+test('deviceName reads the model of the opened device, and falls back when it cannot', () => {
+  const listed = JSON.stringify({ success: true, data: { devices: [{ model: 'iPhone 17' }] } });
+  const { calls, host } = fakePool(listed);
+  expect(DeviceHost.deviceName(host)).toBe('iPhone 17');
+  expect(calls).toEqual([`${bound} devices --json`]);
+  expect(DeviceHost.deviceName(fakePool('not json').host)).toBe('the opened device');
+  expect(DeviceHost.deviceName(fakePool(listed, 1).host)).toBe('the opened device');
+});
+
+test('the pool host is the device host of the template, and its id is the bound command', () => {
+  expect(DeviceHost.deviceHost({}).name).toBe('pool');
+  expect(fakePool().host.id()).toBe(bound);
+  expect(() => DeviceHost.poolHost({ env: {} }).id()).toThrow('`AGENT_DEVICE` is not set');
+});
+
+test('installedOn reads what recordInstalled wrote, and nothing for another device', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'device-record-'));
+  const { host } = fakePool();
+  const other = DeviceHost.poolHost({
+    env: { AGENT_DEVICE: '/lease-2/agent-device' },
+    exists: () => true,
   });
-  const result = await inRepo({ [workspace]: '', [built]: '' }, (root) =>
-    localHost(run).build(root, 'ios'),
-  );
-  expect(result.exitCode).toBe(0);
-  expect(result.output).toContain('native:build --platform ios --install');
-  expect(commands.some((line) => line.includes('simctl boot'))).toBe(false);
-  expect(commands.some((line) => line.includes('simctl install'))).toBe(false);
+  expect(DeviceHost.installedOn(root, host)).toBeNull();
+  DeviceHost.recordInstalled(root, host, 'a1b2');
+  expect(DeviceHost.installedOn(root, host)).toEqual({ fingerprint: 'a1b2' });
+  expect(DeviceHost.installedOn(root, other)).toBeNull();
 });
 
-test('the local host stops when a step fails, and when the prebuild wrote no project', async () => {
-  const failing = fakeRun({ 'bun run': '' });
-  const failed = await inRepo({ [workspace]: '' }, (root) =>
-    localHost(failing.run).build(root, 'ios'),
-  );
-  expect(failed.exitCode).toBe(1);
-  expect(failing.commands).toHaveLength(2);
-  const missing = fakeRun({ 'bun run': '' });
-  const none = await inRepo({ 'package.json': '{}' }, (root) =>
-    localHost(missing.run).build(root, 'ios'),
-  );
-  expect(none.exitCode).toBe(1);
-  expect(none.output).toContain('wrote no ios project');
+test('the output of a device call leaves out the address of the pool machine', () => {
+  const hint =
+    "Replayed 2 steps in 1.0s This session's daemon was kept alive because its script left the session active; pass --daemon-base-url https://pool.example:8446/v1/agent-device --session tok_1 on your next command to reach it.";
+  const { host } = fakePool(`${hint}\nnext line`);
+  expect(DeviceHost.runFlow(host, 'a.yaml').output).toBe('Replayed 2 steps in 1.0s\nnext line');
 });

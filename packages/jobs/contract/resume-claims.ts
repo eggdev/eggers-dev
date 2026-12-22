@@ -1,4 +1,4 @@
-import { catalogEntryOf, findTechnologies } from '@repo/bank/contract/technologies';
+import * as Technologies from '@repo/bank/contract/technologies';
 
 /**
  * The rules of a reworded resume line that need no model: each number,
@@ -33,7 +33,7 @@ export const monthNames = [
 ] as const;
 
 /** The digits of the number words a line may use for a number, and the reverse. */
-const numberWords: Readonly<Record<string, string>> = {
+const numberWords: Readonly<globalThis.Record<string, string>> = {
   two: '2',
   three: '3',
   four: '4',
@@ -57,7 +57,7 @@ const numberWords: Readonly<Record<string, string>> = {
 const amountWords =
   /^(?:doubl\w*|tripl\w*|quadrupl\w*|twice|half|halv\w*|(?:two|three|four|five|ten|hundred)fold|dozens?)$/u;
 
-const magnitudes: Readonly<Record<string, string>> = {
+const magnitudes: Readonly<globalThis.Record<string, string>> = {
   k: 'k',
   thousand: 'k',
   m: 'm',
@@ -214,15 +214,15 @@ const plain = (term: string) => term.replace(/^=/u, '');
 function technologyProblem(
   line: string,
   source: string,
-  said: ReturnType<typeof findTechnologies>,
-  known: ReturnType<typeof findTechnologies>,
+  said: ReturnType<typeof Technologies.findTechnologies>,
+  known: ReturnType<typeof Technologies.findTechnologies>,
 ): string | null {
   const keys = new Set(known.map((match) => match.key));
   for (const match of said) {
     if (!keys.has(match.key)) {
       return match.name;
     }
-    const entry = catalogEntryOf(match.name);
+    const entry = Technologies.catalogEntryOf(match.name);
     if (!entry) {
       continue;
     }
@@ -252,7 +252,7 @@ const awardProblem = (line: string, source: string) =>
 const coveredWordsOf = (
   line: string,
   source: string,
-  said: ReturnType<typeof findTechnologies>,
+  said: ReturnType<typeof Technologies.findTechnologies>,
 ) => {
   const covered = new Set<string>();
   const cover = (term: string) => {
@@ -261,7 +261,7 @@ const coveredWordsOf = (
     }
   };
   for (const match of said) {
-    const entry = catalogEntryOf(match.name);
+    const entry = Technologies.catalogEntryOf(match.name);
     for (const term of [match.name, ...(entry?.aliases ?? []), ...(entry?.related ?? [])]) {
       if (standsIn(line, term.replace(/^=/u, ''))) {
         cover(term.replace(/^=/u, ''));
@@ -293,8 +293,8 @@ export function claimProblem(text: string, sources: ReadonlyArray<string>): stri
   if (quickProblem) {
     return quickProblem;
   }
-  const said = findTechnologies([line]);
-  const unsaid = technologyProblem(line, source, said, findTechnologies(sources));
+  const said = Technologies.findTechnologies([line]);
+  const unsaid = technologyProblem(line, source, said, Technologies.findTechnologies(sources));
   if (unsaid) {
     return `“${unsaid}” is not in the facts behind this line.`;
   }

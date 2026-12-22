@@ -2,32 +2,32 @@ import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
-import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
-import { blankFit, rateJobs } from '@repo/jobs/jobs/rate-job';
-import { findFit, saveFit } from '@repo/jobs/repo/fits';
-import { saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Model2 from '@repo/model/service/model';
+import * as Model3 from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
+import * as Jobs3 from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Deferred, Effect, Fiber, Layer } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 12, 22, 0, seq++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `round8:${seq++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -49,9 +49,9 @@ function seedBank(suffix: string) {
   });
 }
 
-function baseJob(id: string, now: Date): Parameters<typeof saveJob>[1] {
+function baseJob(id: string, now: Date): Parameters<typeof Jobs.saveJob>[1] {
   return {
-    ...unappliedJob,
+    ...Jobs.unappliedJob,
     id,
     organizationId: org,
     company: 'Ottermile',
@@ -110,27 +110,30 @@ function fitJson(score: number, summary: string) {
 test('pre-upgrade rateJobServer manual ratings run immediately instead of being skipped as active elsewhere', () => {
   const t0 = Date.UTC(2026, 11, 12, 22, 5, 0);
   const manualClock = makeManualClock(t0);
-  const baseModel = fakeModel();
+  const baseModel = Model3.fakeModel();
   baseModel.answer(
     fitJson(8, 'Pre-upgrade manual first rating.'),
     fitJson(9, 'Pre-upgrade manual re-rating.'),
   );
-  const runRate = runDueJobs<JobServicesOf<[typeof rateJobs]>>([rateJobs], 1);
+  const runRate = JobRunnerServer.runDueJobs<JobServicesOf<[typeof RateJob.rateJobs]>>(
+    [RateJob.rateJobs],
+    1,
+  );
 
   return Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const outbox = yield* Outbox;
+      const db = yield* Database2.Database;
+      const outbox = yield* Jobs3.Outbox;
       manualClock.set(t0 + 86_400_000);
       yield* seedBank('preup').pipe(Effect.provideService(Clock.Clock, manualClock.clock));
 
       manualClock.set(t0);
-      yield* saveJob(db, baseJob('j-pre-first', new Date(t0)));
-      yield* saveFit(db, blankFit(org, 'j-pre-first', new Date(t0)));
+      yield* Jobs.saveJob(db, baseJob('j-pre-first', new Date(t0)));
+      yield* Fits.saveFit(db, RateJob.blankFit(org, 'j-pre-first', new Date(t0)));
       yield* outbox
         .enqueue(
           db,
-          rateJobs,
+          RateJob.rateJobs,
           { jobId: 'j-pre-first', asked: true },
           { id: 'jobs/rate:pre:first', organizationId: org },
         )
@@ -139,7 +142,7 @@ test('pre-upgrade rateJobServer manual ratings run immediately instead of being 
       manualClock.set(t0 + 1);
       expect(yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(1);
       expect(baseModel.requests).toHaveLength(1);
-      expect(yield* findFit(db, org, 'j-pre-first')).toMatchObject({
+      expect(yield* Fits.findFit(db, org, 'j-pre-first')).toMatchObject({
         state: 'rated',
         score: 8,
         summary: 'Pre-upgrade manual first rating.',
@@ -147,9 +150,9 @@ test('pre-upgrade rateJobServer manual ratings run immediately instead of being 
 
       const t1 = t0 + 10_000;
       manualClock.set(t1);
-      yield* saveJob(db, baseJob('j-pre-rerate', new Date(t1)));
-      yield* saveFit(db, {
-        ...blankFit(org, 'j-pre-rerate', new Date(t1)),
+      yield* Jobs.saveJob(db, baseJob('j-pre-rerate', new Date(t1)));
+      yield* Fits.saveFit(db, {
+        ...RateJob.blankFit(org, 'j-pre-rerate', new Date(t1)),
         state: 'rating',
         problem: '',
         score: 5,
@@ -160,7 +163,7 @@ test('pre-upgrade rateJobServer manual ratings run immediately instead of being 
       yield* outbox
         .enqueue(
           db,
-          rateJobs,
+          RateJob.rateJobs,
           { jobId: 'j-pre-rerate', asked: true },
           { id: 'jobs/rate:pre:rerate', organizationId: org },
         )
@@ -169,13 +172,13 @@ test('pre-upgrade rateJobServer manual ratings run immediately instead of being 
       manualClock.set(t1 + 1);
       expect(yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(1);
       expect(baseModel.requests).toHaveLength(2);
-      expect(yield* findFit(db, org, 'j-pre-rerate')).toMatchObject({
+      expect(yield* Fits.findFit(db, org, 'j-pre-rerate')).toMatchObject({
         state: 'rated',
         score: 9,
         summary: 'Pre-upgrade manual re-rating.',
       });
       expect(yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(0);
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), baseModel.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), baseModel.layer))),
   );
 });
 
@@ -184,13 +187,13 @@ test('interrupted pre-upgrade rateJobServer retry without replacement resumes cl
   const hold = Deferred.makeUnsafe<boolean>();
   const t0 = Date.UTC(2026, 11, 12, 22, 10, 0);
   const manualClock = makeManualClock(t0);
-  const baseModel = fakeModel();
+  const baseModel = Model3.fakeModel();
   baseModel.answer(fitJson(8, 'Recovered pre-upgrade manual rating.'));
   let calls = 0;
   const modelLayer = Layer.effect(
-    Model,
+    Model2.Model,
     Effect.gen(function* () {
-      const inner = yield* Model;
+      const inner = yield* Model2.Model;
       return {
         ...inner,
         ask: (req) =>
@@ -206,23 +209,26 @@ test('interrupted pre-upgrade rateJobServer retry without replacement resumes cl
     }),
   ).pipe(Layer.provide(baseModel.layer));
 
-  const runRate = runDueJobs<JobServicesOf<[typeof rateJobs]>>([rateJobs], 1);
+  const runRate = JobRunnerServer.runDueJobs<JobServicesOf<[typeof RateJob.rateJobs]>>(
+    [RateJob.rateJobs],
+    1,
+  );
 
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const db = yield* Database;
-        const outbox = yield* Outbox;
+        const db = yield* Database2.Database;
+        const outbox = yield* Jobs3.Outbox;
         manualClock.set(t0 + 86_400_000);
         yield* seedBank('pre-resume').pipe(Effect.provideService(Clock.Clock, manualClock.clock));
 
         manualClock.set(t0);
-        yield* saveJob(db, baseJob('j-pre-resume', new Date(t0)));
-        yield* saveFit(db, blankFit(org, 'j-pre-resume', new Date(t0)));
+        yield* Jobs.saveJob(db, baseJob('j-pre-resume', new Date(t0)));
+        yield* Fits.saveFit(db, RateJob.blankFit(org, 'j-pre-resume', new Date(t0)));
         yield* outbox
           .enqueue(
             db,
-            rateJobs,
+            RateJob.rateJobs,
             { jobId: 'j-pre-resume', asked: true },
             { id: 'jobs/rate:pre:resume', organizationId: org },
           )
@@ -235,16 +241,16 @@ test('interrupted pre-upgrade rateJobServer retry without replacement resumes cl
         yield* Deferred.await(entered);
         yield* Fiber.interrupt(worker);
 
-        manualClock.set(t0 + ratingStoppedAfter + 2);
+        manualClock.set(t0 + JobAlerts.ratingStoppedAfter + 2);
         expect(yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(1);
         expect(calls).toBe(2);
-        expect(yield* findFit(db, org, 'j-pre-resume')).toMatchObject({
+        expect(yield* Fits.findFit(db, org, 'j-pre-resume')).toMatchObject({
           state: 'rated',
           score: 8,
           summary: 'Recovered pre-upgrade manual rating.',
         });
         expect(yield* runRate.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(0);
-      }).pipe(Effect.provide(JobsTest(fakeBoards(), modelLayer))),
+      }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), modelLayer))),
     ),
   );
 });
@@ -252,16 +258,16 @@ test('interrupted pre-upgrade rateJobServer retry without replacement resumes cl
 test('superseded pre-upgrade rateJobServer job makes zero calls against active or completed replacement', () => {
   const t0 = Date.UTC(2026, 11, 12, 22, 15, 0);
   const manualClock = makeManualClock(t0);
-  const baseModel = fakeModel();
+  const baseModel = Model3.fakeModel();
   baseModel.answer(
     fitJson(9, 'Replacement active Rust rating.'),
     fitJson(10, 'Replacement completed Rust rating.'),
   );
   let calls = 0;
   const modelLayer = Layer.effect(
-    Model,
+    Model2.Model,
     Effect.gen(function* () {
-      const inner = yield* Model;
+      const inner = yield* Model2.Model;
       return {
         ...inner,
         ask: (req) => {
@@ -272,46 +278,49 @@ test('superseded pre-upgrade rateJobServer job makes zero calls against active o
     }),
   ).pipe(Layer.provide(baseModel.layer));
 
-  const runOne = runDueJobs<JobServicesOf<[typeof rateJobs]>>([rateJobs], 1);
+  const runOne = JobRunnerServer.runDueJobs<JobServicesOf<[typeof RateJob.rateJobs]>>(
+    [RateJob.rateJobs],
+    1,
+  );
 
   return Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      const outbox = yield* Outbox;
+      const db = yield* Database2.Database;
+      const outbox = yield* Jobs3.Outbox;
       manualClock.set(t0 + 86_400_000);
       yield* seedBank('pre-super').pipe(Effect.provideService(Clock.Clock, manualClock.clock));
 
       // Subcase A: pre-upgrade job wakes after replacement `rateJobServer` is active ('rating')
       manualClock.set(t0);
-      const jobA = yield* saveJob(db, baseJob('j-pre-super-active', new Date(t0)));
-      yield* saveFit(db, blankFit(org, 'j-pre-super-active', new Date(t0)));
+      const jobA = yield* Jobs.saveJob(db, baseJob('j-pre-super-active', new Date(t0)));
+      yield* Fits.saveFit(db, RateJob.blankFit(org, 'j-pre-super-active', new Date(t0)));
       yield* outbox
         .enqueue(
           db,
-          rateJobs,
+          RateJob.rateJobs,
           { jobId: 'j-pre-super-active', asked: true },
           { id: 'jobs/rate:pre:super-a', organizationId: org },
         )
         .pipe(Effect.provideService(Clock.Clock, manualClock.clock));
 
-      const afterExpiry = t0 + ratingStoppedAfter + 1;
+      const afterExpiry = t0 + JobAlerts.ratingStoppedAfter + 1;
       manualClock.set(afterExpiry);
-      yield* saveJob(db, { ...jobA, posting: 'Build queues in Rust.' });
+      yield* Jobs.saveJob(db, { ...jobA, posting: 'Build queues in Rust.' });
       yield* act(rateJobServer, { id: 'j-pre-super-active', at: nextAt() }).pipe(
         Effect.provideService(Clock.Clock, manualClock.clock),
       );
-      const replacementA = yield* findFit(db, org, 'j-pre-super-active');
+      const replacementA = yield* Fits.findFit(db, org, 'j-pre-super-active');
 
       expect(yield* runOne.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(1);
       expect(calls).toBe(0);
-      expect(yield* findFit(db, org, 'j-pre-super-active')).toMatchObject({
+      expect(yield* Fits.findFit(db, org, 'j-pre-super-active')).toMatchObject({
         state: 'rating',
         requestedAt: replacementA?.requestedAt,
       });
 
       expect(yield* runOne.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(1);
       expect(calls).toBe(1);
-      expect(yield* findFit(db, org, 'j-pre-super-active')).toMatchObject({
+      expect(yield* Fits.findFit(db, org, 'j-pre-super-active')).toMatchObject({
         state: 'rated',
         score: 9,
         summary: 'Replacement active Rust rating.',
@@ -320,19 +329,19 @@ test('superseded pre-upgrade rateJobServer job makes zero calls against active o
       // Subcase B: pre-upgrade job retry runs after replacement already finished ('rated')
       const tB = t0 + 1_000_000;
       manualClock.set(tB);
-      const jobB = yield* saveJob(db, baseJob('j-pre-super-done', new Date(tB)));
-      yield* saveFit(db, blankFit(org, 'j-pre-super-done', new Date(tB)));
+      const jobB = yield* Jobs.saveJob(db, baseJob('j-pre-super-done', new Date(tB)));
+      yield* Fits.saveFit(db, RateJob.blankFit(org, 'j-pre-super-done', new Date(tB)));
       yield* outbox
         .enqueue(
           db,
-          rateJobs,
+          RateJob.rateJobs,
           { jobId: 'j-pre-super-done', asked: true },
           { id: 'jobs/rate:pre:super-b', organizationId: org, delay: '10 minutes' },
         )
         .pipe(Effect.provideService(Clock.Clock, manualClock.clock));
 
-      manualClock.set(tB + ratingStoppedAfter + 1);
-      yield* saveJob(db, { ...jobB, posting: 'Build queues in Rust.' });
+      manualClock.set(tB + JobAlerts.ratingStoppedAfter + 1);
+      yield* Jobs.saveJob(db, { ...jobB, posting: 'Build queues in Rust.' });
       yield* act(rateJobServer, { id: 'j-pre-super-done', at: nextAt() }).pipe(
         Effect.provideService(Clock.Clock, manualClock.clock),
       );
@@ -342,12 +351,12 @@ test('superseded pre-upgrade rateJobServer job makes zero calls against active o
       manualClock.set(tB + 600_001);
       expect(yield* runOne.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(1);
       expect(calls).toBe(2);
-      expect(yield* findFit(db, org, 'j-pre-super-done')).toMatchObject({
+      expect(yield* Fits.findFit(db, org, 'j-pre-super-done')).toMatchObject({
         state: 'rated',
         score: 10,
         summary: 'Replacement completed Rust rating.',
       });
       expect(yield* runOne.pipe(Effect.provideService(Clock.Clock, manualClock.clock))).toBe(0);
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), modelLayer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), modelLayer))),
   );
 });

@@ -3,18 +3,18 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { studioChatLimits } from '@repo/chat/contract/chat';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
+import * as Chat from '@repo/chat/contract/chat';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 function postStudio(body: unknown) {
-  return askStudioRoute
+  return RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -37,13 +37,17 @@ function postStudio(body: unknown) {
 
 function run<A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) {
   return Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 }
 
 test('studio route accepts interview mode, returns validated updates, and refuses excessive coachGaps', async () => {
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer({
     json: {
       reply: 'Got it — what kind of engineering problems energize you most?',
@@ -90,7 +94,10 @@ test('studio route accepts interview mode, returns validated updates, and refuse
     model.layer,
     postStudio({
       mode: 'interview',
-      coachGaps: Array.from({ length: studioChatLimits.coachGaps + 1 }, (_, i) => `Gap ${i + 1}`),
+      coachGaps: globalThis.Array.from(
+        { length: Chat.studioChatLimits.coachGaps + 1 },
+        (_, i) => `Gap ${i + 1}`,
+      ),
       message: 'Interview me.',
       turns: [],
       jobs: [],
@@ -103,7 +110,7 @@ test('studio route accepts interview mode, returns validated updates, and refuse
 
 test('HTTP /studio/chat drops fabricated Globex add/correct/updates on automatic interview opener and false public/growth cues', async () => {
   const at = '2026-12-18T10:00:00.000Z';
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(
     {
       json: {
@@ -128,7 +135,7 @@ test('HTTP /studio/chat drops fabricated Globex add/correct/updates on automatic
   const result = await run(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,
@@ -175,7 +182,7 @@ test('HTTP /studio/chat drops fabricated Globex add/correct/updates on automatic
 
 test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode add/correct and rejects negated preferences', async () => {
   const at = '2026-12-18T10:30:00.000Z';
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(
     {
       json: {
@@ -199,7 +206,7 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
   const result = await run(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,
@@ -244,7 +251,7 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
 
 const mockJson = (
   claim: string,
-  updates: Record<string, unknown>,
+  updates: globalThis.Record<string, unknown>,
   correct: ReadonlyArray<{ readonly fact: string; readonly text: string }> = [],
 ) => ({
   json: {
@@ -338,7 +345,7 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
   ].flatMap((message) =>
     (['default', 'interview'] as const).map((mode) => ({ mode, message, turns: [] })),
   );
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(
     ...guardCases.map((item) => {
       const claim = /public/iu.test(item.message)
@@ -360,7 +367,7 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
   const result = await run(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,
@@ -370,11 +377,11 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         { id: 'f1', projectId: 'p1', text: 'Built core services.', at },
         ctx,
       );
-      const guardResponses: Array<{ readonly status: number; readonly body: unknown }> = [];
+      const guardResponses: { readonly status: number; readonly body: unknown }[] = [];
       for (const item of guardCases) {
         guardResponses.push(yield* postStudio({ ...item, jobs: [], details: [] }));
       }
-      const allowResponses: Array<{ readonly status: number; readonly body: unknown }> = [];
+      const allowResponses: { readonly status: number; readonly body: unknown }[] = [];
       for (const item of allowCases) {
         allowResponses.push(yield* postStudio({ ...item, jobs: [], details: [] }));
       }

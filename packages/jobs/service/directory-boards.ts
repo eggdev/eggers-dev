@@ -1,10 +1,10 @@
-import { boardSummaryKeyOf } from '@repo/jobs/contract/board-summaries';
-import { boardOf } from '@repo/jobs/contract/boards';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { companiesOf } from '@repo/jobs/contract/companies';
+import * as Companies from '@repo/jobs/contract/companies';
 import type { Company } from '@repo/jobs/contract/companies';
 import companiesText from '@repo/jobs/contract/companies.txt';
-import { companyMetadataMapOf } from '@repo/jobs/contract/company-metadata';
+import * as CompanyMetadata from '@repo/jobs/contract/company-metadata';
 import type { CompanySizeBand } from '@repo/jobs/contract/company-metadata';
 import companyMetadataText from '@repo/jobs/contract/company-metadata.txt';
 import { Context } from 'effect';
@@ -41,7 +41,7 @@ export function supportedDirectoryBoardOf(company: Company): Board | undefined {
     };
   }
   if (company.status === 'other-ats') {
-    const parsed = boardOf(company.url);
+    const parsed = Boards.boardOf(company.url);
     return parsed ? { ...parsed, postingId: '' } : undefined;
   }
   return undefined;
@@ -52,15 +52,15 @@ export function directoryBoardsOf(
   directoryText: string,
   metadataText: string,
 ): ReadonlyArray<DirectoryBoard> {
-  const metadata = companyMetadataMapOf(metadataText);
+  const metadata = CompanyMetadata.companyMetadataMapOf(metadataText);
   const seenKeys = new Set<string>();
-  const items: Array<DirectoryBoard> = [];
-  for (const company of companiesOf(directoryText)) {
+  const items: DirectoryBoard[] = [];
+  for (const company of Companies.companiesOf(directoryText)) {
     const board = supportedDirectoryBoardOf(company);
     if (!board) {
       continue;
     }
-    const key = boardSummaryKeyOf(board);
+    const key = BoardSummaries.boardSummaryKeyOf(board);
     if (seenKeys.has(key)) {
       continue;
     }

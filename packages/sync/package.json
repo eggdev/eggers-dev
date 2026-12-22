@@ -3,23 +3,14 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@effect/sql-sqlite-bun": "4.0.7",
-    "@effect/sql-sqlite-do": "4.0.7",
-    "@op-engineering/op-sqlite": "19.0.2",
+    "@effect/sql-sqlite-bun": "4.2.0",
+    "@effect/sql-sqlite-do": "4.2.0",
     "@repo/identity": "workspace:*",
-    "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.0.7",
-    "idb": "8.0.4",
-    "react": "19.2.3"
+    "effect": "4.2.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261127.1",
-    "@effect/platform-bun": "4.0.7",
-    "@happy-dom/global-registrator": "21.0.4",
-    "@types/react": "19.2.18",
-    "@types/react-dom": "19.2.7",
-    "drizzle-kit": "1.0.0-rc.5",
-    "react-dom": "19.2.3"
+    "@effect/platform-bun": "4.2.0"
   },
   "nx": {
     "tags": [
@@ -30,13 +21,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/test-budget.ts 60 -- bun test packages/sync --path-ignore-patterns '**/*.browser.test.ts'"
-        }
-      },
-      "db-generate": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "drizzle-kit generate",
-          "cwd": "packages/sync"
         }
       }
     }

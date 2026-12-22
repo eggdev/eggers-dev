@@ -1,7 +1,7 @@
 /**
  * private-stays-private: The owner marks a fact "Private", then its project, and no public response holds what is private.
  * State: retained
- * Contract: docs/contributing/architecture/owner-keeps-the-bank.md
+ * Contract: Project, Fact, bank/mark-private
  * Actor and platform: the dev actor in the studio, and the public reads of `/` and `GET /public/bank` with no session, web
  * Entry: a cold deep link to `/studio/profile`, then `/studio/bank`
  * Prerequisites: the dev servers, from `mise exec -- bun run dev`
@@ -20,65 +20,60 @@
  * Evidence: the Playwright list output, and a trace in `test-results/journeys/` on failure
  * Limits: the server HTML of `/` holds no fact in any build: the page reads the bank only for the names in its suggested questions, and only while the public chat answers. So the API read proves the rule for facts. A private role is proven by the unit tests of `publicBankOf` in `packages/bank/contract/public.test.ts`. The public chat reads the bank on the server of the API; `packages/chat/runtime/routes.server.test.ts` proves that no private role, project or fact reaches its prompt.
  */
-import { journey } from '@repo/journeys/testing/journey';
-import {
-  button,
-  field,
-  fill,
-  open,
-  see,
-  serverText,
-  settled,
-  submit,
-  tap,
-  text,
-  webOnly,
-} from '@repo/journeys/testing/steps';
+import * as Journey from '@repo/journeys/testing/journey';
+import * as Steps from '@repo/journeys/testing/steps';
 
 const employer = 'Quillfeather Systems';
 const project = 'Moving card payments onto a queue';
 const publicFact = 'Failed payments fell from 4% to 0.6% in the first quarter.';
 const privateFact = 'Cut the pages to the on-call engineer from 30 a month to 4.';
-const saved = text('All changes saved');
+const saved = Steps.text('All changes saved');
 const savedOrder = 'The web editor numbers rows by creation time, which the server confirms.';
 
-export const privateStaysPrivate = journey('nothing marked private reaches a public response', [
-  open('/studio/profile'),
-  fill(field('Name'), 'Avery Lindqvist'),
-  tap(field('Headline')),
-  see(saved),
-  open('/studio/bank'),
-  see(text('Your knowledge bank is empty')),
-  tap(button('Add your first role')),
-  fill(field('Employer'), employer),
-  fill(field('Title'), 'Staff engineer'),
-  tap(field('Employer')),
-  see(saved),
-  tap(button('Add a project')),
-  fill(field('Name'), project),
-  tap(button('Add a fact')),
-  fill(field('Fact 1'), publicFact),
-  // Confirm the first row before Enter inserts another one. An acknowledgment
-  // can change the order while a numbered field is being filled.
-  serverText('/public/bank', { api: true, holds: [project, publicFact] }),
-  submit(field('Fact 1')),
-  see(field('Fact 2')),
-  webOnly(settled(), savedOrder),
-  fill(field('Fact 2'), privateFact),
-  tap(field('Name')),
-  see(saved),
-  // Prove both writes before testing which one disappears from the public read.
-  serverText('/public/bank', { api: true, holds: [publicFact, privateFact] }),
-  tap(button('Keep fact 2 private')),
-  see(saved),
-  serverText('/public/bank', { api: true, holds: [project, publicFact], lacks: [privateFact] }),
-  serverText('/', { lacks: [privateFact] }),
-  tap(field('Private')),
-  see(saved),
-  serverText('/public/bank', {
-    api: true,
-    holds: [employer],
-    lacks: [project, publicFact, privateFact],
-  }),
-  serverText('/', { lacks: [project, publicFact, privateFact] }),
-]);
+export const privateStaysPrivate = Journey.journey(
+  'nothing marked private reaches a public response',
+  [
+    Steps.open('/studio/profile'),
+    Steps.fill(Steps.field('Name'), 'Avery Lindqvist'),
+    Steps.tap(Steps.field('Headline')),
+    Steps.see(saved),
+    Steps.open('/studio/bank'),
+    Steps.see(Steps.text('Your knowledge bank is empty')),
+    Steps.tap(Steps.button('Add your first role')),
+    Steps.fill(Steps.field('Employer'), employer),
+    Steps.fill(Steps.field('Title'), 'Staff engineer'),
+    Steps.tap(Steps.field('Employer')),
+    Steps.see(saved),
+    Steps.tap(Steps.button('Add a project')),
+    Steps.fill(Steps.field('Name'), project),
+    Steps.tap(Steps.button('Add a fact')),
+    Steps.fill(Steps.field('Fact 1'), publicFact),
+    // Confirm the first row before Enter inserts another one. An acknowledgment
+    // can change the order while a numbered field is being filled.
+    Steps.serverText('/public/bank', { api: true, holds: [project, publicFact] }),
+    Steps.submit(Steps.field('Fact 1')),
+    Steps.see(Steps.field('Fact 2')),
+    Steps.webOnly(Steps.settled(), savedOrder),
+    Steps.fill(Steps.field('Fact 2'), privateFact),
+    Steps.tap(Steps.field('Name')),
+    Steps.see(saved),
+    // Prove both writes before testing which one disappears from the public read.
+    Steps.serverText('/public/bank', { api: true, holds: [publicFact, privateFact] }),
+    Steps.tap(Steps.button('Keep fact 2 private')),
+    Steps.see(saved),
+    Steps.serverText('/public/bank', {
+      api: true,
+      holds: [project, publicFact],
+      lacks: [privateFact],
+    }),
+    Steps.serverText('/', { lacks: [privateFact] }),
+    Steps.tap(Steps.field('Private')),
+    Steps.see(saved),
+    Steps.serverText('/public/bank', {
+      api: true,
+      holds: [employer],
+      lacks: [project, publicFact, privateFact],
+    }),
+    Steps.serverText('/', { lacks: [project, publicFact, privateFact] }),
+  ],
+);

@@ -14,7 +14,7 @@ const rootFiles = '*.{ts,mts,js,mjs,cjs,css}';
 /** Semgrep also reads scripts and workflows. */
 const scripts = '{apps,features,packages,tools,.agents,.github}/**/*.{py,sh,yml,yaml}';
 
-export const directives: Array<[label: string, fix: string, pattern: RegExp]> = [
+export const directives: [label: string, fix: string, pattern: RegExp][] = [
   [
     'lint disable',
     'Fix the code. If the rule is wrong for the repository, configure it or turn it off in its config file, with the reason.',
@@ -43,8 +43,8 @@ export const directives: Array<[label: string, fix: string, pattern: RegExp]> = 
 export type Match = { file: string; line: number; label: string; fix: string };
 
 /** The suppression comments in one file's text. */
-export function findSuppressions(file: string, content: string): Array<Match> {
-  const matches: Array<Match> = [];
+export function findSuppressions(file: string, content: string): Match[] {
+  const matches: Match[] = [];
   for (const [index, line] of content.split('\n').entries()) {
     for (const [label, fix, pattern] of directives) {
       if (pattern.test(line)) {
@@ -60,7 +60,7 @@ export function findSuppressions(file: string, content: string): Array<Match> {
  * file is never ignored, even when a pattern matches it. Outside a git
  * repository, `git check-ignore` fails and nothing is ignored.
  */
-export async function ignoredFiles(root: string, files: Array<string>): Promise<Set<string>> {
+export async function ignoredFiles(root: string, files: string[]): Promise<Set<string>> {
   if (files.length === 0) {
     return new Set();
   }
@@ -75,8 +75,8 @@ export async function ignoredFiles(root: string, files: Array<string>): Promise<
 }
 
 /** Every file of the scanned patterns that git does not ignore, and so is checked. */
-export async function checkedFiles(root: string): Promise<Array<string>> {
-  const files: Array<string> = [];
+export async function checkedFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
   for (const pattern of [sources, rootFiles, scripts]) {
     for await (const file of new Bun.Glob(pattern).scan({ cwd: root, dot: true })) {
       if (!file.split('/').includes('node_modules')) {
@@ -88,8 +88,8 @@ export async function checkedFiles(root: string): Promise<Array<string>> {
   return files.filter((file) => !ignored.has(file));
 }
 
-export async function checkSuppressions(root: string): Promise<Array<Match>> {
-  const matches: Array<Match> = [];
+export async function checkSuppressions(root: string): Promise<Match[]> {
+  const matches: Match[] = [];
   for (const file of await checkedFiles(root)) {
     matches.push(...findSuppressions(file, await Bun.file(path.join(root, file)).text()));
   }

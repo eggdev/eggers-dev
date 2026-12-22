@@ -1,9 +1,9 @@
-import { bankLimits } from '@repo/bank/contract/limits';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { oneOf, text } from '@repo/sync/contract/fields';
+import * as Limits from '@repo/bank/contract/limits';
+import * as ContractCommand from '@repo/sync/contract/command';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as ContractFields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as ContractRecord from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /*
@@ -31,7 +31,7 @@ export const suggestionProblems = [
 export type SuggestionProblem = (typeof suggestionProblems)[number];
 
 /** The longest text of a suggestion: the longest CARL part. */
-const suggestionText = text({ max: bankLimits.part });
+const suggestionText = ContractFields.text({ max: Limits.bankLimits.part });
 
 /**
  * A suggestion of stronger wording for one CARL part of a project or for
@@ -42,19 +42,19 @@ const suggestionText = text({ max: bankLimits.part });
  * text differs, the suggestion is stale and the studio leaves it out. A
  * suggestion is the owner's alone: no public read takes it.
  */
-export const suggestionRecord = record('WordingSuggestion', {
+export const suggestionRecord = ContractRecord.record('WordingSuggestion', {
   fields: {
     id: 'string',
     projectId: 'string',
     recordId: 'string',
-    part: oneOf(...suggestionParts),
-    state: oneOf('writing', 'ready', 'failed'),
-    problem: oneOf(...suggestionProblems),
+    part: ContractFields.oneOf(...suggestionParts),
+    state: ContractFields.oneOf('writing', 'ready', 'failed'),
+    problem: ContractFields.oneOf(...suggestionProblems),
     original: suggestionText,
     text: suggestionText,
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type WordingSuggestion = RowOf<typeof suggestionRecord>;
 
@@ -68,8 +68,8 @@ export const suggestionIdOf = (part: SuggestionPart, recordId: string) => `${par
  * model after the commit. The model call never runs inside the command.
  * The server refuses an empty text.
  */
-export const suggestWording = command('bank/suggest-wording', {
-  input: { part: oneOf(...suggestionParts), recordId: 'string', at: 'now' },
+export const suggestWording = ContractCommand.command('bank/suggest-wording', {
+  input: { part: ContractFields.oneOf(...suggestionParts), recordId: 'string', at: 'now' },
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
@@ -80,7 +80,7 @@ export const suggestWording = command('bank/suggest-wording', {
  * the part or the fact it was for, and the suggestion goes. The accepted
  * text is the owner's own writing from then on.
  */
-export const acceptSuggestion = command('bank/accept-suggestion', {
+export const acceptSuggestion = ContractCommand.command('bank/accept-suggestion', {
   input: { id: 'string', text: suggestionText, at: 'now' },
   waits: 'local',
   access: 'organization',
@@ -88,7 +88,7 @@ export const acceptSuggestion = command('bank/accept-suggestion', {
 });
 
 /** Dismisses a suggestion. The text it was for stays as it is. */
-export const dismissSuggestion = command('bank/dismiss-suggestion', {
+export const dismissSuggestion = ContractCommand.command('bank/dismiss-suggestion', {
   input: { id: 'string' },
   waits: 'local',
   access: 'organization',

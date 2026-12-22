@@ -1,5 +1,5 @@
 import type { HnComment } from '@repo/jobs/service/hn-comments';
-import { readJson } from '@repo/jobs/service/job-boards';
+import * as JobBoards from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer, Option, Schema } from 'effect';
 
@@ -104,7 +104,7 @@ const unreadable = (detail: string) =>
   Effect.fail(new BoardUnread({ problem: 'unreadable', detail }));
 
 export const HackerNewsLive = Layer.succeed(HackerNews)({
-  latestThread: readJson(
+  latestThread: JobBoards.readJson(
     `${api}?tags=story,author_whoishiring&hitsPerPage=10`,
     {},
     answerWithin,
@@ -116,10 +116,10 @@ export const HackerNewsLive = Layer.succeed(HackerNews)({
   ),
   comments: (thread, after) =>
     Effect.gen(function* () {
-      const found: Array<HnComment> = [];
+      const found: HnComment[] = [];
       for (let page = 0; page < mostPages; page += 1) {
         const url = `${api}?tags=comment,story_${thread.id}&numericFilters=created_at_i>${Math.floor(after)}&hitsPerPage=${perPage}&page=${page}`;
-        const read = commentsOf(thread, yield* readJson(url, {}, answerWithin));
+        const read = commentsOf(thread, yield* JobBoards.readJson(url, {}, answerWithin));
         if (read === null) {
           return yield* unreadable('Hacker News sent comments in another shape.');
         }

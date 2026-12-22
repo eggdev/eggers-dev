@@ -7,10 +7,10 @@ import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
-import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
-import { BankTest, suggestTechnologies } from '@repo/bank/testing/bank';
-import { testActor } from '@repo/identity/testing/actor';
-import { Database } from '@repo/sync/service/database';
+import * as Routes from '@repo/bank/runtime/routes.server';
+import * as BankTesting from '@repo/bank/testing/bank';
+import * as ActorTesting from '@repo/identity/testing/actor';
+import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -18,10 +18,10 @@ const at = '2026-11-21T12:00:00.000Z';
 
 /** Reads the public bank as a visitor, or as another organization. */
 function read(organizationId?: string) {
-  const headers: Record<string, string> = organizationId
+  const headers: globalThis.Record<string, string> = organizationId
     ? { 'x-dev-organization-id': organizationId }
     : {};
-  return readPublicBankRoute
+  return Routes.readPublicBankRoute
     .handle(HttpServerRequest.fromWeb(new Request('http://api.test/public/bank', { headers })))
     .pipe(
       Effect.map((response) => HttpServerResponse.toWeb(response)),
@@ -38,7 +38,7 @@ function read(organizationId?: string) {
 test('the public read answers empty lists, then only what is not private, with no ID or mark', async () => {
   const [before, after, other] = await Effect.runPromise(
     Effect.gen(function* () {
-      const context = { db: yield* Database, actor: testActor };
+      const context = { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
       const empty = yield* read();
       yield* addRoleServer.run(
         {
@@ -101,9 +101,9 @@ test('the public read answers empty lists, then only what is not private, with n
         kind: 'tool',
         evidence: 'A Kafka topic.',
       } as const;
-      yield* suggestTechnologies(
+      yield* BankTesting.suggestTechnologies(
         context.db,
-        testActor.organizationId,
+        ActorTesting.testActor.organizationId,
         'project-a',
         [kafka],
         new Date(at),
@@ -120,8 +120,8 @@ test('the public read answers empty lists, then only what is not private, with n
         { record: 'project', id: 'project-b', private: true, at },
         context,
       );
-      return [empty, yield* read(), yield* read('org-other')];
-    }).pipe(Effect.provide(BankTest())),
+      return [empty, yield* read(), yield* read('org-other')] as const;
+    }).pipe(Effect.provide(BankTesting.BankTest())),
   );
   expect(before.status).toBe(200);
   expect(JSON.parse(before.body)).toEqual({
@@ -182,7 +182,7 @@ test('the public read answers empty lists, then only what is not private, with n
     'evidence',
     'role-a',
     'private',
-    testActor.organizationId,
+    ActorTesting.testActor.organizationId,
   ]) {
     expect(after.body).not.toContain(hidden);
   }

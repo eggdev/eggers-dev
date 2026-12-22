@@ -1,7 +1,4 @@
-import {
-  forChatExtraBucketMatches,
-  rarestChatExtraStems,
-} from '@repo/chat/service/studio-metric-rel';
+import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
 
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
@@ -133,7 +130,7 @@ const extraChatCandMetaOf = (
   if (hit) {
     return hit;
   }
-  const known: Array<string> = [];
+  const known: string[] = [];
   let h1 = 0;
   let h2 = 0;
   let hasUnbacked = false;
@@ -168,7 +165,7 @@ function projectChatStemSet(
   seen: Set<string>,
   acc: { h1: number; h2: number; size: number },
 ) {
-  const out: Array<string> = [];
+  const out: string[] = [];
   let unbacked = false;
   for (const s of set) {
     if (!knownStems.has(s)) {
@@ -227,12 +224,12 @@ export function chatCandMatchInfoOf(
 }
 
 export type ChatBucketIndex<T> = {
-  readonly emptyByDigits: Map<string, Array<T>>;
-  readonly byDigitOwnStem: Map<string, Array<T>>;
-  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
-  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
-  readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
-  readonly exactByDigitHash: Map<string, Array<T>>;
+  readonly emptyByDigits: Map<string, T[]>;
+  readonly byDigitOwnStem: Map<string, T[]>;
+  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, T[]>>;
+  readonly extraSetsByStem: Map<string, ReadonlySet<string>[]>;
+  readonly extraSetsByDigit: Map<string, ReadonlySet<string>[]>;
+  readonly exactByDigitHash: Map<string, T[]>;
   readonly countCache: Map<string, number>;
   readonly stemFreq: Map<string, number>;
   readonly rarestByExtra: Map<ReadonlySet<string>, ReadonlyArray<string>>;
@@ -253,7 +250,7 @@ function countChatBucket<T>(index: ChatBucketIndex<T>, digits: string, stem: str
     return hit;
   }
   let count = index.byDigitOwnStem.get(key)?.length ?? 0;
-  forChatExtraBucketMatches(index, digits, stem, (arr) => {
+  StudioMetricRel.forChatExtraBucketMatches(index, digits, stem, (arr) => {
     count += arr.length;
   });
   index.countCache.set(key, count);
@@ -278,7 +275,7 @@ function getChatExtraRepForDigit<T>(
   }
   let best: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
-  for (const s of rarestChatExtraStems(extra, knownStems, index)) {
+  for (const s of StudioMetricRel.rarestChatExtraStems(extra, knownStems, index)) {
     const count = countChatBucket(index, digits, s);
     if (count < bestCount) {
       best = s;
@@ -292,17 +289,13 @@ function getChatExtraRepForDigit<T>(
   return best;
 }
 
-function materializeChatBucket<T>(
-  index: ChatBucketIndex<T>,
-  digits: string,
-  stem: string,
-): Array<T> {
-  const arrays: Array<Array<T>> = [];
+function materializeChatBucket<T>(index: ChatBucketIndex<T>, digits: string, stem: string): T[] {
+  const arrays: T[][] = [];
   const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
   if (own && own.length > 0) {
     arrays.push(own);
   }
-  forChatExtraBucketMatches(index, digits, stem, (arr) => {
+  StudioMetricRel.forChatExtraBucketMatches(index, digits, stem, (arr) => {
     arrays.push(arr);
   });
   if (arrays.length <= 1) {

@@ -6,30 +6,23 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
-import {
-  addFact,
-  addProject,
-  addRole,
-  factRecord,
-  projectRecord,
-  roleRecord,
-} from '@repo/bank/contract/bank';
-import { addCertification, addEducation } from '@repo/bank/contract/credentials';
-import { defaultTicks, previewImport } from '@repo/bank/contract/import-plan';
-import { runImport } from '@repo/bank/contract/import-run';
-import { importSteps } from '@repo/bank/contract/import-steps';
+import * as Bank from '@repo/bank/contract/bank';
+import * as ImportPlan from '@repo/bank/contract/import-plan';
+import * as ImportSteps from '@repo/bank/contract/import-steps';
 import type { ImportStep } from '@repo/bank/contract/import-steps';
-import { publicBankOf } from '@repo/bank/contract/public';
-import { addTechnology } from '@repo/bank/contract/technology-commands';
-import { bankTree, projectsIn } from '@repo/bank/contract/tree';
-import { readBank } from '@repo/bank/repo/bank';
+import * as PublicBank from '@repo/bank/contract/public';
+import * as Tree from '@repo/bank/contract/tree';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { bankClient } from '@repo/bank/runtime/client';
-import { BankTest } from '@repo/bank/testing/bank';
-import { blockOf, minedBlock } from '@repo/bank/testing/import';
-import { testActor } from '@repo/identity/testing/actor';
+import * as BankTesting from '@repo/bank/testing/bank';
+import { runWithInput } from '@repo/bank/testing/client';
+import * as ImportTesting from '@repo/bank/testing/import';
+import * as Import from '@repo/bank/ui/import';
+import * as ActorTesting from '@repo/identity/testing/actor';
 import type { Model, RecordRow } from '@repo/sync/contract/record';
-import { createPool } from '@repo/sync/runtime/pool';
-import { Database } from '@repo/sync/service/database';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as SyncDb from '@repo/sync/service/database';
+import * as Client from '@repo/sync/ui/client';
 import { Effect } from 'effect';
 import { TestClock } from 'effect/testing';
 
@@ -42,9 +35,9 @@ import { TestClock } from 'effect/testing';
 const at = '2026-12-02T09:00:00.000Z';
 
 /** A block with two projects of several facts each, so an order by ID alone would show. */
-const block = blockOf(
+const block = ImportTesting.blockOf(
   JSON.stringify({
-    ...minedBlock,
+    ...ImportTesting.minedBlock,
     projects: [
       {
         name: 'Route planner rewrite',
@@ -61,40 +54,34 @@ const block = blockOf(
   }),
 );
 
-const preview = previewImport(block, bankTree([], [], []), { kind: 'bank' });
+const preview = ImportPlan.previewImport(block, Tree.bankTree([], [], []), { kind: 'bank' });
 
 /** The steps of the block, as an Add whose first record took the ID `base`. */
 function stepsOfTheBlock(base: string): ReadonlyArray<ImportStep> {
-  return importSteps(preview, defaultTicks(preview), base);
+  return ImportSteps.importSteps(preview, ImportPlan.defaultTicks(preview), base);
 }
 
 /** Each project's name with its facts, in the order of the tree. */
-const shape = (tree: ReturnType<typeof bankTree>) =>
-  projectsIn(tree).map((node) => [node.project.name, node.facts.map((fact) => fact.text)]);
+const shape = (tree: ReturnType<typeof Tree.bankTree>) =>
+  Tree.projectsIn(tree).map((node) => [node.project.name, node.facts.map((fact) => fact.text)]);
 
 const expected = [
   ['Route planner rewrite', ['One.', 'Two.', 'Three.', 'Four.', 'Five.']],
   ['Courier app', ['Six.', 'Seven.', 'Eight.']],
 ];
 
-test('on the device, an import shows at once in the order of the block', () => {
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
-  const stamped =
-    <I>(command: Parameters<typeof pool.runStamped>[0]) =>
-    (input: I) =>
-      pool.runStamped(command, { ...input, at });
-  const { failed } = runImport(preview, defaultTicks(preview), {
-    role: stamped(addRole),
-    project: stamped(addProject),
-    fact: stamped(addFact),
-    technology: stamped(addTechnology),
-    education: stamped(addEducation),
-    certification: stamped(addCertification),
-  });
+test('on the device, an import shows at once in the order of the block', async () => {
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
+  const { failed } = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(at));
+      return yield* Import.addBankImport(preview, ImportPlan.defaultTicks(preview));
+    }).pipe(Effect.provide(TestClock.layer()), Effect.provide(Client.ClientSync.layer(pool))),
+  );
   expect([...failed]).toEqual([]);
   const all = <Row extends RecordRow>(model: Model<Row>) =>
     pool.ids(model).flatMap((id) => pool.get(model, id) ?? []);
-  const tree = bankTree(all(roleRecord), all(projectRecord), all(factRecord));
+  const tree = Tree.bankTree(all(Bank.roleRecord), all(Bank.projectRecord), all(Bank.factRecord));
   expect(tree.roles.map((node) => node.role.employer)).toEqual(['Quillby']);
   expect(shape(tree)).toEqual(expected);
 });
@@ -105,7 +92,7 @@ test('on the server, every command takes the import, private items are private, 
   const bank = await Effect.runPromise(
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(at));
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
       for (const step of steps) {
         if (step.kind === 'role') {
           yield* addRoleServer.run({ ...step.input, at }, ctx);
@@ -121,12 +108,12 @@ test('on the server, every command takes the import, private items are private, 
           yield* addCertificationServer.run({ ...step.input, at }, ctx);
         }
       }
-      return yield* readBank(ctx.db, testActor.organizationId);
-    }).pipe(Effect.provide(BankTest()), Effect.provide(TestClock.layer())),
+      return yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId);
+    }).pipe(Effect.provide(BankTesting.BankTest()), Effect.provide(TestClock.layer())),
   );
   // The server stamped one time on every record, so only the sorted IDs keep the order.
   expect(new Set(bank.facts.map((fact) => fact.createdAt)).size).toBe(1);
-  const tree = bankTree(bank.roles, bank.projects, bank.facts);
+  const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
   expect(shape(tree)).toEqual(expected);
   expect(tree.roles[0]?.role).toMatchObject({
     kind: 'job',
@@ -138,7 +125,7 @@ test('on the server, every command takes the import, private items are private, 
     end: '2022-08',
     private: false,
   });
-  const courier = projectsIn(tree)[1];
+  const courier = Tree.projectsIn(tree)[1];
   expect(courier?.project.private).toBe(true);
   expect(courier?.facts.map((fact) => fact.private)).toEqual([false, true, false]);
   expect(bank.technologies.map((item) => `${item.name} ${item.status} ${item.source}`)).toEqual(
@@ -152,17 +139,20 @@ test('on the server, every command takes the import, private items are private, 
 
 /** The public bank as `GET /public/bank` answers it, as JSON. */
 const publicNow = Effect.gen(function* () {
-  const bank = yield* readBank(yield* Database, testActor.organizationId);
+  const bank = yield* BankRepo.readBank(
+    yield* SyncDb.Database,
+    ActorTesting.testActor.organizationId,
+  );
   return JSON.stringify(
-    publicBankOf(bank.roles, bank.projects, bank.facts, bank.technologies, bank),
+    PublicBank.publicBankOf(bank.roles, bank.projects, bank.facts, bank.technologies, bank),
   );
 });
 
 test('an item added with private true is never in the public bank, not even right after its add', async () => {
   const reads = await Effect.runPromise(
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
-      const seen: Array<string> = [];
+      const ctx = { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
+      const seen: string[] = [];
       yield* addRoleServer.run({ id: 'r1', employer: 'Hidden Role Co', private: true, at }, ctx);
       seen.push(yield* publicNow);
       yield* addProjectServer.run({ id: 'p0', roleId: '', name: 'Open project', at }, ctx);
@@ -183,9 +173,9 @@ test('an item added with private true is never in the public bank, not even righ
         ctx,
       );
       seen.push(yield* publicNow);
-      const bank = yield* readBank(ctx.db, testActor.organizationId);
+      const bank = yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId);
       return { seen, bank };
-    }).pipe(Effect.provide(BankTest())),
+    }).pipe(Effect.provide(BankTesting.BankTest())),
   );
   // Each read comes right after one add, the commit boundary where a later mark would have left a window.
   for (const read of reads.seen) {
@@ -219,15 +209,15 @@ test('an item added with private true is never in the public bank, not even righ
 test('an add that names no private mark, as each form sends it, writes a public record as before', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
       yield* addRoleServer.run({ id: 'r1', employer: 'Open Role Co', at }, ctx);
       yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Open project', at }, ctx);
       yield* addFactServer.run({ id: 'f1', projectId: 'p1', text: 'An open fact.', at }, ctx);
       yield* addEducationServer.run({ id: 'e1', school: 'Open School', at }, ctx);
       yield* addCertificationServer.run({ id: 'c1', name: 'Open Certificate', at }, ctx);
-      const bank = yield* readBank(ctx.db, testActor.organizationId);
+      const bank = yield* BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId);
       return { bank, read: yield* publicNow };
-    }).pipe(Effect.provide(BankTest())),
+    }).pipe(Effect.provide(BankTesting.BankTest())),
   );
   const { bank, read } = result;
   expect(
@@ -245,10 +235,10 @@ test('an add that names no private mark, as each form sends it, writes a public 
     expect(read).toContain(open);
   }
   // On the device the same adds show as public at once.
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
-  const role = pool.runStamped(addRole, { employer: 'Open Role Co', at }).input?.id ?? '';
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
+  const role = runWithInput(pool, Bank.addRole, { employer: 'Open Role Co', at }).input?.id ?? '';
   const hidden =
-    pool.runStamped(addRole, { employer: 'Hidden', private: true, at }).input?.id ?? '';
-  expect(pool.get(roleRecord, role)?.private).toBe(false);
-  expect(pool.get(roleRecord, hidden)?.private).toBe(true);
+    runWithInput(pool, Bank.addRole, { employer: 'Hidden', private: true, at }).input?.id ?? '';
+  expect(pool.get(Bank.roleRecord, role)?.private).toBe(false);
+  expect(pool.get(Bank.roleRecord, hidden)?.private).toBe(true);
 });

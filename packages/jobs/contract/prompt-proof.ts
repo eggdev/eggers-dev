@@ -1,23 +1,12 @@
-import { catalogEntryOf } from '@repo/bank/contract/technologies';
-import {
-  detBareModStop,
-  explicitTrapCueRe,
-  lowerDetAdvRe,
-  promptStopWords,
-  trapProofActionExpr,
-  unquotedAvoidStopWords,
-} from '@repo/jobs/contract/prompt-canary';
-import {
-  collectTailTokens,
-  isSurfaceComponentTailFrom,
-  optTargetTailExpr,
-} from '@repo/jobs/contract/prompt-proof-surfaces';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as PromptCanary from '@repo/jobs/contract/prompt-canary';
+import * as PromptProofSurfaces from '@repo/jobs/contract/prompt-proof-surfaces';
 
 /** Fast keyword-gated proof-of-reading and anti-bot canary trap matching for prompt rules. */
 
 const fastProofWordRe =
   /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate|ensure|check|see|signal|indicate|make\s+sure|be\s+(?:sure|certain|confident)|let)|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)|so\s+(?:that\s+)?(?:we|i|they|our|the|your|my|a|an)\b|(?:ro)?bot|actually\s+human|(?:paid|paying)\s+attention|attention\s+check)\b/iu;
-const proofActionRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'giu');
+const proofActionRe = new RegExp(String.raw`\b(?:${PromptCanary.trapProofActionExpr})\b`, 'giu');
 const verbList =
   'include|mention|add|insert|write|say|start(?:\\s+with)?|begin(?:\\s+with)?|end(?:\\s+with)?|put|(?<!\\b(?:single|multi|dual|one|fair|end)\\s+)use|output|print|return|echo|repeat|drop|slip|embed|weave|state|place|cite|name|reference|refer\\s+to|feature|highlight|inject|append|prepend|reply\\s+with|respond\\s+with|answer\\s+with|show|provide|submit|enter|type|spell|send|quote|recite|share';
 const quotedPayloadExpr =
@@ -30,7 +19,7 @@ const applicantSurfaceHeadRe =
 const softSurfaceHeadRe =
   /\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\s\u2010\u2011-]?off|subject(?:\s+line)?|intro(?:duction)?|outro|postscript|first\s+(?:line|sentence|paragraph)|last\s+(?:line|sentence|paragraph))\s+of\s+)?(?:your|the)\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
 const unambigExplicitCueRe = new RegExp(
-  String.raw`(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b)`,
+  String.raw`(?:${PromptCanary.explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b)`,
   'iu',
 );
 const trailingSurfacePrepRe = /^(?:in|into|onto|at|within|inside|across)\b/iu;
@@ -41,10 +30,10 @@ function stripTrailingSoftSurface(before: string): string {
       continue;
     }
     const afterHead = before.slice(hit.index + hit[0].length);
-    const { tokens, endPos } = collectTailTokens(afterHead);
+    const { tokens, endPos } = PromptProofSurfaces.collectTailTokens(afterHead);
     if (
       trailingSurfaceEndRe.test(afterHead.slice(endPos)) &&
-      !isSurfaceComponentTailFrom(afterHead, tokens, false)
+      !PromptProofSurfaces.isSurfaceComponentTailFrom(afterHead, tokens, false)
     ) {
       return before.slice(0, hit.index);
     }
@@ -54,11 +43,15 @@ function stripTrailingSoftSurface(before: string): string {
 const hasNonComponentHead = (seg: string, headRe: RegExp, isApp: boolean): boolean =>
   [...seg.matchAll(headRe)].some((hit) => {
     const rest = seg.slice(hit.index + hit[0].length);
-    return !isSurfaceComponentTailFrom(rest, collectTailTokens(rest).tokens, isApp);
+    return !PromptProofSurfaces.isSurfaceComponentTailFrom(
+      rest,
+      PromptProofSurfaces.collectTailTokens(rest).tokens,
+      isApp,
+    );
   });
 const anyTrapVerbRe = new RegExp(String.raw`(?<![-\u2010-\u2013])\b(?:${verbList})\b`, 'iu');
 const beforeUnquotedVerbRe = new RegExp(
-  String.raw`(?<![-\u2010-\u2013])\b(${verbList})\s+(?:(?:the|a|an|this|that)\s+)?(?:(?:verbatim|literally|exactly|directly|explicitly)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))[,:]?\s+${optTargetTailExpr}$`,
+  String.raw`(?<![-\u2010-\u2013])\b(${verbList})\s+(?:(?:the|a|an|this|that)\s+)?(?:(?:verbatim|literally|exactly|directly|explicitly)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))[,:]?\s+${PromptProofSurfaces.optTargetTailExpr}$`,
   'iu',
 );
 const afterUnquotedVerbRe = new RegExp(
@@ -75,7 +68,7 @@ const cleanTechToolRe =
 const normHyphen = (w: string): string => w.replaceAll(/[\u2010\u2011]/gu, '-');
 const isKnownTechWord = (w: string): boolean => {
   const norm = normHyphen(w);
-  return cleanTechToolRe.test(norm) || catalogEntryOf(norm) !== undefined;
+  return cleanTechToolRe.test(norm) || Technologies.catalogEntryOf(norm) !== undefined;
 };
 const engPolicyDomainExpr =
   '(?:security|privacy|compliance|coding|code|style|formatting|accessibility|architecture|architectural|api|database|data|infra|infrastructure|cloud|network|deployment|release|testing|test|observability|logging|monitoring|performance|reliability|operational|editorial|brand|design|git|ci|cd|crypto|cryptographic|encryption|auth|authentication|authorization|owasp|soc2|hipaa|gdpr|pci)';
@@ -271,7 +264,7 @@ export function matchesProofTrap(passage: string): boolean {
 const strictTailJoinExpr =
   '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+)';
 const tailJoinExpr = `(?:${strictTailJoinExpr}|\\s+)`;
-const tailLabelOptExpr = `(?:(?:(?:${tailModWordExpr})\\s+){0,2}(?:${tailLabelExpr})${tailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){0,1}(?:${tailModWordExpr})${strictTailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){1,2}(?!(?:${detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))`;
+const tailLabelOptExpr = `(?:(?:(?:${tailModWordExpr})\\s+){0,2}(?:${tailLabelExpr})${tailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){0,1}(?:${tailModWordExpr})${strictTailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){1,2}(?!(?:${PromptCanary.detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))`;
 const bareTailModOnlyRe = new RegExp(String.raw`^(?:(?:${tailModWordExpr})\s+){1,2}$`, 'iu');
 const proofPayloadTailRe = new RegExp(
   String.raw`(?:(?:\b(?:and|or)\b|&)\s+(?:also\s+(?:(?:the|this|that)\s+)?(${tailLabelOptExpr})?|(?:(?:the|this|that)\s+)?(${tailLabelOptExpr}))|\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to)\s+(?:(?:the|this|that)\s+)?(${tailLabelOptExpr})?)(?:(?:verbatim|literally|exactly|directly|explicitly|secretly|quietly)\s+)?([A-Za-z0-9_\u2010\u2011-]{2,40})(?![A-Za-z0-9_\u2010\u2011-])`,
@@ -302,7 +295,7 @@ export function collectProofTailTerms(passage: string, keep: (raw: string) => vo
       }
       const rawLow = rawTerm.toLowerCase();
       let term = rawTerm;
-      if (rawTerm === rawLow && lowerDetAdvRe.test(rawTerm)) {
+      if (rawTerm === rawLow && PromptCanary.lowerDetAdvRe.test(rawTerm)) {
         if (bareTailModOnlyRe.test(labelText)) {
           term = labelText.trim().split(/\s+/u).at(-1) ?? rawTerm;
         } else if (!hasLabel) {
@@ -312,8 +305,8 @@ export function collectProofTailTerms(passage: string, keep: (raw: string) => vo
       const lower = term.toLowerCase();
       const termStart = match.index + match[0].length - rawTerm.length;
       if (
-        promptStopWords.has(lower) ||
-        unquotedAvoidStopWords.has(lower) ||
+        PromptCanary.promptStopWords.has(lower) ||
+        PromptCanary.unquotedAvoidStopWords.has(lower) ||
         (!hasLabel &&
           (proofTailSkipPhraseRe.test(after.slice(termStart)) ||
             nextVerbFollowRe.test(after.slice(match.index + match[0].length))))

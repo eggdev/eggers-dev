@@ -1,25 +1,31 @@
 import { expect, test } from 'bun:test';
 
 import { compareManifests } from '@repo/sync/contract/compatibility';
-import { defineContract, unlistedParts } from '@repo/sync/contract/define';
-import { text } from '@repo/sync/contract/fields';
-import { defineGroup } from '@repo/sync/contract/groups';
+import * as Define from '@repo/sync/contract/define';
+import * as Fields from '@repo/sync/contract/fields';
+import * as Groups from '@repo/sync/contract/groups';
 import { job } from '@repo/sync/contract/job';
 import type { JobDeclaration } from '@repo/sync/contract/job';
-import { manifestOf } from '@repo/sync/contract/manifest';
-import { record } from '@repo/sync/contract/record';
+import * as Manifest from '@repo/sync/contract/manifest';
+import * as Record2 from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 import type { RouteDeclaration } from '@repo/sync/contract/route';
 
-const spaceGroup = defineGroup('space');
-const note = record('Note', {
+const spaceGroup = Groups.defineGroup('space');
+const note = Record2.record('Note', {
   fields: { id: 'string', spaceId: 'string' },
   groups: [spaceGroup.by('spaceId')],
 });
 
 /** A drafts contract with the given jobs and routes, and no other parts. */
 function contractOf(jobs: ReadonlyArray<JobDeclaration>, routes: ReadonlyArray<RouteDeclaration>) {
-  return defineContract('drafts', { records: [note], commands: [], loads: [], jobs, routes });
+  return Define.defineContract('drafts', {
+    records: [note],
+    commands: [],
+    loads: [],
+    jobs,
+    routes,
+  });
 }
 
 /** The changes from one drafts contract to another, as `door id` strings. */
@@ -28,15 +34,16 @@ function between(
   after: { jobs?: ReadonlyArray<JobDeclaration>; routes?: ReadonlyArray<RouteDeclaration> },
 ) {
   return compareManifests(
-    manifestOf([contractOf(before.jobs ?? [], before.routes ?? [])]),
-    manifestOf([contractOf(after.jobs ?? [], after.routes ?? [])]),
+    Manifest.manifestOf([contractOf(before.jobs ?? [], before.routes ?? [])]),
+    Manifest.manifestOf([contractOf(after.jobs ?? [], after.routes ?? [])]),
   ).map((change) => `${change.door} ${change.id}`);
 }
 
-const count = (payload: Record<string, ReturnType<typeof text> | 'string' | 'string?'>) =>
-  job('drafts/count', { payload });
+const count = (
+  payload: globalThis.Record<string, ReturnType<typeof Fields.text> | 'string' | 'string?'>,
+) => job('drafts/count', { payload });
 const importNote = (
-  body: Record<string, 'string' | 'string?'> | 'none',
+  body: globalThis.Record<string, 'string' | 'string?'> | 'none',
   says = 'A tester posts.',
 ) => route('drafts/import', { method: 'POST', path: '/webhooks/drafts', body, says });
 
@@ -66,10 +73,10 @@ test('a contract with a job or a route of another contract, or a repeated one, f
 });
 
 test('the manifest lists each job and route sorted, and the digest leaves them out', () => {
-  const plain = manifestOf([contractOf([], [])]);
-  const full = manifestOf([
+  const plain = Manifest.manifestOf([contractOf([], [])]);
+  const full = Manifest.manifestOf([
     contractOf(
-      [count({ spaceId: 'string', title: text({ max: 10 }) })],
+      [count({ spaceId: 'string', title: Fields.text({ max: 10 }) })],
       [
         importNote({ eventId: 'string' }),
         route('drafts/a-ping', { method: 'GET', path: '/ping', body: 'none', says: 'A monitor.' }),
@@ -112,11 +119,11 @@ test('a job payload takes an optional field two-way, and a required field, a rem
   expect(between(before, { jobs: [count({})] })).toEqual([
     'one-way job-payload-removed:drafts/count.spaceId',
   ]);
-  const titled = { jobs: [count({ title: text({ max: 10 }) })] };
-  expect(between(titled, { jobs: [count({ title: text({ max: 20 }) })] })).toEqual([
+  const titled = { jobs: [count({ title: Fields.text({ max: 10 }) })] };
+  expect(between(titled, { jobs: [count({ title: Fields.text({ max: 20 }) })] })).toEqual([
     'two-way job-payload-widened:drafts/count.title',
   ]);
-  expect(between(titled, { jobs: [count({ title: text({ max: 5 }) })] })).toEqual([
+  expect(between(titled, { jobs: [count({ title: Fields.text({ max: 5 }) })] })).toEqual([
     'one-way job-payload-changed:drafts/count.title',
   ]);
 });
@@ -182,18 +189,18 @@ test('a change of what a route says alone is two-way', () => {
 test('a declared part that no contract lists is found, and a plain value is not a part', () => {
   const sweep = job('drafts/sweep', { payload: { spaceId: 'string' } });
   const tally = job('drafts/count', { payload: { spaceId: 'string' } });
-  const contract = defineContract('drafts', {
+  const contract = Define.defineContract('drafts', {
     records: [note],
     commands: [],
     loads: [],
     jobs: [tally],
   });
   const exported = [contract, note, tally, sweep, 5, 'limit', null, { name: 'not a part' }];
-  expect(unlistedParts(exported, contract)).toEqual([
+  expect(Define.unlistedParts(exported, contract)).toEqual([
     { kind: 'job', name: 'drafts/sweep', list: 'jobs' },
   ]);
   // With no contract, each part is unlisted.
-  expect(unlistedParts(exported).map((part) => part.name)).toEqual([
+  expect(Define.unlistedParts(exported).map((part) => part.name)).toEqual([
     'Note',
     'drafts/count',
     'drafts/sweep',

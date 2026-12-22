@@ -1,13 +1,13 @@
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import type { Complete, Contract, Undeclared } from '@repo/sync/contract/define';
-import { checkHalves, checkScheduled } from '@repo/sync/contract/halves';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Halves from '@repo/sync/contract/halves';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import type { JobSchedule, RunnableJob } from '@repo/sync/service/jobs';
 import type { Route } from '@repo/sync/service/routes';
 import type { Effect } from 'effect';
 
 /** The migration of one package's tables. The server app runs each one at its start. */
-export type Migration = (db: DrizzleDatabase) => Effect.Effect<void, unknown>;
+export type Migration = (db: SqlDatabase) => Effect.Effect<void, unknown>;
 
 /**
  * The server half of one package: its contract, and the server change, job and
@@ -89,28 +89,28 @@ export function serverPackage<
   } & JobsPart<Declared, Jobs> &
     RoutesPart<Declared, Routes>,
 ): ServerPackage<Changes, Jobs | readonly [], Routes | readonly [], Schedules | readonly []> {
-  checkHalves(
+  Halves.checkHalves(
     contract.name,
     'server change',
     contract.commands.map((declared) => declared.name),
     parts.changes.map((change) => change.name),
   );
   const jobs = parts.jobs ?? noParts;
-  checkHalves(
+  Halves.checkHalves(
     contract.name,
     'job',
     contract.jobs.map((declared) => declared.name),
     jobs.map((job) => job.name),
   );
   const routes = parts.routes ?? noParts;
-  checkHalves(
+  Halves.checkHalves(
     contract.name,
     'route',
     contract.routes.map((declared) => declared.name),
     routes.map((route) => route.name),
   );
   const schedules = parts.schedules ?? noParts;
-  checkScheduled(
+  Halves.checkScheduled(
     contract.name,
     contract.jobs.map((declared) => declared.name),
     schedules.map((schedule) => schedule.job.name),
@@ -134,12 +134,12 @@ export function serverPackage<
 export function serverOf<const Packages extends ReadonlyArray<ServerPackage>>(
   packages: Packages,
 ): {
-  readonly contracts: Array<Contract>;
-  readonly serverChanges: Array<Packages[number]['changes'][number]>;
-  readonly jobs: Array<Packages[number]['jobs'][number]>;
-  readonly routes: Array<Packages[number]['routes'][number]>;
-  readonly schedules: Array<Packages[number]['schedules'][number]>;
-  readonly migrations: Array<Migration>;
+  readonly contracts: Contract[];
+  readonly serverChanges: Packages[number]['changes'][number][];
+  readonly jobs: Packages[number]['jobs'][number][];
+  readonly routes: Packages[number]['routes'][number][];
+  readonly schedules: Packages[number]['schedules'][number][];
+  readonly migrations: Migration[];
 } {
   return {
     contracts: packages.map((entry) => entry.contract),

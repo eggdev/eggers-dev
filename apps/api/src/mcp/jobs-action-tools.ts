@@ -1,53 +1,45 @@
 import type { Actor } from '@repo/identity/types/actor';
-import { boardOf } from '@repo/jobs/contract/boards';
-import { generalResumeId } from '@repo/jobs/contract/resume';
-import { readStudioJob, readStudioResume } from '@repo/jobs/service/studio-jobs';
-import { Database } from '@repo/sync/service/database';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as StudioJobs from '@repo/jobs/service/studio-jobs';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 
-import {
-  changedFields,
-  definedFields,
-  nowIso,
-  optBool,
-  optInt,
-  optString,
-  rawField,
-  recordOf,
-  reqString,
-  runCommand,
-  toolErr,
-  toolOk,
-} from '@/mcp/helpers';
+import * as Helpers from '@/mcp/helpers';
 import type { CommandMap } from '@/mcp/helpers';
 
 type JobUpdateSpec =
-  | { readonly ok: true; readonly command: string; readonly input: Record<string, unknown> }
+  | {
+      readonly ok: true;
+      readonly command: string;
+      readonly input: globalThis.Record<string, unknown>;
+    }
   | { readonly ok: false; readonly error: string };
 
 function jobUpdateSpec(
   op: string,
   id: string,
-  args: Record<string, unknown>,
+  args: globalThis.Record<string, unknown>,
   at: string,
 ): JobUpdateSpec {
   if (op === 'edit') {
     return {
       ok: true,
       command: 'jobs/edit-job',
-      input: definedFields({
+      input: Helpers.definedFields({
         id,
-        company: optString(args, 'company'),
-        title: optString(args, 'title'),
-        place: optString(args, 'place'),
-        posting: optString(args, 'posting'),
-        url: optString(args, 'url'),
+        company: Helpers.optString(args, 'company'),
+        title: Helpers.optString(args, 'title'),
+        place: Helpers.optString(args, 'place'),
+        posting: Helpers.optString(args, 'posting'),
+        url: Helpers.optString(args, 'url'),
         at,
       }),
     };
   }
   if (op === 'set_stage') {
-    const stage = reqString(args, 'stage');
+    const stage = Helpers.reqString(args, 'stage');
     if (!stage) {
       return { ok: false, error: '`stage` is required for set_stage.' };
     }
@@ -57,13 +49,13 @@ function jobUpdateSpec(
     return {
       ok: true,
       command: 'jobs/edit-application',
-      input: definedFields({
+      input: Helpers.definedFields({
         id,
-        appliedVia: optString(args, 'appliedVia'),
-        appliedAt: optString(args, 'appliedAt'),
-        followUpAt: optString(args, 'followUpAt'),
-        followUpInDays: optInt(args, 'followUpInDays'),
-        notes: optString(args, 'notes'),
+        appliedVia: Helpers.optString(args, 'appliedVia'),
+        appliedAt: Helpers.optString(args, 'appliedAt'),
+        followUpAt: Helpers.optString(args, 'followUpAt'),
+        followUpInDays: Helpers.optInt(args, 'followUpInDays'),
+        notes: Helpers.optString(args, 'notes'),
         at,
       }),
     };
@@ -75,23 +67,23 @@ function jobUpdateSpec(
 }
 
 function deleteJobTool<R>(
-  db: Database['Service'],
-  args: Record<string, unknown>,
+  db: Database2.Database['Service'],
+  args: globalThis.Record<string, unknown>,
   commands: CommandMap<R>,
   actor: Actor,
 ) {
   return Effect.gen(function* () {
-    const id = reqString(args, 'id');
+    const id = Helpers.reqString(args, 'id');
     if (!id) {
-      return toolErr('`id` is required to delete a job.');
+      return Helpers.toolErr('`id` is required to delete a job.');
     }
-    const before = yield* readStudioJob(db, actor.organizationId, id);
+    const before = yield* StudioJobs.readStudioJob(db, actor.organizationId, id);
     if (!before) {
-      return toolOk({ deleted: false, id, note: 'Job not found.' });
+      return Helpers.toolOk({ deleted: false, id, note: 'Job not found.' });
     }
-    const res = yield* runCommand(commands, 'jobs/delete-job', { id }, actor);
+    const res = yield* Helpers.runCommand(commands, 'jobs/delete-job', { id }, actor);
     return res.ok
-      ? toolOk({
+      ? Helpers.toolOk({
           deleted: true,
           id,
           syncId: res.syncId,
@@ -101,72 +93,79 @@ function deleteJobTool<R>(
           hadResume: Boolean(before.resume),
           hadInterviewPrep: Boolean(before.interviewPrep),
         })
-      : toolErr(res.reason, { code: res.code });
+      : Helpers.toolErr(res.reason, { code: res.code });
   });
 }
 
 function addJobTool<R>(
-  db: Database['Service'],
-  args: Record<string, unknown>,
+  db: Database2.Database['Service'],
+  args: globalThis.Record<string, unknown>,
   commands: CommandMap<R>,
   actor: Actor,
   at: string,
 ) {
   return Effect.gen(function* () {
-    const id = optString(args, 'id') ?? crypto.randomUUID();
-    const url = optString(args, 'url') ?? '';
-    const readUrl = optString(args, 'readUrl');
-    const input = definedFields({
+    const id = Helpers.optString(args, 'id') ?? SecureRandom.uuidV4Unsafe();
+    const url = Helpers.optString(args, 'url') ?? '';
+    const readUrl = Helpers.optString(args, 'readUrl');
+    const input = Helpers.definedFields({
       id,
       url,
       readUrl,
-      read: Boolean(boardOf(readUrl || url)?.postingId),
-      company: optString(args, 'company'),
-      title: optString(args, 'title'),
-      place: optString(args, 'place'),
-      posting: optString(args, 'posting'),
+      read: Boolean(Boards.boardOf(readUrl || url)?.postingId),
+      company: Helpers.optString(args, 'company'),
+      title: Helpers.optString(args, 'title'),
+      place: Helpers.optString(args, 'place'),
+      posting: Helpers.optString(args, 'posting'),
       at,
     });
-    const res = yield* runCommand(commands, 'jobs/add-job', input, actor);
+    const res = yield* Helpers.runCommand(commands, 'jobs/add-job', input, actor);
     if (!res.ok) {
-      return toolErr(res.reason, { code: res.code });
+      return Helpers.toolErr(res.reason, { code: res.code });
     }
-    const after = yield* readStudioJob(db, actor.organizationId, id);
-    return toolOk({ id, operation: 'add', syncId: res.syncId, job: after?.job ?? null });
+    const after = yield* StudioJobs.readStudioJob(db, actor.organizationId, id);
+    return Helpers.toolOk({ id, operation: 'add', syncId: res.syncId, job: after?.job ?? null });
   });
 }
 
-function handleManageJob<R>(args: Record<string, unknown>, commands: CommandMap<R>, actor: Actor) {
+function handleManageJob<R>(
+  args: globalThis.Record<string, unknown>,
+  commands: CommandMap<R>,
+  actor: Actor,
+) {
   return Effect.gen(function* () {
     const { organizationId } = actor;
-    const db = yield* Database;
-    const op = reqString(args, 'operation');
-    const at = yield* nowIso;
+    const db = yield* Database2.Database;
+    const op = Helpers.reqString(args, 'operation');
+    const at = yield* Helpers.nowIso;
     if (op === 'delete') {
       return yield* deleteJobTool(db, args, commands, actor);
     }
     if (op === 'add') {
       return yield* addJobTool(db, args, commands, actor, at);
     }
-    const id = reqString(args, 'id');
+    const id = Helpers.reqString(args, 'id');
     if (!id || !op) {
-      return toolErr('`operation` and `id` are required.');
+      return Helpers.toolErr('`operation` and `id` are required.');
     }
     const spec = jobUpdateSpec(op, id, args, at);
     if (!spec.ok) {
-      return toolErr(spec.error);
+      return Helpers.toolErr(spec.error);
     }
-    const before = yield* readStudioJob(db, organizationId, id);
-    const res = yield* runCommand(commands, spec.command, spec.input, actor);
+    const before = yield* StudioJobs.readStudioJob(db, organizationId, id);
+    const res = yield* Helpers.runCommand(commands, spec.command, spec.input, actor);
     if (!res.ok) {
-      return toolErr(res.reason, { code: res.code });
+      return Helpers.toolErr(res.reason, { code: res.code });
     }
-    const after = yield* readStudioJob(db, organizationId, id);
-    return toolOk({
+    const after = yield* StudioJobs.readStudioJob(db, organizationId, id);
+    return Helpers.toolOk({
       id,
       operation: op,
       syncId: res.syncId,
-      changed: changedFields(recordOf(before?.job ?? null), recordOf(after?.job ?? null)),
+      changed: Helpers.changedFields(
+        Helpers.recordOf(before?.job ?? null),
+        Helpers.recordOf(after?.job ?? null),
+      ),
       job: after?.job ?? null,
     });
   });
@@ -174,57 +173,59 @@ function handleManageJob<R>(args: Record<string, unknown>, commands: CommandMap<
 
 export function runJobsActionTool<R>(
   name: string,
-  args: Record<string, unknown>,
+  args: globalThis.Record<string, unknown>,
   commands: CommandMap<R>,
   actor: Actor,
 ) {
   const { organizationId } = actor;
-  switch (name) {
-    case 'manage_job': {
-      return handleManageJob(args, commands, actor);
-    }
-    case 'manage_contact': {
-      return Effect.gen(function* () {
-        const op = reqString(args, 'operation');
-        const at = yield* nowIso;
+  const handlers = {
+    manage_job: () => handleManageJob(args, commands, actor),
+    manage_contact: () =>
+      Effect.gen(function* () {
+        const op = Helpers.reqString(args, 'operation');
+        const at = yield* Helpers.nowIso;
         if (op === 'remove') {
-          const id = reqString(args, 'id');
+          const id = Helpers.reqString(args, 'id');
           if (!id) {
-            return toolErr('`id` is required to remove a contact.');
+            return Helpers.toolErr('`id` is required to remove a contact.');
           }
-          const res = yield* runCommand(commands, 'jobs/remove-contact', { id }, actor);
+          const res = yield* Helpers.runCommand(commands, 'jobs/remove-contact', { id }, actor);
           return res.ok
-            ? toolOk({ deleted: true, id, syncId: res.syncId })
-            : toolErr(res.reason, { code: res.code });
+            ? Helpers.toolOk({ deleted: true, id, syncId: res.syncId })
+            : Helpers.toolErr(res.reason, { code: res.code });
         }
         if (op === 'add') {
-          const jobId = reqString(args, 'jobId');
-          const nameValue = reqString(args, 'name');
+          const jobId = Helpers.reqString(args, 'jobId');
+          const nameValue = Helpers.reqString(args, 'name');
           if (!jobId || !nameValue) {
-            return toolErr('`jobId` and `name` are required to add a contact.');
+            return Helpers.toolErr('`jobId` and `name` are required to add a contact.');
           }
-          const id = optString(args, 'id') ?? crypto.randomUUID();
-          const res = yield* runCommand(
+          const id = Helpers.optString(args, 'id') ?? SecureRandom.uuidV4Unsafe();
+          const res = yield* Helpers.runCommand(
             commands,
             'jobs/add-contact',
             {
               id,
               jobId,
               name: nameValue,
-              kind: optString(args, 'kind') ?? 'other',
-              email: optString(args, 'email') ?? '',
-              profileUrl: optString(args, 'profileUrl') ?? '',
-              notes: optString(args, 'notes') ?? '',
-              lastContactedAt: optString(args, 'lastContactedAt') ?? '',
+              kind: Helpers.optString(args, 'kind') ?? 'other',
+              email: Helpers.optString(args, 'email') ?? '',
+              profileUrl: Helpers.optString(args, 'profileUrl') ?? '',
+              notes: Helpers.optString(args, 'notes') ?? '',
+              lastContactedAt: Helpers.optString(args, 'lastContactedAt') ?? '',
               at,
             },
             actor,
           );
           if (!res.ok) {
-            return toolErr(res.reason, { code: res.code });
+            return Helpers.toolErr(res.reason, { code: res.code });
           }
-          const detail = yield* readStudioJob(yield* Database, organizationId, jobId);
-          return toolOk({
+          const detail = yield* StudioJobs.readStudioJob(
+            yield* Database2.Database,
+            organizationId,
+            jobId,
+          );
+          return Helpers.toolOk({
             id,
             operation: 'add',
             syncId: res.syncId,
@@ -232,151 +233,158 @@ export function runJobsActionTool<R>(
           });
         }
         if (op === 'edit') {
-          const id = reqString(args, 'id');
+          const id = Helpers.reqString(args, 'id');
           if (!id) {
-            return toolErr('`id` is required to edit a contact.');
+            return Helpers.toolErr('`id` is required to edit a contact.');
           }
-          const input = definedFields({
+          const input = Helpers.definedFields({
             id,
-            name: optString(args, 'name'),
-            kind: optString(args, 'kind'),
-            email: optString(args, 'email'),
-            profileUrl: optString(args, 'profileUrl'),
-            notes: optString(args, 'notes'),
-            lastContactedAt: optString(args, 'lastContactedAt'),
-            contactedNow: optBool(args, 'contactedNow'),
+            name: Helpers.optString(args, 'name'),
+            kind: Helpers.optString(args, 'kind'),
+            email: Helpers.optString(args, 'email'),
+            profileUrl: Helpers.optString(args, 'profileUrl'),
+            notes: Helpers.optString(args, 'notes'),
+            lastContactedAt: Helpers.optString(args, 'lastContactedAt'),
+            contactedNow: Helpers.optBool(args, 'contactedNow'),
             at,
           });
-          const res = yield* runCommand(commands, 'jobs/edit-contact', input, actor);
+          const res = yield* Helpers.runCommand(commands, 'jobs/edit-contact', input, actor);
           return res.ok
-            ? toolOk({ id, operation: 'edit', syncId: res.syncId })
-            : toolErr(res.reason, { code: res.code });
+            ? Helpers.toolOk({ id, operation: 'edit', syncId: res.syncId })
+            : Helpers.toolErr(res.reason, { code: res.code });
         }
-        return toolErr('`operation` must be add, edit, or remove.');
-      });
-    }
-    case 'edit_resume': {
-      return Effect.gen(function* () {
-        const db = yield* Database;
-        const id = optString(args, 'id') ?? generalResumeId;
-        const index = optInt(args, 'index');
-        const text = optString(args, 'text');
+        return Helpers.toolErr('`operation` must be add, edit, or remove.');
+      }),
+    edit_resume: () =>
+      Effect.gen(function* () {
+        const db = yield* Database2.Database;
+        const id = Helpers.optString(args, 'id') ?? Resume.generalResumeId;
+        const index = Helpers.optInt(args, 'index');
+        const text = Helpers.optString(args, 'text');
         if (index === undefined || text === undefined) {
-          return toolErr('`index` and `text` are required.');
+          return Helpers.toolErr('`index` and `text` are required.');
         }
-        const before = yield* readStudioResume(db, organizationId, id);
-        const input = definedFields({
+        const before = yield* StudioJobs.readStudioResume(db, organizationId, id);
+        const input = Helpers.definedFields({
           id,
           index,
           text,
-          factIds: rawField(args, 'factIds'),
-          at: yield* nowIso,
+          factIds: Helpers.rawField(args, 'factIds'),
+          at: yield* Helpers.nowIso,
         });
-        const res = yield* runCommand(commands, 'jobs/edit-resume', input, actor);
+        const res = yield* Helpers.runCommand(commands, 'jobs/edit-resume', input, actor);
         if (!res.ok) {
-          return toolErr(res.reason, { code: res.code });
+          return Helpers.toolErr(res.reason, { code: res.code });
         }
-        const after = yield* readStudioResume(db, organizationId, id);
-        return toolOk({
+        const after = yield* StudioJobs.readStudioResume(db, organizationId, id);
+        return Helpers.toolOk({
           id,
           syncId: res.syncId,
-          changed: changedFields(recordOf(before), recordOf(after)),
+          changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
           resume: after,
         });
-      });
-    }
-    case 'generate_resume': {
-      return Effect.gen(function* () {
-        const id = optString(args, 'id') ?? generalResumeId;
-        const input = definedFields({
+      }),
+    generate_resume: () =>
+      Effect.gen(function* () {
+        const id = Helpers.optString(args, 'id') ?? Resume.generalResumeId;
+        const input = Helpers.definedFields({
           id,
-          allowFlagged: optBool(args, 'allowFlagged'),
-          at: yield* nowIso,
+          allowFlagged: Helpers.optBool(args, 'allowFlagged'),
+          at: yield* Helpers.nowIso,
         });
-        const res = yield* runCommand(commands, 'jobs/write-resume', input, actor);
+        const res = yield* Helpers.runCommand(commands, 'jobs/write-resume', input, actor);
         return res.ok
-          ? toolOk({ id, queued: true, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    case 'save_resume_snapshot': {
-      return Effect.gen(function* () {
-        const id = optString(args, 'id') ?? generalResumeId;
-        const res = yield* runCommand(
+          ? Helpers.toolOk({ id, queued: true, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+    save_resume_snapshot: () =>
+      Effect.gen(function* () {
+        const id = Helpers.optString(args, 'id') ?? Resume.generalResumeId;
+        const res = yield* Helpers.runCommand(
           commands,
           'jobs/save-resume-snapshot',
-          { id, at: yield* nowIso },
+          { id, at: yield* Helpers.nowIso },
           actor,
         );
         if (!res.ok) {
-          return toolErr(res.reason, { code: res.code });
+          return Helpers.toolErr(res.reason, { code: res.code });
         }
-        const resume = yield* readStudioResume(yield* Database, organizationId, id);
-        return toolOk({ id, syncId: res.syncId, snapshotCount: resume?.snapshots.length ?? 0 });
-      });
-    }
-    case 'generate_interview_prep': {
-      return Effect.gen(function* () {
-        const jobId = reqString(args, 'jobId');
-        if (!jobId) {
-          return toolErr('`jobId` is required.');
-        }
-        const input = definedFields({
-          id: jobId,
-          allowFlagged: optBool(args, 'allowFlagged'),
-          at: yield* nowIso,
+        const resume = yield* StudioJobs.readStudioResume(
+          yield* Database2.Database,
+          organizationId,
+          id,
+        );
+        return Helpers.toolOk({
+          id,
+          syncId: res.syncId,
+          snapshotCount: resume?.snapshots.length ?? 0,
         });
-        const res = yield* runCommand(commands, 'jobs/write-interview-prep', input, actor);
-        return res.ok
-          ? toolOk({ jobId, queued: true, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    case 'rate_job': {
-      return Effect.gen(function* () {
-        const jobId = reqString(args, 'jobId');
+      }),
+    generate_interview_prep: () =>
+      Effect.gen(function* () {
+        const jobId = Helpers.reqString(args, 'jobId');
         if (!jobId) {
-          return toolErr('`jobId` is required.');
+          return Helpers.toolErr('`jobId` is required.');
         }
-        const res = yield* runCommand(
+        const input = Helpers.definedFields({
+          id: jobId,
+          allowFlagged: Helpers.optBool(args, 'allowFlagged'),
+          at: yield* Helpers.nowIso,
+        });
+        const res = yield* Helpers.runCommand(commands, 'jobs/write-interview-prep', input, actor);
+        return res.ok
+          ? Helpers.toolOk({ jobId, queued: true, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+    rate_job: () =>
+      Effect.gen(function* () {
+        const jobId = Helpers.reqString(args, 'jobId');
+        if (!jobId) {
+          return Helpers.toolErr('`jobId` is required.');
+        }
+        const res = yield* Helpers.runCommand(
           commands,
           'jobs/rate-job',
-          { id: jobId, at: yield* nowIso },
+          { id: jobId, at: yield* Helpers.nowIso },
           actor,
         );
         return res.ok
-          ? toolOk({ jobId, queued: true, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    case 'set_source': {
-      return Effect.gen(function* () {
-        const id = reqString(args, 'id');
-        const enabled = optBool(args, 'enabled');
+          ? Helpers.toolOk({ jobId, queued: true, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+    set_source: () =>
+      Effect.gen(function* () {
+        const id = Helpers.reqString(args, 'id');
+        const enabled = Helpers.optBool(args, 'enabled');
         if (!id || enabled === undefined) {
-          return toolErr('`id` and boolean `enabled` are required.');
+          return Helpers.toolErr('`id` and boolean `enabled` are required.');
         }
-        const res = yield* runCommand(
+        const res = yield* Helpers.runCommand(
           commands,
           'jobs/set-source',
-          { id, enabled, at: yield* nowIso },
+          { id, enabled, at: yield* Helpers.nowIso },
           actor,
         );
         return res.ok
-          ? toolOk({ id, enabled, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    case 'pull_jobs_now': {
-      return Effect.gen(function* () {
-        const res = yield* runCommand(commands, 'jobs/pull-now', { at: yield* nowIso }, actor);
+          ? Helpers.toolOk({ id, enabled, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+    pull_jobs_now: () =>
+      Effect.gen(function* () {
+        const res = yield* Helpers.runCommand(
+          commands,
+          'jobs/pull-now',
+          { at: yield* Helpers.nowIso },
+          actor,
+        );
         return res.ok
-          ? toolOk({ queued: true, syncId: res.syncId })
-          : toolErr(res.reason, { code: res.code });
-      });
-    }
-    default: {
-      return null;
-    }
+          ? Helpers.toolOk({ queued: true, syncId: res.syncId })
+          : Helpers.toolErr(res.reason, { code: res.code });
+      }),
+  };
+  const handler = Object.entries(handlers).find(([key]) => key === name)?.[1];
+  if (handler) {
+    return handler();
   }
+  return null;
 }

@@ -1,29 +1,29 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
-import { noPreferences } from '@repo/jobs/contract/preferences';
-import { readScreened, saveScreenedBatch, screenedRowOf } from '@repo/jobs/repo/screened';
-import { findTriageDigest, saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as TriageDigest from '@repo/jobs/repo/triage-digest';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { evaluateTriage, targetFamiliesOf } from '@repo/jobs/service/triage';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
+import * as Triage from '@repo/jobs/service/triage';
+import * as Jobs from '@repo/jobs/testing/jobs';
 import type { DecisionResult } from '@repo/model/service/decision-model';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { Clock, Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `triage-r2:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -33,16 +33,16 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
 
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       const t0 = new Date(yield* Clock.currentTimeMillis);
       const earlier = new Date(t0.getTime() - 5000);
       const later25h = new Date(t0.getTime() + 25 * 60 * 60 * 1000);
       // Seed: newer keep vs older late reject on 'hn:kept-1', empty-URL 'hn:no-url', and two shared-URL rows
-      yield* saveScreenedAndRefreshDigest(
+      yield* TriageDigest.saveScreenedAndRefreshDigest(
         db,
         org,
         [
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'hn:kept-1',
             contentHash: 'h1',
@@ -55,7 +55,7 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
             url: 'https://news.ycombinator.com/item?id=1',
             screenedAt: t0,
           }),
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'hn:no-url',
             contentHash: 'h2',
@@ -68,7 +68,7 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
             url: '',
             screenedAt: t0,
           }),
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'hn:shared-a',
             contentHash: 'h3',
@@ -81,7 +81,7 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
             url: sharedUrl,
             screenedAt: t0,
           }),
-          screenedRowOf({
+          Screened.screenedRowOf({
             organizationId: org,
             postingKey: 'hn:shared-b',
             contentHash: 'h4',
@@ -99,8 +99,8 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
       );
 
       // P2-5: late older reject must NOT overwrite newer keep on hn:kept-1
-      yield* saveScreenedBatch(db, [
-        screenedRowOf({
+      yield* Screened.saveScreenedBatch(db, [
+        Screened.screenedRowOf({
           organizationId: org,
           postingKey: 'hn:kept-1',
           contentHash: 'h1',
@@ -114,7 +114,7 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
           screenedAt: earlier,
         }),
       ]);
-      const keptAfterLateReject = (yield* readScreened(db, org)).find(
+      const keptAfterLateReject = (yield* Screened.readScreened(db, org)).find(
         (r) => r.postingKey === 'hn:kept-1',
       );
 
@@ -141,14 +141,16 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
         posting: '',
         at: nextAt(),
       });
-      const afterPromotions = yield* findTriageDigest(db, org);
-      const remainingKeys = (yield* readScreened(db, org)).map((r) => r.postingKey).toSorted();
+      const afterPromotions = yield* TriageDigest.findTriageDigest(db, org);
+      const remainingKeys = (yield* Screened.readScreened(db, org))
+        .map((r) => r.postingKey)
+        .toSorted();
 
       // P2-5: empty sweep 25 hours later clears expired counts and closestRejected
-      const expiryChanges = yield* saveScreenedAndRefreshDigest(db, org, [], later25h);
-      const expiredDigest = yield* findTriageDigest(db, org);
+      const expiryChanges = yield* TriageDigest.saveScreenedAndRefreshDigest(db, org, [], later25h);
+      const expiredDigest = yield* TriageDigest.findTriageDigest(db, org);
       return { keptAfterLateReject, afterPromotions, remainingKeys, expiryChanges, expiredDigest };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
 
   expect(result.keptAfterLateReject?.decision).toBe('keep');
@@ -176,19 +178,19 @@ test('evaluateTriage differentiates opposite company stage and work pace prefere
       },
     },
   };
-  const targets = targetFamiliesOf(sweChoice);
+  const targets = Triage.targetFamiliesOf(sweChoice);
   if (!targets) {
     throw new Error('Expected targets.');
   }
   const emptyBank: BankRecords = { roles: [], projects: [], facts: [], technologies: [] };
   const at = new Date('2026-12-18T12:00:00.000Z');
   const prefs = {
-    ...noPreferences,
+    ...Preferences.noPreferences,
     targetStages: ['early'] as const,
     workPace: 'Sustainable 40 hours per week, no crunch',
   };
 
-  const aligned = evaluateTriage(
+  const aligned = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -200,7 +202,7 @@ test('evaluateTriage differentiates opposite company stage and work pace prefere
     at,
     prefs,
   );
-  const oppositeBoth = evaluateTriage(
+  const oppositeBoth = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -212,7 +214,7 @@ test('evaluateTriage differentiates opposite company stage and work pace prefere
     at,
     prefs,
   );
-  const oppositeStageOnly = evaluateTriage(
+  const oppositeStageOnly = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -251,15 +253,15 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       },
     },
   };
-  const targets = targetFamiliesOf(sweChoice);
+  const targets = Triage.targetFamiliesOf(sweChoice);
   if (!targets) {
     throw new Error('Expected targets.');
   }
   const emptyBank: BankRecords = { roles: [], projects: [], facts: [], technologies: [] };
   const at = new Date('2026-12-18T12:00:00.000Z');
-  const prefs = { ...noPreferences, workPace: 'Sustainable 40-hour workweek' };
+  const prefs = { ...Preferences.noPreferences, workPace: 'Sustainable 40-hour workweek' };
 
-  const noWeekends = evaluateTriage(
+  const noWeekends = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -274,7 +276,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
   expect(noWeekends.recommendation).toBe('Apply');
   expect(noWeekends.score).toBe(9);
 
-  const negatedCalm = evaluateTriage(
+  const negatedCalm = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -287,7 +289,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
   );
   expect(negatedCalm.score).toBe(8);
 
-  const intense = evaluateTriage(
+  const intense = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -310,7 +312,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     'Growing team; a 40-hour workweek will not be offered.',
     'Small startup; a 4-day workweek is currently not offered.',
   ]) {
-    const res = evaluateTriage(
+    const res = Triage.evaluateTriage(
       sweChoice,
       targets,
       { title: 'Backend Engineer', posting: phrase },
@@ -323,7 +325,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
   }
 
   for (const targetStages of [['seed', 'early'], ['early'], ['growth'], ['public']] as const) {
-    const localPrefs = { ...noPreferences, targetStages: [...targetStages] };
+    const localPrefs = { ...Preferences.noPreferences, targetStages: [...targetStages] };
     for (const phrase of [
       'We are not a public company.',
       'Not a publicly traded Fortune 500 enterprise.',
@@ -343,7 +345,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       'Not seed, Series A, public.',
       'Early-stage startup is not what we are.',
     ]) {
-      const res = evaluateTriage(
+      const res = Triage.evaluateTriage(
         sweChoice,
         targets,
         { title: 'Backend Engineer', posting: phrase },
@@ -355,7 +357,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       expect(res.gaps).toEqual([]);
     }
   }
-  const mixedSeriesC = evaluateTriage(
+  const mixedSeriesC = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -364,11 +366,11 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     },
     emptyBank,
     at,
-    { ...noPreferences, targetStages: ['growth'] },
+    { ...Preferences.noPreferences, targetStages: ['growth'] },
   );
   expect(mixedSeriesC.score).toBe(9);
   expect(mixedSeriesC.gaps).toEqual([]);
-  const commaSpliceSeriesC = evaluateTriage(
+  const commaSpliceSeriesC = Triage.evaluateTriage(
     sweChoice,
     targets,
     {
@@ -377,7 +379,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     },
     emptyBank,
     at,
-    { ...noPreferences, targetStages: ['growth'] },
+    { ...Preferences.noPreferences, targetStages: ['growth'] },
   );
   expect(commaSpliceSeriesC.score).toBe(9);
   expect(commaSpliceSeriesC.gaps).toEqual([]);

@@ -1,7 +1,7 @@
-import { srcExactKeyOf } from '@repo/jobs/contract/prep-grounding-hash';
+import * as PrepGroundingHash from '@repo/jobs/contract/prep-grounding-hash';
 import type { BucketIndex, ExactHashState } from '@repo/jobs/contract/prep-grounding-hash';
-import { pushArr } from '@repo/jobs/contract/prep-grounding-reduce';
-import { occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
+import * as PrepGroundingReduce from '@repo/jobs/contract/prep-grounding-reduce';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-grounding-tails';
 
 /**
@@ -11,7 +11,7 @@ import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-ground
 
 export type UniqueSrc = {
   readonly sample: GroupedOccurrence;
-  readonly groupIds: Array<number>;
+  readonly groupIds: number[];
   readonly groupIdSet: Set<number>;
 };
 
@@ -88,10 +88,10 @@ const occSigOf = (occ: GroupedOccurrence, extraIds: ExtraIdCache): string =>
 function dedupSourceEntries(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
   candDigits: ReadonlySet<string>,
-): Array<UniqueSrc> {
+): UniqueSrc[] {
   const extraIds: ExtraIdCache = { bySet: new Map(), byKey: new Map(), nextId: 1 };
   const bySig = new Map<string, UniqueSrc>();
-  const out: Array<UniqueSrc> = [];
+  const out: UniqueSrc[] = [];
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
@@ -119,8 +119,8 @@ function dedupSourceEntries(
 const getActiveExtra = (
   extra: StemSet,
   scope: CandStemScope,
-  cache: Map<StemSet, Array<string>>,
-): Array<string> => {
+  cache: Map<StemSet, string[]>,
+): string[] => {
   const hit = cache.get(extra);
   if (hit) {
     return hit;
@@ -133,8 +133,8 @@ const getActiveExtra = (
 function activeExtraForEntry(
   src: GroupedOccurrence,
   scope: CandStemScope,
-  cache: Map<StemSet, Array<string>>,
-): Array<string> {
+  cache: Map<StemSet, string[]>,
+): string[] {
   if (!src.extraTail || src.extraTail.size === 0) {
     return [];
   }
@@ -154,11 +154,11 @@ function recordExtraBucket(
   active: ReadonlyArray<string>,
   entry: UniqueSrc,
   scope: CandStemScope,
-  activeCache: Map<StemSet, Array<string>>,
+  activeCache: Map<StemSet, string[]>,
   seenExtraSets: Set<StemSet>,
-  extraBySetAndDigit: Map<StemSet, Map<string, Array<UniqueSrc>>>,
-  extraSetsByDigit: Map<string, Array<StemSet>>,
-  extraSetsByStem: Map<string, Array<StemSet>>,
+  extraBySetAndDigit: Map<StemSet, Map<string, UniqueSrc[]>>,
+  extraSetsByDigit: Map<string, StemSet[]>,
+  extraSetsByStem: Map<string, StemSet[]>,
   stemFreq: Map<string, number>,
   extraWeight: number,
 ): void {
@@ -166,16 +166,16 @@ function recordExtraBucket(
   if (!extra || active.length === 0) {
     return;
   }
-  const byDigit = extraBySetAndDigit.get(extra) ?? new Map<string, Array<UniqueSrc>>();
+  const byDigit = extraBySetAndDigit.get(extra) ?? new Map<string, UniqueSrc[]>();
   extraBySetAndDigit.set(extra, byDigit);
   if (!byDigit.has(src.digits)) {
-    pushArr(extraSetsByDigit, src.digits, extra);
+    PrepGroundingReduce.pushArr(extraSetsByDigit, src.digits, extra);
   }
-  pushArr(byDigit, src.digits, entry);
+  PrepGroundingReduce.pushArr(byDigit, src.digits, entry);
   if (!seenExtraSets.has(extra)) {
     seenExtraSets.add(extra);
     for (const s of getActiveExtra(extra, scope, activeCache)) {
-      pushArr(extraSetsByStem, s, extra);
+      PrepGroundingReduce.pushArr(extraSetsByStem, s, extra);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + extraWeight);
     }
   }
@@ -187,7 +187,7 @@ function recordOwnStems(
   active: ReadonlyArray<string>,
   inlineExtra: boolean,
   candAllStems: ReadonlySet<string>,
-  byDigitOwnStem: Map<string, Array<UniqueSrc>>,
+  byDigitOwnStem: Map<string, UniqueSrc[]>,
   stemFreq: Map<string, number>,
 ): void {
   for (const s of new Set([
@@ -196,7 +196,7 @@ function recordOwnStems(
     ...(inlineExtra ? active : []),
   ])) {
     if (inlineExtra || !src.extraTail?.has(s) || !candAllStems.has(s)) {
-      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+      PrepGroundingReduce.pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
   }
@@ -208,14 +208,14 @@ export function indexUniqueSources(
   scope: CandStemScope,
   hashState: ExactHashState,
 ): SrcIndex {
-  const emptyByDigits = new Map<string, Array<UniqueSrc>>();
-  const byDigitOwnStem = new Map<string, Array<UniqueSrc>>();
-  const extraBySetAndDigit = new Map<StemSet, Map<string, Array<UniqueSrc>>>();
-  const extraSetsByStem = new Map<string, Array<StemSet>>();
-  const extraSetsByDigit = new Map<string, Array<StemSet>>();
-  const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
+  const emptyByDigits = new Map<string, UniqueSrc[]>();
+  const byDigitOwnStem = new Map<string, UniqueSrc[]>();
+  const extraBySetAndDigit = new Map<StemSet, Map<string, UniqueSrc[]>>();
+  const extraSetsByStem = new Map<string, StemSet[]>();
+  const extraSetsByDigit = new Map<string, StemSet[]>();
+  const exactByDigitHash = new Map<string, UniqueSrc[]>();
   const seenExtraSets = new Set<StemSet>();
-  const activeCache = new Map<StemSet, Array<string>>();
+  const activeCache = new Map<StemSet, string[]>();
   const stemFreq = new Map<string, number>();
   const uniqueEntries = dedupSourceEntries(sourceOccs, scope.candDigits);
   const entryActives = uniqueEntries.map((e) => activeExtraForEntry(e.sample, scope, activeCache));
@@ -228,11 +228,15 @@ export function indexUniqueSources(
   }
   for (const [idx, entry] of uniqueEntries.entries()) {
     const src = entry.sample;
-    if (!occHasAnyStem(src)) {
-      pushArr(emptyByDigits, src.digits, entry);
+    if (!PrepGroundingRel.occHasAnyStem(src)) {
+      PrepGroundingReduce.pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
-    pushArr(exactByDigitHash, srcExactKeyOf(src, hashState), entry);
+    PrepGroundingReduce.pushArr(
+      exactByDigitHash,
+      PrepGroundingHash.srcExactKeyOf(src, hashState),
+      entry,
+    );
     const active = entryActives[idx] ?? [];
     const inlineExtra =
       active.length <= 64 ||

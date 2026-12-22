@@ -4,7 +4,6 @@
     "outDir": "out-tsc/lib",
     "tsBuildInfoFile": "out-tsc/lib/tsconfig.lib.tsbuildinfo",
     "lib": ["es2024", "dom", "dom.iterable"],
-    "jsx": "react-jsx",
     "types": []
   },
   "include": ["**/*.ts", "**/*.tsx"],

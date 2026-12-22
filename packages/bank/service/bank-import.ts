@@ -4,21 +4,20 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
-import { readImport } from '@repo/bank/contract/import';
-import { defaultTicks, previewImport } from '@repo/bank/contract/import-plan';
+import * as BankImport from '@repo/bank/contract/import';
+import * as ImportPlan from '@repo/bank/contract/import-plan';
 import type { ImportTarget } from '@repo/bank/contract/import-plan';
-import { reportOf, roleSummaries } from '@repo/bank/contract/import-report';
-import type { ImportRoleSummary, ReportItem } from '@repo/bank/contract/import-report';
-import { importSteps } from '@repo/bank/contract/import-steps';
+import * as ImportReport from '@repo/bank/contract/import-report';
+import type { BankImportBody, ImportRoleSummary } from '@repo/bank/contract/import-report';
+import * as ImportSteps from '@repo/bank/contract/import-steps';
 import type { ImportStep } from '@repo/bank/contract/import-steps';
-import { bankTree } from '@repo/bank/contract/tree';
-import { readBank } from '@repo/bank/repo/bank';
+import * as Tree from '@repo/bank/contract/tree';
+import * as BankRepo from '@repo/bank/repo/bank';
 import type { Actor } from '@repo/identity/types/actor';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import * as SyncDb from '@repo/sync/service/database';
+import * as SystemWrite from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
-import { Effect } from 'effect';
+import { Effect, Match } from 'effect';
 
 /*
  * The machine import: the import screen's plan, run on the server. The
@@ -38,19 +37,6 @@ export type BankImportRequest = {
   readonly dryRun: boolean;
 };
 
-/** What the route answers for an import that it could run. */
-type BankImportBody = {
-  readonly dryRun: boolean;
-  readonly roles: ReadonlyArray<ImportRoleSummary>;
-  /** Why the block could not be read. Nothing is added then. */
-  readonly problem?: string;
-  /** The role that the projects go to, or null for a new role or for no employer. */
-  readonly home: { readonly id: string; readonly employer: string } | null;
-  /** What the import leaves out of the block, as sentences, such as the role on a role. */
-  readonly ignored: ReadonlyArray<string>;
-  readonly items: ReadonlyArray<ReportItem>;
-};
-
 export type BankImportResult =
   | { readonly found: false; readonly roles: ReadonlyArray<ImportRoleSummary> }
   | { readonly found: true; readonly body: BankImportBody };
@@ -66,14 +52,14 @@ type Plan =
 
 /** Plans an import on the bank as it is in `db`. The first record of the steps takes `base`. */
 function planImport(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   request: BankImportRequest,
   base: string,
 ) {
   return Effect.gen(function* () {
-    const bank = yield* readBank(db, organizationId);
-    const roles = roleSummaries(bank.roles);
+    const bank = yield* BankRepo.readBank(db, organizationId);
+    const roles = ImportReport.roleSummaries(bank.roles);
     let target: ImportTarget = { kind: 'bank' };
     if (request.roleId !== undefined) {
       const role = bank.roles.find((candidate) => candidate.id === request.roleId);
@@ -83,7 +69,7 @@ function planImport(
       }
       target = { kind: 'role', role };
     }
-    const read = readImport(request.text);
+    const read = BankImport.readImport(request.text);
     if (!read.ok) {
       const unread: Plan = {
         found: true,
@@ -99,10 +85,10 @@ function planImport(
       };
       return unread;
     }
-    const tree = bankTree(bank.roles, bank.projects, bank.facts);
-    const preview = previewImport(read.block, tree, target, bank);
-    const ticks = defaultTicks(preview);
-    const steps = importSteps(preview, ticks, base);
+    const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
+    const preview = ImportPlan.previewImport(read.block, tree, target, bank);
+    const ticks = ImportPlan.defaultTicks(preview);
+    const steps = ImportSteps.importSteps(preview, ticks, base);
     const planned: Plan = {
       found: true,
       body: {
@@ -110,7 +96,7 @@ function planImport(
         roles,
         home: preview.home ? { id: preview.home.id, employer: preview.home.employer } : null,
         ignored: preview.ignored,
-        items: reportOf(preview, ticks, steps, request.dryRun),
+        items: ImportReport.reportOf(preview, ticks, steps, request.dryRun),
       },
       steps,
     };
@@ -120,41 +106,27 @@ function planImport(
 
 /** Runs each step through the server half of its add command, as the actor, in `db`. */
 function writeSteps(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   actor: Actor,
   steps: ReadonlyArray<ImportStep>,
   at: string,
 ) {
   return Effect.gen(function* () {
     const context = { db, actor };
-    const changes: Array<Change> = [];
+    const changes: Change[] = [];
+    const write = Match.type<ImportStep>().pipe(
+      Match.discriminatorsExhaustive('kind')({
+        role: ({ input }) => addRoleServer.run({ ...input, at }, context),
+        project: ({ input }) => addProjectServer.run({ ...input, at }, context),
+        fact: ({ input }) => addFactServer.run({ ...input, at }, context),
+        technology: ({ input }) => addTechnologyServer.run({ ...input, at }, context),
+        education: ({ input }) => addEducationServer.run({ ...input, at }, context),
+        certification: ({ input }) => addCertificationServer.run({ ...input, at }, context),
+      }),
+    );
     for (const step of steps) {
-      switch (step.kind) {
-        case 'role': {
-          changes.push(...(yield* addRoleServer.run({ ...step.input, at }, context)));
-          break;
-        }
-        case 'project': {
-          changes.push(...(yield* addProjectServer.run({ ...step.input, at }, context)));
-          break;
-        }
-        case 'fact': {
-          changes.push(...(yield* addFactServer.run({ ...step.input, at }, context)));
-          break;
-        }
-        case 'technology': {
-          changes.push(...(yield* addTechnologyServer.run({ ...step.input, at }, context)));
-          break;
-        }
-        case 'education': {
-          changes.push(...(yield* addEducationServer.run({ ...step.input, at }, context)));
-          break;
-        }
-        case 'certification': {
-          changes.push(...(yield* addCertificationServer.run({ ...step.input, at }, context)));
-          break;
-        }
-      }
+      const written = yield* write(step);
+      changes.push(...written);
     }
     return changes;
   });
@@ -174,7 +146,7 @@ export function importBankBlock(
 ) {
   return Effect.gen(function* () {
     const { organizationId } = actor;
-    const read = yield* planImport(yield* Database, organizationId, request, ids.base);
+    const read = yield* planImport(yield* SyncDb.Database, organizationId, request, ids.base);
     if (!read.found) {
       return { found: false, roles: read.roles } satisfies BankImportResult;
     }
@@ -183,7 +155,7 @@ export function importBankBlock(
     }
     // The plan that the transaction wrote, on the bank as it was then.
     const outcome: { plan: Plan } = { plan: read };
-    yield* commitAsSystem(organizationId, `bank/import:${ids.base}`, (tx) =>
+    yield* SystemWrite.commitAsSystem(organizationId, `bank/import:${ids.base}`, (tx) =>
       Effect.gen(function* () {
         const plan = yield* planImport(tx, organizationId, request, ids.base);
         outcome.plan = plan;

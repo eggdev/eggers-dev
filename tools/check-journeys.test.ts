@@ -2,193 +2,302 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { checkJourneys } from '@tools/check-journeys';
-import { coreJourneys, verificationFile } from '@tools/journeys/journeys';
+import * as Catalog from '@repo/journeys/types/catalog';
+import * as CheckJourneys from '@tools/check-journeys';
+import * as Journeys from '@tools/journeys/journeys';
 import { inRepo } from '@tools/testing/in-repo';
 
-/** An app that depends on React, with the features it ships, and the extra dependencies and scripts it names. */
-const app = (
-  features: Array<string>,
-  options: { dependencies?: Record<string, string>; scripts?: Record<string, string> } = {},
-) =>
-  JSON.stringify({
-    dependencies: {
-      react: '19.2.3',
-      ...Object.fromEntries(features.map((name) => [`@features/${name}`, 'workspace:*'])),
-      ...options.dependencies,
-    },
-    scripts: options.scripts ?? {},
+const header = (contract: string, core = '') => `/**
+ * pay: A member pays.
+ * Contract: ${contract}
+ * Entry: home
+ * Isolation and cleanup: disposable account
+${core} */
+`;
+const body = `import { journey } from '@repo/journeys/testing/journey';
+import { open, tap, button, outcome } from '@repo/journeys/testing/steps';
+export const pay = journey('pays', [open('/'),
+${['signed-up', 'signed-out', 'signed-in', 'session-kept', 'wrong-password-refused']
+  .map((name) => `tap(button('Next')), outcome('${name}', { text: 'Done' }),`)
+  .join('\n')}]);`;
+const file = 'features/billing/journeys/pay.journey.ts';
+const contract = JSON.stringify({
+  records: [{ name: 'Invoice' }],
+  commands: [{ name: 'billing/pay' }],
+  loads: [{ name: 'billing/invoices' }],
+  jobs: [{ name: 'billing/job' }],
+});
+
+for (const name of ['Invoice', 'billing/pay', 'billing/invoices', 'Invoice, billing/pay']) {
+  test(`Contract resolves ${name} without duplicate flow registration`, async () => {
+    expect(
+      await inRepo(
+        { [file]: header(name) + body, 'contract.json': contract },
+        CheckJourneys.checkJourneys,
+      ),
+    ).toEqual([]);
   });
-
-/** A native app that ships billing: it depends on React Native, and it has no web build. */
-const nativeApp = JSON.stringify({
-  dependencies: { 'react-native': '0.86.3', '@features/billing': 'workspace:*' },
+}
+for (const name of ['docs/a.md', 'Unknown', 'billing/job', 'Invoice, Unknown']) {
+  test(`Contract rejects ${name}`, async () => {
+    const problems = await inRepo(
+      { [file]: header(name) + body, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('names no record, command or load');
+  });
+}
+test('a missing registry cannot validate a contract reference', async () => {
+  expect(
+    await inRepo({ [file]: header('Invoice') + body }, CheckJourneys.checkJourneys),
+  ).toHaveLength(1);
 });
 
-const header = (id: string) =>
-  `/**\n * ${id}: A member pays an invoice.\n * Contract: docs/a.md\n * Entry: the home page\n * Isolation and cleanup: a unique invoice\n */\n`;
-
-/** The import that every web journey has: `test` from the journey kit. */
-const kit = "import { test } from '@repo/journeys/testing/test';\n";
-
-const flow = (id: string, platform = 'web') => ({
-  platform,
-  commands: [['mise', 'exec', '--', 'bun', 'run', 'journey', id]],
+test('missing required header fields fail', async () => {
+  const problems = await inRepo({ [file]: body }, CheckJourneys.checkJourneys);
+  expect(problems).toHaveLength(4);
 });
 
-test('a shipped feature with a registered journey for each platform passes', async () => {
+test('legacy maestro files are not discovered while .pw.ts web journeys are', async () => {
   expect(
     await inRepo(
       {
-        'apps/app/package.json': app(['billing']),
-        'apps/mobile/package.json': nativeApp,
-        'features/billing/screens/billing-screen.tsx': '',
-        'features/billing/journeys/pay-invoice.pw.ts': `${header('pay-invoice')}${kit}`,
-        'features/billing/journeys/pay-on-phone.maestro.yaml':
-          '# pay-on-phone: A member pays an invoice.\n# Contract: docs/a.md\n# Entry: the app icon\n# Isolation and cleanup: a unique invoice\nappId: com.example\n',
-        // A feature with no screen has nothing to drive yet.
-        'features/reports/gate.ts': '',
-        [verificationFile]: JSON.stringify({
-          flows: {
-            'pay-invoice': flow('pay-invoice'),
-            'pay-on-phone': flow('pay-on-phone', 'native'),
-          },
-        }),
+        'features/billing/journeys/old.pw.ts': '',
+        'features/billing/journeys/old.maestro.yaml': '',
+        [file]: header('Invoice') + body,
       },
-      checkJourneys,
+      Journeys.journeys,
+    ),
+  ).toEqual([
+    {
+      id: 'old',
+      feature: 'billing',
+      file: 'features/billing/journeys/old.pw.ts',
+      platform: 'web',
+    },
+    { id: 'pay', feature: 'billing', file, platform: 'web' },
+    { id: 'pay', feature: 'billing', file, platform: 'native' },
+  ]);
+});
+
+test('a dangling verification flow fails', async () => {
+  const problems = await inRepo(
+    {
+      [Journeys.verificationFile]: JSON.stringify({
+        flows: {
+          old: { commands: [['bun', 'run', 'journey', 'old']] },
+        },
+      }),
+    },
+    CheckJourneys.checkJourneys,
+  );
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain('does not exist');
+});
+
+test('each shipped platform needs a journey only when it has screens', async () => {
+  const files = {
+    'apps/web/package.json': JSON.stringify({
+      dependencies: { react: '19.2.3', '@features/billing': '*' },
+    }),
+    'apps/native/package.json': JSON.stringify({
+      dependencies: { 'react-native': '*', '@features/billing': '*' },
+    }),
+    'features/billing/web/pay.tsx': '',
+    'features/billing/native/.gitkeep': '',
+  };
+  const problems = await inRepo(files, CheckJourneys.checkJourneys);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain('no web journey');
+  expect(
+    await inRepo(
+      { ...files, [file]: header('Invoice') + body, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
     ),
   ).toEqual([]);
 });
 
-test('a shipped feature with no journey, a bare journey, and an unregistered or dangling flow fail', async () => {
+test('a shared core journey passes the source rules', async () => {
   expect(
     await inRepo(
-      {
-        'apps/app/package.json': app(['billing', 'polls']),
-        'features/billing/screens/billing-screen.tsx': '',
-        'features/polls/screens/polls-screen.tsx': '',
-        'features/polls/journeys/polls-sync.pw.ts': "import { test } from '@playwright/test';\n",
-        [verificationFile]: JSON.stringify({ flows: { 'old-journey': flow('old-journey') } }),
-      },
-      checkJourneys,
+      { [file]: header('Invoice', ' * Core: sign-in\n') + body, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
     ),
-  ).toEqual([
-    `${verificationFile}: the flow \`old-journey\` runs the journey \`old-journey\`, which does not exist. Remove the flow, or restore the journey file.`,
-    'features/billing: the web app ships it, but it has no web journey. Add features/billing/journeys/<id>.pw.ts with the spec header from .agents/skills/setup-verification/references/journey-specification.md.',
-    `features/polls/journeys/polls-sync.pw.ts: ${verificationFile} does not register it. Add the flow \`polls-sync\` with \`"platform": "web"\` and \`"commands": [["mise","exec","--","bun","run","journey","polls-sync"]]\`.`,
-    'features/polls/journeys/polls-sync.pw.ts: it takes `test` from @playwright/test. Take `test` from @repo/journeys/testing/test, so the run is measured against its budgets. See docs/contributing/end-to-end-testing.md#measures.',
-    'features/polls/journeys/polls-sync.pw.ts: the header has no `Contract:` line. Add it.',
-    'features/polls/journeys/polls-sync.pw.ts: the header has no `Entry:` line. Add it.',
-    'features/polls/journeys/polls-sync.pw.ts: the header has no `Isolation and cleanup:` line. Add it.',
-    'features/polls/journeys/polls-sync.pw.ts: the header starts with `polls-sync: <user goal>`. Write the goal on the first header line.',
-  ]);
+  ).toEqual([]);
 });
-
-test('a universal app ships its features on native and on web, so each needs both journeys', async () => {
-  expect(
-    await inRepo(
-      {
-        'apps/app/package.json': app(['billing'], {
-          dependencies: { expo: '~57.0.30' },
-          scripts: { 'build:web': 'one build' },
-        }),
-        'features/billing/screens/billing-screen.tsx': '',
-        'features/billing/journeys/pay-invoice.pw.ts': `${header('pay-invoice')}${kit}`,
-        [verificationFile]: JSON.stringify({
-          flows: { 'pay-invoice': flow('pay-invoice') },
-        }),
-      },
-      checkJourneys,
+for (const [label, changed] of [
+  [
+    'missing outcomes',
+    body.replace("outcome('signed-in', { text: 'Done' })", "outcome('unused', { text: 'Done' })"),
+  ],
+  ['deep link', body.replace("open('/')", "open('/billing')")],
+  ['seed fixture', body.replace("tap(button('Next'))", "tool('seed', {})")],
+  [
+    'conditional outcome',
+    body.replace(
+      "outcome('signed-up', { text: 'Done' })",
+      "false && outcome('signed-up', { text: 'Done' })",
     ),
-  ).toEqual([
-    'features/billing: the native app ships it, but it has no native journey. Add features/billing/journeys/<id>.maestro.yaml with the spec header from .agents/skills/setup-verification/references/journey-specification.md.',
-  ]);
-});
-
-test('a web journey that takes test from @playwright/test in any form, or not from the kit, fails', async () => {
-  const measured = [
-    "import { expect } from '@playwright/test';",
-    "import type { Page } from '@playwright/test';",
-    "import type * as types from '@playwright/test';",
-    "import { test } from '@repo/journeys/testing/test';",
-  ].join('\n');
-  const journeys = {
-    'pay-invoice': measured,
-    renamed: "import { test as journey } from '@repo/journeys/testing/test';",
-    named: "import { expect, test as base } from '@playwright/test';",
-    'default-import': "import test from '@playwright/test';",
-    'default-and-kit': `import pw from '@playwright/test';\n${kit}`,
-    namespace: "import * as pw from '@playwright/test';",
-    'no-kit': "import { expect } from '@playwright/test';",
-    'type-only-kit': "import type { test } from '@repo/journeys/testing/test';",
-  };
-  const files = {
-    ...Object.fromEntries(
-      Object.entries(journeys).map(([id, body]) => [
-        `features/billing/journeys/${id}.pw.ts`,
-        `${header(id)}${body}\n`,
-      ]),
-    ),
-    [verificationFile]: JSON.stringify({
-      flows: Object.fromEntries(Object.keys(journeys).map((id) => [id, flow(id)])),
-    }),
-  };
-  const fix =
-    'Take `test` from @repo/journeys/testing/test, so the run is measured against its budgets. See docs/contributing/end-to-end-testing.md#measures.';
-  const at = (id: string, why: string) => `features/billing/journeys/${id}.pw.ts: ${why} ${fix}`;
-  const problems = await inRepo(files, checkJourneys);
-  expect(problems.toSorted()).toEqual(
-    [
-      at('named', 'it takes `test` from @playwright/test.'),
-      at('default-import', 'it takes the default export of @playwright/test, which is its `test`.'),
-      at(
-        'default-and-kit',
-        'it takes the default export of @playwright/test, which is its `test`.',
+  ],
+  ['hidden script', `${body}\nfetch("/seed");`],
+  ['external helper', body.replace('@repo/journeys/testing/steps', '@features/billing/helper')],
+  ['idle outcome', body.replace("tap(button('Next')),", '')],
+]) {
+  test(`shared core rejects ${label}`, async () => {
+    expect(
+      await inRepo(
+        { [file]: header('Invoice', ' * Core: sign-in\n') + changed, 'contract.json': contract },
+        CheckJourneys.checkJourneys,
       ),
-      at('namespace', 'it takes all of @playwright/test as a namespace, which holds its `test`.'),
-      at('no-kit', 'it does not take `test` from @repo/journeys/testing/test.'),
-      at('type-only-kit', 'it does not take `test` from @repo/journeys/testing/test.'),
-    ].toSorted(),
-  );
-});
+    ).not.toEqual([]);
+  });
+}
 
 test('the core journey list matches the headings of the catalog', () => {
   const catalog = readFileSync(
     path.join(import.meta.dir, '../docs/contributing/journeys/core.md'),
     'utf-8',
   );
-  const names = [...catalog.matchAll(/^## .+ \(`([a-z-]+)`\)$/gmu)].map((match) => match[1]);
-  expect(names).toEqual([...coreJourneys]);
+  expect([...catalog.matchAll(/^## .+ \(`([a-z-]+)`\)$/gmu)].map((match) => match[1])).toEqual([
+    ...Catalog.coreJourneys,
+  ]);
 });
 
-/** A data journey: one file that imports `journey`, with its header and an optional extra header line. */
-const dataJourney = (id: string, extra = '') =>
-  `/**\n * ${id}: A member pays an invoice.\n * Contract: docs/a.md\n * Entry: the home page\n * Isolation and cleanup: a unique invoice\n${extra} */\nimport { journey } from '@repo/journeys/testing/journey';\nexport const pay = journey('pays', []);\n`;
+test('a script renamed to the shared suffix must use the shared runner', async () => {
+  const problems = await inRepo(
+    {
+      [file]: `${header('Invoice')}import { test } from '@playwright/test';`,
+      'contract.json': contract,
+    },
+    CheckJourneys.checkJourneys,
+  );
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain('import journey');
+});
 
-test('a data journey is one file with a web flow, and a Core journey in data form fails', async () => {
+test('a core journey may reopen the entry to prove its session survives', async () => {
+  const reload = body.replace(
+    "tap(button('Next')), outcome('session-kept'",
+    "open('/'), outcome('session-kept'",
+  );
   expect(
     await inRepo(
-      {
-        'apps/app/package.json': app(['billing'], {
-          dependencies: { expo: '~57.0.30' },
-          scripts: { 'build:web': 'one build' },
-        }),
-        'features/billing/screens/billing-screen.tsx': '',
-        'features/billing/journeys/pay-invoice.journey.ts': dataJourney('pay-invoice'),
-        'features/billing/journeys/pay-core.journey.ts': dataJourney(
-          'pay-core',
-          ' * Core: sign-in\n',
-        ),
-        [verificationFile]: JSON.stringify({
-          flows: {
-            'pay-invoice': flow('pay-invoice'),
-            'pay-core': flow('pay-core'),
-          },
-        }),
-      },
-      checkJourneys,
+      { [file]: `${header('Invoice', ' * Core: sign-in\n')}${reload}`, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
     ),
-  ).toEqual([
-    'features/billing/journeys/pay-core.journey.ts: a `Core:` journey stays in the script form, since the core journey rules read the Playwright source. Write it as features/<feature>/journeys/<id>.pw.ts.',
-  ]);
+  ).toEqual([]);
+});
+
+test('a core title cannot run code before the first step', async () => {
+  const script = body.replace("journey('pays'", "journey(fetch('/seed')");
+  expect(
+    await inRepo(
+      { [file]: `${header('Invoice', ' * Core: sign-in\n')}${script}`, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
+    ),
+  ).not.toEqual([]);
+});
+
+test('an import without an exported journey call proves no feature coverage', async () => {
+  const imported = "import { journey } from '@repo/journeys/testing/journey';";
+  expect(
+    await inRepo(
+      { [file]: `${header('Invoice')}${imported}`, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
+    ),
+  ).toHaveLength(1);
+  const alias = body
+    .replaceAll('journey(', 'declareJourney(')
+    .replace('{ journey }', '{ journey as declareJourney }');
+  expect(
+    await inRepo(
+      { [file]: `${header('Invoice')}${alias}`, 'contract.json': contract },
+      CheckJourneys.checkJourneys,
+    ),
+  ).toEqual([]);
+});
+
+for (const name of Catalog.coreJourneys) {
+  test(`${name} template declares shared steps with valid contract references`, async () => {
+    const template = readFileSync(
+      path.join(
+        import.meta.dir,
+        `../.agents/skills/setup-verification/references/core-journeys/${name}.md`,
+      ),
+      'utf-8',
+    );
+    const source = (template.split('```ts\n')[1]?.split('```')[0] ?? '').replace(
+      '<name from contract.json>',
+      'Invoice',
+    );
+    expect(template).not.toMatch(/\.pw\.ts|\.maestro\.yaml/u);
+    expect(
+      await inRepo(
+        { [`features/account/journeys/${name}.journey.ts`]: source, 'contract.json': contract },
+        CheckJourneys.checkJourneys,
+      ),
+    ).toEqual([]);
+  });
+}
+
+test('UI-only journeys explicitly opt out of registry references', async () => {
+  expect(
+    await inRepo({ [file]: header('none (UI only)') + body }, CheckJourneys.checkJourneys),
+  ).toEqual([]);
+  expect(
+    await inRepo({ [file]: header('none (UI only), Unknown') + body }, CheckJourneys.checkJourneys),
+  ).not.toEqual([]);
+});
+
+test('core passwordless sign-in accepts runtime email and inbox actions', async () => {
+  const passwordless = body
+    .replace('open, tap, button, outcome', 'open, tap, button, outcome, email, inboxCode, field')
+    .replace(
+      "tap(button('Next')), outcome('signed-up'",
+      "email(field('Email')), tap(button('Next')), inboxCode(field('Code')), outcome('signed-up'",
+    );
+  expect(
+    await inRepo(
+      { [file]: header('none (UI only)', ' * Core: sign-in\n') + passwordless },
+      CheckJourneys.checkJourneys,
+    ),
+  ).toEqual([]);
+});
+
+for (const [imports, aliases, action] of [
+  ['tool', '', 'tool(command, {})'],
+  ['tool as invoke', '', 'invoke(command, {})'],
+  ['tool as invoke, webOnly, onSecond', '', "webOnly(onSecond(invoke(command, {})), 'web only')"],
+  ['holds as poolHolds, webOnly', '', "webOnly(poolHolds(record, 'title', []), 'pool')"],
+  ['serverHolds as server', '', "server(load, 'id', 'title', [])"],
+  ['tool as invoke', 'const alias = invoke; const another = alias;', 'another(command, {})'],
+]) {
+  test(`UI-only rejects contract step ${action}`, async () => {
+    const source = `import { journey } from '@repo/journeys/testing/journey';
+import { open, ${imports} } from '@repo/journeys/testing/steps';
+${aliases}
+export const pay = journey('pays', [open('/'), ${action}]);`;
+    const problems = await inRepo(
+      { [file]: header('none (UI only)') + source },
+      CheckJourneys.checkJourneys,
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('cannot use tool, holds or serverHolds');
+    expect(
+      await inRepo(
+        { [file]: header('Invoice') + source, 'contract.json': contract },
+        CheckJourneys.checkJourneys,
+      ),
+    ).toEqual([]);
+  });
+}
+
+test('UI-only rejects a namespaced contract step inside a wrapper', async () => {
+  const source = `import { journey } from '@repo/journeys/testing/journey';
+import * as steps from '@repo/journeys/testing/steps';
+export const pay = journey('pays', [steps.open('/'), steps.webOnly(steps.tool(command, {}), 'web')]);`;
+  expect(
+    await inRepo({ [file]: header('none (UI only)') + source }, CheckJourneys.checkJourneys),
+  ).toHaveLength(1);
 });

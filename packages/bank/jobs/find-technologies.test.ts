@@ -8,56 +8,56 @@ import { deleteFactServer } from '@repo/bank/commands/delete-fact.server';
 import { deleteProjectServer } from '@repo/bank/commands/delete-project.server';
 import { dismissTechnologyServer } from '@repo/bank/commands/dismiss-technology.server';
 import { editProjectServer } from '@repo/bank/commands/edit-project.server';
-import { technologyIdOf } from '@repo/bank/contract/bank';
-import { findTechnologiesOf, technologyPause } from '@repo/bank/jobs/find-technologies';
-import { readBank } from '@repo/bank/repo/bank';
-import { BankJobsTest } from '@repo/bank/testing/bank';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Bank from '@repo/bank/contract/bank';
+import * as FindTechnologies from '@repo/bank/jobs/find-technologies';
+import * as BankRepo from '@repo/bank/repo/bank';
+import * as BankTesting from '@repo/bank/testing/bank';
+import * as ActorTesting from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
+import * as ModelTesting from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import { Duration, Effect } from 'effect';
 import type { Layer } from 'effect';
 import { TestClock } from 'effect/testing';
 
-const org = testActor.organizationId;
+const org = ActorTesting.testActor.organizationId;
 const at = '2026-11-21T12:00:00.000Z';
 let stamp = 0;
 
 /** Runs a command the way the sync server does: its server change inside a commit. */
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at, ...input }, { db: tx, actor: testActor }),
+      change.run({ at, ...input }, { db: tx, actor: ActorTesting.testActor }),
     );
   });
 }
 
 /** Waits out the pause, then runs each job that is due, and says how many ran. */
 const afterThePause = Effect.gen(function* () {
-  yield* TestClock.adjust(Duration.millis(technologyPause + 1000));
-  return yield* runDueJobs([findTechnologiesOf]);
+  yield* TestClock.adjust(Duration.millis(FindTechnologies.technologyPause + 1000));
+  return yield* JobRunner.runDueJobs([FindTechnologies.findTechnologiesOf]);
 });
 
 /** The technologies of the bank as `<key> <status> <source>`, by key. */
 const technologies = Effect.gen(function* () {
-  const bank = yield* readBank(yield* Database, org);
+  const bank = yield* BankRepo.readBank(yield* SyncDb.Database, org);
   return bank.technologies.map((item) => `${item.key} ${item.status} ${item.source}`).toSorted();
 });
 
 function run<A, E>(
-  program: Effect.Effect<A, E, Layer.Success<ReturnType<typeof BankJobsTest>>>,
+  program: Effect.Effect<A, E, Layer.Success<ReturnType<typeof BankTesting.BankJobsTest>>>,
   model?: Layer.Layer<Model>,
 ) {
   return Effect.runPromise(
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(at));
       return yield* program;
-    }).pipe(Effect.provide(BankJobsTest(model)), Effect.provide(TestClock.layer())),
+    }).pipe(Effect.provide(BankTesting.BankJobsTest(model)), Effect.provide(TestClock.layer())),
   );
 }
 
@@ -72,9 +72,9 @@ test('after the pause, the search writes the catalog technologies of a project a
         name: 'Storefront',
         context: storefront,
       });
-      const before = yield* runDueJobs([findTechnologiesOf]);
+      const before = yield* JobRunner.runDueJobs([FindTechnologies.findTechnologiesOf]);
       const count = yield* afterThePause;
-      return [before, count, yield* readBank(yield* Database, org)];
+      return [before, count, yield* BankRepo.readBank(yield* SyncDb.Database, org)];
     }),
   );
   expect(early).toBe(0);
@@ -117,14 +117,14 @@ test('a dismissed technology is never suggested again, and a confirmed one is ne
     Effect.gen(function* () {
       yield* act(addProjectServer, { id: 'p1', roleId: '', context: storefront });
       yield* afterThePause;
-      yield* act(dismissTechnologyServer, { id: technologyIdOf('p1', 'nextjs') });
-      yield* act(confirmTechnologyServer, { id: technologyIdOf('p1', 'postgresql') });
+      yield* act(dismissTechnologyServer, { id: Bank.technologyIdOf('p1', 'nextjs') });
+      yield* act(confirmTechnologyServer, { id: Bank.technologyIdOf('p1', 'postgresql') });
       yield* act(editProjectServer, {
         id: 'p1',
         result: 'Next.js pages and Postgres reports stayed fast.',
       });
       yield* afterThePause;
-      return [yield* technologies, yield* readBank(yield* Database, org)];
+      return [yield* technologies, yield* BankRepo.readBank(yield* SyncDb.Database, org)];
     }),
   );
   expect(found).toEqual(['nextjs dismissed found', 'postgresql confirmed found']);
@@ -137,7 +137,7 @@ test('a suggestion whose words left the text goes, and a confirmed one stays', a
       yield* act(addProjectServer, { id: 'p1', roleId: '', context: storefront });
       yield* act(addTechnologyServer, { projectId: 'p1', key: 'redis', name: 'Redis' });
       yield* afterThePause;
-      yield* act(confirmTechnologyServer, { id: technologyIdOf('p1', 'nextjs') });
+      yield* act(confirmTechnologyServer, { id: Bank.technologyIdOf('p1', 'nextjs') });
       yield* act(editProjectServer, { id: 'p1', context: 'Rebuilt the storefront.' });
       yield* afterThePause;
       return yield* technologies;
@@ -167,14 +167,14 @@ test('the facts count too, and a deleted fact takes its suggestion with it', asy
 });
 
 test('the model adds the names that the text holds, and nothing it invents', async () => {
-  const model = fakeModel();
+  const model = ModelTesting.fakeModel();
   model.answer({ json: { technologies: ['Temporal', 'Kafka', 'Next.js', 'Kubernetes'] } });
   const bank = await run(
     Effect.gen(function* () {
       const context = 'Order workflows run on Temporal, and the pages on Next.js.';
       yield* act(addProjectServer, { id: 'p1', roleId: '', name: 'Orders', context });
       yield* afterThePause;
-      return yield* readBank(yield* Database, org);
+      return yield* BankRepo.readBank(yield* SyncDb.Database, org);
     }),
     model.layer,
   );
@@ -189,7 +189,7 @@ test('the model adds the names that the text holds, and nothing it invents', asy
 });
 
 test('a failed model call leaves the catalog suggestions, and the search does not run again', async () => {
-  const model = fakeModel();
+  const model = ModelTesting.fakeModel();
   model.answer({ problem: 'busy' });
   const [found, again] = await run(
     Effect.gen(function* () {

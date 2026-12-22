@@ -1,8 +1,8 @@
-import { resumeLimits } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumeSnapshot, ResumeSnapshotReason } from '@repo/jobs/contract/resume';
-import { resumeDocumentOf, resumeSections } from '@repo/jobs/contract/resume-document';
+import * as ResumeDocument2 from '@repo/jobs/contract/resume-document';
 import type { ResumeDocument, ResumeSources } from '@repo/jobs/contract/resume-document';
-import { skillsOf } from '@repo/jobs/contract/resume-skills';
+import * as ResumeSkills from '@repo/jobs/contract/resume-skills';
 
 /**
  * Immutable resume version helpers: append snapshots cleanly without duplicating
@@ -69,14 +69,14 @@ const sameDocument = (
   return JSON.stringify(normalizeStoredDocument(a)) === JSON.stringify(b);
 };
 
-function trimSnapshots(list: ReadonlyArray<ResumeSnapshot>): Array<ResumeSnapshot> {
-  if (list.length <= resumeLimits.snapshots) {
+function trimSnapshots(list: ReadonlyArray<ResumeSnapshot>): ResumeSnapshot[] {
+  if (list.length <= Resume.resumeLimits.snapshots) {
     return [...list];
   }
   const applied = list.filter((item) => item.reason === 'applied');
   const others = list.filter((item) => item.reason !== 'applied');
-  const keepApplied = applied.slice(-resumeLimits.snapshots);
-  const room = resumeLimits.snapshots - keepApplied.length;
+  const keepApplied = applied.slice(-Resume.resumeLimits.snapshots);
+  const room = Resume.resumeLimits.snapshots - keepApplied.length;
   const keepOthers = room > 0 ? others.slice(-room) : [];
   return [...keepApplied, ...keepOthers].toSorted((a, b) => a.version - b.version);
 }
@@ -96,7 +96,7 @@ export function appendResumeSnapshot(
     readonly savedAt: string;
     readonly document?: ResumeDocument;
   },
-): Array<ResumeSnapshot> {
+): ResumeSnapshot[] {
   const base = [...(existing ?? [])];
   if (candidate.lines.length === 0) {
     return base;
@@ -140,14 +140,14 @@ export function snapshotDocumentOf(
   if (snapshot.document) {
     return normalizeStoredDocument(snapshot.document);
   }
-  const sections = resumeSections(
+  const sections = ResumeDocument2.resumeSections(
     snapshot.lines.filter((line) => !line.refused),
     sources,
   );
-  return resumeDocumentOf(
+  return ResumeDocument2.resumeDocumentOf(
     sources.profile,
     sections,
-    skillsOf(sections, sources, postingSkillKeys),
+    ResumeSkills.skillsOf(sections, sources, postingSkillKeys),
     sources.credentials,
   );
 }

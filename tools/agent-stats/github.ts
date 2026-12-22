@@ -1,4 +1,4 @@
-import { agentKeys } from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type {
   AgentKey,
   GithubAgent,
@@ -110,9 +110,9 @@ function firstDateOf(items: unknown): string {
   if (!isRecord(item)) {
     return '';
   }
-  const commit = isRecord(item.commit) ? item.commit : {};
-  const author = isRecord(commit.author) ? commit.author : {};
-  const date = typeof author.date === 'string' ? author.date : item.created_at;
+  const commit = isRecord(item['commit']) ? item['commit'] : {};
+  const author = isRecord(commit['author']) ? commit['author'] : {};
+  const date = typeof author['date'] === 'string' ? author['date'] : item['created_at'];
   return typeof date === 'string' ? date.slice(0, 10) : '';
 }
 
@@ -143,13 +143,13 @@ export const ghSearch: Search = async (kind, query, oldest) => {
     throw new Error(`gh api search/${kind} failed: ${err.trim()}`);
   }
   const answer: unknown = JSON.parse(out);
-  if (!isRecord(answer) || typeof answer.total_count !== 'number') {
+  if (!isRecord(answer) || typeof answer['total_count'] !== 'number') {
     throw new Error(`gh api search/${kind} gave no total_count.`);
   }
   return {
-    total: answer.total_count,
-    first: firstDateOf(answer.items),
-    incomplete: answer.incomplete_results === true,
+    total: answer['total_count'],
+    first: firstDateOf(answer['items']),
+    incomplete: answer['incomplete_results'] === true,
   };
 };
 
@@ -186,7 +186,7 @@ export function monthComplete(month: string, readAt: string): boolean {
 
 /** Each month from `first` to `last`, as `YYYY-MM`. */
 function monthsBetween(first: string, last: string): ReadonlyArray<string> {
-  const months: Array<string> = [];
+  const months: string[] = [];
   let [year, month] = first.split('-').map(Number);
   for (let guard = 0; guard < 600; guard += 1) {
     const name = `${String(year)}-${String(month).padStart(2, '0')}`;
@@ -269,8 +269,8 @@ export async function readGithub(
   cache: GithubCache = emptyGithubCache,
 ): Promise<{ readonly stats: GithubStats; readonly cache: GithubCache }> {
   const queries: Record<string, QueryCache> = {};
-  const agents: Array<GithubAgent> = [];
-  for (const agent of agentKeys) {
+  const agents: GithubAgent[] = [];
+  for (const agent of AgentStats.agentKeys) {
     const phrases = githubPhrases[agent];
     const none: QueryCache = { first: '', months: {} };
     const counted: Record<'commits' | 'pullRequests', QueryCache> = {
@@ -299,7 +299,7 @@ export async function readGithub(
         ...Object.keys(counted.pullRequests.months),
       ]),
     ].toSorted();
-    const months: Array<GithubMonth> = names
+    const months: GithubMonth[] = names
       .map((month) => ({
         month,
         commits: counted.commits.months[month]?.count ?? 0,

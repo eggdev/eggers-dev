@@ -1,16 +1,10 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
-import { matchKeyOf } from '@repo/bank/contract/technologies';
-import {
-  inflationTerms,
-  namesUnconfirmed,
-  numbersIn,
-  sharedStemStats,
-  topicStemsOf,
-} from '@repo/jobs/contract/prep-grounding-lex';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
-import { claimProblem } from '@repo/jobs/contract/resume-claims';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
 
 /**
  * Shared Hard-Invariant-4 grounding checks for private interview prep and
@@ -20,7 +14,7 @@ import { claimProblem } from '@repo/jobs/contract/resume-claims';
 
 function hasUnbackedInflation(text: string, sources: ReadonlyArray<string>): boolean {
   const joinedSources = sources.join('\n');
-  return inflationTerms.some((re) => re.test(text) && !re.test(joinedSources));
+  return PrepGroundingLex.inflationTerms.some((re) => re.test(text) && !re.test(joinedSources));
 }
 
 function fnv1aBase36(text: string): string {
@@ -47,11 +41,11 @@ export function prepGroundBankOf(bank: {
 }): PrepGroundBank {
   const roleById = new Map(bank.roles.map((role) => [role.id, role]));
   const projectById = new Map(bank.projects.map((project) => [project.id, project]));
-  const techNamesByProject = new Map<string, Array<string>>();
+  const techNamesByProject = new Map<string, string[]>();
   const technologyKeys = new Set<string>();
   for (const chip of bank.technologies) {
     if (chip.status === 'confirmed') {
-      technologyKeys.add(matchKeyOf(chip));
+      technologyKeys.add(Technologies.matchKeyOf(chip));
       techNamesByProject.set(chip.projectId, [
         ...(techNamesByProject.get(chip.projectId) ?? []),
         chip.name,
@@ -129,16 +123,16 @@ export function isGroundedPrepText(params: {
   if (!params.text || params.factIds.length === 0) {
     return false;
   }
-  if (!isCleanFitText(params.text, params.avoidTerms)) {
+  if (!PromptRules.isCleanFitText(params.text, params.avoidTerms)) {
     return false;
   }
   const citedTexts = params.factIds.map((id) => params.bank.factTextOf.get(id) ?? '');
   if (citedTexts.some((item) => item === '')) {
     return false;
   }
-  const factNumbers = new Set(citedTexts.flatMap(numbersIn));
+  const factNumbers = new Set(citedTexts.flatMap(PrepGroundingLex.numbersIn));
   if (
-    !numbersIn(params.text).every((number) => factNumbers.has(number)) ||
+    !PrepGroundingLex.numbersIn(params.text).every((number) => factNumbers.has(number)) ||
     hasNumberUnitMismatch(params.text, citedTexts, true)
   ) {
     return false;
@@ -146,12 +140,16 @@ export function isGroundedPrepText(params: {
   const citedSources = params.factIds.flatMap((id) => params.bank.factSourcesOf.get(id) ?? []);
   if (
     hasUnbackedInflation(params.text, citedSources) ||
-    hasPolarityOrDirectionConflict(params.text, citedTexts, topicStemsOf)
+    PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+      params.text,
+      citedTexts,
+      PrepGroundingLex.topicStemsOf,
+    )
   ) {
     return false;
   }
-  const direct = sharedStemStats(params.text, citedTexts);
-  const full = sharedStemStats(params.text, citedSources);
+  const direct = PrepGroundingLex.sharedStemStats(params.text, citedTexts);
+  const full = PrepGroundingLex.sharedStemStats(params.text, citedSources);
   if (full.total === 0) {
     return false;
   }
@@ -159,10 +157,12 @@ export function isGroundedPrepText(params: {
   if (direct.shared < minDirect || full.shared !== full.total) {
     return false;
   }
-  if (namesUnconfirmed(params.text, params.bank.technologyKeys, params.missingTechs)) {
+  if (
+    PrepGroundingLex.namesUnconfirmed(params.text, params.bank.technologyKeys, params.missingTechs)
+  ) {
     return false;
   }
-  return claimProblem(params.text, citedSources) === null;
+  return ResumeClaims.claimProblem(params.text, citedSources) === null;
 }
 
 /** Checks whether a standalone role-problem sentence is strictly grounded in its posting sources. */
@@ -172,24 +172,30 @@ export function isGroundedProblemStatement(params: {
   readonly avoidTerms?: ReadonlyArray<string>;
 }): boolean {
   const { problem, postingSources, avoidTerms = [] } = params;
-  if (!problem || !isCleanFitText(problem, avoidTerms)) {
+  if (!problem || !PromptRules.isCleanFitText(problem, avoidTerms)) {
     return false;
   }
-  const postingNumbers = new Set(postingSources.flatMap(numbersIn));
+  const postingNumbers = new Set(postingSources.flatMap(PrepGroundingLex.numbersIn));
   if (
-    !numbersIn(problem).every((n) => postingNumbers.has(n)) ||
+    !PrepGroundingLex.numbersIn(problem).every((n) => postingNumbers.has(n)) ||
     hasNumberUnitMismatch(problem, postingSources)
   ) {
     return false;
   }
-  if (hasPolarityOrDirectionConflict(problem, postingSources, topicStemsOf)) {
+  if (
+    PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+      problem,
+      postingSources,
+      PrepGroundingLex.topicStemsOf,
+    )
+  ) {
     return false;
   }
-  const pr = sharedStemStats(problem, postingSources);
+  const pr = PrepGroundingLex.sharedStemStats(problem, postingSources);
   if (pr.total === 0 || pr.shared < Math.min(2, pr.total) || pr.shared / pr.total < 0.45) {
     return false;
   }
-  return claimProblem(problem, postingSources) === null;
+  return ResumeClaims.claimProblem(problem, postingSources) === null;
 }
 
 /** Checks whether an extracted role problem and its evidence are strictly grounded in the posting. */
@@ -206,22 +212,26 @@ export function isGroundedRoleProblem(params: {
   if (problem === evidence) {
     return isGroundedProblemStatement({ problem, postingSources, avoidTerms });
   }
-  if (!isCleanFitText(evidence, avoidTerms)) {
+  if (!PromptRules.isCleanFitText(evidence, avoidTerms)) {
     return false;
   }
-  const postingNumbers = new Set(postingSources.flatMap(numbersIn));
+  const postingNumbers = new Set(postingSources.flatMap(PrepGroundingLex.numbersIn));
   if (
-    !numbersIn(evidence).every((n) => postingNumbers.has(n)) ||
+    !PrepGroundingLex.numbersIn(evidence).every((n) => postingNumbers.has(n)) ||
     hasNumberUnitMismatch(evidence, postingSources) ||
-    hasPolarityOrDirectionConflict(evidence, postingSources, topicStemsOf)
+    PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+      evidence,
+      postingSources,
+      PrepGroundingLex.topicStemsOf,
+    )
   ) {
     return false;
   }
-  const ev = sharedStemStats(evidence, postingSources);
+  const ev = PrepGroundingLex.sharedStemStats(evidence, postingSources);
   if (ev.total === 0 || ev.shared < Math.min(2, ev.total) || ev.shared / ev.total < 0.4) {
     return false;
   }
-  if (claimProblem(evidence, postingSources) !== null) {
+  if (ResumeClaims.claimProblem(evidence, postingSources) !== null) {
     return false;
   }
   return isGroundedProblemStatement({ problem, postingSources, avoidTerms });

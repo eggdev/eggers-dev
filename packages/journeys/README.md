@@ -1,55 +1,37 @@
 # Journeys
 
-What web journeys share. A journey in `features/<feature>/journeys/*.pw.ts`
-takes `test` from `@repo/journeys/testing/test`. It runs each journey on each
-device, and measures its layout shifts, clicks, keys, axe results and timings.
-A layout shift at the budget fails the run, and names the element that moved.
-A journey runs once on each device, with no retry, so any failure fails the
-run.
-See [budgets](https://github.com/eggdev/clutch/blob/main/docs/contributing/end-to-end-testing.md#budgets).
+A journey in `features/<feature>/journeys/<id>.journey.ts` calls
+`journey(title, steps)` from `@repo/journeys/testing/journey`. Its builders
+come from `@repo/journeys/testing/steps`. The web runner registers a measured
+Playwright test; the native runner compiles the same declaration to a
+Maestro execution artifact.
 
-A journey imports `accessible` from `@repo/journeys/testing/a11y`. `accessible(page, where)` runs axe and fails on
-any violation. See
-[accessibility checks](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/a11y-checks.md).
+The phone lane uses WebKit with iPhone settings. Tablet and desktop use
+Chromium. Every journey runs once per device with no retry. Layout shifts,
+click budgets and accessibility violations fail the run. Screen findings
+are retained in the measures. See
+[budgets](https://github.com/eggdev/clutch/blob/main/docs/contributing/end-to-end-testing.md#budgets).
 
-It also imports `snap` from `@repo/journeys/testing/visual`. `snap(page, name)`
-captures the page on the device of the run, in light and dark. On GitHub
-Actions it compares each shot with its baseline in `__screenshots__/` next to
-the journey, and fails on a change. A local run only writes the shots to
-`test-results/visual/`. See
+`shot(name)` captures light and dark screenshots. Local runs write to
+`test-results/visual/`; CI compares committed baselines and uploads new or
+changed shots. For the first baseline, push the PR, run
+`mise exec -- bun run visual pull <pr>`, inspect and commit the CI shots,
+then push again. See
 [screenshots](https://github.com/eggdev/clutch/blob/main/docs/contributing/setup/verification.md#screenshots).
 
-A core journey imports `outcomes` from `@repo/journeys/testing/outcome`.
-`const outcome = outcomes(page)` gives `outcome(name, expected)`, which checks
-the page's path, a visible text or both, in a step named for the outcome. It records the time since the test started,
-then runs axe on the page. A
-journey with a `Core:` line asserts only through it. At the outcome where a
-core journey's click budget ends, it fails a run over the budget. See the
-[core journey catalog](https://github.com/eggdev/clutch/blob/main/docs/contributing/journeys/core.md).
+`tool(command, input)`, `holds(record, field, values)` and
+`serverHolds(load, id, field, values)` take contract declarations, so a rename
+or wrong field fails the type check. `Contract:` in the header lists record,
+command or load names from `contract.json`; a doc path does not count.
+Steps with no native form need `webOnly(step, reason)`. See
+[data journeys](https://github.com/eggdev/clutch/blob/main/docs/contributing/end-to-end-testing.md#data-journeys).
 
-A core journey reads email through `@repo/journeys/testing/inbox`:
-`enterEmailCode` and `openEmailLink`. Each runs the command in `journeys.inbox`
-of `clutch.yaml`. See the
-[core journey catalog](https://github.com/eggdev/clutch/blob/main/docs/contributing/journeys/core.md#vendors-in-test-mode).
+A `Core:` journey uses literal user actions and named `outcome` steps. It
+starts at `/`, creates its account through screens, and receives no
+development organization cookie. The runner checks that every required
+outcome held on each web device. See the
+[core catalog](https://github.com/eggdev/clutch/blob/main/docs/contributing/journeys/core.md).
 
-A journey reads what the app stores. `poolState`, `records` and `settled` in
-`@repo/journeys/testing/pool` read the object pool that the page keeps in
-IndexedDB. See
-[agent and pool](https://github.com/eggdev/clutch/blob/main/docs/contributing/end-to-end-testing.md#agent-and-pool).
-
-The journey test also records the layout problems of its last page, as shown and
-at the largest text size. These findings never fail a journey. `bun run verify`
-prints them in one report. See
-[screen findings](https://github.com/eggdev/clutch/blob/main/docs/contributing/end-to-end-testing.md#screen-findings)
-and the [verify report](https://github.com/eggdev/clutch/blob/main/docs/contributing/setup/verification.md#verify-report).
-
-A data journey, in `features/<feature>/journeys/*.journey.ts`, calls `journey(title, steps)`
-from `testing/journey.ts`. Its steps come from the builders in `testing/steps.ts`. The web run
-registers it as a test, and the native run compiles it with `toMaestro` in `tools/journeys/`.
-`holds` takes a record declaration of a contract, such as `roleRecord` in
-`packages/bank/contract/bank.ts`, so a rename fails the type check.
-`types/` holds the step types, and the click budget rule in `types/budget.ts`.
-See [data journeys](https://github.com/eggdev/clutch/blob/main/docs/contributing/end-to-end-testing.md#data-journeys).
-
-The runner and the Playwright config live in `tools/journeys/`. A feature may
-import only packages, so the checks live here.
+`types/` holds the shared step types, catalog and click budget rule.
+`testing/` holds the builders and Playwright helpers. The runner and browser
+configuration live in `tools/journeys/`.

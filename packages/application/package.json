@@ -1,0 +1,22 @@
+{
+  "name": "@repo/application",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@repo/sync": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "nx": {
+    "tags": [
+      "type:package"
+    ],
+    "targets": {
+      "test": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/test-budget.ts 60 -- bun test packages/application"
+        }
+      }
+    }
+  }
+}

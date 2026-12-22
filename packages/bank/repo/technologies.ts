@@ -1,21 +1,56 @@
-import { technologyRecord } from '@repo/bank/contract/bank';
+import * as Bank from '@repo/bank/contract/bank';
 import type { ProjectTechnology } from '@repo/bank/contract/bank';
-import { bankProjectTechnologies } from '@repo/bank/repo/schema';
-import type { TechnologyRow } from '@repo/bank/repo/schema';
-import { deleteChange, upsertChange } from '@repo/sync/contract/change';
-import { inJson } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as Change from '@repo/sync/contract/change';
+import * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
+
+export type TechnologyRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly projectId: string;
+  readonly key: string;
+  readonly name: string;
+  readonly status: ProjectTechnology['status'];
+  readonly source: ProjectTechnology['source'];
+  readonly evidence: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+type SqlTechnologyRow = {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly project_id: string;
+  readonly key: string;
+  readonly name: string;
+  readonly status: ProjectTechnology['status'];
+  readonly source: ProjectTechnology['source'];
+  readonly evidence: string;
+  readonly created_at: number;
+  readonly updated_at: number;
+};
+
+function decodeTechnology(row: SqlTechnologyRow): TechnologyRow {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    projectId: row.project_id,
+    key: row.key,
+    name: row.name,
+    status: row.status,
+    source: row.source,
+    evidence: row.evidence,
+    createdAt: SyncDb.fromMs(row.created_at),
+    updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
 
 /*
  * The rows of the technologies of each project, and the records and changes
  * that leave the server. Each write names one row, so no write binds more
  * than the columns of one row.
  */
-
-const table = bankProjectTechnologies;
 
 export function technologyToRecord(row: TechnologyRow): ProjectTechnology {
   return {
@@ -33,67 +68,100 @@ export function technologyToRecord(row: TechnologyRow): ProjectTechnology {
 
 /** The change that writes a technology to each client of the organization. */
 export const technologyChange = (row: TechnologyRow) =>
-  upsertChange(technologyRecord, technologyToRecord(row), { organizationId: row.organizationId });
+  Change.upsertChange(Bank.technologyRecord, technologyToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
 /** The change that removes a technology from each client of the organization. */
 export const technologyRemoval = (row: TechnologyRow) =>
-  deleteChange(technologyRecord, technologyToRecord(row), { organizationId: row.organizationId });
+  Change.deleteChange(Bank.technologyRecord, technologyToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
-export function findTechnology(db: DrizzleDatabase, organizationId: string, id: string) {
+export function findTechnology(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return db
-    .select()
-    .from(table)
-    .where(and(eq(table.organizationId, organizationId), eq(table.id, id)))
-    .pipe(Effect.map((rows) => rows[0]));
+    .unsafe<SqlTechnologyRow>(
+      `SELECT * FROM bank_project_technologies
+      WHERE organization_id = ? AND id = ? LIMIT 1`,
+      [organizationId, id],
+    )
+    .pipe(Effect.map((rows) => (rows[0] === undefined ? undefined : decodeTechnology(rows[0]))));
 }
 
-/** Each technology of one project, in every state. */
+/** Saves the row and preserves its original creation time on an update. */
+export function saveTechnology(db: SyncDb.SqlDatabase, row: TechnologyRow) {
+  return db
+    .unsafe<SqlTechnologyRow>(
+      `INSERT INTO bank_project_technologies (
+        id, organization_id, project_id, key, name, status, source,
+        evidence, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (organization_id, id) DO UPDATE SET
+        project_id = excluded.project_id, key = excluded.key,
+        name = excluded.name, status = excluded.status,
+        source = excluded.source, evidence = excluded.evidence,
+        updated_at = excluded.updated_at
+      RETURNING *`,
+      [
+        row.id,
+        row.organizationId,
+        row.projectId,
+        row.key,
+        row.name,
+        row.status,
+        row.source,
+        row.evidence,
+        SyncDb.toMs(row.createdAt),
+        SyncDb.toMs(row.updatedAt),
+      ],
+    )
+    .pipe(Effect.flatMap(storedRow('bank_project_technologies')), Effect.map(decodeTechnology));
+}
+
 export function technologiesOfProject(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   projectId: string,
 ) {
   return db
-    .select()
-    .from(table)
-    .where(and(eq(table.organizationId, organizationId), eq(table.projectId, projectId)));
+    .unsafe<SqlTechnologyRow>(
+      `SELECT * FROM bank_project_technologies
+      WHERE organization_id = ? AND project_id = ?`,
+      [organizationId, projectId],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeTechnology)));
 }
 
-/** Each technology of an organization, in every state. */
-export function readTechnologies(db: DrizzleDatabase, organizationId: string) {
-  return db.select().from(table).where(eq(table.organizationId, organizationId));
-}
-
-/** Writes one whole technology: it inserts the row, or replaces each field. */
-export function saveTechnology(db: DrizzleDatabase, row: TechnologyRow) {
-  const { id: _id, organizationId: _organizationId, createdAt: _createdAt, ...fields } = row;
+export function readTechnologies(db: SyncDb.SqlDatabase, organizationId: string) {
   return db
-    .insert(table)
-    .values(row)
-    .onConflictDoUpdate({ target: [table.organizationId, table.id], set: fields })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(table))));
+    .unsafe<SqlTechnologyRow>(
+      `SELECT * FROM bank_project_technologies
+      WHERE organization_id = ?`,
+      [organizationId],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeTechnology)));
 }
 
-/** Deletes one technology, and returns the row it deleted, if there was one. */
-export function deleteTechnologyRow(db: DrizzleDatabase, organizationId: string, id: string) {
+export function deleteTechnologyRow(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return db
-    .delete(table)
-    .where(and(eq(table.organizationId, organizationId), eq(table.id, id)))
-    .returning();
+    .unsafe<SqlTechnologyRow>(
+      `DELETE FROM bank_project_technologies
+      WHERE organization_id = ? AND id = ? RETURNING *`,
+      [organizationId, id],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeTechnology)));
 }
 
-/** Deletes each technology of these projects, and returns the rows it deleted. */
 export function deleteTechnologiesOf(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   projectIds: ReadonlyArray<string>,
 ) {
-  if (projectIds.length === 0) {
-    return Effect.succeed<Array<TechnologyRow>>([]);
-  }
   return db
-    .delete(table)
-    .where(and(eq(table.organizationId, organizationId), inJson(table.projectId, projectIds)))
-    .returning();
+    .unsafe<SqlTechnologyRow>(
+      `DELETE FROM bank_project_technologies
+      WHERE organization_id = ? AND project_id IN (SELECT value FROM json_each(?)) RETURNING *`,
+      [organizationId, SyncDb.jsonListParam(projectIds)],
+    )
+    .pipe(Effect.map((rows) => rows.map(decodeTechnology)));
 }

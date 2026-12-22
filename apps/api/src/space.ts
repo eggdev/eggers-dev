@@ -1,26 +1,26 @@
 import { getContainer } from '@cloudflare/containers';
 import type { Container } from '@cloudflare/containers';
-import { GithubSourceLive } from '@repo/bank/service/github-source';
-import { CareersPagesLive } from '@repo/jobs/service/apply-guide';
-import { HackerNewsLive } from '@repo/jobs/service/hacker-news';
-import { JobBoardsLive } from '@repo/jobs/service/job-boards';
-import { XPostsLive } from '@repo/jobs/service/x-posts';
-import { DecisionModelLive } from '@repo/model/runtime/laya.server';
+import * as GithubSource from '@repo/bank/service/github-source';
+import * as ApplyGuide from '@repo/jobs/service/apply-guide';
+import * as HackerNews from '@repo/jobs/service/hacker-news';
+import * as JobBoards from '@repo/jobs/service/job-boards';
+import * as XPosts from '@repo/jobs/service/x-posts';
+import * as LayaServer from '@repo/model/runtime/laya.server';
 import { ModelLive } from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
 import { LayaBinding } from '@repo/model/service/decision-binding';
 import type { LayaTransport } from '@repo/model/service/decision-binding';
-import { ModelSpend } from '@repo/model/service/spend';
+import * as Spend from '@repo/model/service/spend';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
-import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
-import { JobAlarm } from '@repo/sync/runtime/job-runner.server';
+import * as HibernationServer from '@repo/sync/runtime/hibernation.server';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
-import { ConfigProvider, Context, Effect, Layer } from 'effect';
+import { Clock, ConfigProvider, Context, Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/http';
 
 import { identity } from '@/identity';
-import { spaceApi } from '@/server';
+import * as Server from '@/server';
 import { storageSpend } from '@/spend-ledger';
 import type { Space } from '@/worker';
 
@@ -51,7 +51,7 @@ const alarmHoldKey = 'dev/alarm-not-before';
 let builds = 0;
 
 /** The string bindings of the Worker, as the settings of Effect `Config`. */
-function settingsOf(env: Env): Record<string, string> {
+function settingsOf(env: Env): globalThis.Record<string, string> {
   return Object.fromEntries(
     Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
   );
@@ -85,16 +85,16 @@ function layaTransport(binding: Env['LAYA']): LayaTransport | null {
 export function openSpace(ctx: DurableObjectState, env: Env) {
   builds += 1;
   const build = builds;
-  const development = env.NODE_ENV === 'development';
+  const development = env['NODE_ENV'] === 'development';
   ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(ping, pong));
-  const sockets = hibernationSockets(ctx);
+  const sockets = HibernationServer.hibernationSockets(ctx);
 
   // The job alarm of the API, once the API is built. `committed` runs only
   // after a commit, so after the build.
-  let jobAlarm: JobAlarm['Service'] | undefined;
+  let jobAlarm: JobRunnerServer.JobAlarm['Service'] | undefined;
   const capture = Layer.effectDiscard(
     Effect.gen(function* () {
-      jobAlarm = yield* JobAlarm;
+      jobAlarm = yield* JobRunnerServer.JobAlarm;
     }),
   );
 
@@ -107,7 +107,8 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
     const hold = development
       ? yield* Effect.promise(() => ctx.storage.get<number>(alarmHoldKey))
       : 0;
-    yield* Effect.promise(() => ctx.storage.setAlarm(Math.max(next, hold ?? 0, Date.now())));
+    const now = yield* Clock.currentTimeMillis;
+    yield* Effect.promise(() => ctx.storage.setAlarm(Math.max(next, hold ?? 0, now)));
   }).pipe(Effect.catchCause((cause) => Effect.logError('The alarm could not be set', cause)));
 
   const committed = Effect.andThen(sockets.closeAsleep, arm);
@@ -115,7 +116,7 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
   const { handler } = HttpRouter.toWebHandler(
     Layer.provideMerge(
       capture,
-      spaceApi(DatabaseDurableObject(ctx.storage), {
+      Server.spaceApi(DatabaseDurableObject(ctx.storage), {
         sessions: sockets.SessionsLive,
         committed,
       }),
@@ -123,18 +124,18 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       Layer.provide(identity),
       Layer.provide(
         Layer.mergeAll(
-          GithubSourceLive,
-          JobBoardsLive,
-          CareersPagesLive,
-          HackerNewsLive,
-          XPostsLive,
+          GithubSource.GithubSourceLive,
+          JobBoards.JobBoardsLive,
+          ApplyGuide.CareersPagesLive,
+          HackerNews.HackerNewsLive,
+          XPosts.XPostsLive,
         ),
       ),
       Layer.provide(
-        Layer.provideMerge(ModelLive, Layer.succeed(ModelSpend)(storageSpend(ctx.storage))),
+        Layer.provideMerge(ModelLive, Layer.succeed(Spend.ModelSpend)(storageSpend(ctx.storage))),
       ),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
-      Layer.provide(DecisionModelLive),
+      Layer.provide(LayaServer.DecisionModelLive),
       Layer.provide(Layer.succeed(LayaBinding)(layaTransport(env.LAYA))),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: settingsOf(env) }))),
     ),
@@ -171,7 +172,9 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       });
     }
     if (url.pathname === '/dev/alarm' && request.method === 'POST') {
-      const at = Date.now() + Number(url.searchParams.get('in') ?? '0');
+      const at =
+        (await Effect.runPromise(Clock.currentTimeMillis)) +
+        Number(url.searchParams.get('in') ?? '0');
       await ctx.storage.put(alarmHoldKey, at);
       await ctx.storage.setAlarm(at);
       return Response.json({ alarm: at });

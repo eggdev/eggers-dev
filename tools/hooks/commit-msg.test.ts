@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { conventionalProblem } from '@tools/hooks/commit-msg';
+import * as CommitMsg from '@tools/hooks/commit-msg';
 
 test('a conventional header passes, with or without a scope or a breaking mark', () => {
   for (const message of [
@@ -10,7 +10,7 @@ test('a conventional header passes, with or without a scope or a breaking mark',
     'docs: explain the minimum release age\n\nThe units differ by package manager.',
     '# a comment line\nchore: update the tracker',
   ]) {
-    expect(conventionalProblem(message)).toBeUndefined();
+    expect(CommitMsg.conventionalProblem(message)).toBeUndefined();
   }
 });
 
@@ -21,15 +21,19 @@ test("git's own merge, revert, fixup and squash messages pass", () => {
     'fixup! fix: keep the value',
     'squash! docs: explain it',
   ]) {
-    expect(conventionalProblem(message)).toBeUndefined();
+    expect(CommitMsg.conventionalProblem(message)).toBeUndefined();
   }
 });
 
 test('a plain sentence, an unknown type and a long header are refused with the fix', () => {
-  expect(conventionalProblem('Add the issues command')).toContain('is not a conventional commit');
-  expect(conventionalProblem('feature: add it')).toContain('is not a conventional commit');
-  expect(conventionalProblem('fix:no space')).toContain('is not a conventional commit');
-  expect(conventionalProblem(`feat: ${'x'.repeat(80)}`)).toBe(
+  expect(CommitMsg.conventionalProblem('Add the issues command')).toContain(
+    'is not a conventional commit',
+  );
+  expect(CommitMsg.conventionalProblem('feature: add it')).toContain(
+    'is not a conventional commit',
+  );
+  expect(CommitMsg.conventionalProblem('fix:no space')).toContain('is not a conventional commit');
+  expect(CommitMsg.conventionalProblem(`feat: ${'x'.repeat(80)}`)).toBe(
     'The first line has 86 characters. Keep it to 72.',
   );
 });

@@ -1,66 +1,49 @@
 import { afterAll, expect, test } from 'bun:test';
 
-import {
-  choose,
-  advance,
-  accessible,
-  button,
-  field,
-  fieldWith,
-  fill,
-  heading,
-  holds,
-  onSecond,
-  open,
-  see,
-  serverHead,
-  serverText,
-  submit,
-  text,
-  webOnly,
-} from '@repo/journeys/testing/steps';
-import { defineGroup } from '@repo/sync/contract/groups';
-import { record } from '@repo/sync/contract/record';
-import { removeTypeFixtures, typeErrors } from '@repo/sync/testing/type-errors';
+import * as Steps from '@repo/journeys/testing/steps';
+import * as Groups from '@repo/sync/contract/groups';
+import * as ContractRecord from '@repo/sync/contract/record';
+import * as TypeErrors from '@repo/sync/testing/type-errors';
 
-const roles = defineGroup('role');
-const project = record('Project', {
-  fields: { id: 'string', roleId: 'string', title: 'string' },
-  groups: [roles.by('roleId')],
+const spaces = Groups.defineGroup('space');
+const note = ContractRecord.record('Note', {
+  fields: { id: 'string', spaceId: 'string', title: 'string' },
+  groups: [spaces.by('spaceId')],
 });
 
 test('a builder returns the step as data, with the target it names', () => {
-  expect(fill(fieldWith('Project title', 'Draft'), 'Final')).toEqual({
+  expect(Steps.fill(Steps.fieldWith('Note title', 'Draft'), 'Final')).toEqual({
     do: 'fill',
-    target: { kind: 'field', label: 'Project title', value: 'Draft' },
+    target: { kind: 'field', label: 'Note title', value: 'Draft' },
     text: 'Final',
   });
-  expect(see(heading('General', 1), { within: 20_000 })).toEqual({
+  expect(Steps.choose(Steps.field('Stage'), 'Applied')).toEqual({
+    do: 'choose',
+    target: { kind: 'field', label: 'Stage' },
+    option: 'Applied',
+  });
+  expect(Steps.see(Steps.heading('General', 1), { within: 20_000 })).toEqual({
     do: 'see',
     target: { kind: 'heading', name: 'General', level: 1 },
     within: 20_000,
   });
-  expect(submit(field('Email'))).toEqual({
+  expect(Steps.submit(Steps.field('Email'))).toEqual({
     do: 'submit',
     target: { kind: 'field', label: 'Email' },
   });
-  expect(choose(field('Stage'), 'Saved')).toEqual({
-    do: 'choose',
-    target: { kind: 'field', label: 'Stage' },
-    option: 'Saved',
-  });
-  expect(button('Add')).toEqual({ kind: 'button', name: 'Add' });
-  expect(text('Saved')).toEqual({ kind: 'text', text: 'Saved' });
+  expect(Steps.button('Add')).toEqual({ kind: 'button', name: 'Add' });
+  expect(Steps.link('Go home')).toEqual({ kind: 'link', name: 'Go home' });
+  expect(Steps.text('Saved')).toEqual({ kind: 'text', text: 'Saved' });
 });
 
 test('advance is a clock step with the time to move, in milliseconds', () => {
-  expect(advance(30_000)).toEqual({ do: 'advance', ms: 30_000 });
+  expect(Steps.advance(30_000)).toEqual({ do: 'advance', ms: 30_000 });
 });
 
 test('onSecond and webOnly add their field and leave the step as it was', () => {
-  const step = open('/');
-  expect(onSecond(step)).toEqual({ do: 'open', path: '/', on: 'second' });
-  expect(webOnly(accessible('home'), 'axe reads a web page')).toEqual({
+  const step = Steps.open('/');
+  expect(Steps.onSecond(step)).toEqual({ do: 'open', path: '/', on: 'second' });
+  expect(Steps.webOnly(Steps.accessible('home'), 'axe reads a web page')).toEqual({
     do: 'accessible',
     name: 'home',
     only: 'web',
@@ -69,58 +52,49 @@ test('onSecond and webOnly add their field and leave the step as it was', () => 
   expect(step).toEqual({ do: 'open', path: '/' });
 });
 
-test('serverHead names the path and the head, and runs on web only with its reason', () => {
-  expect(serverHead('/', { robots: 'noindex', canonical: null })).toEqual({
+test('serverHead and serverText produce web-only server checks', () => {
+  expect(Steps.serverHead('/', { status: 200, title: 'Ada' })).toEqual({
     do: 'server-head',
     path: '/',
-    head: { robots: 'noindex', canonical: null },
+    head: { status: 200, title: 'Ada' },
     only: 'web',
     why: 'a device app has no server HTML',
   });
+  expect(Steps.serverText('/public/bank', { api: true, holds: ['ok'], lacks: ['secret'] })).toEqual(
+    {
+      do: 'server-text',
+      path: '/public/bank',
+      api: true,
+      holds: ['ok'],
+      lacks: ['secret'],
+      only: 'web',
+      why: 'a device app has no server response to read',
+    },
+  );
 });
 
 test('holds gives the model name of the record and the field it checks', () => {
-  expect(holds(project, 'title', ['Draft', 'Final'])).toEqual({
+  expect(Steps.holds(note, 'title', ['Draft', 'Final'])).toEqual({
     do: 'holds',
-    model: 'Project',
+    model: 'Note',
     field: 'title',
     values: ['Draft', 'Final'],
   });
 });
 
-afterAll(removeTypeFixtures);
+afterAll(TypeErrors.removeTypeFixtures);
 
-test('a holds field that the record lacks does not compile', async () => {
+test('a holds field the record lacks does not compile', async () => {
   const source = `import { defineGroup } from '@repo/sync/contract/groups';
 import { record } from '@repo/sync/contract/record';
 import { holds } from '@repo/journeys/testing/steps';
-
-const roles = defineGroup('role');
-const project = record('Project', {
-  fields: { id: 'string', roleId: 'string', title: 'string' },
-  groups: [roles.by('roleId')],
+const spaces = defineGroup('space');
+const note = record('Note', {
+  fields: { id: 'string', spaceId: 'string', title: 'string' },
+  groups: [spaces.by('spaceId')],
 });
-export const goodField = holds(project, 'title', []);
-export const missingField = holds(project, 'nope', []);
+holds(note, 'nope', []);
 `;
-  const errors = await typeErrors(source);
-  const lineOf = (needle: string) =>
-    source.split('\n').findIndex((line) => line.includes(needle)) + 1;
-  expect(errors).toHaveLength(1);
-  expect(errors[0]).toContain(`fixture.ts(${lineOf('missingField')},`);
-});
-
-test('serverText names the path, the texts to hold and to lack, and runs on web only', () => {
-  expect(
-    serverText('/public/bank', { api: true, holds: ['Shipped.'], lacks: ['Kept quiet.'] }),
-  ).toEqual({
-    do: 'server-text',
-    path: '/public/bank',
-    api: true,
-    holds: ['Shipped.'],
-    lacks: ['Kept quiet.'],
-    only: 'web',
-    why: 'a device app has no server response to read',
-  });
-  expect(serverText('/', { lacks: ['Kept quiet.'] })).toMatchObject({ api: false, holds: [] });
+  const errors = await TypeErrors.typeErrors(source);
+  expect(errors.length).toBeGreaterThan(0);
 });

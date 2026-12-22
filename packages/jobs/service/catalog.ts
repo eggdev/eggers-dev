@@ -1,11 +1,11 @@
-import { boardSummaryKeyOf } from '@repo/jobs/contract/board-summaries';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board, Provider } from '@repo/jobs/contract/boards';
-import { companiesOf } from '@repo/jobs/contract/companies';
+import * as Companies from '@repo/jobs/contract/companies';
 import type { Company } from '@repo/jobs/contract/companies';
 import companiesText from '@repo/jobs/contract/companies.txt';
 import catalogText from '@repo/jobs/service/catalog.txt';
-import { supportedDirectoryBoardOf } from '@repo/jobs/service/directory-boards';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import { Context } from 'effect';
 
 /**
@@ -47,7 +47,7 @@ export function catalogTextOf(notes: ReadonlyArray<string>, boards: ReadonlyArra
 
 /** The boards of the file, in the order of their keys. A line that is not a board is left out. */
 export function catalogOf(text: string): ReadonlyArray<CatalogBoard> {
-  const boards: Array<CatalogBoard> = [];
+  const boards: CatalogBoard[] = [];
   for (const line of text.split('\n')) {
     const [first = '', name = '', company = ''] = line.split('\t');
     const provider = providerOf(first);
@@ -73,9 +73,9 @@ function mergeCatalogWithDirectory(
 ): ReadonlyArray<CatalogBoard> {
   const seenUrls = new Set<string>();
   const seenKeys = new Set<string>();
-  const merged: Array<CatalogBoard> = [];
+  const merged: CatalogBoard[] = [];
   for (const item of catalogBoards) {
-    const url = boardUrlOf(item.board).toLowerCase();
+    const url = Boards.boardUrlOf(item.board).toLowerCase();
     if (seenUrls.has(url) || seenKeys.has(item.key)) {
       continue;
     }
@@ -84,12 +84,12 @@ function mergeCatalogWithDirectory(
     merged.push(item);
   }
   for (const company of directoryCompanies) {
-    const board = supportedDirectoryBoardOf(company);
+    const board = DirectoryBoards.supportedDirectoryBoardOf(company);
     if (!board) {
       continue;
     }
-    const key = boardSummaryKeyOf(board);
-    const url = boardUrlOf(board).toLowerCase();
+    const key = BoardSummaries.boardSummaryKeyOf(board);
+    const url = Boards.boardUrlOf(board).toLowerCase();
     if (seenUrls.has(url) || seenKeys.has(key)) {
       continue;
     }
@@ -105,5 +105,6 @@ function mergeCatalogWithDirectory(
  * a test gives its own invented boards.
  */
 export const Catalog = Context.Reference<ReadonlyArray<CatalogBoard>>('jobs/Catalog', {
-  defaultValue: () => mergeCatalogWithDirectory(catalogOf(catalogText), companiesOf(companiesText)),
+  defaultValue: () =>
+    mergeCatalogWithDirectory(catalogOf(catalogText), Companies.companiesOf(companiesText)),
 });

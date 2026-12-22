@@ -1,7 +1,7 @@
-import { companiesTextOf } from '@repo/jobs/contract/companies';
+import * as Companies from '@repo/jobs/contract/companies';
 import type { Company, OtherAts } from '@repo/jobs/contract/companies';
-import { textOf as htmlTextOf } from '@repo/jobs/service/html-text';
-import { candidateKey } from '@tools/job-catalog-parts';
+import * as HtmlText from '@repo/jobs/service/html-text';
+import * as JobCatalogParts from '@tools/job-catalog-parts';
 import type { Candidate } from '@tools/job-catalog-parts';
 
 /*
@@ -12,7 +12,7 @@ import type { Candidate } from '@tools/job-catalog-parts';
  */
 
 /** The slugs of the company pages that a sitemap lists, `/company/<slug>`, each once. */
-export function companySlugsOf(sitemap: string): Array<string> {
+export function companySlugsOf(sitemap: string): string[] {
   const slugs = new Set<string>();
   for (const match of sitemap.matchAll(
     /<loc>\s*https?:\/\/[^/<]+\/company\/([^/<?#\s]+)\s*<\/loc>/giu,
@@ -33,7 +33,7 @@ export type CompanyPage = { readonly name: string; readonly website: string };
  * posting's HTML into text, with its lines and spaces made one.
  */
 export function textOf(html: string): string {
-  return htmlTextOf(html).replaceAll(/\s+/gu, ' ').trim();
+  return HtmlText.textOf(html).replaceAll(/\s+/gu, ' ').trim();
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -49,8 +49,8 @@ export function companyPageOf(html: string): CompanyPage {
     try {
       const parsed: unknown = JSON.parse(match[1] ?? '');
       if (isRecord(parsed) && parsed['@type'] === 'Organization') {
-        const name = typeof parsed.name === 'string' ? parsed.name.trim() : '';
-        const website = typeof parsed.url === 'string' ? parsed.url.trim() : '';
+        const name = typeof parsed['name'] === 'string' ? parsed['name'].trim() : '';
+        const website = typeof parsed['url'] === 'string' ? parsed['url'].trim() : '';
         if (name !== '') {
           return { name, website };
         }
@@ -99,7 +99,7 @@ const legalWords = new Set([
 ]);
 
 /** The words of a name, lower case, with `&` as "and" and legal words left out. */
-function wordsOf(name: string): Array<string> {
+function wordsOf(name: string): string[] {
   return name
     .normalize('NFKD')
     .toLowerCase()
@@ -149,7 +149,7 @@ export function relates(subject: Subject, text: string): boolean {
  * The board names worth a guess, most likely first, each once: the slug,
  * the name as one word and with dashes, and the first label of the domain.
  */
-export function guessesOf(subject: Subject, most = 5): Array<string> {
+export function guessesOf(subject: Subject, most = 5): string[] {
   const words = wordsOf(subject.name);
   const found = [
     subject.slug.replaceAll('-', ''),
@@ -159,7 +159,7 @@ export function guessesOf(subject: Subject, most = 5): Array<string> {
     words.join('-'),
   ];
   const seen = new Set<string>();
-  const guesses: Array<string> = [];
+  const guesses: string[] = [];
   for (const guess of found) {
     if (/^[a-z0-9][a-z0-9-]{1,59}$/u.test(guess) && !seen.has(guess)) {
       seen.add(guess);
@@ -180,12 +180,12 @@ export type CatalogBoardRow = { readonly candidate: Candidate; readonly company:
 export function catalogMatchesOf(
   subject: Subject,
   catalog: ReadonlyArray<CatalogBoardRow>,
-): Array<Candidate> {
+): Candidate[] {
   const keys = keysOf(subject);
   const matches = new Map<string, Candidate>();
   for (const row of catalog) {
     if (keys.has(normal(row.candidate.name)) || keys.has(wordsOf(row.company).join(''))) {
-      matches.set(candidateKey(row.candidate), row.candidate);
+      matches.set(JobCatalogParts.candidateKey(row.candidate), row.candidate);
     }
   }
   return [...matches.values()];
@@ -209,11 +209,11 @@ function mentions(text: string, subject: Subject): boolean {
 }
 
 /** The postings of a board's answer: Lever's array, or the `jobs` of Greenhouse and Ashby. */
-function jobsOf(json: unknown): Array<unknown> {
+function jobsOf(json: unknown): unknown[] {
   if (Array.isArray(json)) {
     return json;
   }
-  return isRecord(json) && Array.isArray(json.jobs) ? json.jobs : [];
+  return isRecord(json) && Array.isArray(json['jobs']) ? json['jobs'] : [];
 }
 
 const urlHost = (value: unknown) => (typeof value === 'string' ? domainOf(value) : '');
@@ -231,7 +231,7 @@ const urlHost = (value: unknown) => (typeof value === 'string' ? domainOf(value)
 export function confirms(subject: Subject, candidate: Candidate, json: unknown): boolean {
   const listed = jobsOf(json)
     .filter(isRecord)
-    .filter((job) => job.isListed !== false);
+    .filter((job) => job['isListed'] !== false);
   const onDomain = listed.some((job) =>
     ['absolute_url', 'hostedUrl', 'applyUrl', 'jobUrl'].some((field) => {
       const host = urlHost(job[field]);
@@ -245,7 +245,7 @@ export function confirms(subject: Subject, candidate: Candidate, json: unknown):
   }
   if (candidate.provider === 'greenhouse') {
     const company = listed
-      .map((job) => (typeof job.company_name === 'string' ? job.company_name : ''))
+      .map((job) => (typeof job['company_name'] === 'string' ? job['company_name'] : ''))
       .find((name) => name.trim() !== '');
     return company !== undefined && wordsOf(company).join('') === wordsOf(subject.name).join('');
   }
@@ -302,7 +302,7 @@ export function companyFileOf(builtAt: string, companies: ReadonlyArray<Company>
   const sorted = companies.toSorted((a, b) =>
     a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
   );
-  return companiesTextOf(
+  return Companies.companiesTextOf(
     [
       'Tech companies, with their website, careers page and job board.',
       'Each line is: name, domain, status, provider, board, careers URL, separated by tabs. An unknown field is empty.',

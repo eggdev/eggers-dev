@@ -5,7 +5,7 @@ import type {
   ImportCertification,
   ImportEducation,
 } from '@repo/bank/contract/import';
-import { projectsIn } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 
 /*
@@ -119,7 +119,7 @@ export type SameFact = {
 function bankFacts(
   tree: BankTree,
 ): ReadonlyArray<{ readonly fact: SameFact; readonly print: FactPrint }> {
-  return projectsIn(tree).flatMap((node) =>
+  return Tree.projectsIn(tree).flatMap((node) =>
     node.facts.map((fact) => ({
       fact: { text: fact.text, project: node.project.name, inBank: true },
       print: factPrint(fact.text),
@@ -193,7 +193,7 @@ export function sameFacts(
   projects: ReadonlyArray<CheckedProject>,
 ): ReadonlyArray<ReadonlyArray<SameFact | undefined>> {
   const bank = bankFacts(tree);
-  const earlier: Array<{ readonly fact: SameFact; readonly print: FactPrint }> = [];
+  const earlier: { readonly fact: SameFact; readonly print: FactPrint }[] = [];
   return projects.map((project) =>
     project.facts.map((item) => {
       const print = factPrint(item.value.text);

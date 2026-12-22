@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test';
 
 import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { BankRecords } from '@repo/bank/contract/public';
-import { linkedinLimits } from '@repo/jobs/contract/linkedin';
-import { linkedInBankOf } from '@repo/jobs/contract/linkedin-sources';
+import * as Linkedin from '@repo/jobs/contract/linkedin';
+import * as LinkedinSources from '@repo/jobs/contract/linkedin-sources';
 import { writeLinkedInCopy } from '@repo/jobs/service/linkedin';
-import { Model } from '@repo/model/service/model';
+import * as Model2 from '@repo/model/service/model';
 import { Effect, Layer, Option, Stream } from 'effect';
 
 const at = '2026-12-11T00:00:00Z';
@@ -68,9 +68,9 @@ test('role calls are bounded, keep jobs before side projects, omit private sourc
         text: 'Built a queue.',
       })),
   };
-  expect(linkedInBankOf(bank).technologies).toEqual([]);
-  const requests: Array<string> = [];
-  const model = Layer.succeed(Model)({
+  expect(LinkedinSources.linkedInBankOf(bank).technologies).toEqual([]);
+  const requests: string[] = [];
+  const model = Layer.succeed(Model2.Model)({
     connected: true,
     chat: () => Stream.empty,
     ask: (request) =>
@@ -81,14 +81,14 @@ test('role calls are bounded, keep jobs before side projects, omit private sourc
         const factId = /"id":"(f-[^"]+)"/u.exec(request.question)?.[1];
         const response = working
           ? {
-              headline: repaired ? 'Engineer' : 'x'.repeat(linkedinLimits.headline + 1),
+              headline: repaired ? 'Engineer' : 'x'.repeat(Linkedin.linkedinLimits.headline + 1),
               about: 'I build queues.\nI work on payments.\nI like reliable tools.',
             }
           : {
               overview: 'I build queues.',
               bullets: [
                 factId === 'f-p-current' && !repaired
-                  ? 'x'.repeat(linkedinLimits.entry)
+                  ? 'x'.repeat(Linkedin.linkedinLimits.entry)
                   : 'Built a queue.',
               ],
               factIds: [factId],
@@ -140,8 +140,8 @@ test('LinkedIn generation rejects upgrading an award nomination into a win', asy
       },
     ],
   };
-  const requests: Array<string> = [];
-  const model = Layer.succeed(Model)({
+  const requests: string[] = [];
+  const model = Layer.succeed(Model2.Model)({
     connected: true,
     chat: () => Stream.empty,
     ask: (request) =>

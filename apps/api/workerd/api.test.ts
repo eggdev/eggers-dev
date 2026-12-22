@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import type { Change } from '@repo/sync/types/protocol';
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Protocol from '@repo/sync/types/protocol';
 import { Effect, Fiber, Layer, Schedule, Stream } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 
-import { fakeClaude, fakeLaya, startRuntime } from '@/test/workerd';
+import * as Workerd from '@/test/workerd';
 import type { Runtime } from '@/test/workerd';
 
 /**
@@ -16,8 +16,8 @@ import type { Runtime } from '@/test/workerd';
  */
 
 let runtime: Runtime;
-const claude = fakeClaude();
-const laya = fakeLaya();
+const claude = Workerd.fakeClaude();
+const laya = Workerd.fakeLaya();
 /** How long the first request after the start took: the object is built and migrates. */
 let coldStartMs = 0;
 
@@ -42,8 +42,8 @@ const at = '2026-11-30T12:00:00.000Z';
  * the code that closed each one. `seen` waits for a change.
  */
 function connect() {
-  const changes: Array<Change> = [];
-  const closes: Array<number> = [];
+  const changes: Change[] = [];
+  const closes: number[] = [];
   const waiting = new Set<() => void>();
   let opened = 0;
   let last = 0;
@@ -76,7 +76,7 @@ function connect() {
   const ready = Promise.withResolvers<Push>();
   const fiber = Effect.runFork(
     Effect.gen(function* () {
-      const rpc = yield* RpcClient.make(SyncRpcs);
+      const rpc = yield* RpcClient.make(Protocol.SyncRpcs);
       ready.resolve(async (transaction) => {
         const [outcome] = await Effect.runPromise(
           rpc
@@ -112,7 +112,7 @@ function connect() {
     closes,
     opened: () => opened,
     /** Sends one transaction, again after a socket that the object closed. */
-    push: async (id: string, command: string, input: Record<string, unknown>) =>
+    push: async (id: string, command: string, input: globalThis.Record<string, unknown>) =>
       (await ready.promise)({ id, command, input }),
     /** Resolves when `holds` is true of what the client saw, or fails after `limit`. */
     until: async (holds: () => boolean, what: string, limit = 10_000) => {
@@ -159,7 +159,7 @@ let first: Client;
 let second: Client;
 
 beforeAll(async () => {
-  runtime = await startRuntime({
+  runtime = await Workerd.startRuntime({
     NODE_ENV: 'development',
     API_IDENTITY: 'dev',
     MODEL_PROVIDER: 'anthropic',
@@ -270,7 +270,7 @@ test('the public chat streams its answer through the binding, piece by piece', a
   expect(answer.status).toBe(200);
   expect(answer.headers.get('content-type')).toContain('application/x-ndjson');
   const decoder = new TextDecoder();
-  const reads: Array<string> = [];
+  const reads: string[] = [];
   for await (const chunk of answer.body ?? []) {
     reads.push(decoder.decode(chunk, { stream: true }));
   }

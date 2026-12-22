@@ -5,13 +5,10 @@
   "dependencies": {
     "@repo/chat": "workspace:*",
     "@repo/design-system": "workspace:*",
-    "react": "19.2.3",
-    "react-native": "0.86.3"
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@repo/journeys": "workspace:*",
-    "@types/react": "19.2.18",
-    "react-native-css": "3.1.0-rc.0"
+    "@repo/journeys": "workspace:*"
   },
   "nx": {
     "tags": [

@@ -2,21 +2,8 @@ import path from 'node:path';
 
 import type { Tree } from '@nx/devkit';
 import { generateFiles, names } from '@nx/devkit';
-import {
-  addToArray,
-  declaresConstant,
-  insertBeforeContract,
-  mergeNamedImport,
-} from '@tools/generators/shared/registry.ts';
-import {
-  addAppDependency,
-  addDependencies,
-  afterWrite,
-  clientAppDirectories,
-  ensureFile,
-  register,
-  versionOf,
-} from '@tools/generators/shared/workspace.ts';
+import * as RegistryTs from '@tools/generators/shared/registry.ts';
+import * as WorkspaceTs from '@tools/generators/shared/workspace.ts';
 
 export type CommandOptions = {
   readonly package: string;
@@ -31,7 +18,7 @@ export type CommandOptions = {
 function declarationOf(options: CommandOptions, fileName: string, propertyName: string) {
   return [
     '/** Say what the command changes, who may run it and how it can be refused. */',
-    `export const ${propertyName} = command('${options.package}/${fileName}', {`,
+    `export const ${propertyName} = CommandContract.command('${options.package}/${fileName}', {`,
     "  input: { id: 'string', at: 'now' },",
     `  waits: '${options.waits}',`,
     `  access: '${options.access}',`,
@@ -45,11 +32,11 @@ function declarationOf(options: CommandOptions, fileName: string, propertyName: 
 function clientRegistration(packageName: string) {
   const base = names(packageName).propertyName;
   return [
-    `import { ${base}Contract } from '@repo/${packageName}/contract/${packageName}';`,
-    "import { clientPackage } from '@repo/sync/contract/define';",
+    `import * as Contract from '@repo/${packageName}/contract/${packageName}';`,
+    "import * as Define from '@repo/sync/contract/define';",
     '',
     '/** The client half of this package. The client apps list it in `packages`. */',
-    `export const ${base}Client = clientPackage(${base}Contract, []);`,
+    `export const ${base}Client = Define.clientPackage(Contract.${base}Contract, []);`,
     '',
   ].join('\n');
 }
@@ -58,11 +45,11 @@ function clientRegistration(packageName: string) {
 function serverRegistration(packageName: string) {
   const base = names(packageName).propertyName;
   return [
-    `import { ${base}Contract } from '@repo/${packageName}/contract/${packageName}';`,
-    "import { serverPackage } from '@repo/sync/service/server-package.server';",
+    `import * as Contract from '@repo/${packageName}/contract/${packageName}';`,
+    "import * as ServerPackage from '@repo/sync/service/server-package.server';",
     '',
     '/** The server half of this package. The server app lists it in `packages`. */',
-    `export const ${base}Server = serverPackage(${base}Contract, { changes: [], jobs: [], routes: [] });`,
+    `export const ${base}Server = ServerPackage.serverPackage(Contract.${base}Contract, { changes: [], jobs: [], routes: [] });`,
     '',
   ].join('\n');
 }
@@ -85,12 +72,12 @@ export function addCommand(tree: Tree, options: CommandOptions) {
     );
   }
   let source = tree.read(contractFile, 'utf-8') ?? '';
-  if (!declaresConstant(source, recordProperty)) {
+  if (!RegistryTs.declaresConstant(source, recordProperty)) {
     throw new Error(
       `${contractFile} does not declare \`${recordProperty}\`. Run \`nx g @tools/generators:record ${options.package} ${record.fileName} --group=<group>\` first.`,
     );
   }
-  if (declaresConstant(source, name.propertyName)) {
+  if (RegistryTs.declaresConstant(source, name.propertyName)) {
     throw new Error(
       `${contractFile} already declares \`${name.propertyName}\`. Choose another name.`,
     );
@@ -103,9 +90,15 @@ export function addCommand(tree: Tree, options: CommandOptions) {
     throw new Error(`${taken} already exists. Choose another name.`);
   }
 
-  source = insertBeforeContract(source, declarationOf(options, name.fileName, name.propertyName));
-  source = mergeNamedImport(source, '@repo/sync/contract/command', ['command'], false);
-  source = addToArray(source, { property: 'commands' }, name.propertyName);
+  source = RegistryTs.insertBeforeContract(
+    source,
+    declarationOf(options, name.fileName, name.propertyName),
+  );
+  source = RegistryTs.addImport(
+    source,
+    "import * as CommandContract from '@repo/sync/contract/command';",
+  );
+  source = RegistryTs.addToArray(source, { property: 'commands' }, name.propertyName);
   tree.write(contractFile, source);
 
   generateFiles(tree, path.join(import.meta.dirname, 'files'), directory, {
@@ -120,16 +113,24 @@ export function addCommand(tree: Tree, options: CommandOptions) {
       recordProperty: record.propertyName,
     });
   }
-  addDependencies(
+  WorkspaceTs.addDependencies(
     tree,
     directory,
-    { '@repo/sync': 'workspace:*', effect: versionOf(tree, 'effect') },
+    { '@repo/sync': 'workspace:*', effect: WorkspaceTs.versionOf(tree, 'effect') },
     ['../sync'],
   );
-  ensureFile(tree, `${directory}/runtime/client.ts`, clientRegistration(options.package));
-  ensureFile(tree, `${directory}/runtime/server.server.ts`, serverRegistration(options.package));
+  WorkspaceTs.ensureFile(
+    tree,
+    `${directory}/runtime/client.ts`,
+    clientRegistration(options.package),
+  );
+  WorkspaceTs.ensureFile(
+    tree,
+    `${directory}/runtime/server.server.ts`,
+    serverRegistration(options.package),
+  );
   if (options.waits === 'local') {
-    register(
+    WorkspaceTs.register(
       tree,
       `${directory}/runtime/client.ts`,
       `import { ${name.propertyName}Local } from '@repo/${options.package}/commands/${name.fileName}';`,
@@ -137,20 +138,20 @@ export function addCommand(tree: Tree, options: CommandOptions) {
       `${name.propertyName}Local`,
     );
   }
-  register(
+  WorkspaceTs.register(
     tree,
     `${directory}/runtime/server.server.ts`,
     `import { ${name.propertyName}Server } from '@repo/${options.package}/commands/${name.fileName}.server';`,
     { property: 'changes' },
     `${name.propertyName}Server`,
   );
-  for (const app of [...clientAppDirectories(tree), 'apps/api']) {
-    addAppDependency(tree, `${app}/package.json`, `@repo/${options.package}`);
+  for (const app of [...WorkspaceTs.clientAppDirectories(tree), 'apps/api']) {
+    WorkspaceTs.addAppDependency(tree, `${app}/package.json`, `@repo/${options.package}`);
   }
 }
 
 /** Adds a command to a package, and returns the step that installs and formats the result. */
 export function commandGenerator(tree: Tree, options: CommandOptions) {
   addCommand(tree, options);
-  return afterWrite(tree, true);
+  return WorkspaceTs.afterWrite(tree, true);
 }

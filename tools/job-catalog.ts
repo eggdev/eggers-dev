@@ -1,15 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 
-import {
-  blocksAmong,
-  candidateKey,
-  candidateOf,
-  catalogFileOf,
-  checkUrl,
-  checkedOf,
-  entriesOf,
-  urlOfCdxLine,
-} from '@tools/job-catalog-parts';
+import * as JobCatalogParts from '@tools/job-catalog-parts';
 import type { Candidate, Checked, IndexBlock } from '@tools/job-catalog-parts';
 
 /**
@@ -57,9 +48,9 @@ function get(url: string, headers: Record<string, string> = {}) {
 }
 
 /** The newest crawls, from `index.commoncrawl.org/collinfo.json`, which its robots.txt allows. */
-async function latestCrawls(count: number): Promise<Array<string>> {
+async function latestCrawls(count: number): Promise<string[]> {
   const response = await get('https://index.commoncrawl.org/collinfo.json');
-  const list = (await response.json()) as Array<{ id: string }>;
+  const list = (await response.json()) as { id: string }[];
   return list.slice(0, count).map((item) => item.id);
 }
 
@@ -81,12 +72,12 @@ async function retrying<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** The lines of a large text file, read as a stream. */
-async function linesOf(url: string): Promise<Array<string>> {
+async function linesOf(url: string): Promise<string[]> {
   const response = await get(url);
   if (!response.ok || !response.body) {
     throw new Error(`${url} answered ${response.status}.`);
   }
-  const lines: Array<string> = [];
+  const lines: string[] = [];
   let rest = '';
   for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
     const text = rest + chunk;
@@ -101,7 +92,7 @@ async function linesOf(url: string): Promise<Array<string>> {
 }
 
 /** The candidates of one block of the index. */
-function candidatesOfBlock(crawl: string, block: IndexBlock): Promise<Array<Candidate>> {
+function candidatesOfBlock(crawl: string, block: IndexBlock): Promise<Candidate[]> {
   const url = `${data}/cc-index/collections/${crawl}/indexes/${block.file}`;
   const end = block.offset + block.length - 1;
   return retrying(async () => {
@@ -113,8 +104,8 @@ function candidatesOfBlock(crawl: string, block: IndexBlock): Promise<Array<Cand
     return text
       .split('\n')
       .map((line) => {
-        const found = urlOfCdxLine(line);
-        return found ? candidateOf(found) : undefined;
+        const found = JobCatalogParts.urlOfCdxLine(line);
+        return found ? JobCatalogParts.candidateOf(found) : undefined;
       })
       .filter((item): item is Candidate => item !== undefined);
   });
@@ -125,7 +116,7 @@ async function candidatesOf(crawls: ReadonlyArray<string>, log: (line: string) =
   const found = new Map<string, Candidate>();
   for (const crawl of crawls) {
     const list = await cached(`${crawl}-blocks`, async () =>
-      blocksAmong(
+      JobCatalogParts.blocksAmong(
         await retrying(() => linesOf(`${data}/cc-index/collections/${crawl}/indexes/cluster.idx`)),
       ),
     );
@@ -133,7 +124,7 @@ async function candidatesOf(crawls: ReadonlyArray<string>, log: (line: string) =
     for (const [index, block] of list.entries()) {
       const name = `${crawl}-${block.file}-${block.offset}`;
       for (const candidate of await cached(name, () => candidatesOfBlock(crawl, block))) {
-        const key = candidateKey(candidate);
+        const key = JobCatalogParts.candidateKey(candidate);
         if (!found.has(key)) {
           found.set(key, candidate);
         }
@@ -151,7 +142,7 @@ async function candidatesOf(crawls: ReadonlyArray<string>, log: (line: string) =
 /** Checks one board: one request, 10 seconds, no redirect, and no answer past 10 MB. */
 async function check(candidate: Candidate): Promise<Checked | undefined> {
   try {
-    const response = await fetch(checkUrl(candidate), {
+    const response = await fetch(JobCatalogParts.checkUrl(candidate), {
       headers: { 'user-agent': userAgent, accept: 'application/json' },
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
@@ -160,7 +151,9 @@ async function check(candidate: Candidate): Promise<Checked | undefined> {
       return undefined;
     }
     const body = await response.text();
-    return body.length > 10_000_000 ? undefined : checkedOf(candidate, JSON.parse(body));
+    return body.length > 10_000_000
+      ? undefined
+      : JobCatalogParts.checkedOf(candidate, JSON.parse(body));
   } catch {
     return undefined;
   }
@@ -173,7 +166,7 @@ async function lane<T, R>(
   gap: number,
   work: (item: T) => Promise<R>,
 ) {
-  const results: Array<R> = [];
+  const results: R[] = [];
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
@@ -217,8 +210,8 @@ async function main() {
   ]);
   const checked = [...leverChecked.flat(), ...otherChecked.flat()];
   const checkedAt = new Date().toISOString().slice(0, 10);
-  const boards = entriesOf(checked);
-  await Bun.write(output, catalogFileOf(crawls, checkedAt, boards));
+  const boards = JobCatalogParts.entriesOf(checked);
+  await Bun.write(output, JobCatalogParts.catalogFileOf(crawls, checkedAt, boards));
   log(`${checked.length} boards answered; ${boards.length} with postings went into ${output}.`);
 }
 

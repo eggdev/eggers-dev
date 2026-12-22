@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
-import { profileId } from '@repo/profile/contract/profile';
-import { findProfile, toRecord, toRow } from '@repo/profile/repo/profile';
-import { ProfileTest } from '@repo/profile/testing/profile';
-import { Database } from '@repo/sync/service/database';
-import { sql } from 'drizzle-orm';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Profile from '@repo/profile/contract/profile';
+import * as Profile2 from '@repo/profile/repo/profile';
+import * as Profile3 from '@repo/profile/testing/profile';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 const record = {
@@ -27,18 +26,19 @@ const record = {
 };
 
 test('a profile record becomes a row and comes back the same', () => {
-  expect(toRecord(toRow(record, 'org-a'))).toEqual(record);
+  expect(Profile2.toRecord(Profile2.toRow(record, 'org-a'))).toEqual(record);
 });
 
 test('a row written with only its required fields reads with the switch on and each search field empty', async () => {
   const stored = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* db.run(
-        sql`insert into profiles (id, organization_id, name, updated_at) values (${profileId}, ${testActor.organizationId}, 'Robin Vale', ${Date.now()})`,
+      const db = yield* Database2.Database;
+      yield* db.unsafe(
+        'INSERT INTO profiles (id, organization_id, name, updated_at) VALUES (?, ?, ?, ?)',
+        [Profile.profileId, Actor.testActor.organizationId, 'Robin Vale', Date.now()],
       );
-      return yield* findProfile(db, testActor.organizationId);
-    }).pipe(Effect.provide(ProfileTest())),
+      return yield* Profile2.findProfile(db, Actor.testActor.organizationId);
+    }).pipe(Effect.provide(Profile3.ProfileTest())),
   );
   expect(stored).toMatchObject({
     name: 'Robin Vale',

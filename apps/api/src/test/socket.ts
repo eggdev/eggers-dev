@@ -1,25 +1,25 @@
 import { BunHttpServer } from '@effect/platform-bun';
 import type { GithubSource } from '@repo/bank/service/github-source';
-import { GithubSourceTest } from '@repo/bank/testing/github';
+import * as Github from '@repo/bank/testing/github';
 import type { Actors } from '@repo/identity/service/actors';
 import type { ServiceTokens } from '@repo/identity/service/service-tokens';
-import { ActorsTest, OwnerTest, ServiceTokensTest } from '@repo/identity/testing/actor';
-import { JobBoardsTest } from '@repo/jobs/testing/jobs';
+import * as Actor from '@repo/identity/testing/actor';
+import * as Jobs from '@repo/jobs/testing/jobs';
 import type { DecisionModel } from '@repo/model/service/decision-model';
 import type { Model } from '@repo/model/service/model';
-import { ModelSpend, memorySpend } from '@repo/model/service/spend';
-import { DecisionModelNotConnected } from '@repo/model/testing/decision';
-import { ModelNotConnected } from '@repo/model/testing/model';
+import * as Spend from '@repo/model/service/spend';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model2 from '@repo/model/testing/model';
 import { WakeLocal } from '@repo/sync/runtime/wake.server';
-import { Database } from '@repo/sync/service/database';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database2 from '@repo/sync/service/database';
+import * as Database3 from '@repo/sync/testing/database';
 import type { SyncMessage } from '@repo/sync/types/protocol';
 import { Deferred, Effect, Layer } from 'effect';
 import { HttpServer } from 'effect/http';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 
-import { api } from '@/server';
+import * as Server from '@/server';
 
 /**
  * The whole API on a test HTTP server, over a fresh SQLite database in
@@ -29,51 +29,51 @@ import { api } from '@/server';
  */
 export function testServerWith(
   actors: Layer.Layer<Actors>,
-  boards = JobBoardsTest(),
-  model: Layer.Layer<Model> = ModelNotConnected,
-  serviceTokens: Layer.Layer<ServiceTokens> = ServiceTokensTest(),
-  github: Layer.Layer<GithubSource> = GithubSourceTest(),
-  decision: Layer.Layer<DecisionModel> = DecisionModelNotConnected,
+  boards = Jobs.JobBoardsTest(),
+  model: Layer.Layer<Model> = Model2.ModelNotConnected,
+  serviceTokens: Layer.Layer<ServiceTokens> = Actor.ServiceTokensTest(),
+  github: Layer.Layer<GithubSource> = Github.GithubSourceTest(),
+  decision: Layer.Layer<DecisionModel> = Decision.DecisionModelNotConnected,
 ) {
-  return api(DatabaseTest()).pipe(
+  return Server.api(Database3.DatabaseTest()).pipe(
     Layer.provide(actors),
     Layer.provide(serviceTokens),
     Layer.provide(boards),
     Layer.provide(github),
     Layer.provide(model),
     Layer.provide(decision),
-    Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
-    Layer.provide(OwnerTest()),
+    Layer.provide(Layer.succeed(Spend.ModelSpend)(Spend.memorySpend())),
+    Layer.provide(Actor.OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 }
 
 /** The whole API on a test HTTP server, over a fresh in-memory database. */
-export const testServer = testServerWith(ActorsTest());
+export const testServer = testServerWith(Actor.ActorsTest());
 
 /**
  * The API over a database that the test provides, such as `DatabaseTest()`,
  * so the test can reach the database too. The API is one process.
  */
 export const apiProcess = () =>
-  api(
+  Server.api(
     Layer.merge(
-      Layer.effect(Database)(
+      Layer.effect(Database2.Database)(
         Effect.gen(function* () {
-          return yield* Database;
+          return yield* Database2.Database;
         }),
       ),
       WakeLocal,
     ),
   ).pipe(
-    Layer.provide(ActorsTest()),
-    Layer.provide(ServiceTokensTest()),
-    Layer.provide(JobBoardsTest()),
-    Layer.provide(GithubSourceTest()),
-    Layer.provide(ModelNotConnected),
-    Layer.provide(DecisionModelNotConnected),
-    Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
-    Layer.provide(OwnerTest()),
+    Layer.provide(Actor.ActorsTest()),
+    Layer.provide(Actor.ServiceTokensTest()),
+    Layer.provide(Jobs.JobBoardsTest()),
+    Layer.provide(Github.GithubSourceTest()),
+    Layer.provide(Model2.ModelNotConnected),
+    Layer.provide(Decision.DecisionModelNotConnected),
+    Layer.provide(Layer.succeed(Spend.ModelSpend)(Spend.memorySpend())),
+    Layer.provide(Actor.OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 

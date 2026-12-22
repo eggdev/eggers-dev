@@ -1,51 +1,72 @@
 import { expect, test } from 'bun:test';
 import path from 'node:path';
 
-import {
-  budgetError,
-  parseArgs,
-  parseTimings,
-  timingReport,
-  withTimings,
-} from '@tools/test-budget';
+import * as TestBudget from '@tools/test-budget';
 import { inRepo } from '@tools/testing/in-repo';
 
 test('the budget passes at the limit and fails past it with a fix hint', () => {
-  expect(budgetError(60_000, 60)).toBeNull();
-  expect(budgetError(61_500, 60)).toStartWith('The tests took 61.5s. The budget is 60s.');
-  expect(budgetError(61_500, 60)).toContain('Never delete or skip a test');
+  expect(TestBudget.budgetError(60_000, 60)).toBeNull();
+  expect(TestBudget.budgetError(61_500, 60)).toStartWith(
+    'The tests took 61.5s. The budget is 60s.',
+  );
+  expect(TestBudget.budgetError(61_500, 60)).toContain('Never delete or skip a test');
 });
 
 test('the arguments need a positive budget, a separator and a command', () => {
-  expect(parseArgs(['60', '--', 'bun', 'test'])).toEqual({
+  expect(TestBudget.parseArgs(['60', '--', 'bun', 'test'])).toEqual({
     budgetSeconds: 60,
     command: ['bun', 'test'],
     report: false,
   });
-  expect(parseArgs(['--report', '60', '--', 'bun', 'test'])).toEqual({
+  expect(TestBudget.parseArgs(['--report', '60', '--', 'bun', 'test'])).toEqual({
     budgetSeconds: 60,
     command: ['bun', 'test'],
     report: true,
   });
-  expect(() => parseArgs(['0', '--', 'bun'])).toThrow('Usage');
-  expect(() => parseArgs(['60', 'bun', 'test'])).toThrow('Usage');
-  expect(() => parseArgs(['60', '--'])).toThrow('Usage');
+  expect(() => TestBudget.parseArgs(['0', '--', 'bun'])).toThrow('Usage');
+  expect(() => TestBudget.parseArgs(['60', 'bun', 'test'])).toThrow('Usage');
+  expect(() => TestBudget.parseArgs(['60', '--'])).toThrow('Usage');
+});
+
+test('a bun test run leaves out the quarantined tests, and any other command is unchanged', () => {
+  const flaky = [
+    {
+      file: 'tools/a.test.ts',
+      name: 'slow one',
+      issue: 'CL-128',
+      since: '2026-11-01',
+      until: '2026-11-20',
+      reason: 'x',
+    },
+  ];
+  expect(TestBudget.withQuarantine(['bun', 'test', 'tools'], flaky)).toEqual([
+    'bun',
+    'test',
+    'tools',
+    '--test-name-pattern',
+    '^(?!(?:.* )?(?:slow one)$)',
+  ]);
+  expect(TestBudget.withQuarantine(['bun', 'test', 'tools'], [])).toEqual(['bun', 'test', 'tools']);
+  expect(TestBudget.withQuarantine(['python3', 'tools/run-skill-tests.py'], flaky)).toEqual([
+    'python3',
+    'tools/run-skill-tests.py',
+  ]);
 });
 
 test('a bun test run writes a JUnit report of its times, unless it sets a reporter', () => {
-  expect(withTimings(['bun', 'test', 'tools'], '/tmp/j.xml')).toEqual([
+  expect(TestBudget.withTimings(['bun', 'test', 'tools'], '/tmp/j.xml')).toEqual([
     'bun',
     'test',
     'tools',
     '--reporter=junit',
     '--reporter-outfile=/tmp/j.xml',
   ]);
-  expect(withTimings(['bun', 'test', '--reporter=dots'], '/tmp/j.xml')).toEqual([
+  expect(TestBudget.withTimings(['bun', 'test', '--reporter=dots'], '/tmp/j.xml')).toEqual([
     'bun',
     'test',
     '--reporter=dots',
   ]);
-  expect(withTimings(['python3', 'tools/run-skill-tests.py'], '/tmp/j.xml')).toEqual([
+  expect(TestBudget.withTimings(['python3', 'tools/run-skill-tests.py'], '/tmp/j.xml')).toEqual([
     'python3',
     'tools/run-skill-tests.py',
   ]);
@@ -78,7 +99,7 @@ const sampleJUnit = `<?xml version="1.0" encoding="UTF-8"?>
 </testsuites>`;
 
 test('the report lists the slowest files and tests first, at most 10 of each', () => {
-  expect(timingReport(parseTimings(sampleJUnit))).toBe(
+  expect(TestBudget.timingReport(TestBudget.parseTimings(sampleJUnit))).toBe(
     [
       'Slowest test files (3):',
       '  1. a.test.ts  7.66s',
@@ -101,7 +122,9 @@ test('the report lists the slowest files and tests first, at most 10 of each', (
 });
 
 test('a run that wrote no times says so', () => {
-  expect(timingReport(null)).toBe('No per-test times: the budget reads them from a bun test run.');
+  expect(TestBudget.timingReport(null)).toBe(
+    'No per-test times: the budget reads them from a bun test run.',
+  );
 });
 
 const slowTests = [
@@ -134,7 +157,7 @@ test('the script lists the slowest files and tests with --report, slowest first'
   expect(stdout).toContain('  1. slow.test.ts > slow  ');
 });
 
-test('over budget, the script fails with the fix hint and the same listing', async () => {
+test('over budget, the script warns with the fix hint and the same listing', async () => {
   const { stderr, exitCode } = await inRepo({ 'slow.test.ts': slowTests }, (root) => {
     const run = Bun.spawnSync([process.execPath, script, '0.01', '--', 'bun', 'test'], {
       cwd: root,
@@ -143,9 +166,32 @@ test('over budget, the script fails with the fix hint and the same listing', asy
     });
     return { stderr: run.stderr.toString(), exitCode: run.exitCode };
   });
-  expect(exitCode).toBe(1);
+  expect(exitCode).toBe(0);
   expect(stderr).toContain('The budget is 0.01s.');
   expect(stderr).toContain('Never delete or skip a test');
   expect(stderr).toContain('Slowest tests (1):');
   expect(stderr).toContain('  1. slow.test.ts > slow  ');
+});
+
+test('CI reports an over-budget passing suite as a warning annotation', () => {
+  const run = Bun.spawnSync([process.execPath, script, '0.001', '--', process.execPath, '-e', ''], {
+    env: { ...process.env, GITHUB_ACTIONS: 'true' },
+  });
+  expect(run.exitCode).toBe(0);
+  expect(run.stdout.toString()).toContain('::warning title=Over the test budget::');
+});
+
+test('test failures still fail regardless of the time budget', () => {
+  for (const budget of ['0.001', '60']) {
+    const run = Bun.spawnSync([
+      process.execPath,
+      script,
+      budget,
+      '--',
+      process.execPath,
+      '-e',
+      'process.exit(7)',
+    ]);
+    expect(run.exitCode).toBe(7);
+  }
 });

@@ -1,56 +1,19 @@
-import {
-  applyChatEmptyScopePart,
-  assignChatGroupId,
-  computeChatFrontedFollow,
-  createChatScopeState,
-  updateChatOccScope,
-} from '@repo/chat/service/studio-metric-groups';
-import {
-  clauseOccurrencesOf,
-  expandChatQualified,
-  isQualifierStem,
-  mergeChatNonQualifiers,
-  subjectStemsOf,
-} from '@repo/chat/service/studio-metric-lex';
+import * as StudioMetricGroups from '@repo/chat/service/studio-metric-groups';
+import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
-import {
-  chatParenEmployerScopeOf,
-  collapseChatMetricFreeParens,
-} from '@repo/chat/service/studio-metric-paren';
-import {
-  allChatOwnIn,
-  chatOccHasAnyStem,
-  chatOccHasStem,
-  computeChatClauseInParen,
-  createChatExtraPairCache,
-  getChatExtraPairStats,
-  mergeChatScan,
-  scanChatExtra,
-  signOf,
-  splitChatSentencesKeepingParens,
-  stripListBullets,
-} from '@repo/chat/service/studio-metric-rel';
+import * as StudioMetricParen from '@repo/chat/service/studio-metric-paren';
+import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
 import type { ChatExtraPairCache, ChatStemScan } from '@repo/chat/service/studio-metric-rel';
-import {
-  applyChatTrailingTail,
-  isChatMetricContinuation,
-  propagateChatContinuationTail,
-  unionChatStems,
-} from '@repo/chat/service/studio-metric-tails';
+import * as StudioMetricTails from '@repo/chat/service/studio-metric-tails';
 import type {
   ChatParsedPart,
   ChatScopeState,
   GroupedChatOccurrence,
   MutableGroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
-import {
-  chatFrontedSepRe,
-  collectExtraChatTailStems,
-  resetChatSpanCache,
-  resolveChatTailNodes,
-} from '@repo/chat/service/studio-metric-verbs';
-import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-polarity-frame';
+import * as StudioMetricVerbs from '@repo/chat/service/studio-metric-verbs';
+import * as StudioPolarityFrame from '@repo/chat/service/studio-polarity-frame';
 
 /**
  * Sentence-level qualifier resolution and clause-scoped metric-to-subject
@@ -64,11 +27,11 @@ const prefixBeforeFirstNum = (clause: string): string =>
 
 /** Extracts signed numeric tokens from chat text while leaving binary ranges unsigned. */
 export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
-  const clean = stripListBullets(text);
+  const clean = StudioMetricRel.stripListBullets(text);
   const ms = [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)];
   return ms.map(
     (m, i) =>
-      `${signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
+      `${StudioMetricRel.signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
   );
 };
 
@@ -109,7 +72,7 @@ function resolveChatOccStems(params: {
     resolved.size > 0 &&
     occIdx === 0 &&
     carryIsPrep &&
-    chatFrontedSepRe.test(sep) &&
+    StudioMetricVerbs.chatFrontedSepRe.test(sep) &&
     carry.size > 0
   ) {
     resolved = new Set([...carry, ...resolved]);
@@ -129,15 +92,19 @@ function resolveChatOccStems(params: {
     next.delete(occ.qualifier);
     return next;
   }
-  if (yearCarry.size > 0 && chatFrontedSepRe.test(sep) && ![...resolved].some(isQualifierStem)) {
+  if (
+    yearCarry.size > 0 &&
+    StudioMetricVerbs.chatFrontedSepRe.test(sep) &&
+    ![...resolved].some(StudioMetricLex.isQualifierStem)
+  ) {
     resolved = new Set([...resolved, ...yearCarry]);
   }
-  const merged = mergeChatNonQualifiers(
+  const merged = StudioMetricLex.mergeChatNonQualifiers(
     resolved,
     carry.size > 0 ? carry : sentenceSubjects,
     prevSentenceSubjects,
   );
-  return expandChatQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
+  return StudioMetricLex.expandChatQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
 }
 
 function pushResolvedChatOcc(
@@ -147,7 +114,7 @@ function pushResolvedChatOcc(
   qualOnly: boolean,
   absorbed: boolean,
   groupId: number,
-  out: Array<MutableGroupedChatOccurrence>,
+  out: MutableGroupedChatOccurrence[],
 ): void {
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
@@ -168,21 +135,21 @@ function pushResolvedChatOcc(
   }
   const nextTail =
     state.activeScope.size > 0 && occ.qualifier === undefined
-      ? unionChatStems(occ.tailStems, state.activeScope)
+      ? StudioMetricTails.unionChatStems(occ.tailStems, state.activeScope)
       : occ.tailStems;
   out.push({ ...occ, subjectStems: resolved, tailStems: new Set(nextTail), groupId });
 }
 
-function parseChatSentence(sentence: string): Array<ChatParsedPart> {
-  const rawParts = splitChatDelimKeepingAdverbialYet(sentence, clauseSplitRe);
+function parseChatSentence(sentence: string): ChatParsedPart[] {
+  const rawParts = StudioPolarityFrame.splitChatDelimKeepingAdverbialYet(sentence, clauseSplitRe);
   const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
   const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
-  const occsList = clauses.map(clauseOccurrencesOf);
-  const { inParen, parenHasMetric } = computeChatClauseInParen(
+  const occsList = clauses.map(StudioMetricLex.clauseOccurrencesOf);
+  const { inParen, parenHasMetric } = StudioMetricRel.computeChatClauseInParen(
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
-  return collapseChatMetricFreeParens(
+  return StudioMetricParen.collapseChatMetricFreeParens(
     rawParts,
     clauses,
     seps,
@@ -191,8 +158,10 @@ function parseChatSentence(sentence: string): Array<ChatParsedPart> {
     parenHasMetric,
   ).map((part) => {
     const emp =
-      part.inParen && !part.parenHasMetric ? chatParenEmployerScopeOf(part.clause) : undefined;
-    return { ...part, stems: subjectStemsOf(emp ?? part.clause) };
+      part.inParen && !part.parenHasMetric
+        ? StudioMetricParen.chatParenEmployerScopeOf(part.clause)
+        : undefined;
+    return { ...part, stems: StudioMetricLex.subjectStemsOf(emp ?? part.clause) };
   });
 }
 
@@ -208,16 +177,16 @@ function finishChatPart(
   state.prevHadOccs = absorbed || !qualOnly;
   if (!absorbed && !qualOnly) {
     if (cont && state.prevClauseStart >= 0) {
-      propagateChatContinuationTail(
+      StudioMetricTails.propagateChatContinuationTail(
         state,
         out,
         state.prevClauseStart,
         clauseStart,
-        subjectStemsOf(prefixBeforeFirstNum(part.clause)),
+        StudioMetricLex.subjectStemsOf(prefixBeforeFirstNum(part.clause)),
       );
     } else {
       state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
-      resetChatSpanCache(state.span);
+      StudioMetricVerbs.resetChatSpanCache(state.span);
     }
   }
   if (!qualOnly) {
@@ -235,25 +204,42 @@ function chatSentenceOccurrencesOf(
   groupSeq: { next: number },
 ) {
   const parsed = parseChatSentence(sentence);
-  const state: ChatScopeState = createChatScopeState();
-  const frontedFollow = computeChatFrontedFollow(parsed);
-  const out: Array<MutableGroupedChatOccurrence> = [];
+  const state: ChatScopeState = StudioMetricGroups.createChatScopeState();
+  const frontedFollow = StudioMetricGroups.computeChatFrontedFollow(parsed);
+  const out: MutableGroupedChatOccurrence[] = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyChatTrailingTail(parsed, i, state, out);
+    const { qualOnly, absorbed } = StudioMetricTails.applyChatTrailingTail(parsed, i, state, out);
     const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
-      applyChatEmptyScopePart(state, part, i, nextFronted, absorbed, parsed[i + 1]?.sep ?? '');
+      StudioMetricGroups.applyChatEmptyScopePart(
+        state,
+        part,
+        i,
+        nextFronted,
+        absorbed,
+        parsed[i + 1]?.sep ?? '',
+      );
       continue;
     }
     const cont =
-      !absorbed && !qualOnly && isChatMetricContinuation(part, state, out, state.prevHadOccs);
-    const frontedOcc = updateChatOccScope(state, part, i, nextFronted, absorbed, qualOnly, cont);
+      !absorbed &&
+      !qualOnly &&
+      StudioMetricTails.isChatMetricContinuation(part, state, out, state.prevHadOccs);
+    const frontedOcc = StudioMetricGroups.updateChatOccScope(
+      state,
+      part,
+      i,
+      nextFronted,
+      absorbed,
+      qualOnly,
+      cont,
+    );
     const nextPart = parsed[i + 1];
     const nextStems =
-      qualOnly && nextPart && chatFrontedSepRe.test(nextPart.sep)
+      qualOnly && nextPart && StudioMetricVerbs.chatFrontedSepRe.test(nextPart.sep)
         ? nextPart.stems
         : new Set<string>();
-    const groupId = assignChatGroupId(
+    const groupId = StudioMetricGroups.assignChatGroupId(
       state,
       part.sep,
       absorbed,
@@ -285,7 +271,7 @@ function chatSentenceOccurrencesOf(
     }
     finishChatPart(state, out, part, clauseStart, qualOnly, absorbed, cont);
   }
-  resolveChatTailNodes(out);
+  StudioMetricVerbs.resolveChatTailNodes(out);
   const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
@@ -295,8 +281,8 @@ function numberOccurrencesOf(
   groupSeq: { next: number },
 ): ReadonlyArray<GroupedChatOccurrence> {
   let prev: StemSet = new Set();
-  return splitChatSentencesKeepingParens(
-    stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
+  return StudioMetricRel.splitChatSentencesKeepingParens(
+    StudioMetricRel.stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
   ).flatMap((sentence) => {
     const result = chatSentenceOccurrencesOf(sentence, prev, groupSeq);
     prev = result.nextPrev;
@@ -312,7 +298,7 @@ function scanCandStems(
   let shared = false;
   let unbacked = false;
   for (const item of stems) {
-    if (chatOccHasStem(src, item)) {
+    if (StudioMetricRel.chatOccHasStem(src, item)) {
       shared = true;
     } else if (otherNumSubjects.has(item)) {
       return { failed: true, shared: false, unbacked: false };
@@ -353,26 +339,33 @@ function matchesChatOccurrence(
   if (!chatUnitsAndRelMatch(cand, src)) {
     return false;
   }
-  if (!chatOccHasAnyStem(cand)) {
-    return !chatOccHasAnyStem(src);
+  if (!StudioMetricRel.chatOccHasAnyStem(cand)) {
+    return !StudioMetricRel.chatOccHasAnyStem(src);
   }
-  if (!chatOccHasAnyStem(src)) {
+  if (!StudioMetricRel.chatOccHasAnyStem(src)) {
     return (
       cand.tailStems.size === 0 &&
       (cand.extraTail?.size ?? 0) === 0 &&
       ![...cand.subjectStems].some((item) => otherNumSubjects.has(item))
     );
   }
-  let res = mergeChatScan(
+  let res = StudioMetricRel.mergeChatScan(
     scanCandStems(cand.subjectStems, src, otherNumSubjects),
     scanCandStems(cand.tailStems, src, otherNumSubjects),
   );
   if (res.failed) {
     return false;
   }
-  const stats = getChatExtraPairStats(extraCache, cand.extraTail, src.extraTail, otherNumSubjects);
-  res = mergeChatScan(res, scanChatExtra(src, stats));
-  return !res.failed && res.shared && (!res.unbacked || allChatOwnIn(src, cand, stats));
+  const stats = StudioMetricRel.getChatExtraPairStats(
+    extraCache,
+    cand.extraTail,
+    src.extraTail,
+    otherNumSubjects,
+  );
+  res = StudioMetricRel.mergeChatScan(res, StudioMetricRel.scanChatExtra(src, stats));
+  return (
+    !res.failed && res.shared && (!res.unbacked || StudioMetricRel.allChatOwnIn(src, cand, stats))
+  );
 }
 
 /** Whether `candidate` binds any number to the wrong sign, unit, relation, or subject in `sources`. */
@@ -386,8 +379,8 @@ export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<
   const otherNumSubjects = new Set(
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
-  collectExtraChatTailStems(sourceOccs, otherNumSubjects);
-  const extraCache: ChatExtraPairCache = createChatExtraPairCache();
+  StudioMetricVerbs.collectExtraChatTailStems(sourceOccs, otherNumSubjects);
+  const extraCache: ChatExtraPairCache = StudioMetricRel.createChatExtraPairCache();
   return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, otherNumSubjects, (cand, src) =>
     matchesChatOccurrence(cand, src, otherNumSubjects, extraCache),
   );

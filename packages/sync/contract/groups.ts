@@ -77,7 +77,7 @@ export function unless<const Field extends string, const Ref extends GroupRef>(
 }
 
 /** Whether the condition of a group holds for a record. A group with no condition always holds it. */
-function holds(ref: GroupRef, record: Readonly<Record<string, unknown>>): boolean {
+function holds(ref: GroupRef, record: Readonly<globalThis.Record<string, unknown>>): boolean {
   const condition = ref.when;
   if (!condition) {
     return true;
@@ -89,7 +89,7 @@ function holds(ref: GroupRef, record: Readonly<Record<string, unknown>>): boolea
 /** The groups of one record, from the group references of its declaration. */
 export function groupsOf(
   refs: ReadonlyArray<GroupRef>,
-  record: Readonly<Record<string, unknown>>,
+  record: Readonly<globalThis.Record<string, unknown>>,
   scope: GroupScope,
 ): ReadonlyArray<string> {
   return refs

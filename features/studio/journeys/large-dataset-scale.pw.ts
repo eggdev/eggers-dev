@@ -1,0 +1,159 @@
+/**
+ * large-dataset-scale: Companies directory (1,599 rows) and Jobs (2,000 rows via query API) stay bounded, paginate cleanly, search via FTS5, and keep heavy records off the `/sync` stream.
+ * State: retained
+ * Contract: BoardIndex, Job, StudioPulse
+ * Actor and platform: the dev owner in one browser context, web
+ * Entry: `/studio/companies` and `/studio/jobs`
+ * Prerequisites: the dev servers, from `mise exec -- bun run dev`
+ * Isolation and cleanup: a fresh dev organization; `/studio/query/jobs` uses a controlled 2,000-row paginated fixture while `/studio/companies` and `/sync` hit the live server.
+ * Budget: 30 s
+ *
+ * | User action | Expected observation | Proof |
+ * | --- | --- | --- |
+ * | Open `/studio/companies` | Renders `1–25 of 1,599` (bounded DOM `<= 25` rows) and zero heavy models on `/sync` | DOM count, text, and WebSocket assertions |
+ * | Advance to page 2 and search `Adyen` | Shows `26–50`, then filters to `Adyen` | text assertions |
+ * | Open `/studio/jobs` with a 2,000-job paginated API response | Renders `<= 25` rows, sends `cursor` on Next, and sends `q=Distributed` on search | DOM count and query URL assertions |
+ *
+ * Failure condition: more than 25 rows render at once, pagination omits cursors, search skips `q`, or any heavy model appears in `/sync`.
+ * Driver: `mise exec -- bun run journey large-dataset-scale`
+ * Evidence: Playwright list output and trace in `test-results/journeys/` on failure
+ * Limits: `/studio/mcp` requires a Cloudflare Access service token even in dev, so the 2,500-job SQLite latency proof runs in `packages/jobs/repo/studio-jobs-query.scale.test.ts` while this journey proves live `/studio/companies`, `/sync` slimness, and browser rendering over 2,000 jobs.
+ */
+import { expect } from '@playwright/test';
+import { ownOrganization } from '@repo/journeys/testing/organization';
+import { test } from '@repo/journeys/testing/test';
+
+const heavyModels = [
+  'Job',
+  'Fit',
+  'Resume',
+  'InterviewPrep',
+  'Contact',
+  'JobContact',
+  'BoardSummary',
+  'CompanyApplyGuide',
+];
+
+function jobFixture(index: number) {
+  return {
+    id: `scale-${String(index).padStart(4, '0')}`,
+    company: index % 20 === 0 ? 'Quillfeather Systems' : `Company ${index}`,
+    companyId: `comp-${index % 50}`,
+    title: index === 0 ? 'Principal Distributed Systems Engineer' : `Engineer ${index}`,
+    place: 'Remote',
+    url: `https://example.test/jobs/${index}`,
+    source: 'pull',
+    foundBy: '',
+    stage: 'Found',
+    listed: true,
+    readState: 'done',
+    readProblem: '',
+    pay: '',
+    workplace: 'Remote',
+    department: 'Engineering',
+    foundAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    postedAt: '2026-12-01T00:00:00.000Z',
+    closesAt: '',
+    appliedAt: '',
+    appliedVia: '',
+    followUpAt: '',
+    promptAlertCount: 0,
+    contactCount: 0,
+    fit: null,
+  };
+}
+
+test('large datasets stay bounded, cursor-paginated, FTS-searchable, and off /sync', async ({
+  page,
+  baseURL,
+}) => {
+  await ownOrganization(page.context(), baseURL);
+  const leakedHeavy: string[] = [];
+  page.on('websocket', (socket) => {
+    if (!socket.url().includes('/sync')) {
+      return;
+    }
+    socket.on('framereceived', (frame) => {
+      const payload = typeof frame.payload === 'string' ? frame.payload : '';
+      for (const model of heavyModels) {
+        if (payload.includes(`"model":"${model}"`)) {
+          leakedHeavy.push(model);
+        }
+      }
+    });
+  });
+
+  await page.goto('/studio/companies');
+  await expect(page.getByText(/1–25 of 1,\d{3} compan/u)).toBeVisible();
+  expect(
+    await page.getByRole('list', { name: 'Companies' }).getByRole('listitem').count(),
+  ).toBeLessThanOrEqual(25);
+
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText(/26–50 of 1,\d{3} compan/u)).toBeVisible();
+
+  await page.getByLabel('Search companies').fill('Adyen');
+  await expect(page.getByRole('link', { name: 'Adyen' }).first()).toBeVisible();
+
+  const seenQueries: URL[] = [];
+  await page.route('**/studio/query/jobs**', async (route) => {
+    const url = new URL(route.request().url());
+    seenQueries.push(url);
+    const q = (url.searchParams.get('q') ?? '').trim();
+    const cursor = url.searchParams.get('cursor');
+    const stageCounts = {
+      Found: 2000,
+      Saved: 0,
+      Applied: 0,
+      Interviewing: 0,
+      Offer: 0,
+      Closed: 0,
+    };
+    if (q) {
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          jobs: [jobFixture(0)],
+          nextCursor: null,
+          total: 1,
+          stageCounts: { ...stageCounts, Found: 1 },
+          alertCount: 0,
+        }),
+      });
+      return;
+    }
+    const start = cursor === 'page-2' ? 25 : 0;
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        jobs: globalThis.Array.from({ length: 25 }, (_, offset) => jobFixture(start + offset)),
+        nextCursor: start === 0 ? 'page-2' : null,
+        total: 2000,
+        stageCounts,
+        alertCount: 0,
+      }),
+    });
+  });
+
+  await page.goto('/studio/jobs');
+  await expect(
+    page.getByRole('link', { name: 'Principal Distributed Systems Engineer' }),
+  ).toBeVisible();
+  expect(
+    await page.getByRole('list', { name: 'Jobs' }).getByRole('listitem').count(),
+  ).toBeLessThanOrEqual(25);
+
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Engineer 25', exact: true })).toBeVisible();
+  expect(seenQueries.some((url) => url.searchParams.get('cursor') === 'page-2')).toBe(true);
+
+  await page.getByLabel('Search jobs').fill('Distributed');
+  await expect
+    .poll(() => seenQueries.some((url) => url.searchParams.get('q') === 'Distributed'))
+    .toBe(true);
+  await expect(
+    page.getByRole('link', { name: 'Principal Distributed Systems Engineer' }),
+  ).toBeVisible();
+  expect(leakedHeavy).toEqual([]);
+});

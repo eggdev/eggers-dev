@@ -1,9 +1,9 @@
-import { strongestFirst } from '@repo/jobs/contract/fit-checks';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { FitPoint } from '@repo/jobs/contract/fit-checks';
-import { resumeLimits } from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { basisOf } from '@repo/jobs/contract/resume-grounding';
-import { fallbackOf } from '@repo/jobs/service/resume';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as Resume2 from '@repo/jobs/service/resume';
 import type { Grounding, ResumeProfile } from '@repo/jobs/service/resume';
 import type { RoleBudget } from '@repo/jobs/service/resume-plan';
 
@@ -50,7 +50,7 @@ function sameSlotRefusedIndex(
 }
 
 type Placement = {
-  readonly out: Array<ResumeLine>;
+  readonly out: ResumeLine[];
   readonly candidateId: string;
   readonly line: ResumeLine;
   readonly parent: string;
@@ -96,7 +96,7 @@ function placeCoveredLine(step: Placement): boolean {
     }
     return false;
   }
-  if (bulletCount < resumeLimits.lines) {
+  if (bulletCount < Resume.resumeLimits.lines) {
     out.push(line);
     return true;
   }
@@ -150,7 +150,7 @@ export function coveredLines(
     parent ? bullets().filter((line) => parentOf(line.factIds) === parent).length : 0;
   const ceilingOf = (parent: string) => {
     const budget = budgets.get(parent);
-    return budget ? (budget.ceiling ?? budget.max) : resumeLimits.lines;
+    return budget ? (budget.ceiling ?? budget.max) : Resume.resumeLimits.lines;
   };
   const floorOf = (parent: string) => budgets.get(parent)?.min ?? 0;
   const answered = (ids: ReadonlyArray<string>, without?: ResumeLine) =>
@@ -182,7 +182,7 @@ export function coveredLines(
     if (answered(ids)) {
       continue;
     }
-    const ordered = strongestFirst(ids, (id) => grounding.factTexts.get(id));
+    const ordered = FitChecks.strongestFirst(ids, (id) => grounding.factTexts.get(id));
     const preferred =
       budgets.size > 0
         ? [
@@ -198,7 +198,7 @@ export function coveredLines(
         : ordered;
     // Try each preferred candidate in order until one fits within role ceilings and the 24-bullet cap.
     for (const candidateId of preferred) {
-      const fact = fallbackOf(
+      const fact = Resume2.fallbackOf(
         { part: 'Action', text: '', factIds: [candidateId] },
         grounding,
         profile,
@@ -208,7 +208,11 @@ export function coveredLines(
         continue;
       }
       const part = /\p{N}/u.test(fact.text) ? 'Result' : 'Action';
-      const line: ResumeLine = { ...fact, part, basis: basisOf(grounding.sourcesOf(fact) ?? []) };
+      const line: ResumeLine = {
+        ...fact,
+        part,
+        basis: ResumeGrounding.basisOf(grounding.sourcesOf(fact) ?? []),
+      };
       const parent = parentOf(fact.factIds);
       const overRole = budgets.size > 0 && parent !== '' && countOf(parent) >= ceilingOf(parent);
       if (

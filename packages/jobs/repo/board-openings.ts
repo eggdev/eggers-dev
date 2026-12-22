@@ -1,33 +1,19 @@
-import { applicationLimits, workplaces } from '@repo/jobs/contract/applications';
+import * as Applications from '@repo/jobs/contract/applications';
 import type { Workplace } from '@repo/jobs/contract/applications';
-import {
-  boardIndexId,
-  boardIndexProblems,
-  boardIndexRecord,
-} from '@repo/jobs/contract/board-index';
+import * as BoardIndexModule from '@repo/jobs/contract/board-index';
 import type { BoardIndex } from '@repo/jobs/contract/board-index';
-import {
-  boardSummaryKeyOf,
-  boardSummaryLimits,
-  summarizeOpenings,
-} from '@repo/jobs/contract/board-summaries';
-import { postingUrlOf } from '@repo/jobs/contract/boards';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
+import * as Jobs from '@repo/jobs/contract/jobs';
 import { isSoftwareRole } from '@repo/jobs/contract/software-roles';
-import { jobsBoardIndex, jobsBoardOpenings } from '@repo/jobs/repo/board-openings-schema';
-import type { BoardIndexRow, BoardOpeningRow } from '@repo/jobs/repo/board-openings-schema';
-import {
-  boardSummaryChange,
-  boardSummaryToRow,
-  saveBoardSummary,
-} from '@repo/jobs/repo/board-summaries';
-import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
-import { upsertChange } from '@repo/sync/contract/change';
-import { inChunks, rowsPerInsert } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as BoardSummariesModule from '@repo/jobs/repo/board-summaries';
+import * as Rows from '@repo/jobs/repo/rows-boards';
+import type { BoardIndexRow, BoardOpeningRow } from '@repo/jobs/repo/rows-boards';
+import * as Sql from '@repo/jobs/repo/sql';
+import * as Change from '@repo/sync/contract/change';
+import type * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, exists, getTableName, gt, isNull, or, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 export type IndexableOpening = {
@@ -53,10 +39,10 @@ function dateOrNull(value: string | null | undefined): Date | null {
 }
 
 function workplaceOf(value: string): Workplace | '' {
-  return workplaces.find((item) => item === value) ?? '';
+  return Applications.workplaces.find((item) => item === value) ?? '';
 }
 
-function oneOf<const Values extends ReadonlyArray<string>>(
+function oneOf<const Values extends readonly [string, ...string[]]>(
   values: Values,
   value: string,
 ): Values[number] {
@@ -67,9 +53,9 @@ function oneOf<const Values extends ReadonlyArray<string>>(
 export function dedupeActiveOpenings<T extends IndexableOpening>(
   openings: ReadonlyArray<T>,
   now: number,
-): Array<T> {
+): T[] {
   const seen = new Set<string>();
-  const active: Array<T> = [];
+  const active: T[] = [];
   for (const opening of openings) {
     const id = opening.postingId.trim();
     const title = opening.title.trim();
@@ -89,12 +75,8 @@ export function dedupeActiveOpenings<T extends IndexableOpening>(
 }
 
 /** SQLite predicate matching non-expired openings belonging to `organizationId`. */
-export function activeOpeningCondition(organizationId: string, now: number) {
-  return and(
-    eq(jobsBoardOpenings.organizationId, organizationId),
-    or(isNull(jobsBoardOpenings.closesAt), gt(jobsBoardOpenings.closesAt, new Date(now))),
-  );
-}
+export const activeOpeningCondition =
+  'organization_id = ? AND (closes_at IS NULL OR closes_at > ?)';
 
 /**
  * Replaces the indexed openings for one board inside an accepted board-summary write.
@@ -102,7 +84,7 @@ export function activeOpeningCondition(organizationId: string, now: number) {
  * ensuring stale async board reads cannot overwrite fresher openings.
  */
 export function replaceBoardOpenings(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   params: {
     readonly organizationId: string;
     readonly board: Board;
@@ -113,84 +95,59 @@ export function replaceBoardOpenings(
     readonly now: number;
   },
 ) {
-  const boardId = boardSummaryKeyOf(params.board);
+  const boardId = BoardSummaries.boardSummaryKeyOf(params.board);
   const companyName =
-    params.companyName.trim().slice(0, jobsLimits.company) ||
-    params.board.name.slice(0, jobsLimits.company);
-  const boardUrl = params.boardUrl.slice(0, boardSummaryLimits.boardUrl);
-  const rows: Array<BoardOpeningRow> = dedupeActiveOpenings(params.openings, params.now).map(
+    params.companyName.trim().slice(0, Jobs.jobsLimits.company) ||
+    params.board.name.slice(0, Jobs.jobsLimits.company);
+  const boardUrl = params.boardUrl.slice(0, BoardSummaries.boardSummaryLimits.boardUrl);
+  const rows: BoardOpeningRow[] = dedupeActiveOpenings(params.openings, params.now).map(
     (opening) => {
       const postingId = opening.postingId.trim();
-      const rawUrl = opening.url.trim() || postingUrlOf(params.board, postingId);
+      const rawUrl = opening.url.trim() || Boards.postingUrlOf(params.board, postingId);
       return {
         organizationId: params.organizationId,
         boardId,
         postingId,
         boardUrl,
         companyName,
-        title: opening.title.trim().slice(0, jobsLimits.title),
-        department: opening.department.trim().slice(0, applicationLimits.department),
-        place: opening.place.trim().slice(0, jobsLimits.place),
+        title: opening.title.trim().slice(0, Jobs.jobsLimits.title),
+        department: opening.department.trim().slice(0, Applications.applicationLimits.department),
+        place: opening.place.trim().slice(0, Jobs.jobsLimits.place),
         workplace: workplaceOf(opening.workplace),
         postedAt: dateOrNull(opening.postedAt),
         closesAt: dateOrNull(opening.closesAt),
-        pay: (opening.pay ?? '').trim().slice(0, applicationLimits.pay),
-        url: rawUrl.slice(0, jobsLimits.link),
+        pay: (opening.pay ?? '').trim().slice(0, Applications.applicationLimits.pay),
+        url: rawUrl.slice(0, Jobs.jobsLimits.link),
         isSoftware: isSoftwareRole(opening.title, opening.department),
         checkedAt: params.checkedAt,
       };
     },
   );
   return Effect.gen(function* () {
-    yield* db
-      .delete(jobsBoardOpenings)
-      .where(
-        and(
-          eq(jobsBoardOpenings.organizationId, params.organizationId),
-          eq(jobsBoardOpenings.boardId, boardId),
-        ),
-      );
-    if (rows.length > 0) {
-      yield* inChunks(rows, rowsPerInsert(jobsBoardOpenings), (chunk) =>
-        db.insert(jobsBoardOpenings).values([...chunk]),
-      );
-    }
+    yield* db.unsafe('DELETE FROM jobs_board_openings WHERE organization_id = ? AND board_id = ?', [
+      params.organizationId,
+      boardId,
+    ]);
+    yield* Sql.insertBatch(db, 'jobs_board_openings', rows.map(Rows.encodeBoardOpeningRow));
     return rows.length;
   });
 }
 
 /** Exact board, opening, and SWE opening counts currently indexed for one organization. */
-export function boardIndexCounts(db: DrizzleDatabase, organizationId: string, now: number) {
+export function boardIndexCounts(db: SyncDb.SqlDatabase, organizationId: string, now: number) {
   return Effect.all({
-    summaries: db
-      .select({ count: sql<number>`count(*)` })
-      .from(jobsBoardSummaries)
-      .where(
-        and(
-          eq(jobsBoardSummaries.organizationId, organizationId),
-          or(
-            eq(jobsBoardSummaries.totalOpenings, 0),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(jobsBoardOpenings)
-                .where(
-                  and(
-                    eq(jobsBoardOpenings.organizationId, jobsBoardSummaries.organizationId),
-                    eq(jobsBoardOpenings.boardId, jobsBoardSummaries.id),
-                  ),
-                ),
-            ),
-          ),
-        ),
-      ),
-    openings: db
-      .select({
-        total: sql<number>`count(*)`,
-        swe: sql<number>`coalesce(sum(case when ${jobsBoardOpenings.isSoftware} = 1 then 1 else 0 end), 0)`,
-      })
-      .from(jobsBoardOpenings)
-      .where(activeOpeningCondition(organizationId, now)),
+    summaries: db.unsafe<{ count: number }>(
+      `SELECT count(*) AS count FROM jobs_board_summaries s WHERE s.organization_id = ?
+         AND (s.total_openings = 0 OR EXISTS (
+           SELECT 1 FROM jobs_board_openings o WHERE o.organization_id = s.organization_id AND o.board_id = s.id
+         ))`,
+      [organizationId],
+    ),
+    openings: db.unsafe<{ total: number; swe: number }>(
+      `SELECT count(*) AS total, coalesce(sum(is_software), 0) AS swe FROM jobs_board_openings
+       WHERE ${activeOpeningCondition}`,
+      [organizationId, now],
+    ),
   }).pipe(
     Effect.map(({ summaries, openings }) => ({
       indexedBoards: Number(summaries[0]?.count ?? 0),
@@ -211,12 +168,12 @@ function boardIndexToRecord(row: BoardIndexRow): BoardIndex {
     lastRunAt: iso(row.lastRunAt),
     cycleStartedAt: iso(row.cycleStartedAt),
     cycleFinishedAt: iso(row.cycleFinishedAt),
-    problem: oneOf(boardIndexProblems, row.problem),
+    problem: oneOf(BoardIndexModule.boardIndexProblems, row.problem),
   };
 }
 
 export const boardIndexChange = (row: BoardIndexRow) =>
-  upsertChange(boardIndexRecord, boardIndexToRecord(row), {
+  Change.upsertChange(BoardIndexModule.boardIndexRecord, boardIndexToRecord(row), {
     organizationId: row.organizationId,
   });
 
@@ -226,7 +183,7 @@ export function blankBoardIndexRow(
   at: Date,
 ): BoardIndexRow {
   return {
-    id: boardIndexId,
+    id: BoardIndexModule.boardIndexId,
     organizationId,
     enabled: true,
     running: false,
@@ -243,40 +200,45 @@ export function blankBoardIndexRow(
   };
 }
 
-export function findBoardIndex(db: DrizzleDatabase, organizationId: string) {
-  return db
-    .select()
-    .from(jobsBoardIndex)
-    .where(
-      and(eq(jobsBoardIndex.organizationId, organizationId), eq(jobsBoardIndex.id, boardIndexId)),
-    )
-    .pipe(Effect.map((rows) => rows[0]));
+export function findBoardIndex(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeBoardIndexRow,
+    'SELECT * FROM jobs_board_index WHERE organization_id = ? AND id = ?',
+    [organizationId, BoardIndexModule.boardIndexId],
+  ).pipe(Effect.map((rows) => rows[0]));
 }
 
-export function saveBoardIndex(db: DrizzleDatabase, row: BoardIndexRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
-  return db
-    .insert(jobsBoardIndex)
-    .values(row)
-    .onConflictDoUpdate({
-      target: [jobsBoardIndex.organizationId, jobsBoardIndex.id],
-      set: fields,
-    })
-    .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsBoardIndex))));
+export function saveBoardIndex(db: SyncDb.SqlDatabase, row: BoardIndexRow) {
+  return Sql.upsert(
+    db,
+    'jobs_board_index',
+    Rows.decodeBoardIndexRow,
+    Rows.encodeBoardIndexRow(row),
+  ).pipe(Effect.flatMap(storedRow('jobs_board_index')));
 }
 
 /** Organizations with directory indexing enabled for scheduled background sweeps. */
-export function enabledBoardIndexOrganizations(db: DrizzleDatabase) {
+export function enabledBoardIndexOrganizations(db: SyncDb.SqlDatabase) {
   return db
-    .selectDistinct({ organizationId: jobsBoardIndex.organizationId })
-    .from(jobsBoardIndex)
-    .where(and(eq(jobsBoardIndex.id, boardIndexId), eq(jobsBoardIndex.enabled, true)))
-    .pipe(Effect.map((rows) => rows.map((row) => row.organizationId)));
+    .unsafe<{ organization_id: string }>(
+      'SELECT organization_id FROM jobs_board_index WHERE id = ? AND enabled = 1',
+      [BoardIndexModule.boardIndexId],
+    )
+    .pipe(Effect.map((rows) => rows.map((row) => row.organization_id)));
+}
+
+export function readBoardOpenings(db: SyncDb.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeBoardOpeningRow,
+    'SELECT * FROM jobs_board_openings WHERE organization_id = ?',
+    [organizationId],
+  );
 }
 
 /** Recomputes aggregate counts on `jobs_board_index` when directory indexing has been initialized. */
-export function refreshBoardIndex(db: DrizzleDatabase, organizationId: string, at: Date) {
+export function refreshBoardIndex(db: SyncDb.SqlDatabase, organizationId: string, at: Date) {
   return Effect.gen(function* () {
     const currentIndex = yield* findBoardIndex(db, organizationId);
     if (!currentIndex) {
@@ -298,7 +260,7 @@ export function refreshBoardIndex(db: DrizzleDatabase, organizationId: string, a
 
 /** Saves a board's summary, indexed openings, and aggregate directory counts together. */
 export function saveBoardSnapshot(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   params: {
     readonly organizationId: string;
     readonly board: Board;
@@ -309,16 +271,16 @@ export function saveBoardSnapshot(
   },
 ) {
   return Effect.gen(function* () {
-    const summary = summarizeOpenings(
-      boardSummaryKeyOf(params.board),
+    const summary = BoardSummaries.summarizeOpenings(
+      BoardSummaries.boardSummaryKeyOf(params.board),
       params.boardUrl,
       params.openings,
       params.at.toISOString(),
       params.at.getTime(),
     );
-    const savedSummary = yield* saveBoardSummary(
+    const savedSummary = yield* BoardSummariesModule.saveBoardSummary(
       db,
-      boardSummaryToRow(summary, params.organizationId),
+      BoardSummariesModule.boardSummaryToRow(summary, params.organizationId),
     );
     if (!savedSummary) {
       return [];
@@ -332,7 +294,7 @@ export function saveBoardSnapshot(
       checkedAt: params.at,
       now: params.at.getTime(),
     });
-    const written = [boardSummaryChange(savedSummary)];
+    const written = [BoardSummariesModule.boardSummaryChange(savedSummary)];
     const indexChange = yield* refreshBoardIndex(db, params.organizationId, params.at);
     if (indexChange) {
       written.push(indexChange);

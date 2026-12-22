@@ -20,7 +20,7 @@ type ScoreDecisionQuestion = {
 type ChoiceDecisionQuestion = {
   readonly type: 'choice';
   readonly instructions: string;
-  readonly criteria: Readonly<Record<string, string>> | ReadonlyArray<string>;
+  readonly criteria: Readonly<globalThis.Record<string, string>> | ReadonlyArray<string>;
 };
 
 export type DecisionQuestion =
@@ -38,7 +38,7 @@ type DecisionNoulAnswer = {
 type DecisionScoreAnswer = {
   readonly type: 'score';
   readonly score: number;
-  readonly probabilities: Readonly<Record<string, number>>;
+  readonly probabilities: Readonly<globalThis.Record<string, number>>;
   readonly confidence: number;
   readonly answerConfidence: number;
 };
@@ -46,7 +46,7 @@ type DecisionScoreAnswer = {
 type DecisionChoiceAnswer = {
   readonly type: 'choice';
   readonly choice: string;
-  readonly probabilities: Readonly<Record<string, number>>;
+  readonly probabilities: Readonly<globalThis.Record<string, number>>;
   readonly confidence: number;
   readonly answerConfidence: number;
 };
@@ -60,21 +60,21 @@ type DecisionUsage = {
 
 export type DecisionResult = {
   readonly model: string;
-  readonly answers: Readonly<Record<string, DecisionAnswer>>;
+  readonly answers: Readonly<globalThis.Record<string, DecisionAnswer>>;
   readonly usage: DecisionUsage;
 };
 
-export type DecisionState = string | Readonly<Record<string, string>>;
+export type DecisionState = string | Readonly<globalThis.Record<string, string>>;
 
 export type DecisionRequest = {
   readonly state: DecisionState;
-  readonly questions: Readonly<Record<string, DecisionQuestion>>;
+  readonly questions: Readonly<globalThis.Record<string, DecisionQuestion>>;
   readonly maxLen?: number;
 };
 
 export type DecisionBatchRequest = {
   readonly states: ReadonlyArray<DecisionState>;
-  readonly questions: Readonly<Record<string, DecisionQuestion>>;
+  readonly questions: Readonly<globalThis.Record<string, DecisionQuestion>>;
   readonly maxLen?: number;
 };
 

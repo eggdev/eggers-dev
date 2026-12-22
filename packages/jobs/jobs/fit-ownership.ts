@@ -1,13 +1,13 @@
 import type { FitDepth } from '@repo/jobs/contract/fit-checks';
-import { rateJobJob } from '@repo/jobs/contract/fit-jobs';
-import { fitRecord } from '@repo/jobs/contract/jobs';
-import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
-import { findFit } from '@repo/jobs/repo/fits';
-import type { FitRow } from '@repo/jobs/repo/schema';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { hasNewerOutboxJob } from '@repo/sync/service/jobs';
+import * as FitJobs from '@repo/jobs/contract/fit-jobs';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as Fits from '@repo/jobs/repo/fits';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as JobsModule from '@repo/sync/service/jobs';
 import type { Outbox } from '@repo/sync/service/jobs';
-import { findRecordWriter, findSystemCommit } from '@repo/sync/service/system-write';
+import * as SystemWrite from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
 
@@ -18,7 +18,7 @@ export type RateRequest = {
   readonly outboxJobId?: string | undefined;
   readonly mode?: FitDepth | undefined;
   readonly onQuickSaved?: (
-    tx: DrizzleDatabase,
+    tx: SqlDatabase,
     jobId: string,
     key: string,
   ) => Effect.Effect<void, unknown, Outbox>;
@@ -26,7 +26,7 @@ export type RateRequest = {
 
 type RecordWriter = {
   readonly transactionId: string | undefined;
-  readonly data: Readonly<Record<string, unknown>> | null;
+  readonly data: Readonly<globalThis.Record<string, unknown>> | null;
 };
 
 function fitRequestedAtFromChanges(
@@ -35,14 +35,14 @@ function fitRequestedAtFromChanges(
 ): number | undefined {
   const match = changes.find(
     (change) =>
-      change.model === fitRecord.name &&
+      change.model === Jobs.fitRecord.name &&
       change.id === jobId &&
       change.action === 'upsert' &&
-      typeof change.data?.requestedAt === 'string' &&
-      !Number.isNaN(Date.parse(change.data.requestedAt)),
+      typeof change.data?.['requestedAt'] === 'string' &&
+      !Number.isNaN(Date.parse(change.data['requestedAt'])),
   );
-  return typeof match?.data?.requestedAt === 'string'
-    ? Date.parse(match.data.requestedAt)
+  return typeof match?.data?.['requestedAt'] === 'string'
+    ? Date.parse(match.data['requestedAt'])
     : undefined;
 }
 
@@ -54,7 +54,7 @@ function matchesFitWriter(
   if (!writer?.transactionId || !matchTx(writer.transactionId)) {
     return false;
   }
-  const raw = writer.data?.requestedAt;
+  const raw = writer.data?.['requestedAt'];
   return typeof raw === 'string' && Date.parse(raw) === currentFit.requestedAt.getTime();
 }
 
@@ -78,9 +78,9 @@ function resolveLegacyManualFit(
 ) {
   return Effect.gen(function* () {
     if (outboxJobId !== undefined) {
-      const superseded = yield* hasNewerOutboxJob(
+      const superseded = yield* JobsModule.hasNewerOutboxJob(
         organizationId,
-        rateJobJob.name,
+        FitJobs.rateJobJob.name,
         outboxJobId,
         (payload) => isSameJobManualRate(payload, jobId),
       );
@@ -103,7 +103,7 @@ function resolveLegacyManualFit(
       }
       return;
     }
-    const writer = yield* findRecordWriter(organizationId, fitRecord.name, jobId);
+    const writer = yield* SystemWrite.findRecordWriter(organizationId, Jobs.fitRecord.name, jobId);
     if (matchesFitWriter(writer, currentFit, (tx) => tx.startsWith('system:'))) {
       return;
     }
@@ -121,7 +121,11 @@ function resolveStartedAutoFit(
   return Effect.gen(function* () {
     let ownStartedAt = fitRequestedAtFromChanges(changes, jobId);
     if (ownStartedAt === undefined && currentFit?.state === 'rating') {
-      const writer = yield* findRecordWriter(organizationId, fitRecord.name, jobId);
+      const writer = yield* SystemWrite.findRecordWriter(
+        organizationId,
+        Jobs.fitRecord.name,
+        jobId,
+      );
       if (matchesFitWriter(writer, currentFit, (tx) => tx === `system:${key}:start`)) {
         ownStartedAt = currentFit.requestedAt.getTime();
       }
@@ -136,7 +140,7 @@ function resolveStartedAutoFit(
 
 /** Resolves request ownership using committed start/end history, record provenance, and enqueue order. */
 export function resolveRequestedFit(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   jobId: string,
   key: string,
@@ -144,17 +148,17 @@ export function resolveRequestedFit(
   request?: RateRequest,
 ) {
   return Effect.gen(function* () {
-    const ended = yield* findSystemCommit(organizationId, `${key}:end`);
+    const ended = yield* SystemWrite.findSystemCommit(organizationId, `${key}:end`);
     if (ended.committed) {
       return { active: false, expectedRequestedAt: undefined };
     }
-    const currentFit = yield* findFit(db, organizationId, jobId);
+    const currentFit = yield* Fits.findFit(db, organizationId, jobId);
     const parsed = request?.requestedAt ? Date.parse(request.requestedAt) : Number.NaN;
     if (!Number.isNaN(parsed)) {
       const active = currentFit?.state === 'rating' && currentFit.requestedAt.getTime() === parsed;
       return { active, expectedRequestedAt: parsed };
     }
-    const priorStart = yield* findSystemCommit(organizationId, `${key}:start`);
+    const priorStart = yield* SystemWrite.findSystemCommit(organizationId, `${key}:start`);
     if (priorStart.committed) {
       return yield* resolveStartedAutoFit(
         organizationId,
@@ -178,7 +182,8 @@ export function resolveRequestedFit(
     }
     const now = yield* Clock.currentTimeMillis;
     const activeElsewhere =
-      currentFit?.state === 'rating' && now - currentFit.requestedAt.getTime() < ratingStoppedAfter;
+      currentFit?.state === 'rating' &&
+      now - currentFit.requestedAt.getTime() < JobAlerts.ratingStoppedAfter;
     const allowQuickUpgrade = request?.mode === 'deep';
     const alreadyRated =
       !asked &&
@@ -195,14 +200,14 @@ export function ownedInFlight(
   keyOf: (id: string) => string,
 ) {
   return Effect.gen(function* () {
-    const owned: Array<string> = [];
+    const owned: string[] = [];
     for (const row of rows) {
       const key = keyOf(row.id);
-      const started = yield* findSystemCommit(organizationId, `${key}:start`);
+      const started = yield* SystemWrite.findSystemCommit(organizationId, `${key}:start`);
       if (!started.committed) {
         continue;
       }
-      const ended = yield* findSystemCommit(organizationId, `${key}:end`);
+      const ended = yield* SystemWrite.findSystemCommit(organizationId, `${key}:end`);
       if (!ended.committed) {
         owned.push(row.id);
       }
@@ -216,7 +221,7 @@ export function uniqueOrderedIds(
   primary: ReadonlyArray<string>,
   secondary: ReadonlyArray<string>,
   cap: number,
-): Array<string> {
+): string[] {
   const seen = new Set(primary);
   const out = [...primary];
   for (const id of secondary) {

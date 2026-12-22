@@ -59,15 +59,12 @@ The object pool loads from the local database before the first paint. A gate
 that needs a group the client has not loaded calls its load function first:
 
 ```ts
-// features/boards/gate.ts
-export async function openBoard(open: OpenBoard, boardId: string) {
-  await open.load(cardsOf, boardId);
-  open.navigate(`/boards?board=${encodeURIComponent(boardId)}`);
+// features/notes/gate.ts
+export async function openNotes(open: OpenNotes, spaceId: string = generalSpaceId) {
+  await open.load(notesOf, spaceId);
+  open.navigate(`/notes?space=${encodeURIComponent(spaceId)}`);
 }
 ```
-
-The studio's gate, `features/studio/gate.ts`, needs no group first, so it only
-navigates.
 
 See [load functions](../contributing/architecture/local-first-sync.md#load-functions).
 

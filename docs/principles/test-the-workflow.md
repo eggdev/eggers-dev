@@ -20,7 +20,7 @@ it. An assertion needs an oracle that the production code does not share.
 A test earns its run time only when it fails on a real regression. A test
 that only snapshots an output, only checks that a value exists, or skips
 itself never fails on a wrong value. The `repo-tests` lint plugin rejects
-each of these. Review flags a change that deletes tests or assertions. See [testing](../contributing/testing.md#test-rules).
+each of these. Pre-CI review flags a change that deletes tests or assertions. See [testing](../contributing/testing.md#test-rules).
 
 ## No mocks of our code
 
@@ -32,9 +32,9 @@ Our own code always runs for real in a test. Only an upstream vendor gets a
 stand-in, and only at the edge where our code calls the vendor. For a vendor,
 use the highest rung that exists:
 
-1. **The real service, run locally.** For example SQLite in memory, or
-   `stripe-mock`. The template's tests run the real event log on SQLite, and
-   the API on the local Workers runtime.
+1. **The real service, run locally.** For example in-memory SQLite, or
+   `stripe-mock`. The template's tests run the
+   real event log on SQLite.
 2. **A mock API server, when the vendor speaks HTTP and has no local
    runtime.** It answers the vendor's API on a local port. Our code calls
    it the way it calls the vendor, through its normal client and

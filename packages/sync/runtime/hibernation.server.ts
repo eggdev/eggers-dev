@@ -1,5 +1,5 @@
-import { Sessions } from '@repo/sync/service/sessions';
-import { sessionEndedCode } from '@repo/sync/types/session-ended';
+import * as Sessions2 from '@repo/sync/service/sessions';
+import * as SessionEnded from '@repo/sync/types/session-ended';
 import { Cause, Effect, Layer, Queue } from 'effect';
 import { Socket } from 'effect/socket';
 
@@ -15,8 +15,8 @@ export type HibernatingSocket = {
 
 /** The part of `DurableObjectState` that holds the sockets. A Durable Object passes its `ctx`. */
 export type HibernationState<S extends HibernatingSocket> = {
-  acceptWebSocket: (socket: S, tags?: Array<string>) => void;
-  getWebSockets: (tag?: string) => Array<S>;
+  acceptWebSocket: (socket: S, tags?: string[]) => void;
+  getWebSockets: (tag?: string) => S[];
 };
 
 type Frame = string | Uint8Array;
@@ -137,13 +137,13 @@ export function hibernationSockets<S extends HibernatingSocket>(ctx: Hibernation
      * the user with code 4401, also one that slept. The object is the one
      * process of the server, so no other process holds a socket of the user.
      */
-    SessionsLive: Layer.succeed(Sessions)({
+    SessionsLive: Layer.succeed(Sessions2.Sessions)({
       track: () => Effect.void,
       end: (userId) =>
         Effect.sync(() => {
           const sockets = ctx.getWebSockets(userId);
           for (const socket of sockets) {
-            shut(socket, sessionEndedCode, 'The session ended.');
+            shut(socket, SessionEnded.sessionEndedCode, 'The session ended.');
           }
           return { closed: sockets.length, othersTold: true };
         }),

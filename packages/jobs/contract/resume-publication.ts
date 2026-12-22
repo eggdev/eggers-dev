@@ -1,12 +1,12 @@
-import { publicBankRecordsOf } from '@repo/bank/contract/public';
+import * as Public from '@repo/bank/contract/public';
 import type { BankRecords } from '@repo/bank/contract/public';
-import { bankTree, bankVersionOf } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 import type { PublicResume } from '@repo/jobs/contract/public-resume';
 import type { Resume } from '@repo/jobs/contract/resume';
-import { resumeDocumentOf, resumeSections } from '@repo/jobs/contract/resume-document';
+import * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import type { ResumeSources } from '@repo/jobs/contract/resume-document';
-import { skillsOf } from '@repo/jobs/contract/resume-skills';
-import { publicProfileOf } from '@repo/profile/contract/checks';
+import * as ResumeSkills from '@repo/jobs/contract/resume-skills';
+import * as Checks from '@repo/profile/contract/checks';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 import type { Profile } from '@repo/profile/contract/profile';
 
@@ -14,13 +14,13 @@ export function publicResumeSourcesOf(
   records: BankRecords,
   profile: Profile | undefined,
 ): ResumeSources & { readonly profile: PublicProfile | undefined; readonly bankVersion: string } {
-  const bank = publicBankRecordsOf(records);
+  const bank = Public.publicBankRecordsOf(records);
   return {
-    bankVersion: bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
-    tree: bankTree(bank.roles, bank.projects, bank.facts),
+    bankVersion: Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
+    tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
     technologies: bank.technologies,
     credentials: bank,
-    profile: profile ? publicProfileOf(profile) : undefined,
+    profile: profile ? Checks.publicProfileOf(profile) : undefined,
   };
 }
 
@@ -32,7 +32,7 @@ export function publicResumeSectionsOf(
   if (resume?.state !== 'ready' || !sources.profile?.name) {
     return null;
   }
-  const sections = resumeSections(
+  const sections = ResumeDocument.resumeSections(
     resume.lines.filter((line) => !line.refused),
     sources,
   );
@@ -47,10 +47,10 @@ export function publicResumeOf(
   if (!sections) {
     return null;
   }
-  const document = resumeDocumentOf(
+  const document = ResumeDocument.resumeDocumentOf(
     sources.profile,
     sections,
-    skillsOf(sections, sources, []),
+    ResumeSkills.skillsOf(sections, sources, []),
     sources.credentials,
   );
   return {

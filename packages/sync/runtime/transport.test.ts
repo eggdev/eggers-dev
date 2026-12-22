@@ -1,18 +1,18 @@
 import { expect, test } from 'bun:test';
 
-import { createPool } from '@repo/sync/runtime/pool';
+import * as RuntimePool from '@repo/sync/runtime/pool';
 import type { Pool } from '@repo/sync/runtime/pool';
-import { engine, untilSessionEnded } from '@repo/sync/runtime/transport';
-import { testCommand, testModel, testStamps } from '@repo/sync/testing/pool-state';
+import * as Transport from '@repo/sync/runtime/transport';
+import * as PoolState from '@repo/sync/testing/pool-state';
 import { GroupNotAllowed } from '@repo/sync/types/group-not-allowed';
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Protocol from '@repo/sync/types/protocol';
 import type { Outcome, SyncMessage, Transaction } from '@repo/sync/types/protocol';
-import { SessionEnded } from '@repo/sync/types/session-ended';
+import * as TypesSessionEnded from '@repo/sync/types/session-ended';
 import { Effect, Schedule, Stream } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
-const card = testModel('Card', { id: 'string', title: 'string' });
-const archive = testCommand('cards/archive', { id: 'string' }, 'server');
+const card = PoolState.testModel('Card', { id: 'string', title: 'string' });
+const archive = PoolState.testCommand('cards/archive', { id: 'string' }, 'server');
 const declared = { records: [card], commands: [archive] };
 
 type PullCall = { readonly lastSyncId: number; readonly groups: ReadonlyArray<string> };
@@ -24,7 +24,7 @@ type Server = {
    * The messages of one pull. Without it, a pull sends the loaded groups,
    * which open the pushes, then stays open.
    */
-  readonly pull?: (call: PullCall) => Stream.Stream<SyncMessage, SessionEnded>;
+  readonly pull?: (call: PullCall) => Stream.Stream<SyncMessage, TypesSessionEnded.SessionEnded>;
 };
 
 function sessionStays() {
@@ -33,12 +33,12 @@ function sessionStays() {
 
 /** Runs the engine of one connection against a server in memory, until `done` holds. */
 function connected(pool: Pool, server: Server, done: () => boolean) {
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: ({ transactions }) => Effect.sync(() => server.push(transactions)),
     Pull: (call) =>
       server.pull?.(call) ??
       Stream.concat(
-        Stream.make<Array<SyncMessage>>({ _tag: 'Groups', loaded: [], backfill: [] }),
+        Stream.make<SyncMessage[]>({ _tag: 'Groups', loaded: [], backfill: [] }),
         Stream.never,
       ),
     Load: ({ group }) => (server.allows(group) ? Effect.void : new GroupNotAllowed({ group })),
@@ -49,17 +49,17 @@ function connected(pool: Pool, server: Server, done: () => boolean) {
   );
   return Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* Effect.forkScoped(engine(pool, client, 'digest', sessionStays));
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', sessionStays));
       yield* waitUntilDone;
     }).pipe(Effect.scoped, Effect.provide(handlers)),
   );
 }
 
 test('a write that the server could not try stays queued and goes again', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
   const id = pool.run(archive, { id: 'a' });
-  const pushes: Array<ReadonlyArray<string>> = [];
+  const pushes: ReadonlyArray<string>[] = [];
   await connected(
     pool,
     {
@@ -87,8 +87,8 @@ test('a write that the server could not try stays queued and goes again', async 
 });
 
 test('a group that the server refuses ends its gate as refused, and the pool reports it', async () => {
-  const lines: Array<string> = [];
-  const pool = createPool([], declared, { report: (line) => lines.push(line) });
+  const lines: string[] = [];
+  const pool = RuntimePool.createPool([], declared, { report: (line) => lines.push(line) });
   let loaded: boolean | undefined;
   const gate = pool.loadGroup('space:x').then((result) => {
     loaded = result;
@@ -103,8 +103,8 @@ test('a group that the server refuses ends its gate as refused, and the pool rep
 });
 
 test('after a pull ends, the engine pulls again from the last sync ID of the pool', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
-  const pulls: Array<PullCall> = [];
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
+  const pulls: PullCall[] = [];
   await connected(
     pool,
     {
@@ -115,7 +115,7 @@ test('after a pull ends, the engine pulls again from the last sync ID of the poo
         pulls.push({ lastSyncId: call.lastSyncId, groups: call.groups });
         return pulls.length === 1
           ? Stream.concat(
-              Stream.make<Array<SyncMessage>>(
+              Stream.make<SyncMessage[]>(
                 { _tag: 'Groups', loaded: ['org:acme'], backfill: [] },
                 {
                   _tag: 'Deltas',
@@ -151,8 +151,8 @@ test('after a pull ends, the engine pulls again from the last sync ID of the poo
 });
 
 test('a group that a gate asked for is asked for again by the next pull', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
-  const asked: Array<string> = [];
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
+  const asked: string[] = [];
   let pulls = 0;
   void pool.loadGroup('space:x');
   await connected(
@@ -184,22 +184,22 @@ test('a group that a gate asked for is asked for again by the next pull', async 
 });
 
 test('an ended session ends the pulls', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
   let pulls = 0;
   let ended = 0;
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: () => Effect.succeed([]),
     Pull: () => {
       pulls += 1;
-      return Stream.fail(new SessionEnded({ code: 4401 }));
+      return Stream.fail(new TypesSessionEnded.SessionEnded({ code: 4401 }));
     },
     Load: () => Effect.void,
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
       yield* Effect.forkScoped(
-        engine(pool, client, 'digest', () => {
+        Transport.engine(pool, client, 'digest', () => {
           ended += 1;
         }),
       );
@@ -212,12 +212,12 @@ test('an ended session ends the pulls', async () => {
 });
 
 test('a socket that the server closes for an ended session stops the engine', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
   let pulls = 0;
   let ended = 0;
   // The close listener of the socket calls this, then the open pull fails.
   let close: (() => void) | undefined;
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: () => Effect.succeed([]),
     Pull: () => {
       pulls += 1;
@@ -229,14 +229,14 @@ test('a socket that the server closes for an ended session stops the engine', as
   // The work ends by itself, so the engine pulls and pushes no more.
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* untilSessionEnded(
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Transport.untilSessionEnded(
         () => {
           ended += 1;
         },
         (end) => {
           close = end;
-          return engine(pool, client, 'digest', end);
+          return Transport.engine(pool, client, 'digest', end);
         },
       );
     }).pipe(Effect.scoped, Effect.provide(handlers), Effect.timeout('5 seconds')),
@@ -248,29 +248,29 @@ test('a socket that the server closes for an ended session stops the engine', as
 });
 
 test('a pull that fails with an ended session stops the pushes too', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
   let pulls = 0;
   let pushes = 0;
   let ended = 0;
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: () => {
       pushes += 1;
       return Effect.succeed([]);
     },
     Pull: () => {
       pulls += 1;
-      return Stream.fail(new SessionEnded({ code: 4401 }));
+      return Stream.fail(new TypesSessionEnded.SessionEnded({ code: 4401 }));
     },
     Load: () => Effect.void,
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* untilSessionEnded(
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Transport.untilSessionEnded(
         () => {
           ended += 1;
         },
-        (end) => engine(pool, client, 'digest', end),
+        (end) => Transport.engine(pool, client, 'digest', end),
       );
       // A write of the person after the end stays on the device.
       pool.run(archive, { id: 'a' });
@@ -284,9 +284,11 @@ test('a pull that fails with an ended session stops the pushes too', async () =>
 });
 
 test('a queue of more transactions than one push holds goes in more than one push, in order', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
-  const ids = Array.from({ length: 250 }, (_, index) => pool.run(archive, { id: `c${index}` }));
-  const pushes: Array<ReadonlyArray<string>> = [];
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
+  const ids = globalThis.Array.from({ length: 250 }, (_, index) =>
+    pool.run(archive, { id: `c${index}` }),
+  );
+  const pushes: ReadonlyArray<string>[] = [];
   await connected(
     pool,
     {
@@ -309,8 +311,8 @@ test('a queue of more transactions than one push holds goes in more than one pus
 });
 
 test('after a pull that heard the server, the wait before the next pull starts again from its shortest', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
-  const starts: Array<number> = [];
+  const pool = RuntimePool.createPool([], declared, { stamps: PoolState.testStamps() });
+  const starts: number[] = [];
   await connected(
     pool,
     {
@@ -325,7 +327,7 @@ test('after a pull that heard the server, the wait before the next pull starts a
         }
         return starts.length === 5
           ? Stream.concat(
-              Stream.make<Array<SyncMessage>>({ _tag: 'Groups', loaded: [], backfill: [] }),
+              Stream.make<SyncMessage[]>({ _tag: 'Groups', loaded: [], backfill: [] }),
               Stream.die('The socket dropped.'),
             )
           : Stream.never;

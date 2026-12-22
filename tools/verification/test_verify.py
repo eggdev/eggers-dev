@@ -34,6 +34,25 @@ class VerificationTests(unittest.TestCase):
                                 env={**os.environ, 'DELIVERY_EVIDENCE_ROOT': str(self.evidence)}, timeout=15)
         return result.returncode, json.loads(result.stdout)
 
+    def test_list_reads_config_without_starting_commands_or_writing_receipts(self):
+        self.value['doctor'] = [[sys.executable, '-c', 'raise SystemExit(1)']]
+        self.value['flows']['flow']['paths'] = ['packages/sample/**']
+        self.value['flows']['browser'] = {'platform': 'web'}
+        for platform in ('native', 'ios', 'android'):
+            self.value['flows'][platform] = {'platform': platform}
+        code, result = self.run_tool('list')
+        self.assertEqual(code, 0)
+        self.assertEqual(result, [
+            {'name': 'android', 'platform': 'android', 'paths': [], 'requiresDeviceDriver': True},
+            {'name': 'browser', 'platform': 'web', 'paths': [], 'requiresDeviceDriver': False},
+            {'name': 'flow', 'platform': 'cli', 'paths': ['packages/sample/**'],
+             'requiresDeviceDriver': False},
+            {'name': 'ios', 'platform': 'ios', 'paths': [], 'requiresDeviceDriver': True},
+            {'name': 'native', 'platform': 'native', 'paths': [], 'requiresDeviceDriver': True},
+        ])
+        self.assertFalse((self.repo / 'tmp').exists())
+        self.assertFalse(self.evidence.exists())
+
     def test_receipt_and_visual_artifacts_survive_failed_flow(self):
         (self.repo / 'visual').mkdir()
         (self.repo / 'visual/stale.png').write_bytes(b'old run')

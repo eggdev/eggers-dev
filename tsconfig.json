@@ -25,10 +25,10 @@
       "path": "./packages/access"
     },
     {
-      "path": "./apps/app"
+      "path": "./apps/web"
     },
     {
-      "path": "./packages/app-build"
+      "path": "./packages/application"
     },
     {
       "path": "./features/studio"

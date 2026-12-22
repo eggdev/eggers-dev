@@ -3,19 +3,19 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
-import { pointsOf } from '@repo/jobs/contract/fit-checks';
-import { fitRecord } from '@repo/jobs/contract/jobs';
-import { blankFit, checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { readFits, saveFit } from '@repo/jobs/repo/fits';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { unfitting } from '@repo/sync/contract/fields';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Fields from '@repo/sync/contract/fields';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -25,24 +25,24 @@ import { Effect } from 'effect';
  * without them still reads.
  */
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 8, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [rateJobs, rateNewJobs, checkModel];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const fits = Effect.gen(function* () {
-  return yield* readFits(yield* Database, org);
+  return yield* Fits.readFits(yield* Database2.Database, org);
 });
 
 /** An invented bank: one role, one project and two facts, F1 and F2 in the prompt. */
@@ -117,7 +117,7 @@ const dutyAnswer = {
 };
 
 test("a rating lists the posting's duties beside its qualifications, and they change neither the grade nor the score", async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(dutyAnswer);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -125,7 +125,7 @@ test("a rating lists the posting's duties beside its qualifications, and they ch
       yield* addTypedJob('j1', withDuties);
       yield* runJobs;
       return yield* fits;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
   const question = model.requests[0]?.question ?? '';
   expect(question).toContain('- Duty: Run the payments queue in production');
@@ -152,15 +152,15 @@ test("a rating lists the posting's duties beside its qualifications, and they ch
 });
 
 test('a rating from before the duties reads with none, on the server and as a synced record', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
       yield* addTypedJob('j1', withDuties);
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       // The row as a rating before the duties wrote it: qualifications only.
-      yield* saveFit(db, {
-        ...blankFit(org, 'j1', new Date()),
+      yield* Fits.saveFit(db, {
+        ...RateJob.blankFit(org, 'j1', new Date()),
         state: 'rated',
         score: 7,
         recommendation: 'Apply',
@@ -169,15 +169,15 @@ test('a rating from before the duties reads with none, on the server and as a sy
         ],
       });
       return yield* fits;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
   const [fit] = result;
   expect(fit?.duties).toEqual([]);
   expect(fit?.qualifications).toHaveLength(1);
   // A record an older server sent, with no duties field, still fits the record and reads as no duties.
   const { duties: _duties, ...older } = fit ?? {};
-  expect(unfitting(fitRecord.fields, older)).toEqual([]);
-  expect(pointsOf(older)).toEqual([
+  expect(Fields.unfitting(Jobs.fitRecord.fields, older)).toEqual([]);
+  expect(FitChecks.pointsOf(older)).toEqual([
     { kind: 'required', text: 'Queues in production', status: 'found', factIds: ['f1'] },
   ]);
 });

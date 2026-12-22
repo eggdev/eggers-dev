@@ -1,4 +1,4 @@
-import { extractMetricRel, signOf } from '@repo/chat/service/studio-metric-rel';
+import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
 
 /**
  * Pure lexical stemming, short/year qualifier extraction, and clause-level
@@ -6,7 +6,7 @@ import { extractMetricRel, signOf } from '@repo/chat/service/studio-metric-rel';
  */
 
 const wordSet = (words: string) => new Set(words.split(' '));
-const kvMap = (raw: string): Readonly<Record<string, string>> =>
+const kvMap = (raw: string): Readonly<globalThis.Record<string, string>> =>
   Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
 
 const stopWords = wordSet(
@@ -61,7 +61,7 @@ export function extractChatRelativePeriods(text: string): {
   readonly stripped: string;
   readonly periodStems: ReadonlyArray<string>;
 } {
-  const periodStems: Array<string> = [];
+  const periodStems: string[] = [];
   const stripped = text.replace(relPeriodRe, (_, m: string, k: string | undefined, u: string) => {
     const mod = relPeriodModAliases[m.toLowerCase()] ?? m.toLowerCase();
     const unit = relPeriodUnitAliases[u.toLowerCase()] ?? u.toLowerCase();
@@ -163,12 +163,7 @@ export type ChatOccurrence = {
   readonly tailStems: ReadonlySet<string>;
 };
 
-function tailUnitsOf(
-  tail: string,
-  digits: string,
-  aliasPairs: Array<string>,
-  nounPairs: Array<string>,
-) {
+function tailUnitsOf(tail: string, digits: string, aliasPairs: string[], nounPairs: string[]) {
   const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
   for (const m of clause.matchAll(/[\p{L}]{2,}/gu)) {
     const lower = m[0].toLowerCase();
@@ -279,8 +274,8 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
     ),
   ];
-  const meta: Array<MatchMeta> = matches.map((match, idx) => {
-    const [sign, head] = signOf(
+  const meta: MatchMeta[] = matches.map((match, idx) => {
+    const [sign, head] = StudioMetricRel.signOf(
       clauseText,
       match.index,
       idx > 0 ? (matches[idx - 1]?.index ?? 0) : 0,
@@ -297,8 +292,8 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
     const attached = (cur.match[2] ?? '').toLowerCase();
     const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
     const { subjectStems, tailStems } = buildChatMatchStems(clauseText, meta, idx);
-    const aliasPairs: Array<string> = [];
-    const nounPairs: Array<string> = [];
+    const aliasPairs: string[] = [];
+    const nounPairs: string[] = [];
     if (attachedUnit) {
       aliasPairs.push(`${digits}|${attachedUnit}`);
     } else if (attached !== '' && cur.qualifier === undefined) {
@@ -315,7 +310,7 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
     return {
       digits,
       plus: cur.sign === '+',
-      rel: extractMetricRel(cur.head),
+      rel: StudioMetricRel.extractMetricRel(cur.head),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,

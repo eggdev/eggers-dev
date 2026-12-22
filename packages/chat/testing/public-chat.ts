@@ -6,10 +6,10 @@ import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import type { askPublicRouteWith } from '@repo/chat/runtime/routes.server';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
-import { Database } from '@repo/sync/service/database';
+import * as SyncDb from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -23,7 +23,7 @@ const at = '2026-11-21T12:00:00.000Z';
 export type Answer = {
   readonly status: number;
   readonly headers: Headers;
-  readonly events: Array<PublicChatEvent>;
+  readonly events: PublicChatEvent[];
   readonly body: string;
 };
 
@@ -78,7 +78,7 @@ export const textOf = (answer: Answer) =>
  * on the private project, and Haskell only on a project of the private role.
  */
 export const fill = Effect.gen(function* () {
-  const context = { db: yield* Database, actor: testActor };
+  const context = { db: yield* SyncDb.Database, actor: Actor.testActor };
   yield* editProfileServer.run(
     {
       name: 'Robin Vale',

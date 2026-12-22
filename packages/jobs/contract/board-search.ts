@@ -1,5 +1,5 @@
-import { workplaces } from '@repo/jobs/contract/applications';
-import { list, oneOf, shape } from '@repo/sync/contract/fields';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Fields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { route } from '@repo/sync/contract/route';
 
@@ -29,7 +29,7 @@ export const boardOpeningSearchFields = {
   indexedSweOpenings: 'integer',
   page: 'integer',
   pageSize: 'integer',
-  openings: list(shape(indexedOpeningFields)),
+  openings: Fields.list(Fields.shape(indexedOpeningFields)),
 } as const;
 
 export type IndexedOpening = TypeOf<typeof indexedOpeningFields>;
@@ -52,9 +52,9 @@ export const companyOpeningMatchFields = {
   matchingCount: 'integer',
   matchingSweCount: 'integer',
   newestMatchAt: 'string',
-  workplaces: list(oneOf(...workplaces)),
+  workplaces: Fields.list(Fields.oneOf(...Applications.workplaces)),
   paySummary: 'string',
-  sampleOpenings: list(shape(companyMatchSampleFields)),
+  sampleOpenings: Fields.list(Fields.shape(companyMatchSampleFields)),
 } as const;
 
 export const boardCompanySearchFields = {
@@ -62,8 +62,8 @@ export const boardCompanySearchFields = {
   indexedOpenings: 'integer',
   indexedSweOpenings: 'integer',
   totalMatchingOpenings: 'integer',
-  indexedBoardIds: list('string'),
-  matches: list(shape(companyOpeningMatchFields)),
+  indexedBoardIds: Fields.list('string'),
+  matches: Fields.list(Fields.shape(companyOpeningMatchFields)),
 } as const;
 
 export type CompanyMatchSample = TypeOf<typeof companyMatchSampleFields>;
@@ -76,18 +76,18 @@ export type OpeningSortColumn = (typeof openingSortColumns)[number];
 export type BoardSearchMode = 'openings' | 'companies';
 
 export type BoardSearchQuery = {
-  readonly mode?: BoardSearchMode;
-  readonly q?: string;
-  readonly softwareOnly?: boolean;
-  readonly workplace?: string;
-  readonly posted?: string;
-  readonly size?: string;
-  readonly hasPay?: boolean;
-  readonly boardId?: string;
-  readonly sort?: OpeningSortColumn;
-  readonly dir?: 'asc' | 'desc';
-  readonly page?: number;
-  readonly pageSize?: number;
+  readonly mode?: BoardSearchMode | undefined;
+  readonly q?: string | undefined;
+  readonly softwareOnly?: boolean | undefined;
+  readonly workplace?: string | undefined;
+  readonly posted?: string | undefined;
+  readonly size?: string | undefined;
+  readonly hasPay?: boolean | undefined;
+  readonly boardId?: string | undefined;
+  readonly sort?: OpeningSortColumn | undefined;
+  readonly dir?: 'asc' | 'desc' | undefined;
+  readonly page?: number | undefined;
+  readonly pageSize?: number | undefined;
 };
 
 /** Builds query parameters for `GET /studio/boards/search`, omitting default/empty values. */

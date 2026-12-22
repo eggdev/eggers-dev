@@ -1,23 +1,15 @@
 import { beforeEach, expect, test } from 'bun:test';
 
-import { monthOf } from '@repo/model/contract/budget';
+import * as Budget from '@repo/model/contract/budget';
 import { ModelLive } from '@repo/model/runtime/model.server';
-import { askWith, chatWith, failureOf } from '@repo/model/runtime/workers-ai.server';
+import * as WorkersAiServer from '@repo/model/runtime/workers-ai.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
-import { Model, workersAiModel } from '@repo/model/service/model';
+import * as Model2 from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest } from '@repo/model/service/model';
-import { ModelSpend, memorySpend } from '@repo/model/service/spend';
-import {
-  chunk,
-  closing,
-  completion,
-  event,
-  fakeAi,
-  sse,
-  thinking,
-} from '@repo/model/testing/workers-ai';
-import { ConfigProvider, Effect, Layer, Schema, Stream } from 'effect';
+import * as Spend from '@repo/model/service/spend';
+import * as WorkersAi2 from '@repo/model/testing/workers-ai';
+import { ConfigProvider, Effect, Result, Layer, Schema, Stream } from 'effect';
 
 const request: ModelRequest<{ readonly score: number }> = {
   instructions: 'Rate the thing.',
@@ -39,7 +31,7 @@ const talk: ModelChatRequest = {
 };
 
 /** The costs that the calls of a test charged, in order. */
-let recorded: Array<number> = [];
+let recorded: number[] = [];
 const charge = (usd: number) =>
   Effect.sync(() => {
     recorded.push(usd);
@@ -49,14 +41,16 @@ beforeEach(() => {
 });
 
 const ask = (ai: WorkersAi, gateway?: string, asked = request) =>
-  Effect.runPromise(Effect.result(askWith(ai, gateway, asked, charge)));
+  Effect.runPromise(Effect.result(WorkersAiServer.askWith(ai, gateway, asked, charge)));
 const collect = (ai: WorkersAi, gateway?: string) =>
-  Effect.runPromise(Effect.result(Stream.runCollect(chatWith(ai, gateway, talk, charge))));
+  Effect.runPromise(
+    Effect.result(Stream.runCollect(WorkersAiServer.chatWith(ai, gateway, talk, charge))),
+  );
 const failure = (problem: string) => ({ _tag: 'Failure', failure: { problem } });
 
 test('a structured request sends the instructions, then the context and the question, in JSON mode', async () => {
-  const { ai, calls } = fakeAi(
-    completion('{ "score": 7 }', 'stop', {
+  const { ai, calls } = WorkersAi2.fakeAi(
+    WorkersAi2.completion('{ "score": 7 }', 'stop', {
       prompt_tokens: 2840,
       completion_tokens: 99,
       prompt_tokens_details: { cached_tokens: 2752 },
@@ -74,8 +68,8 @@ test('a structured request sends the instructions, then the context and the ques
       },
     },
   });
-  expect(workersAiModel).toBe('@cf/deepseek-ai/deepseek-v4.1-flash-1017');
-  expect(calls[0]?.model).toBe(workersAiModel);
+  expect(Model2.workersAiModel).toBe('@cf/deepseek-ai/deepseek-v4.1-flash-1017');
+  expect(calls[0]?.model).toBe(Model2.workersAiModel);
   expect(calls[0]?.inputs).toEqual({
     messages: [
       { role: 'system', content: 'Rate the thing.' },
@@ -92,7 +86,7 @@ test('a structured request sends the instructions, then the context and the ques
 });
 
 test('each effort maps to a reasoning effort the model takes', async () => {
-  const { ai, calls } = fakeAi(completion('{"score":1}'));
+  const { ai, calls } = WorkersAi2.fakeAi(WorkersAi2.completion('{"score":1}'));
   await ask(ai, undefined, { ...request, effort: 'medium' });
   await ask(ai, undefined, { ...request, effort: 'high' });
   expect(
@@ -101,28 +95,40 @@ test('each effort maps to a reasoning effort the model takes', async () => {
 });
 
 test('a cut-off or filtered answer fails, and a bad answer is unreadable and never quoted', async () => {
-  const atLimit = completion('{"sco', 'stop', { completion_tokens: 1000 });
-  expect(await ask(fakeAi(atLimit).ai)).toMatchObject(failure('too-long'));
+  const atLimit = WorkersAi2.completion('{"sco', 'stop', { completion_tokens: 1000 });
+  expect(await ask(WorkersAi2.fakeAi(atLimit).ai)).toMatchObject(failure('too-long'));
   // Thinking that uses up the limit leaves no answer: the model says `length`.
-  expect(await ask(fakeAi(completion(null, 'length')).ai)).toMatchObject(failure('too-long'));
-  expect(await ask(fakeAi(completion('', 'content_filter')).ai)).toMatchObject(failure('refused'));
-  const notJson = await ask(fakeAi(completion('Robin Vale led the night shift')).ai);
+  expect(await ask(WorkersAi2.fakeAi(WorkersAi2.completion(null, 'length')).ai)).toMatchObject(
+    failure('too-long'),
+  );
+  expect(
+    await ask(WorkersAi2.fakeAi(WorkersAi2.completion('', 'content_filter')).ai),
+  ).toMatchObject(failure('refused'));
+  const notJson = await ask(
+    WorkersAi2.fakeAi(WorkersAi2.completion('Robin Vale led the night shift')).ai,
+  );
   expect(notJson).toMatchObject(failure('unreadable'));
   expect(JSON.stringify(notJson)).not.toContain('Robin');
-  expect(await ask(fakeAi(completion('{"score":"high"}')).ai)).toMatchObject(failure('unreadable'));
+  expect(await ask(WorkersAi2.fakeAi(WorkersAi2.completion('{"score":"high"}')).ai)).toMatchObject(
+    failure('unreadable'),
+  );
   // Reasoning with no content is no answer, and the reasoning is never read as one.
-  const onlyThinking = await ask(fakeAi(completion(null)).ai);
+  const onlyThinking = await ask(WorkersAi2.fakeAi(WorkersAi2.completion(null)).ai);
   expect(onlyThinking).toMatchObject(failure('unreadable'));
   expect(JSON.stringify(onlyThinking)).not.toContain('Robin');
-  expect(await ask(fakeAi({}).ai)).toMatchObject(failure('no-answer'));
-  expect(await ask(fakeAi({ response: '{"score":7}' }).ai)).toMatchObject(failure('no-answer'));
-  expect(await ask(fakeAi(null, "5024: JSON Mode couldn't be met").ai)).toMatchObject(
+  expect(await ask(WorkersAi2.fakeAi({}).ai)).toMatchObject(failure('no-answer'));
+  expect(await ask(WorkersAi2.fakeAi({ response: '{"score":7}' }).ai)).toMatchObject(
+    failure('no-answer'),
+  );
+  expect(await ask(WorkersAi2.fakeAi(null, "5024: JSON Mode couldn't be met").ai)).toMatchObject(
     failure('unreadable'),
   );
 });
 
 test('each Workers AI error maps to its problem, and the detail holds the code, never the message', () => {
-  const neurons = failureOf(new Error('3036: You used up your 10,000 daily neurons, Robin.'));
+  const neurons = WorkersAiServer.failureOf(
+    new Error('3036: You used up your 10,000 daily neurons, Robin.'),
+  );
   expect(neurons).toMatchObject({ problem: 'busy', detail: 'Workers AI answered with code 3036.' });
   for (const [message, problem] of [
     ['3040: Capacity temporarily exceeded', 'busy'],
@@ -133,37 +139,37 @@ test('each Workers AI error maps to its problem, and the detail holds the code, 
     ['3007: Timeout', 'no-answer'],
     ['The operation was aborted', 'no-answer'],
   ]) {
-    expect(failureOf(new Error(message)).problem).toBe(problem as never);
+    expect(WorkersAiServer.failureOf(new Error(message)).problem).toBe(problem as never);
   }
 });
 
 test('a talk streams only the content of its deltas, never the reasoning, across chunk boundaries, up to [DONE]', async () => {
-  const piece = chunk({ content: 'the move.' });
+  const piece = WorkersAi2.chunk({ content: 'the move.' });
   const body = [
-    chunk({ role: 'assistant', content: '' }),
-    thinking('Robin asks about the queue.'),
-    thinking(' The bank says Robin led it.'),
-    chunk({ content: 'I led ', reasoning: '.', reasoning_content: '.' }),
+    WorkersAi2.chunk({ role: 'assistant', content: '' }),
+    WorkersAi2.thinking('Robin asks about the queue.'),
+    WorkersAi2.thinking(' The bank says Robin led it.'),
+    WorkersAi2.chunk({ content: 'I led ', reasoning: '.', reasoning_content: '.' }),
     piece.slice(0, 40),
     piece.slice(40),
-    chunk({ content: '' }, 'stop'),
-    event({
+    WorkersAi2.chunk({ content: '' }, 'stop'),
+    WorkersAi2.event({
       object: 'chat.completion.chunk',
       choices: [],
       usage: { completion_tokens: 0 },
     }),
-    closing({
+    WorkersAi2.closing({
       prompt_tokens: 40,
       completion_tokens: 12,
       prompt_tokens_details: { cached_tokens: 32 },
     }),
     'data: [DONE]\n\n',
-    chunk({ content: 'after the end' }),
+    WorkersAi2.chunk({ content: 'after the end' }),
   ];
-  const { ai, calls } = fakeAi(sse(body).stream);
+  const { ai, calls } = WorkersAi2.fakeAi(WorkersAi2.sse(body).stream);
   const outcome = await collect(ai, 'eggers-dev');
   expect(calls[0]?.options?.gateway).toEqual({ id: 'eggers-dev' });
-  expect(outcome._tag === 'Success' ? [...outcome.success] : outcome).toEqual([
+  expect(Result.isSuccess(outcome) ? [...outcome.success] : outcome).toEqual([
     'I led ',
     'the move.',
   ]);
@@ -183,14 +189,19 @@ test('a talk streams only the content of its deltas, never the reasoning, across
 
 test('a talk cut off at its limit, filtered, or answered with no stream or a broken event fails', async () => {
   const named = [
-    chunk({ content: 'I led' }, 'length'),
-    closing({ completion_tokens: 400 }),
+    WorkersAi2.chunk({ content: 'I led' }, 'length'),
+    WorkersAi2.closing({ completion_tokens: 400 }),
     'data: [DONE]\n\n',
   ];
-  expect(await collect(fakeAi(sse(named).stream).ai)).toMatchObject(failure('too-long'));
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.sse(named).stream).ai)).toMatchObject(
+    failure('too-long'),
+  );
   // The closing count of the whole call decides, though the chunks counted less.
-  const total = [chunk({ content: 'I led' }, null, 3), closing({ completion_tokens: 800 })];
-  expect(await collect(fakeAi(sse(total).stream).ai)).toMatchObject({
+  const total = [
+    WorkersAi2.chunk({ content: 'I led' }, null, 3),
+    WorkersAi2.closing({ completion_tokens: 800 }),
+  ];
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.sse(total).stream).ai)).toMatchObject({
     failure: {
       problem: 'too-long',
       detail: 'The answer stopped at 800 tokens.',
@@ -198,30 +209,38 @@ test('a talk cut off at its limit, filtered, or answered with no stream or a bro
   });
   // With no closing event, the counts of the chunks add up, the thinking too.
   const summed = [
-    thinking('Hmm.'),
-    chunk({ reasoning: 'x' }, null, 500),
-    chunk({ content: 'I' }, null, 299),
+    WorkersAi2.thinking('Hmm.'),
+    WorkersAi2.chunk({ reasoning: 'x' }, null, 500),
+    WorkersAi2.chunk({ content: 'I' }, null, 299),
   ];
-  expect(await collect(fakeAi(sse(summed).stream).ai)).toMatchObject({
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.sse(summed).stream).ai)).toMatchObject({
     failure: {
       problem: 'too-long',
       detail: 'The answer stopped at 800 tokens.',
     },
   });
-  const filtered = [chunk({ content: 'I led' }, 'content_filter'), 'data: [DONE]\n\n'];
-  expect(await collect(fakeAi(sse(filtered).stream).ai)).toMatchObject(failure('refused'));
-  expect(await collect(fakeAi(null, '3036: neurons used up').ai)).toMatchObject(failure('busy'));
-  expect(await collect(fakeAi(completion('whole')).ai)).toMatchObject(failure('unreadable'));
-  const broken = await collect(fakeAi(sse(['data: {"choices": [{"delta": "Robin\n\n']).stream).ai);
+  const filtered = [WorkersAi2.chunk({ content: 'I led' }, 'content_filter'), 'data: [DONE]\n\n'];
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.sse(filtered).stream).ai)).toMatchObject(
+    failure('refused'),
+  );
+  expect(await collect(WorkersAi2.fakeAi(null, '3036: neurons used up').ai)).toMatchObject(
+    failure('busy'),
+  );
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.completion('whole')).ai)).toMatchObject(
+    failure('unreadable'),
+  );
+  const broken = await collect(
+    WorkersAi2.fakeAi(WorkersAi2.sse(['data: {"choices": [{"delta": "Robin\n\n']).stream).ai,
+  );
   expect(broken).toMatchObject(failure('unreadable'));
   expect(JSON.stringify(broken)).not.toContain('Robin');
 });
 
 test('ending a talk early cancels the stream and aborts the request', async () => {
-  const { stream, state } = sse([chunk({ content: 'I led ' })], true);
-  const { ai, calls } = fakeAi(stream);
+  const { stream, state } = WorkersAi2.sse([WorkersAi2.chunk({ content: 'I led ' })], true);
+  const { ai, calls } = WorkersAi2.fakeAi(stream);
   const first = await Effect.runPromise(
-    Stream.runCollect(chatWith(ai, undefined, talk, charge).pipe(Stream.take(1))),
+    Stream.runCollect(WorkersAiServer.chatWith(ai, undefined, talk, charge).pipe(Stream.take(1))),
   );
   expect([...first]).toEqual(['I led ']);
   expect(state.cancelled).toBe(true);
@@ -229,95 +248,112 @@ test('ending a talk early cancels the stream and aborts the request', async () =
 });
 
 test('an answer charges its cost, its neurons or its tokens, a cut-off one too, and only a whole usage', async () => {
-  await ask(fakeAi(completion('{"score":7}')).ai);
+  await ask(WorkersAi2.fakeAi(WorkersAi2.completion('{"score":7}')).ai);
   expect(recorded[0]).toBeCloseTo((12 * 0.011) / 1000, 12);
-  const noNeurons = completion('{"score":7}', 'stop', {
+  const noNeurons = WorkersAi2.completion('{"score":7}', 'stop', {
     prompt_tokens: 2840,
     completion_tokens: 99,
     prompt_tokens_details: { cached_tokens: 2752 },
     neurons: null,
   });
-  await ask(fakeAi(noNeurons).ai);
+  await ask(WorkersAi2.fakeAi(noNeurons).ai);
   expect(recorded[1]).toBeCloseTo((88 * 0.3 + 2752 * 0.006 + 99 * 1.2) / 1_000_000, 12);
-  await ask(fakeAi(completion(null, 'length', { completion_tokens: 1000, neurons: 100 })).ai);
+  await ask(
+    WorkersAi2.fakeAi(
+      WorkersAi2.completion(null, 'length', { completion_tokens: 1000, neurons: 100 }),
+    ).ai,
+  );
   expect(recorded[2]).toBeCloseTo((100 * 0.011) / 1000, 12);
   // Malformed content keeps its usage, which reads apart from it.
   const garbled = { choices: 'not a list', usage: { completion_tokens: 9, neurons: 3 } };
-  expect(await ask(fakeAi(garbled).ai)).toMatchObject(failure('no-answer'));
+  expect(await ask(WorkersAi2.fakeAi(garbled).ai)).toMatchObject(failure('no-answer'));
   expect(recorded[3]).toBeCloseTo((3 * 0.011) / 1000, 12);
   // No usage, a usage with no output count, or no answer at all charges nothing: the hold stays.
-  await ask(fakeAi({ ...completion('{"score":7}'), usage: undefined }).ai);
+  await ask(WorkersAi2.fakeAi({ ...WorkersAi2.completion('{"score":7}'), usage: undefined }).ai);
   await ask(
-    fakeAi(completion('{"score":7}', 'stop', { completion_tokens: undefined, neurons: null })).ai,
+    WorkersAi2.fakeAi(
+      WorkersAi2.completion('{"score":7}', 'stop', { completion_tokens: undefined, neurons: null }),
+    ).ai,
   );
   // An output count of 0 with no prompt count is not a whole usage.
   await ask(
-    fakeAi(
-      completion('{"score":7}', 'stop', {
+    WorkersAi2.fakeAi(
+      WorkersAi2.completion('{"score":7}', 'stop', {
         completion_tokens: 0,
         prompt_tokens: undefined,
         neurons: null,
       }),
     ).ai,
   );
-  await ask(fakeAi(null, '3040: Capacity temporarily exceeded').ai);
+  await ask(WorkersAi2.fakeAi(null, '3040: Capacity temporarily exceeded').ai);
   expect(recorded).toHaveLength(4);
 });
 
 test('an answer or a talk with no finish reason, or another one, is not whole', async () => {
-  expect(await ask(fakeAi(completion('{"score":7}', null as never)).ai)).toMatchObject(
-    failure('no-answer'),
-  );
-  expect(await ask(fakeAi(completion('{"score":7}', 'tool_calls')).ai)).toMatchObject(
-    failure('unreadable'),
-  );
+  expect(
+    await ask(WorkersAi2.fakeAi(WorkersAi2.completion('{"score":7}', null as never)).ai),
+  ).toMatchObject(failure('no-answer'));
+  expect(
+    await ask(WorkersAi2.fakeAi(WorkersAi2.completion('{"score":7}', 'tool_calls')).ai),
+  ).toMatchObject(failure('unreadable'));
   // A clean end of the stream after "I led the", with no finish reason, fails and charges nothing.
   const charged = recorded.length;
-  const eof = sse([chunk({ content: 'I led ' }), chunk({ content: 'the' })]);
-  const outcome = await collect(fakeAi(eof.stream).ai);
+  const eof = WorkersAi2.sse([
+    WorkersAi2.chunk({ content: 'I led ' }),
+    WorkersAi2.chunk({ content: 'the' }),
+  ]);
+  const outcome = await collect(WorkersAi2.fakeAi(eof.stream).ai);
   expect(outcome).toMatchObject(failure('no-answer'));
   expect(recorded).toHaveLength(charged);
   // A stop with no text is no answer either.
-  const empty = [thinking('Hmm.'), chunk({ content: '' }, 'stop'), 'data: [DONE]\n\n'];
-  expect(await collect(fakeAi(sse(empty).stream).ai)).toMatchObject(failure('unreadable'));
+  const empty = [
+    WorkersAi2.thinking('Hmm.'),
+    WorkersAi2.chunk({ content: '' }, 'stop'),
+    'data: [DONE]\n\n',
+  ];
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.sse(empty).stream).ai)).toMatchObject(
+    failure('unreadable'),
+  );
 });
 
 test('a finished talk charges the closing count of the whole call, and a cut-short one charges nothing', async () => {
   const body = [
-    chunk({ content: 'I led' }, 'stop'),
-    closing({ prompt_tokens: 40, completion_tokens: 12, neurons: 4 }),
+    WorkersAi2.chunk({ content: 'I led' }, 'stop'),
+    WorkersAi2.closing({ prompt_tokens: 40, completion_tokens: 12, neurons: 4 }),
     'data: [DONE]\n\n',
   ];
-  await collect(fakeAi(sse(body).stream).ai);
+  await collect(WorkersAi2.fakeAi(WorkersAi2.sse(body).stream).ai);
   expect(recorded).toHaveLength(1);
   expect(recorded[0]).toBeCloseTo((4 * 0.011) / 1000, 12);
   // The model's own length stop charges its closing count too.
   const cut = [
-    chunk({ content: 'I led' }, 'length', 800),
-    closing({ prompt_tokens: 40, completion_tokens: 800, neurons: 90 }),
+    WorkersAi2.chunk({ content: 'I led' }, 'length', 800),
+    WorkersAi2.closing({ prompt_tokens: 40, completion_tokens: 800, neurons: 90 }),
     'data: [DONE]\n\n',
   ];
-  expect(await collect(fakeAi(sse(cut).stream).ai)).toMatchObject(failure('too-long'));
+  expect(await collect(WorkersAi2.fakeAi(WorkersAi2.sse(cut).stream).ai)).toMatchObject(
+    failure('too-long'),
+  );
   expect(recorded).toHaveLength(2);
   // A stop with no closing count, or a malformed one, charges nothing, though its chunks counted.
-  const untrailed = [chunk({ content: 'I led' }, 'stop', 5), 'data: [DONE]\n\n'];
-  await collect(fakeAi(sse(untrailed).stream).ai);
+  const untrailed = [WorkersAi2.chunk({ content: 'I led' }, 'stop', 5), 'data: [DONE]\n\n'];
+  await collect(WorkersAi2.fakeAi(WorkersAi2.sse(untrailed).stream).ai);
   const malformed = [
-    chunk({ content: 'I led' }, 'stop', 5),
-    closing({ prompt_tokens: 'forty', completion_tokens: 5 }),
+    WorkersAi2.chunk({ content: 'I led' }, 'stop', 5),
+    WorkersAi2.closing({ prompt_tokens: 'forty', completion_tokens: 5 }),
     'data: [DONE]\n\n',
   ];
-  await collect(fakeAi(sse(malformed).stream).ai);
+  await collect(WorkersAi2.fakeAi(WorkersAi2.sse(malformed).stream).ai);
   const partial = [
-    chunk({ content: 'I led' }, 'stop', 5),
-    closing({ completion_tokens: 5 }),
+    WorkersAi2.chunk({ content: 'I led' }, 'stop', 5),
+    WorkersAi2.closing({ completion_tokens: 5 }),
     'data: [DONE]\n\n',
   ];
-  await collect(fakeAi(sse(partial).stream).ai);
+  await collect(WorkersAi2.fakeAi(WorkersAi2.sse(partial).stream).ai);
   expect(recorded).toHaveLength(2);
-  const open = sse(
+  const open = WorkersAi2.sse(
     [
-      event({
+      WorkersAi2.event({
         object: 'chat.completion.chunk',
         choices: [{ delta: { content: 'I ' } }],
         usage: { completion_tokens: 2, neurons: 1 },
@@ -327,25 +363,34 @@ test('a finished talk charges the closing count of the whole call, and a cut-sho
   );
   await Effect.runPromise(
     Stream.runCollect(
-      chatWith(fakeAi(open.stream).ai, undefined, talk, charge).pipe(Stream.take(1)),
+      WorkersAiServer.chatWith(WorkersAi2.fakeAi(open.stream).ai, undefined, talk, charge).pipe(
+        Stream.take(1),
+      ),
     ),
   );
-  const broken = sse([chunk({ content: 'I led' }, null, 5), 'data: {"choices": [\n\n']);
-  expect(await collect(fakeAi(broken.stream).ai)).toMatchObject(failure('unreadable'));
+  const broken = WorkersAi2.sse([
+    WorkersAi2.chunk({ content: 'I led' }, null, 5),
+    'data: {"choices": [\n\n',
+  ]);
+  expect(await collect(WorkersAi2.fakeAi(broken.stream).ai)).toMatchObject(failure('unreadable'));
   expect(recorded).toHaveLength(2);
 });
 
 /** Whether `ModelLive` is connected with these settings and this binding, and what an ask gives. */
-const live = (env: Record<string, string>, ai: WorkersAi | null, store = memorySpend()) =>
+const live = (
+  env: globalThis.Record<string, string>,
+  ai: WorkersAi | null,
+  store = Spend.memorySpend(),
+) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const model = yield* Model;
+      const model = yield* Model2.Model;
       return { connected: model.connected, asked: yield* Effect.result(model.ask(request)) };
     }).pipe(
       Effect.provide(
         ModelLive.pipe(
           Layer.provide(Layer.succeed(AiBinding)(ai)),
-          Layer.provide(Layer.succeed(ModelSpend)(store)),
+          Layer.provide(Layer.succeed(Spend.ModelSpend)(store)),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
         ),
       ),
@@ -353,7 +398,7 @@ const live = (env: Record<string, string>, ai: WorkersAi | null, store = memoryS
   );
 
 test('Workers AI is the default provider with its gateway, and with no binding, off, or no Claude key nothing is called', async () => {
-  const { ai, calls } = fakeAi(completion('{"score":2}'));
+  const { ai, calls } = WorkersAi2.fakeAi(WorkersAi2.completion('{"score":2}'));
   expect(await live({ AI_GATEWAY_ID: 'eggers-dev' }, ai)).toMatchObject({
     connected: true,
     asked: { _tag: 'Success', success: { output: { score: 2 } } },
@@ -375,9 +420,9 @@ test('Workers AI is the default provider with its gateway, and with no binding, 
 });
 
 test('the live model settles each call to its cost in the month, and past the budget refuses a call without making it', async () => {
-  const store = memorySpend();
-  const month = monthOf(new Date());
-  const { ai, calls } = fakeAi(completion('{"score":2}'));
+  const store = Spend.memorySpend();
+  const month = Budget.monthOf(new Date());
+  const { ai, calls } = WorkersAi2.fakeAi(WorkersAi2.completion('{"score":2}'));
   await live({}, ai, store);
   const settled = Effect.runSync(store.month(month));
   expect(settled.spent).toBeCloseTo((12 * 0.011) / 1000, 12);

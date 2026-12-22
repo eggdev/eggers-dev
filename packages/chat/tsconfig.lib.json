@@ -19,6 +19,9 @@
       "path": "../identity/tsconfig.lib.json"
     },
     {
+      "path": "../jobs/tsconfig.lib.json"
+    },
+    {
       "path": "../bank/tsconfig.lib.json"
     },
     {

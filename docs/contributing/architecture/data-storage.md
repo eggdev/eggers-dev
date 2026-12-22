@@ -51,13 +51,11 @@ unless a migration rewrites every stored copy. See
 
 The template's sync engine holds these frozen contracts:
 
-| Contract                                                                          | Defined in                                   |
-| --------------------------------------------------------------------------------- | -------------------------------------------- |
-| The `sync_counters`, `sync_events`, `sync_records` and `sync_transactions` tables | `packages/sync/repo/schema.ts`               |
-| The change shape in each event, with its `groups`                                 | `packages/sync/types/protocol.ts`            |
-| The `records`, `transactions` and `position` client stores                        | `packages/sync/runtime/indexed-db.ts`        |
-| The rescue copies of waiting rows in `localStorage`                               | `packages/sync/runtime/indexed-db-copies.ts` |
-| The saved pool state, with `groups`, `meta` and `actor`                           | `packages/sync/types/local-database.ts`      |
+| Contract                                                                          | Defined in                        |
+| --------------------------------------------------------------------------------- | --------------------------------- |
+| The `sync_counters`, `sync_events`, `sync_records` and `sync_transactions` tables | `packages/sync/repo/migrations/`  |
+| The change shape in each event, with its `groups`                                 | `packages/sync/types/protocol.ts` |
+| The Effect UI client sync pool and live event stream                              | `packages/sync/runtime/pool.ts`   |
 
 An event keeps its organization ID, so the log is scoped by tenant too. Its
 `groups` column holds the sync groups of all its changes, as a JSON array that
@@ -111,10 +109,8 @@ The object has limits that a repo must keep:
 | One row holds 2 MB                 | A row stays small. An event holds the changes of one transaction, so a large write, such as the first pull of a big job board, commits in parts.                                     |
 | One object holds 10 GB             | The trim and the retention rules above keep the log in bounds.                                                                                                                       |
 
-`DatabaseTest()` refuses a statement with more than 100 parameters. It
-refuses a value or a row over 2 MB too, so a unit test fails where the object
-would.
-`packages/sync/testing/database.test.ts` proves it.
+`DatabaseTest()` runs in-memory `bun:sqlite` for tests. No automated check
+currently verifies the 100-parameter or 2 MB Durable Object limits in tests.
 
 The object is the only writer, and it runs one transaction at a time. So a repo
 takes no row lock: no `FOR UPDATE` and no `SKIP LOCKED`. A storage transaction

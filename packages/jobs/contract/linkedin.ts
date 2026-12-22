@@ -1,9 +1,9 @@
-import { fitProblems } from '@repo/jobs/contract/problems';
-import { command } from '@repo/sync/contract/command';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
+import * as Problems from '@repo/jobs/contract/problems';
+import * as Command from '@repo/sync/contract/command';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
-import { record } from '@repo/sync/contract/record';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 export const linkedinId = 'linkedin';
@@ -16,42 +16,42 @@ export const linkedinLimits = {
   stoppedAfterMs: 5 * 60 * 1000,
 } as const;
 
-const linkedinEntryField = shape({
+const linkedinEntryField = Fields.shape({
   roleId: 'string',
-  text: text({ max: linkedinLimits.entry }),
-  factIds: list('string'),
+  text: Fields.text({ max: linkedinLimits.entry }),
+  factIds: Fields.list('string'),
 });
 
-export const linkedinRecord = record('LinkedIn', {
+export const linkedinRecord = Record.record('LinkedIn', {
   fields: {
     id: 'string',
-    state: oneOf('writing', 'ready', 'failed'),
-    problem: oneOf(...fitProblems),
-    headline: text({ max: linkedinLimits.headline }),
-    about: text({ max: linkedinLimits.about }),
-    entries: list(linkedinEntryField),
+    state: Fields.oneOf('writing', 'ready', 'failed'),
+    problem: Fields.oneOf(...Problems.fitProblems),
+    headline: Fields.text({ max: linkedinLimits.headline }),
+    about: Fields.text({ max: linkedinLimits.about }),
+    entries: Fields.list(linkedinEntryField),
     bankVersion: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 
 export type LinkedIn = RowOf<typeof linkedinRecord>;
 export type LinkedInEntry = LinkedIn['entries'][number];
 export type LinkedInCopy = Pick<LinkedIn, 'headline' | 'about' | 'entries'>;
 
-export const writeLinkedIn = command('jobs/write-linkedin', {
+export const writeLinkedIn = Command.command('jobs/write-linkedin', {
   input: { at: 'now' },
   waits: 'server',
   access: 'organization',
   refuses: [],
 });
 
-export const editLinkedIn = command('jobs/edit-linkedin', {
+export const editLinkedIn = Command.command('jobs/edit-linkedin', {
   input: {
-    section: oneOf('headline', 'about', 'entry'),
-    roleId: optional('string'),
-    text: text({ max: linkedinLimits.about }),
+    section: Fields.oneOf('headline', 'about', 'entry'),
+    roleId: Fields.optional('string'),
+    text: Fields.text({ max: linkedinLimits.about }),
     at: 'now',
   },
   waits: 'server',

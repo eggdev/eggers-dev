@@ -3,41 +3,30 @@ import { afterAll, expect, test } from 'bun:test';
 import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
 import { Effect } from 'effect';
 
-import { owner } from '@/access';
-import {
-  assertion,
-  baseUrl,
-  importAudience,
-  importClientId,
-  mcpAudience,
-  mcpCaller,
-  ownerEmail,
-  startAccessTeam,
-  statsAudience,
-  statsClientId,
-} from '@/test/mcp';
+import * as Access from '@/access';
+import * as Mcp from '@/test/mcp';
 
-const team = await startAccessTeam();
+const team = await Mcp.startAccessTeam();
 afterAll(() => team.stop());
 
 test('only the mcp token on its own application passes for scope mcp', async () => {
-  const cases: Array<[string, Promise<string> | string, ServiceTokenScope, unknown]> = [
-    ['the mcp token', team.mcpToken(), 'mcp', owner],
+  const cases: [string, Promise<string> | string, ServiceTokenScope, unknown][] = [
+    ['the mcp token', team.mcpToken(), 'mcp', Access.owner],
     [
       'wrong client on mcp audience',
-      team.signed({ aud: mcpAudience, commonName: importClientId }),
+      team.signed({ aud: Mcp.mcpAudience, commonName: Mcp.importClientId }),
       'mcp',
       'refused',
     ],
     [
       'owner human token on mcp audience',
-      team.signed({ aud: mcpAudience, email: ownerEmail }),
+      team.signed({ aud: Mcp.mcpAudience, email: Mcp.ownerEmail }),
       'mcp',
       'refused',
     ],
     [
       'bank-import token on mcp scope',
-      team.signed({ aud: importAudience, commonName: importClientId }),
+      team.signed({ aud: Mcp.importAudience, commonName: Mcp.importClientId }),
       'mcp',
       'no-token',
     ],
@@ -46,16 +35,21 @@ test('only the mcp token on its own application passes for scope mcp', async () 
     ['empty header', '', 'mcp', 'no-token'],
   ];
   for (const [label, token, scope, expected] of cases) {
-    const actual: unknown = await team.machineOf(assertion(await token), scope);
+    const actual: unknown = await team.machineOf(Mcp.assertion(await token), scope);
     expect(actual, label).toEqual(expected);
   }
-  expect(await team.machineOf(assertion(await team.mcpToken()), 'mcp', false)).toBe('not-set-up');
+  expect(await team.machineOf(Mcp.assertion(await team.mcpToken()), 'mcp', false)).toBe(
+    'not-set-up',
+  );
 });
 
 test('until ACCESS_MCP_* secrets are set, POST /studio/mcp answers 503', async () => {
   const res = await Effect.runPromise(
     Effect.gen(function* () {
-      const call = mcpCaller(yield* baseUrl, assertion(yield* Effect.promise(team.mcpToken)));
+      const call = Mcp.mcpCaller(
+        yield* Mcp.baseUrl,
+        Mcp.assertion(yield* Effect.promise(team.mcpToken)),
+      );
       return yield* call({ jsonrpc: '2.0', id: 1, method: 'ping' });
     }).pipe(Effect.provide(team.fullApi(false))),
   );
@@ -68,21 +62,23 @@ test('until ACCESS_MCP_* secrets are set, POST /studio/mcp answers 503', async (
 test('credential narrowing blocks strangers, wrong scopes, and cross-route mcp token use', async () => {
   const results = await Effect.runPromise(
     Effect.gen(function* () {
-      const base = yield* baseUrl;
-      const mcp = assertion(yield* Effect.promise(team.mcpToken));
-      const imp = assertion(
+      const base = yield* Mcp.baseUrl;
+      const mcp = Mcp.assertion(yield* Effect.promise(team.mcpToken));
+      const imp = Mcp.assertion(
         yield* Effect.promise(() =>
-          team.signed({ aud: importAudience, commonName: importClientId }),
+          team.signed({ aud: Mcp.importAudience, commonName: Mcp.importClientId }),
         ),
       );
-      const stats = assertion(
-        yield* Effect.promise(() => team.signed({ aud: statsAudience, commonName: statsClientId })),
+      const stats = Mcp.assertion(
+        yield* Effect.promise(() =>
+          team.signed({ aud: Mcp.statsAudience, commonName: Mcp.statsClientId }),
+        ),
       );
-      const human = assertion(
-        yield* Effect.promise(() => team.signed({ aud: mcpAudience, email: ownerEmail })),
+      const human = Mcp.assertion(
+        yield* Effect.promise(() => team.signed({ aud: Mcp.mcpAudience, email: Mcp.ownerEmail })),
       );
       const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
-      const post = (path: string, headers: Record<string, string>, body: unknown) =>
+      const post = (path: string, headers: globalThis.Record<string, string>, body: unknown) =>
         Effect.promise(() =>
           fetch(new URL(path, base), {
             method: 'POST',
@@ -90,13 +86,13 @@ test('credential narrowing blocks strangers, wrong scopes, and cross-route mcp t
             body: JSON.stringify(body),
           }).then((r) => r.status),
         );
-      const get = (path: string, headers: Record<string, string>) =>
+      const get = (path: string, headers: globalThis.Record<string, string>) =>
         Effect.promise(() => fetch(new URL(path, base), { headers }).then((r) => r.status));
       return {
-        stranger: yield* mcpCaller(base, {})(ping),
-        importOnMcp: yield* mcpCaller(base, imp)(ping),
-        statsOnMcp: yield* mcpCaller(base, stats)(ping),
-        humanOnMcp: yield* mcpCaller(base, human)(ping),
+        stranger: yield* Mcp.mcpCaller(base, {})(ping),
+        importOnMcp: yield* Mcp.mcpCaller(base, imp)(ping),
+        statsOnMcp: yield* Mcp.mcpCaller(base, stats)(ping),
+        humanOnMcp: yield* Mcp.mcpCaller(base, human)(ping),
         mcpOnImport: yield* post('/studio/bank-import', mcp, { text: '' }),
         mcpOnStats: yield* post('/studio/agent-stats', mcp, {}),
         mcpOnChatSpend: yield* get('/studio/chat/spend', mcp),
@@ -117,7 +113,10 @@ test('credential narrowing blocks strangers, wrong scopes, and cross-route mcp t
 test('MCP protocol handshake and error codes match JSON-RPC 2.0', async () => {
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const send = mcpCaller(yield* baseUrl, assertion(yield* Effect.promise(team.mcpToken)));
+      const send = Mcp.mcpCaller(
+        yield* Mcp.baseUrl,
+        Mcp.assertion(yield* Effect.promise(team.mcpToken)),
+      );
       return {
         init: yield* send({
           jsonrpc: '2.0',
@@ -146,13 +145,13 @@ test('MCP protocol handshake and error codes match JSON-RPC 2.0', async () => {
     }).pipe(Effect.provide(team.fullApi(true))),
   );
   expect(out.init.status).toBe(200);
-  expect(out.init.body?.result).toMatchObject({ protocolVersion: '2025-03-26' });
+  expect(out.init.body?.['result']).toMatchObject({ protocolVersion: '2025-03-26' });
   expect(out.notified).toEqual({ status: 202, body: null });
   expect(out.ping.body).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
-  const listResult = out.list.body?.result;
+  const listResult = out.list.body?.['result'];
   const tools =
     listResult && typeof listResult === 'object' && 'tools' in listResult ? listResult.tools : [];
-  const toolNames = Array.isArray(tools)
+  const toolNames = globalThis.Array.isArray(tools)
     ? tools.map((tool) => (tool && typeof tool === 'object' && 'name' in tool ? tool.name : ''))
     : [];
   expect(toolNames).toContain('get_profile');
@@ -160,14 +159,14 @@ test('MCP protocol handshake and error codes match JSON-RPC 2.0', async () => {
   expect(toolNames).toContain('manage_job');
   expect(toolNames).toContain('generate_interview_prep');
   expect(out.badJson.status).toBe(400);
-  expect(out.badJson.body?.error).toMatchObject({ code: -32_700 });
+  expect(out.badJson.body?.['error']).toMatchObject({ code: -32_700 });
   expect(out.badEnvelope.status).toBe(400);
-  expect(out.badEnvelope.body?.error).toMatchObject({ code: -32_600 });
-  expect(out.badMethod.body?.error).toEqual({
+  expect(out.badEnvelope.body?.['error']).toMatchObject({ code: -32_600 });
+  expect(out.badMethod.body?.['error']).toEqual({
     code: -32_601,
     message: 'Method not found: tools/nope',
   });
-  expect(out.badTool.body?.error).toMatchObject({ code: -32_602 });
+  expect(out.badTool.body?.['error']).toMatchObject({ code: -32_602 });
   expect(out.notificationWithId.status).toBe(200);
-  expect(out.notificationWithId.body?.error).toMatchObject({ code: -32_601 });
+  expect(out.notificationWithId.body?.['error']).toMatchObject({ code: -32_601 });
 });

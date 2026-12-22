@@ -15,18 +15,18 @@ type JsonRpcId = string | number | null;
 export type ToolDefinition = {
   readonly name: string;
   readonly description: string;
-  readonly inputSchema: Readonly<Record<string, unknown>>;
+  readonly inputSchema: Readonly<globalThis.Record<string, unknown>>;
 };
 
 export type ToolCallOutput = {
   readonly content: ReadonlyArray<{ readonly type: 'text'; readonly text: string }>;
-  readonly structuredContent: Readonly<Record<string, unknown>>;
+  readonly structuredContent: Readonly<globalThis.Record<string, unknown>>;
   readonly isError?: boolean;
 };
 
 export type McpHttpResult =
   | { readonly status: 202; readonly body: null }
-  | { readonly status: 200 | 400; readonly body: Readonly<Record<string, unknown>> };
+  | { readonly status: 200 | 400; readonly body: Readonly<globalThis.Record<string, unknown>> };
 
 function jsonRpcResult(id: JsonRpcId, result: unknown): McpHttpResult {
   return { status: 200, body: { jsonrpc: '2.0', id, result } };
@@ -41,8 +41,8 @@ function jsonRpcError(
   return { status, body: { jsonrpc: '2.0', id, error: { code, message } } };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function isPlainObject(value: unknown): value is globalThis.Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !globalThis.Array.isArray(value);
 }
 
 function isValidId(value: unknown): value is JsonRpcId {
@@ -53,7 +53,7 @@ function isValidId(value: unknown): value is JsonRpcId {
   );
 }
 
-function negotiateVersion(params: Record<string, unknown>): string {
+function negotiateVersion(params: globalThis.Record<string, unknown>): string {
   const { protocolVersion: requested } = params;
   if (typeof requested === 'string' && supportedVersions.some((item) => item === requested)) {
     return requested;
@@ -65,7 +65,7 @@ type ParsedRequest = {
   readonly method: string;
   readonly id: JsonRpcId;
   readonly isNotification: boolean;
-  readonly params: Record<string, unknown>;
+  readonly params: globalThis.Record<string, unknown>;
 };
 
 function parseEnvelope(rawText: string): ParsedRequest | McpHttpResult {
@@ -75,11 +75,15 @@ function parseEnvelope(rawText: string): ParsedRequest | McpHttpResult {
   } catch {
     return jsonRpcError(400, null, parseErrorCode, 'Invalid JSON body.');
   }
-  if (!isPlainObject(parsed) || parsed.jsonrpc !== '2.0' || typeof parsed.method !== 'string') {
+  if (
+    !isPlainObject(parsed) ||
+    parsed['jsonrpc'] !== '2.0' ||
+    typeof parsed['method'] !== 'string'
+  ) {
     return jsonRpcError(400, null, invalidRequestCode, 'Expected a JSON-RPC 2.0 request object.');
   }
   const hasId = Object.hasOwn(parsed, 'id');
-  const rawId = parsed.id;
+  const rawId = parsed['id'];
   if (hasId && !isValidId(rawId)) {
     return jsonRpcError(
       400,
@@ -89,14 +93,14 @@ function parseEnvelope(rawText: string): ParsedRequest | McpHttpResult {
     );
   }
   const id: JsonRpcId = hasId && isValidId(rawId) ? rawId : null;
-  const rawParams = parsed.params === undefined ? {} : parsed.params;
+  const rawParams = parsed['params'] === undefined ? {} : parsed['params'];
   if (!isPlainObject(rawParams)) {
     return hasId
       ? jsonRpcError(200, id, invalidParamsCode, '`params` must be an object.')
       : { status: 202, body: null };
   }
   return {
-    method: parsed.method,
+    method: parsed['method'],
     id,
     isNotification: !hasId,
     params: rawParams,
@@ -114,7 +118,7 @@ export function handleMcpMessage<E, R>(
   tools: ReadonlyArray<ToolDefinition>,
   runTool: (
     name: string,
-    args: Record<string, unknown>,
+    args: globalThis.Record<string, unknown>,
   ) => Effect.Effect<ToolCallOutput | 'unknown-tool', E, R>,
 ): Effect.Effect<McpHttpResult, never, R> {
   const envelope = parseEnvelope(rawText);
@@ -125,30 +129,27 @@ export function handleMcpMessage<E, R>(
     return Effect.succeed({ status: 202, body: null });
   }
   const { id, method, params } = envelope;
-  switch (method) {
-    case 'initialize': {
-      return Effect.succeed(
+  const methodHandlers: Readonly<
+    globalThis.Record<string, () => Effect.Effect<McpHttpResult, never, R>>
+  > = {
+    initialize: () =>
+      Effect.succeed(
         jsonRpcResult(id, {
           protocolVersion: negotiateVersion(params),
           capabilities: { tools: {} },
           serverInfo: { name: 'eggers-dev-studio', version: '1.0.0' },
         }),
-      );
-    }
-    case 'ping': {
-      return Effect.succeed(jsonRpcResult(id, {}));
-    }
-    case 'tools/list': {
-      return Effect.succeed(jsonRpcResult(id, { tools }));
-    }
-    case 'tools/call': {
+      ),
+    ping: () => Effect.succeed(jsonRpcResult(id, {})),
+    'tools/list': () => Effect.succeed(jsonRpcResult(id, { tools })),
+    'tools/call': () => {
       const { name } = params;
       if (typeof name !== 'string' || name.trim() === '') {
         return Effect.succeed(
           jsonRpcError(200, id, invalidParamsCode, 'tools/call requires a string `name`.'),
         );
       }
-      const rawArgs = params.arguments === undefined ? {} : params.arguments;
+      const rawArgs = params['arguments'] === undefined ? {} : params['arguments'];
       if (!isPlainObject(rawArgs)) {
         return Effect.succeed(
           jsonRpcError(200, id, invalidParamsCode, 'tools/call `arguments` must be an object.'),
@@ -166,11 +167,10 @@ export function handleMcpMessage<E, R>(
           ),
         ),
       );
-    }
-    default: {
-      return Effect.succeed(
-        jsonRpcError(200, id, methodNotFoundCode, `Method not found: ${method}`),
-      );
-    }
-  }
+    },
+  };
+  const handler = Object.hasOwn(methodHandlers, method) ? methodHandlers[method] : undefined;
+  return handler
+    ? handler()
+    : Effect.succeed(jsonRpcError(200, id, methodNotFoundCode, `Method not found: ${method}`));
 }

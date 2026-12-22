@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import type { FitPoint } from '@repo/jobs/contract/fit-checks';
-import { groundingOf } from '@repo/jobs/contract/resume-grounding';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import { coveredLines } from '@repo/jobs/service/resume-points';
 
 const at = '2026-12-01T00:00:00.000Z';
@@ -33,7 +33,7 @@ const fact = (id: string, projectId: string, text: string): Fact => ({
 });
 
 /** The same sentence in two roles. */
-const grounding = groundingOf({
+const grounding = ResumeGrounding.groundingOf({
   roles: [role('r-now', 'Quillfeather Systems'), role('r-old', 'Brindlewood Maps')],
   projects: [project('p-now', 'r-now'), project('p-old', 'r-old')],
   facts: [
@@ -44,7 +44,7 @@ const grounding = groundingOf({
   profile: { headline: '', pitch: '' },
 });
 const profile = { headline: '', pitch: '' };
-const point = (factIds: Array<string>): FitPoint => ({
+const point = (factIds: string[]): FitPoint => ({
   kind: 'duty',
   text: 'Write on-call guides',
   status: 'found',
@@ -65,7 +65,7 @@ test('a backed point gets its line by its fact, even when another role holds the
 });
 
 /** A full resume: one bullet of a backed point, and 23 of a backfill fact. */
-const cover = groundingOf({
+const cover = ResumeGrounding.groundingOf({
   roles: [role('r-now', 'Quillfeather Systems'), role('r-old', 'Brindlewood Maps')],
   projects: [project('p-now', 'r-now'), project('p-old', 'r-old')],
   facts: [
@@ -79,7 +79,7 @@ const cover = groundingOf({
 });
 const full = [
   { part: 'Result' as const, text: 'Cut the queue backlog by 40 percent.', factIds: ['f-point'] },
-  ...Array.from({ length: 23 }, (_, index) => ({
+  ...globalThis.Array.from({ length: 23 }, (_, index) => ({
     part: 'Action' as const,
     text: `Wrote the on-call guide, part ${String(index + 1)}.`,
     factIds: ['f-fill'],
@@ -130,7 +130,7 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
     { part: 'Action' as const, text: 'Wrote the on-call guide.', factIds: ['f-fill'] },
     { part: 'Action' as const, text: 'Ran incident reviews.', factIds: ['f-open'] },
   ];
-  const extraCover = groundingOf({
+  const extraCover = ResumeGrounding.groundingOf({
     roles: [role('r-now', 'Quillfeather Systems'), role('r-old', 'Brindlewood Maps')],
     projects: [project('p-now', 'r-now'), project('p-old', 'r-old')],
     facts: [
@@ -166,7 +166,7 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
   // At 24 bullets, replacement never deletes an older role's sole bullet even when marked backfill.
   const atCap = [
     { part: 'Result' as const, text: 'Cut the queue backlog by 40 percent.', factIds: ['f-point'] },
-    ...Array.from({ length: 22 }, (_, index) => ({
+    ...globalThis.Array.from({ length: 22 }, (_, index) => ({
       part: 'Action' as const,
       text: `Wrote the on-call guide, part ${String(index + 1)}.`,
       factIds: ['f-fill'],
@@ -192,7 +192,7 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
 
   // Six primary roles at min=4 (24 bullets): same-role replacement succeeds because that role stays at 4.
   const sixIds = ['r0', 'r1', 'r2', 'r3', 'r4', 'r5'];
-  const sixGrounding = groundingOf({
+  const sixGrounding = ResumeGrounding.groundingOf({
     roles: sixIds.map((id) => role(id, `Co ${id}`)),
     projects: sixIds.map((id) => project(`p-${id}`, id)),
     facts: [
@@ -224,7 +224,7 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
   ).toHaveLength(4);
 
   // When a point has two candidate facts and the stronger one's role has no spare, repair uses the second candidate's feasible role.
-  const twoCandidateGrounding = groundingOf({
+  const twoCandidateGrounding = ResumeGrounding.groundingOf({
     roles: sixIds.map((id) => role(id, `Co ${id}`)),
     projects: sixIds.map((id) => project(`p-${id}`, id)),
     facts: [
@@ -255,7 +255,7 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
 });
 
 test('slotPeers replaces a refused fallback line from the same slot in place at a role ceiling or cap instead of duplicating the project', () => {
-  const peerGrounding = groundingOf({
+  const peerGrounding = ResumeGrounding.groundingOf({
     roles: [role('r1', 'Quillfeather Systems')],
     projects: [project('p-lake', 'r1')],
     facts: [
@@ -291,7 +291,7 @@ test('slotPeers replaces a refused fallback line from the same slot in place at 
   // At the 24-bullet cap with a spare backfill line, replace the refused same-slot line in place instead of duplicating.
   const atCap = [
     refusedLine,
-    ...Array.from({ length: 23 }, (_, i) => ({
+    ...globalThis.Array.from({ length: 23 }, (_, i) => ({
       part: 'Action' as const,
       text: `Maintained nightly schema snapshots ${String(i)}.`,
       factIds: ['f-other'],

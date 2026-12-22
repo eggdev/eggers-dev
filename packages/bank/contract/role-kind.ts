@@ -1,4 +1,4 @@
-import { oneOf } from '@repo/sync/contract/fields';
+import * as ContractFields from '@repo/sync/contract/fields';
 
 /**
  * The kinds of role: a `job` at an employer, or a `side` project of the
@@ -13,7 +13,7 @@ export const roleKinds = ['job', 'side'] as const;
 export type RoleKind = (typeof roleKinds)[number];
 
 /** The field of a role's kind, in a record and in a command's input. */
-export const roleKindField = oneOf(...roleKinds);
+export const roleKindField = ContractFields.oneOf(...roleKinds);
 
 /** The kind of a role. A role saved before kinds is a job. */
 export const roleKindOf = (role: { readonly kind?: RoleKind | null }): RoleKind =>

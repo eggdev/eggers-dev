@@ -1,6 +1,7 @@
-import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import type { FitRow, StageStep } from '@repo/jobs/repo/schema';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { StageStep } from '@repo/jobs/repo/rows-jobs';
 
 /**
  * Size estimation, 1 MB chunking, and content-addressed commit keys so large
@@ -56,15 +57,15 @@ export function sizeOfJob(fields: {
   readonly appliedVia?: string;
   readonly notes?: string;
   readonly stageHistory?: ReadonlyArray<StageStep>;
-  readonly promptAlerts?: ReadonlyArray<PromptAlert>;
+  readonly promptAlerts?: ReadonlyArray<PromptAlert> | undefined;
   readonly stealthAlerts?: ReadonlyArray<PromptAlert>;
 }) {
-  const alerts = reconcilePromptAlerts(
+  const alerts = PromptGuard.reconcilePromptAlerts(
     fields.promptAlerts,
     {
-      company: fields.company,
+      company: fields.company ?? '',
       title: fields.title,
-      department: fields.department,
+      department: fields.department ?? '',
       place: fields.place,
       posting: fields.posting,
     },
@@ -114,7 +115,7 @@ export function partsOf<T>(
   sizeOf: (item: T) => number,
   budget = commitBudget,
 ) {
-  const parts: Array<Array<T>> = [];
+  const parts: T[][] = [];
   let size = 0;
   for (const item of items) {
     const itemSize = sizeOf(item);

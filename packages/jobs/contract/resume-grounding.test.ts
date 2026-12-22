@@ -1,16 +1,12 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import { claimProblem } from '@repo/jobs/contract/resume-claims';
-import {
-  basisOf,
-  groundedLine,
-  groundingOf,
-  quotesFact,
-} from '@repo/jobs/contract/resume-grounding';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 
-const quotes = (fact: string, text: string) => quotesFact(text, ['f'], new Map([['f', fact]]));
+const quotes = (fact: string, text: string) =>
+  ResumeGrounding.quotesFact(text, ['f'], new Map([['f', fact]]));
 
 /** Passages that flip the meaning of their fact. No quote may store them. */
 const flips = [
@@ -96,7 +92,7 @@ test('a reworded line may reorder, shorten and use the posting’s word for the 
     'Moved deploys off Jenkins as Platform Engineer',
   ];
   for (const line of held) {
-    expect(claimProblem(line, someSources)).toBeNull();
+    expect(ResumeClaims.claimProblem(line, someSources)).toBeNull();
   }
 });
 
@@ -115,7 +111,7 @@ test('a reworded line that adds a number, name, title, date or technology is ref
     ['Ran the Kafka-based pipeline', '“Kafka”'],
   ] as const;
   for (const [line, word] of refused) {
-    expect(claimProblem(line, someSources)).toContain(word);
+    expect(ResumeClaims.claimProblem(line, someSources)).toContain(word);
   }
 });
 
@@ -178,7 +174,7 @@ const bank = {
 } as const;
 
 test('the sources of a line are its facts, their rows and confirmed technologies, and the profile for a summary', () => {
-  const { sourcesOf } = groundingOf(bank);
+  const { sourcesOf } = ResumeGrounding.groundingOf(bank);
   const sources = sourcesOf({ part: 'Result', factIds: ['f1'] }) ?? [];
   expect(sources).toContain('Cut the queue backlog by 40 percent.');
   expect(sources).toContain('PostgreSQL');
@@ -214,29 +210,33 @@ test('server and client permutations agree on new bases and keep older checked l
     text: 'Reduced the PostgreSQL queue backlog by 40%',
     factIds: ['f1'],
   } as const;
-  const onServer = groundingOf(server);
-  const onClient = groundingOf(client);
+  const onServer = ResumeGrounding.groundingOf(server);
+  const onClient = ResumeGrounding.groundingOf(client);
   const sources = onServer.sourcesOf(line) ?? [];
   expect(onClient.sourcesOf(line)).toEqual(sources);
-  expect(basisOf(sources.toReversed())).toBe(basisOf(sources));
-  const canonical = { ...line, basis: basisOf(sources) };
+  expect(ResumeGrounding.basisOf(sources.toReversed())).toBe(ResumeGrounding.basisOf(sources));
+  const canonical = { ...line, basis: ResumeGrounding.basisOf(sources) };
   // The old hash of the fact, project, Redis, PostgreSQL, Bun, then the role fields.
   const legacy = { ...line, basis: '1qnyspb' };
   expect(canonical.basis).not.toBe(legacy.basis);
   for (const grounding of [onServer, onClient]) {
-    expect(groundedLine(canonical, grounding)).toBe(true);
-    expect(groundedLine(legacy, grounding)).toBe(true);
-    expect(groundedLine({ ...legacy, text: 'Ran the queue on Kubernetes' }, grounding)).toBe(false);
+    expect(ResumeGrounding.groundedLine(canonical, grounding)).toBe(true);
+    expect(ResumeGrounding.groundedLine(legacy, grounding)).toBe(true);
+    expect(
+      ResumeGrounding.groundedLine({ ...legacy, text: 'Ran the queue on Kubernetes' }, grounding),
+    ).toBe(false);
   }
   const quote = { ...line, text: 'Cut the queue backlog by 40 percent' };
-  expect(groundedLine(quote, onClient)).toBe(true);
-  expect(groundedLine({ ...quote, text: 'Cut the queue backlog' }, onClient)).toBe(false);
-  expect(groundedLine({ ...quote, factIds: ['f2'] }, onClient)).toBe(false);
-  expect(groundedLine({ ...canonical, checking: true }, onClient)).toBe(false);
-  expect(groundedLine({ ...canonical, basis: 'other' }, onClient)).toBe(false);
-  const changed = groundingOf({ ...client, technologies: [chip] });
-  expect(groundedLine(canonical, changed)).toBe(false);
-  expect(groundedLine(legacy, changed)).toBe(false);
+  expect(ResumeGrounding.groundedLine(quote, onClient)).toBe(true);
+  expect(ResumeGrounding.groundedLine({ ...quote, text: 'Cut the queue backlog' }, onClient)).toBe(
+    false,
+  );
+  expect(ResumeGrounding.groundedLine({ ...quote, factIds: ['f2'] }, onClient)).toBe(false);
+  expect(ResumeGrounding.groundedLine({ ...canonical, checking: true }, onClient)).toBe(false);
+  expect(ResumeGrounding.groundedLine({ ...canonical, basis: 'other' }, onClient)).toBe(false);
+  const changed = ResumeGrounding.groundingOf({ ...client, technologies: [chip] });
+  expect(ResumeGrounding.groundedLine(canonical, changed)).toBe(false);
+  expect(ResumeGrounding.groundedLine(legacy, changed)).toBe(false);
 });
 
 test('a role standard title, legal name and place, a project scope, and the schools and certifications count as sources', () => {
@@ -281,7 +281,7 @@ test('a role standard title, legal name and place, a project scope, and the scho
       },
     ],
   };
-  const { sourcesOf } = groundingOf(richer);
+  const { sourcesOf } = ResumeGrounding.groundingOf(richer);
   const bullet = sourcesOf({ part: 'Result', factIds: ['f1'] }) ?? [];
   for (const row of [
     'Senior Software Engineer',
@@ -293,13 +293,16 @@ test('a role standard title, legal name and place, a project scope, and the scho
     expect(bullet).toContain(row);
   }
   expect(
-    claimProblem(
+    ResumeClaims.claimProblem(
       'As a Senior Software Engineer with 6 engineers, cut the queue backlog by 40 percent',
       bullet,
     ),
   ).toBeNull();
   expect(
-    claimProblem('As a Principal Engineer, cut the queue backlog by 40 percent', bullet),
+    ResumeClaims.claimProblem(
+      'As a Principal Engineer, cut the queue backlog by 40 percent',
+      bullet,
+    ),
   ).not.toBeNull();
   // A school or a certification is a source of the summary only.
   expect(bullet).not.toContain('Fernwick University');
@@ -307,17 +310,17 @@ test('a role standard title, legal name and place, a project scope, and the scho
   expect(summary).toContain('Fernwick University');
   expect(summary).toContain('Cloud Architect');
   expect(
-    claimProblem(
+    ResumeClaims.claimProblem(
       'Platform engineer with a BSc in Computer Science from Fernwick University',
       summary,
     ),
   ).toBeNull();
   expect(
-    claimProblem('Platform engineer with a PhD from Fernwick University', summary),
+    ResumeClaims.claimProblem('Platform engineer with a PhD from Fernwick University', summary),
   ).not.toBeNull();
   // An empty field adds no source, so a line from before the fields keeps its basis.
-  expect(groundingOf(bank).sourcesOf({ part: 'Result', factIds: ['f1'] })).toEqual(
-    groundingOf({
+  expect(ResumeGrounding.groundingOf(bank).sourcesOf({ part: 'Result', factIds: ['f1'] })).toEqual(
+    ResumeGrounding.groundingOf({
       ...bank,
       roles: [{ ...role, standardTitle: '', location: '', legalName: '' }],
     }).sourcesOf({ part: 'Result', factIds: ['f1'] }),
@@ -326,26 +329,33 @@ test('a role standard title, legal name and place, a project scope, and the scho
 
 test('a related product is no spelling: a fact about AKS lets a line name AKS, never EKS, GKE or Kubernetes', () => {
   const aks = ['Ran production services on Azure with AKS.'];
-  expect(claimProblem('Ran production services on AKS', aks)).toBeNull();
-  expect(claimProblem('Ran production services on EKS', aks)).toBe(
+  expect(ResumeClaims.claimProblem('Ran production services on AKS', aks)).toBeNull();
+  expect(ResumeClaims.claimProblem('Ran production services on EKS', aks)).toBe(
     '“EKS” is not in the facts behind this line.',
   );
-  expect(claimProblem('Ran GKE clusters on Azure', aks)).toBe(
+  expect(ResumeClaims.claimProblem('Ran GKE clusters on Azure', aks)).toBe(
     '“GKE” is not in the facts behind this line.',
   );
-  expect(claimProblem('Ran Kubernetes on Azure', aks)).toBe(
+  expect(ResumeClaims.claimProblem('Ran Kubernetes on Azure', aks)).toBe(
     '“Kubernetes” is not in the facts behind this line.',
   );
   // A true spelling still counts.
-  expect(claimProblem('Ran Kubernetes clusters', ['Ran K8s clusters.'])).toBeNull();
-  expect(claimProblem('Tuned PostgreSQL queries', ['Tuned Postgres queries.'])).toBeNull();
+  expect(ResumeClaims.claimProblem('Ran Kubernetes clusters', ['Ran K8s clusters.'])).toBeNull();
+  expect(
+    ResumeClaims.claimProblem('Tuned PostgreSQL queries', ['Tuned Postgres queries.']),
+  ).toBeNull();
   for (const [said, line, word] of [
     ['Ran search on Elasticsearch.', 'Ran search on OpenSearch', 'OpenSearch'],
     ['Ran servers on Ubuntu.', 'Ran servers on Debian', 'Debian'],
     ['Wrote scripts in Bash.', 'Wrote scripts in Zsh', 'Zsh'],
   ] as const) {
-    expect(claimProblem(line, [said])).toBe(`“${word}” is not in the facts behind this line.`);
+    expect(ResumeClaims.claimProblem(line, [said])).toBe(
+      `“${word}” is not in the facts behind this line.`,
+    );
   }
   // The fit rating still reads AKS as Kubernetes, so a posting that asks for Kubernetes matches.
-  expect(findTechnologies(aks).map((match) => match.key)).toEqual(['azure', 'kubernetes']);
+  expect(Technologies.findTechnologies(aks).map((match) => match.key)).toEqual([
+    'azure',
+    'kubernetes',
+  ]);
 });

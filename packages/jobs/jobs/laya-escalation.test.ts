@@ -3,44 +3,51 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findFit, ratingsSince, readFits, saveFit } from '@repo/jobs/repo/fits';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 13, 14, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `laya-esc:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [
+  PullBoards.pullBoards,
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 const drainJobs = Effect.andThen(runJobs, runJobs);
 
 const seedBank = Effect.gen(function* () {
@@ -87,9 +94,9 @@ const noResumeSummaryJson = {
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.88,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -108,7 +115,7 @@ function escalationEvaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.95 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (title.includes('apply-fit')) {
     return choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.93);
   }
@@ -119,11 +126,11 @@ function escalationEvaluator(state: DecisionState) {
 }
 
 test('only Apply quick fits escalate to deep analysis and quick screens do not consume ratedPerDay', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       {
         id: '1',
         title: 'Apply-Fit Software Engineer',
@@ -138,27 +145,27 @@ test('only Apply quick fits escalate to deep analysis and quick screens do not c
       },
     ]),
   );
-  const decision = fakeDecisionModel(escalationEvaluator);
-  const model = fakeModel();
+  const decision = Decision.fakeDecisionModel(escalationEvaluator);
+  const model = Model.fakeModel();
   model.answer(deepFitJson);
 
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedBank;
       yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
       yield* drainJobs;
 
-      const fits = yield* readFits(db, org);
+      const fits = yield* Fits.readFits(db, org);
       const sinceYesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const deepCount = yield* ratingsSince(db, org, sinceYesterday);
+      const deepCount = yield* Fits.ratingsSince(db, org, sinceYesterday);
 
       // Seed deep quota full (ratedPerDay - 1 additional fits) and verify quick screens still run cleanly.
       const now = new Date();
-      for (let i = 0; i < ratedPerDay - 1; i += 1) {
+      for (let i = 0; i < RateJob.ratedPerDay - 1; i += 1) {
         const currentFit = fits[0];
         if (currentFit) {
-          yield* saveFit(db, {
+          yield* Fits.saveFit(db, {
             id: `quota-${i}`,
             organizationId: org,
             state: 'rated',
@@ -186,7 +193,7 @@ test('only Apply quick fits escalate to deep analysis and quick screens do not c
       }
       boards.answer(
         board,
-        greenhouseJson('ottermile', [
+        Fixtures.greenhouseJson('ottermile', [
           {
             id: '1',
             title: 'Apply-Fit Software Engineer',
@@ -209,9 +216,9 @@ test('only Apply quick fits escalate to deep analysis and quick screens do not c
       );
       yield* act(pullNowServer, {});
       yield* drainJobs;
-      const thirdFit = yield* findFit(db, org, 'pull:greenhouse:ottermile:3');
+      const thirdFit = yield* Fits.findFit(db, org, 'pull:greenhouse:ottermile:3');
       return { fits, deepCount, thirdFit };
-    }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(boards, model.layer, Jobs.noSources(), decision.layer))),
   );
 
   expect(result.deepCount).toBe(1);
@@ -222,11 +229,11 @@ test('only Apply quick fits escalate to deep analysis and quick screens do not c
 });
 
 test('failed automatic escalation restores prior quick fit while manual rateJob surfaces errors', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       {
         id: '10',
         title: 'Maybe-Fit Software Engineer',
@@ -235,31 +242,33 @@ test('failed automatic escalation restores prior quick fit while manual rateJob 
       },
     ]),
   );
-  const decision = fakeDecisionModel(escalationEvaluator);
-  const failingModel = fakeModel();
+  const decision = Decision.fakeDecisionModel(escalationEvaluator);
+  const failingModel = Model.fakeModel();
   failingModel.answer({ problem: 'no-answer' }, { problem: 'no-answer' });
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedBank;
       yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
       yield* drainJobs;
       const jobId = 'pull:greenhouse:ottermile:10';
-      const initialQuick = yield* findFit(db, org, jobId);
+      const initialQuick = yield* Fits.findFit(db, org, jobId);
 
       // Move quick fit job to Saved -> triggers auto deep upgrade -> model fails -> preserves quick fit.
       yield* act(setStageServer, { id: jobId, stage: 'Saved' });
       yield* drainJobs;
-      const afterFailedAutoUpgrade = yield* findFit(db, org, jobId);
-      const resumeAfterFail = yield* findResume(db, org, jobId);
+      const afterFailedAutoUpgrade = yield* Fits.findFit(db, org, jobId);
+      const resumeAfterFail = yield* Resumes.findResume(db, org, jobId);
 
       // Manual button click ("Run deep analysis") surfaces failure explicitly.
       yield* act(rateJobServer, { id: jobId });
       yield* drainJobs;
-      const afterManualFailure = yield* findFit(db, org, jobId);
+      const afterManualFailure = yield* Fits.findFit(db, org, jobId);
       return { initialQuick, afterFailedAutoUpgrade, resumeAfterFail, afterManualFailure };
-    }).pipe(Effect.provide(JobsTest(boards, failingModel.layer, noSources(), decision.layer))),
+    }).pipe(
+      Effect.provide(Jobs.JobsTest(boards, failingModel.layer, Jobs.noSources(), decision.layer)),
+    ),
   );
 
   expect(out.initialQuick?.depth).toBe('quick');
@@ -273,11 +282,11 @@ test('failed automatic escalation restores prior quick fit while manual rateJob 
 });
 
 test('Saved upgrades clean quick fit to deep before auto-writing resume, while flagged kept listings never auto-write', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       {
         id: '21',
         title: 'Maybe-Fit Clean Software Engineer',
@@ -292,37 +301,37 @@ test('Saved upgrades clean quick fit to deep before auto-writing resume, while f
       },
     ]),
   );
-  const decision = fakeDecisionModel(escalationEvaluator);
-  const model = fakeModel();
+  const decision = Decision.fakeDecisionModel(escalationEvaluator);
+  const model = Model.fakeModel();
   model.answer(deepFitJson, deepFitJson, resumeSlotsJson, noResumeSummaryJson);
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedBank;
       yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
       yield* drainJobs;
 
       const cleanId = 'pull:greenhouse:ottermile:21';
       const flaggedId = 'pull:greenhouse:ottermile:22';
-      expect((yield* findFit(db, org, cleanId))?.depth).toBe('quick');
-      expect((yield* findFit(db, org, flaggedId))?.depth).toBe('quick');
+      expect((yield* Fits.findFit(db, org, cleanId))?.depth).toBe('quick');
+      expect((yield* Fits.findFit(db, org, flaggedId))?.depth).toBe('quick');
 
       yield* act(setStageServer, { id: cleanId, stage: 'Saved' });
       yield* act(setStageServer, { id: flaggedId, stage: 'Saved' });
       // Before outbox runs, no auto-resume exists on quick fits.
-      expect(yield* findResume(db, org, cleanId)).toBeUndefined();
-      expect(yield* findResume(db, org, flaggedId)).toBeUndefined();
+      expect(yield* Resumes.findResume(db, org, cleanId)).toBeUndefined();
+      expect(yield* Resumes.findResume(db, org, flaggedId)).toBeUndefined();
 
       yield* drainJobs;
 
       return {
-        cleanFit: yield* findFit(db, org, cleanId),
-        flaggedFit: yield* findFit(db, org, flaggedId),
-        cleanResume: yield* findResume(db, org, cleanId),
-        flaggedResume: yield* findResume(db, org, flaggedId),
+        cleanFit: yield* Fits.findFit(db, org, cleanId),
+        flaggedFit: yield* Fits.findFit(db, org, flaggedId),
+        cleanResume: yield* Resumes.findResume(db, org, cleanId),
+        flaggedResume: yield* Resumes.findResume(db, org, flaggedId),
       };
-    }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(boards, model.layer, Jobs.noSources(), decision.layer))),
   );
 
   expect(out.cleanFit?.depth).toBe('deep');

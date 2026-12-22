@@ -1,36 +1,15 @@
-import { agentStatsRecord, factSources, uploadAgentStats } from '@repo/bank/contract/agent-stats';
-import {
-  addCertification,
-  addEducation,
-  certificationRecord,
-  deleteCertification,
-  deleteEducation,
-  editCertification,
-  editEducation,
-  educationRecord,
-} from '@repo/bank/contract/credentials';
-import { importBankBlock, mineGithubRepo } from '@repo/bank/contract/import-route';
-import { addMark, bankLimits, monthText as month } from '@repo/bank/contract/limits';
-import { roleKindField } from '@repo/bank/contract/role-kind';
-import {
-  acceptSuggestion,
-  dismissSuggestion,
-  suggestionRecord,
-  suggestWording,
-  suggestWordingJob,
-} from '@repo/bank/contract/suggestions';
-import {
-  addTechnology,
-  confirmTechnology,
-  dismissTechnology,
-  findTechnologiesJob,
-  removeTechnology,
-} from '@repo/bank/contract/technology-commands';
-import { command } from '@repo/sync/contract/command';
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { oneOf, optional, text } from '@repo/sync/contract/fields';
-import { record } from '@repo/sync/contract/record';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
+import * as Credentials from '@repo/bank/contract/credentials';
+import * as ImportRoute from '@repo/bank/contract/import-route';
+import * as Limits from '@repo/bank/contract/limits';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Suggestions from '@repo/bank/contract/suggestions';
+import * as TechnologyCommands from '@repo/bank/contract/technology-commands';
+import * as ContractCommand from '@repo/sync/contract/command';
+import * as Contract from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as ContractFields from '@repo/sync/contract/fields';
+import * as ContractRecord from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 
@@ -48,13 +27,13 @@ import { route } from '@repo/sync/contract/route';
  * bank stores a job's `https://` origin, such as `https://nba.com`, a side
  * project's whole link, or '' for none. See `roleWebsiteOf` in `checks.ts`.
  */
-const website = text({ max: bankLimits.website });
+const website = ContractFields.text({ max: Limits.bankLimits.website });
 
 const roleFields = {
-  employer: text({ max: bankLimits.employer }),
-  title: text({ max: bankLimits.title }),
-  start: month,
-  end: month,
+  employer: ContractFields.text({ max: Limits.bankLimits.employer }),
+  title: ContractFields.text({ max: Limits.bankLimits.title }),
+  start: Limits.monthText,
+  end: Limits.monthText,
 };
 
 /**
@@ -65,17 +44,17 @@ const roleFields = {
  * Inc.", where '' means the employer as typed.
  */
 const roleParserFields = {
-  standardTitle: text({ max: bankLimits.title }),
-  location: text({ max: bankLimits.location }),
-  legalName: text({ max: bankLimits.employer }),
+  standardTitle: ContractFields.text({ max: Limits.bankLimits.title }),
+  location: ContractFields.text({ max: Limits.bankLimits.location }),
+  legalName: ContractFields.text({ max: Limits.bankLimits.employer }),
 };
 
 const projectFields = {
-  name: text({ max: bankLimits.name }),
-  context: text({ max: bankLimits.part }),
-  action: text({ max: bankLimits.part }),
-  result: text({ max: bankLimits.part }),
-  learning: text({ max: bankLimits.part }),
+  name: ContractFields.text({ max: Limits.bankLimits.name }),
+  context: ContractFields.text({ max: Limits.bankLimits.part }),
+  action: ContractFields.text({ max: Limits.bankLimits.part }),
+  result: ContractFields.text({ max: Limits.bankLimits.part }),
+  learning: ContractFields.text({ max: Limits.bankLimits.part }),
 };
 
 /**
@@ -83,9 +62,9 @@ const projectFields = {
  * teams, and the users or the scale it reached. A project keeps no dates.
  */
 const scopeFields = {
-  teamSize: text({ max: bankLimits.scope }),
-  partners: text({ max: bankLimits.scope }),
-  reach: text({ max: bankLimits.scope }),
+  teamSize: ContractFields.text({ max: Limits.bankLimits.scope }),
+  partners: ContractFields.text({ max: Limits.bankLimits.scope }),
+  reach: ContractFields.text({ max: Limits.bankLimits.scope }),
 };
 
 /**
@@ -95,39 +74,39 @@ const scopeFields = {
  * resume reads as `primary`.
  */
 const resumeRoles = ['', 'primary', 'concurrent', 'early', 'omit'] as const;
-const resumeRoleField = oneOf(...resumeRoles);
+const resumeRoleField = ContractFields.oneOf(...resumeRoles);
 
 /** The owner's tier of a fact: an outcome, a design, a build or running it. '' is not marked. */
 const factTiers = ['', 'impact', 'architecture', 'implementation', 'ops'] as const;
-const factTierField = oneOf(...factTiers);
+const factTierField = ContractFields.oneOf(...factTiers);
 
 /** The fields of a role that an add or an edit may name, each one optional. */
 const roleInput = {
-  kind: optional(roleKindField),
-  employer: optional(roleFields.employer),
-  website: optional(website),
-  title: optional(roleFields.title),
-  standardTitle: optional(roleParserFields.standardTitle),
-  location: optional(roleParserFields.location),
-  legalName: optional(roleParserFields.legalName),
-  resumeRole: optional(resumeRoleField),
-  start: optional(month),
-  end: optional(month),
+  kind: ContractFields.optional(RoleKind.roleKindField),
+  employer: ContractFields.optional(roleFields.employer),
+  website: ContractFields.optional(website),
+  title: ContractFields.optional(roleFields.title),
+  standardTitle: ContractFields.optional(roleParserFields.standardTitle),
+  location: ContractFields.optional(roleParserFields.location),
+  legalName: ContractFields.optional(roleParserFields.legalName),
+  resumeRole: ContractFields.optional(resumeRoleField),
+  start: ContractFields.optional(Limits.monthText),
+  end: ContractFields.optional(Limits.monthText),
 };
 
 /** The words and the scope of a project that an add or an edit may name, each one optional. */
 const projectInput = {
-  name: optional(projectFields.name),
-  context: optional(projectFields.context),
-  action: optional(projectFields.action),
-  result: optional(projectFields.result),
-  learning: optional(projectFields.learning),
-  teamSize: optional(scopeFields.teamSize),
-  partners: optional(scopeFields.partners),
-  reach: optional(scopeFields.reach),
+  name: ContractFields.optional(projectFields.name),
+  context: ContractFields.optional(projectFields.context),
+  action: ContractFields.optional(projectFields.action),
+  result: ContractFields.optional(projectFields.result),
+  learning: ContractFields.optional(projectFields.learning),
+  teamSize: ContractFields.optional(scopeFields.teamSize),
+  partners: ContractFields.optional(scopeFields.partners),
+  reach: ContractFields.optional(scopeFields.reach),
 };
 
-const factText = text({ max: bankLimits.fact });
+const factText = ContractFields.text({ max: Limits.bankLimits.fact });
 
 /**
  * A role: a time of work at one employer, or a side project of the owner's
@@ -138,21 +117,21 @@ const factText = text({ max: bankLimits.fact });
  * `legalName`, `kind` or `resumeRole` lacks it: read a missing one as '', and
  * a missing `kind` as `job`, with `roleKindOf`. See `resumeRoles`.
  */
-export const roleRecord = record('Role', {
+export const roleRecord = ContractRecord.record('Role', {
   fields: {
     id: 'string',
-    kind: optional(roleKindField),
+    kind: ContractFields.optional(RoleKind.roleKindField),
     ...roleFields,
-    website: optional(website),
-    standardTitle: optional(roleParserFields.standardTitle),
-    location: optional(roleParserFields.location),
-    legalName: optional(roleParserFields.legalName),
-    resumeRole: optional(resumeRoleField),
+    website: ContractFields.optional(website),
+    standardTitle: ContractFields.optional(roleParserFields.standardTitle),
+    location: ContractFields.optional(roleParserFields.location),
+    legalName: ContractFields.optional(roleParserFields.legalName),
+    resumeRole: ContractFields.optional(resumeRoleField),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Role = RowOf<typeof roleRecord>;
 
@@ -165,20 +144,20 @@ export type Role = RowOf<typeof roleRecord>;
  * The scope came later too: read a missing `teamSize`, `partners` or `reach`
  * as ''.
  */
-export const projectRecord = record('Project', {
+export const projectRecord = ContractRecord.record('Project', {
   fields: {
     id: 'string',
     roleId: 'string',
     ...projectFields,
-    teamSize: optional(scopeFields.teamSize),
-    partners: optional(scopeFields.partners),
-    reach: optional(scopeFields.reach),
+    teamSize: ContractFields.optional(scopeFields.teamSize),
+    partners: ContractFields.optional(scopeFields.partners),
+    reach: ContractFields.optional(scopeFields.reach),
     active: 'boolean?',
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Project = RowOf<typeof projectRecord>;
 
@@ -187,18 +166,18 @@ export type Project = RowOf<typeof projectRecord>;
  * public page. `source` is in `fact-source.ts`. `tier` is in `factTiers`:
  * read a missing one as ''.
  */
-export const factRecord = record('Fact', {
+export const factRecord = ContractRecord.record('Fact', {
   fields: {
     id: 'string',
     projectId: 'string',
     text: factText,
-    source: optional(oneOf(...factSources)),
-    tier: optional(factTierField),
+    source: ContractFields.optional(ContractFields.oneOf(...AgentStats.factSources)),
+    tier: ContractFields.optional(factTierField),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Fact = RowOf<typeof factRecord>;
 
@@ -211,7 +190,7 @@ export type Fact = RowOf<typeof factRecord>;
 export const technologyStatuses = ['confirmed', 'suggested', 'dismissed'] as const;
 export type TechnologyStatus = (typeof technologyStatuses)[number];
 
-const technologyText = text({ max: bankLimits.technology });
+const technologyText = ContractFields.text({ max: Limits.bankLimits.technology });
 
 /**
  * A technology on a project, such as Next.js. Its ID is `<projectId>:<key>`,
@@ -220,19 +199,19 @@ const technologyText = text({ max: bankLimits.technology });
  * there: the owner typed it, or the server found it in the project's text.
  * `evidence` is the passage that names a found one, or ''.
  */
-export const technologyRecord = record('ProjectTechnology', {
+export const technologyRecord = ContractRecord.record('ProjectTechnology', {
   fields: {
     id: 'string',
     projectId: 'string',
     key: technologyText,
     name: technologyText,
-    status: oneOf(...technologyStatuses),
-    source: oneOf('owner', 'found'),
-    evidence: text({ max: bankLimits.evidence }),
+    status: ContractFields.oneOf(...technologyStatuses),
+    source: ContractFields.oneOf('owner', 'found'),
+    evidence: ContractFields.text({ max: Limits.bankLimits.evidence }),
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type ProjectTechnology = RowOf<typeof technologyRecord>;
 
@@ -248,11 +227,11 @@ export type BankKind = (typeof bankKinds)[number];
  * that the owner holds now. It shows at once. The server refuses a month
  * that is not one, an end before the start, or a website that is not one.
  */
-export const addRole = command('bank/add-role', {
+export const addRole = ContractCommand.command('bank/add-role', {
   input: {
     id: 'new-id',
     ...roleInput,
-    ...addMark,
+    ...Limits.addMark,
     at: 'now',
   },
   waits: 'local',
@@ -265,7 +244,7 @@ export const addRole = command('bank/add-role', {
  * its value, so two edits of two fields both stand. An `end` of '' makes it
  * a role that the owner holds now, and a `website` of '' clears it.
  */
-export const editRole = command('bank/edit-role', {
+export const editRole = ContractCommand.command('bank/edit-role', {
   input: {
     id: 'string',
     ...roleInput,
@@ -277,7 +256,7 @@ export const editRole = command('bank/edit-role', {
 });
 
 /** Deletes a role with each of its projects and their facts. A role that is gone already stays gone. */
-export const deleteRole = command('bank/delete-role', {
+export const deleteRole = ContractCommand.command('bank/delete-role', {
   input: { id: 'string' },
   waits: 'local',
   access: 'organization',
@@ -288,12 +267,12 @@ export const deleteRole = command('bank/delete-role', {
  * Adds a project to a role, or to no employer with a `roleId` of ''. A part
  * left out starts empty. The server refuses a role that does not exist.
  */
-export const addProject = command('bank/add-project', {
+export const addProject = ContractCommand.command('bank/add-project', {
   input: {
     id: 'new-id',
     roleId: 'string',
     ...projectInput,
-    ...addMark,
+    ...Limits.addMark,
     at: 'now',
   },
   waits: 'local',
@@ -306,7 +285,7 @@ export const addProject = command('bank/add-project', {
  * working on" of a project. A field left out keeps its value. A `roleId` of '' moves the
  * project to no employer.
  */
-export const editProject = command('bank/edit-project', {
+export const editProject = ContractCommand.command('bank/edit-project', {
   input: {
     id: 'string',
     roleId: 'string?',
@@ -320,7 +299,7 @@ export const editProject = command('bank/edit-project', {
 });
 
 /** Deletes a project with each of its facts. A project that is gone already stays gone. */
-export const deleteProject = command('bank/delete-project', {
+export const deleteProject = ContractCommand.command('bank/delete-project', {
   input: { id: 'string' },
   waits: 'local',
   access: 'organization',
@@ -328,13 +307,13 @@ export const deleteProject = command('bank/delete-project', {
 });
 
 /** Adds a fact to a project. The server refuses a project that does not exist, and an ID of the agent stats. */
-export const addFact = command('bank/add-fact', {
+export const addFact = ContractCommand.command('bank/add-fact', {
   input: {
     id: 'new-id',
     projectId: 'string',
-    text: optional(factText),
-    tier: optional(factTierField),
-    ...addMark,
+    text: ContractFields.optional(factText),
+    tier: ContractFields.optional(factTierField),
+    ...Limits.addMark,
     at: 'now',
   },
   waits: 'local',
@@ -346,15 +325,15 @@ export const addFact = command('bank/add-fact', {
  * Changes the sentence of a fact, and its tier when the input names one. The
  * server refuses a fact that the agent stats keep.
  */
-export const editFact = command('bank/edit-fact', {
-  input: { id: 'string', text: factText, tier: optional(factTierField), at: 'now' },
+export const editFact = ContractCommand.command('bank/edit-fact', {
+  input: { id: 'string', text: factText, tier: ContractFields.optional(factTierField), at: 'now' },
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
 /** Deletes one fact. A fact that is gone already stays gone. */
-export const deleteFact = command('bank/delete-fact', {
+export const deleteFact = ContractCommand.command('bank/delete-fact', {
   input: { id: 'string' },
   waits: 'local',
   access: 'organization',
@@ -367,9 +346,9 @@ export const deleteFact = command('bank/delete-fact', {
  * the invariant that nothing private reaches the public page, so the screen
  * waits for the server and shows the mark as pending until it answers.
  */
-export const markPrivate = command('bank/mark-private', {
+export const markPrivate = ContractCommand.command('bank/mark-private', {
   input: {
-    record: oneOf(...bankKinds),
+    record: ContractFields.oneOf(...bankKinds),
     id: 'string',
     private: 'boolean',
     at: 'now',
@@ -387,16 +366,16 @@ export const readPublicBank = route('bank/read-public', {
   says: 'The server of the public page reads the bank without what the owner marked Private.',
 });
 
-export const bankContract = defineContract('bank', {
+export const bankContract = Contract.defineContract('bank', {
   records: [
     roleRecord,
     projectRecord,
     factRecord,
     technologyRecord,
-    educationRecord,
-    certificationRecord,
-    suggestionRecord,
-    agentStatsRecord,
+    Credentials.educationRecord,
+    Credentials.certificationRecord,
+    Suggestions.suggestionRecord,
+    AgentStats.agentStatsRecord,
   ],
   commands: [
     addRole,
@@ -409,21 +388,26 @@ export const bankContract = defineContract('bank', {
     editFact,
     deleteFact,
     markPrivate,
-    addTechnology,
-    confirmTechnology,
-    dismissTechnology,
-    removeTechnology,
-    addEducation,
-    editEducation,
-    deleteEducation,
-    addCertification,
-    editCertification,
-    deleteCertification,
-    suggestWording,
-    acceptSuggestion,
-    dismissSuggestion,
+    TechnologyCommands.addTechnology,
+    TechnologyCommands.confirmTechnology,
+    TechnologyCommands.dismissTechnology,
+    TechnologyCommands.removeTechnology,
+    Credentials.addEducation,
+    Credentials.editEducation,
+    Credentials.deleteEducation,
+    Credentials.addCertification,
+    Credentials.editCertification,
+    Credentials.deleteCertification,
+    Suggestions.suggestWording,
+    Suggestions.acceptSuggestion,
+    Suggestions.dismissSuggestion,
   ],
   loads: [],
-  jobs: [findTechnologiesJob, suggestWordingJob],
-  routes: [readPublicBank, uploadAgentStats, importBankBlock, mineGithubRepo],
+  jobs: [TechnologyCommands.findTechnologiesJob, Suggestions.suggestWordingJob],
+  routes: [
+    readPublicBank,
+    AgentStats.uploadAgentStats,
+    ImportRoute.importBankBlock,
+    ImportRoute.mineGithubRepo,
+  ],
 });

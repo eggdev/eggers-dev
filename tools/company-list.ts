@@ -1,15 +1,5 @@
-import { catalogOf } from '@repo/jobs/service/catalog';
-import {
-  catalogMatchesOf,
-  companyFileOf,
-  companyOf,
-  companyPageOf,
-  companySlugsOf,
-  confirms,
-  countsOf,
-  domainOf,
-  guessesOf,
-} from '@tools/company-list-parts';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as CompanyListParts from '@tools/company-list-parts';
 import type {
   CatalogBoardRow,
   CompanyPage,
@@ -17,9 +7,9 @@ import type {
   Resolved,
   Subject,
 } from '@tools/company-list-parts';
-import { siteOf, userAgent } from '@tools/company-site';
-import { siteBoardsOf } from '@tools/company-site-parts';
-import { candidateKey, checkUrl, checkedOf } from '@tools/job-catalog-parts';
+import * as CompanySite from '@tools/company-site';
+import * as CompanySiteParts from '@tools/company-site-parts';
+import * as JobCatalogParts from '@tools/job-catalog-parts';
 import type { Candidate } from '@tools/job-catalog-parts';
 
 /**
@@ -83,7 +73,7 @@ function serial(gap: number) {
 /** Runs `work` at most `most` at a time. A finished run hands its place to the next waiting one. */
 function limited(most: number) {
   let running = 0;
-  const waiting: Array<(value: boolean) => void> = [];
+  const waiting: ((value: boolean) => void)[] = [];
   return async <T>(work: () => Promise<T>): Promise<T> => {
     if (running >= most) {
       const { promise, resolve: wake } = Promise.withResolvers<boolean>();
@@ -116,7 +106,7 @@ const boardPace = limited(3);
 async function fetchSitePage(path: string): Promise<string | undefined> {
   try {
     const response = await fetch(`${site}${path}`, {
-      headers: { 'user-agent': userAgent },
+      headers: { 'user-agent': CompanySite.userAgent },
       signal: AbortSignal.timeout(20_000),
     });
     return response.ok ? await response.text() : undefined;
@@ -137,7 +127,7 @@ async function sitePage(path: string): Promise<string | undefined> {
 function companyPage(slug: string): Promise<CompanyPage> {
   return cached(`pages/${slug}`, async () => {
     const html = await sitePage(`/company/${slug}`);
-    return html ? companyPageOf(html) : { name: '', website: '' };
+    return html ? CompanyListParts.companyPageOf(html) : { name: '', website: '' };
   });
 }
 
@@ -147,8 +137,8 @@ type Answer = { readonly json: unknown } | 'none' | 'failed';
 /** One request to a board's public API. A 429, a 5xx, a timeout or a dropped connection is `failed`, not `none`. */
 async function fetchBoardAnswer(candidate: Candidate): Promise<Answer> {
   try {
-    const response = await fetch(checkUrl(candidate), {
-      headers: { 'user-agent': userAgent, accept: 'application/json' },
+    const response = await fetch(JobCatalogParts.checkUrl(candidate), {
+      headers: { 'user-agent': CompanySite.userAgent, accept: 'application/json' },
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
     });
@@ -163,7 +153,7 @@ async function fetchBoardAnswer(candidate: Candidate): Promise<Answer> {
       return 'none';
     }
     const json: unknown = JSON.parse(body);
-    return checkedOf(candidate, json) ? { json } : 'none';
+    return JobCatalogParts.checkedOf(candidate, json) ? { json } : 'none';
   } catch {
     return 'failed';
   }
@@ -215,8 +205,8 @@ async function resolve(
   subject: Subject,
   catalog: ReadonlyArray<CatalogBoardRow>,
 ): Promise<{ readonly resolved: Resolved; readonly complete: boolean }> {
-  const own = await siteOf(subject);
-  const onSite = siteBoardsOf(subject, own.boards);
+  const own = await CompanySite.siteOf(subject);
+  const onSite = CompanySiteParts.siteBoardsOf(subject, own.boards);
   const rest = { careers: own.careers, ...(onSite.otherAts ? { otherAts: onSite.otherAts } : {}) };
   const done = (candidate: Candidate, origin: Origin) => ({
     resolved: { ...rest, board: { candidate, origin } },
@@ -225,7 +215,7 @@ async function resolve(
   const tried = new Set<string>();
   const untried = (list: ReadonlyArray<Candidate>) =>
     list.filter((candidate) => {
-      const key = candidateKey(candidate);
+      const key = JobCatalogParts.candidateKey(candidate);
       if (tried.has(key)) {
         return false;
       }
@@ -242,25 +232,29 @@ async function resolve(
     return found === 'failed' ? undefined : found;
   };
 
-  const check = (candidate: Candidate, json: unknown) => confirms(subject, candidate, json);
+  const check = (candidate: Candidate, json: unknown) =>
+    CompanyListParts.confirms(subject, candidate, json);
   // A board that the company's own site links to, when it is trusted or confirms.
   const trusted = new Set(
-    onSite.readable.filter((item) => item.trusted).map((item) => candidateKey(item.candidate)),
+    onSite.readable
+      .filter((item) => item.trusted)
+      .map((item) => JobCatalogParts.candidateKey(item.candidate)),
   );
   const fromSite = await first(
     onSite.readable.slice(0, 3).map((item) => item.candidate),
-    (candidate, json) => trusted.has(candidateKey(candidate)) || check(candidate, json),
+    (candidate, json) =>
+      trusted.has(JobCatalogParts.candidateKey(candidate)) || check(candidate, json),
   );
   if (fromSite) {
     return done(fromSite, 'site');
   }
-  const fromCatalog = await first(catalogMatchesOf(subject, catalog), check);
+  const fromCatalog = await first(CompanyListParts.catalogMatchesOf(subject, catalog), check);
   if (fromCatalog) {
     return done(fromCatalog, 'catalog');
   }
-  const guesses = guessesOf(subject);
+  const guesses = CompanyListParts.guessesOf(subject);
   // Greenhouse and Ashby first, as they answer at once; then Lever, a second each.
-  const quick = guesses.flatMap((name): Array<Candidate> => [
+  const quick = guesses.flatMap((name): Candidate[] => [
     { provider: 'greenhouse', name },
     { provider: 'ashby', name },
   ]);
@@ -300,7 +294,7 @@ async function main() {
     if (!text) {
       throw new Error('The sitemap did not answer.');
     }
-    return companySlugsOf(text);
+    return CompanyListParts.companySlugsOf(text);
   });
   const slugs = only ? sitemap.filter((slug) => only.has(slug)) : sitemap;
   log(`${slugs.length} company pages.`);
@@ -313,17 +307,19 @@ async function main() {
     }
   }
 
-  const catalog = catalogOf(await Bun.file(catalogFile).text()).map((row): CatalogBoardRow => ({
-    candidate: { provider: row.board.provider, name: row.board.name },
-    company: row.company,
-  }));
+  const catalog = Catalog.catalogOf(await Bun.file(catalogFile).text()).map(
+    (row): CatalogBoardRow => ({
+      candidate: { provider: row.board.provider, name: row.board.name },
+      company: row.company,
+    }),
+  );
   const named = slugs.filter((slug) => (pages.get(slug)?.name ?? '') !== '');
   let done = 0;
-  const incomplete: Array<string> = [];
-  const companies: Array<ReturnType<typeof companyOf>> = [];
+  const incomplete: string[] = [];
+  const companies: ReturnType<typeof CompanyListParts.companyOf>[] = [];
   await eachOf(named, 8, async (slug) => {
     const page = pages.get(slug) ?? { name: '', website: '' };
-    const subject = { slug, name: page.name, domain: domainOf(page.website) };
+    const subject = { slug, name: page.name, domain: CompanyListParts.domainOf(page.website) };
     const known = Bun.file(`${cache}/resolved/${slug}.json`);
     let resolved: Resolved;
     if (await known.exists()) {
@@ -337,7 +333,7 @@ async function main() {
         incomplete.push(slug);
       }
     }
-    companies.push(companyOf(page, resolved));
+    companies.push(CompanyListParts.companyOf(page, resolved));
     if (only) {
       log(`${slug}: ${JSON.stringify({ ...subject, ...resolved })}`);
     }
@@ -349,10 +345,10 @@ async function main() {
 
   const builtAt = new Date().toISOString().slice(0, 10);
   if (!only) {
-    await Bun.write(output, companyFileOf(builtAt, companies));
+    await Bun.write(output, CompanyListParts.companyFileOf(builtAt, companies));
   }
   log(`${companies.length} companies${only ? '' : ` went into ${output}`}.`);
-  log(JSON.stringify(countsOf(companies), null, 2));
+  log(JSON.stringify(CompanyListParts.countsOf(companies), null, 2));
   if (incomplete.length > 0) {
     log(
       `${incomplete.length} companies had a board request with no answer and are not kept: run again to try them. ${incomplete.join(', ')}`,

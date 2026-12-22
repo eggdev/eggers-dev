@@ -1,48 +1,33 @@
-import { publicBankOf } from '@repo/bank/contract/public';
-import { publicTechnologySummaryOf } from '@repo/bank/contract/public-technologies';
+import * as Public from '@repo/bank/contract/public';
+import * as PublicTechnologies from '@repo/bank/contract/public-technologies';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import {
-  askPublic,
-  askStudio,
-  readModelSpend,
-  readPublicChat,
-  studioChatLimits,
-} from '@repo/chat/contract/chat';
+import * as Chat from '@repo/chat/contract/chat';
 import type { ModelSpendBody } from '@repo/chat/contract/chat';
-import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
+import * as PublicChat from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import { countQuestion } from '@repo/chat/repo/days';
-import {
-  emptyBankAnswer,
-  failureReason,
-  hasPublicWork,
-  publicChatRequest,
-} from '@repo/chat/service/public-chat';
-import {
-  checkedAnswer,
-  studioChatRequest,
-  studioFailureReason,
-  studioPromptOf,
-} from '@repo/chat/service/studio-chat';
-import { dailyQuestions, visitorLimit, visitorOf } from '@repo/chat/service/visitor-limit';
+import * as PublicChatService from '@repo/chat/service/public-chat';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import { studioMessageWithJobs } from '@repo/chat/service/studio-jobs';
+import * as VisitorLimitService from '@repo/chat/service/visitor-limit';
 import type { VisitorLimit } from '@repo/chat/service/visitor-limit';
 import { Actors } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
-import { budgetResetOf, monthlyModelBudgetUsd } from '@repo/model/contract/budget';
-import { Model } from '@repo/model/service/model';
-import { ModelSpend, thisMonthSpend } from '@repo/model/service/spend';
+import * as Budget from '@repo/model/contract/budget';
+import * as ModelService from '@repo/model/service/model';
+import * as Spend from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
-import { publicProfileOf } from '@repo/profile/contract/checks';
+import * as Checks from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
-import { boundedText, maxBodyBytes } from '@repo/sync/service/body.server';
-import { Database } from '@repo/sync/service/database';
-import { bodyOf, defineRoute } from '@repo/sync/service/routes';
+import * as BodyServer from '@repo/sync/service/body.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as Routes from '@repo/sync/service/routes';
 import { Clock, Effect, Stream } from 'effect';
 import type { Duration } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
 /** A refusal before the answer starts: a status and a sentence for the visitor. */
-const refusal = (status: number, reason: string, headers: Record<string, string> = {}) =>
+const refusal = (status: number, reason: string, headers: globalThis.Record<string, string> = {}) =>
   HttpServerResponse.jsonUnsafe(
     { reason },
     { status, headers: { 'cache-control': 'no-store', ...headers } },
@@ -63,10 +48,12 @@ function answerLines(pieces: Stream.Stream<string, ModelFailed>) {
       return lineOf({ type: 'text', text: piece });
     }),
     Stream.concat(
-      Stream.suspend(() => Stream.make(lineOf({ type: 'done', known: !isUnknown(answer) }))),
+      Stream.suspend(() =>
+        Stream.make(lineOf({ type: 'done', known: !PublicChat.isUnknown(answer) })),
+      ),
     ),
     Stream.catchTag('ModelFailed', ({ problem }) =>
-      Stream.make(lineOf({ type: 'failed', reason: failureReason(problem) })),
+      Stream.make(lineOf({ type: 'failed', reason: PublicChatService.failureReason(problem) })),
     ),
   );
 }
@@ -115,29 +102,32 @@ const secondsToMidnight = (now: number) =>
 
 export function askPublicRouteWith({
   windows,
-  daily = dailyQuestions,
+  daily = VisitorLimitService.dailyQuestions,
   quietFor = pieceTimeout,
 }: RouteLimits) {
-  return defineRoute(askPublic, (request) =>
+  return Routes.defineRoute(Chat.askPublic, (request) =>
     Effect.gen(function* () {
-      const model = yield* Model;
+      const model = yield* ModelService.Model;
       if (!model.connected) {
-        return refusal(503, failureReason('not-connected'));
+        return refusal(503, PublicChatService.failureReason('not-connected'));
       }
-      const text = yield* boundedText(request);
+      const text = yield* BodyServer.boundedText(request);
       if (text === 'too-large') {
-        return refusal(413, `A question is at most ${maxBodyBytes / 1024} KB.`);
+        return refusal(413, `A question is at most ${BodyServer.maxBodyBytes / 1024} KB.`);
       }
-      const question = bodyOf(askPublic, text);
-      if (question === undefined || question.turns.length >= publicChatLimits.questions) {
+      const question = Routes.bodyOf(Chat.askPublic, text);
+      if (
+        question === undefined ||
+        question.turns.length >= PublicChat.publicChatLimits.questions
+      ) {
         return refusal(
           400,
-          `Ask one question of at most ${publicChatLimits.question} characters, and at most ${publicChatLimits.questions} in one talk.`,
+          `Ask one question of at most ${PublicChat.publicChatLimits.question} characters, and at most ${PublicChat.publicChatLimits.questions} in one talk.`,
         );
       }
       const now = yield* Clock.currentTimeMillis;
-      const db = yield* Database;
-      const verdict = yield* windows.take(db, visitorOf(request.headers), now);
+      const db = yield* SyncDb.Database;
+      const verdict = yield* windows.take(db, VisitorLimitService.visitorOf(request.headers), now);
       if (!verdict.taken) {
         return refusal(
           429,
@@ -153,15 +143,15 @@ export function askPublicRouteWith({
       if (!profile || profile.name.trim() === '') {
         return refusal(404, 'This page is not set up yet.');
       }
-      const bank = publicBankOf(
+      const bank = Public.publicBankOf(
         records.roles,
         records.projects,
         records.facts,
         records.technologies,
         records,
       );
-      if (!hasPublicWork(bank)) {
-        return answerOf(Stream.make(emptyBankAnswer), quietFor);
+      if (!PublicChatService.hasPublicWork(bank)) {
+        return answerOf(Stream.make(PublicChatService.emptyBankAnswer), quietFor);
       }
       const today = new Date(now).toISOString().slice(0, 10);
       if ((yield* countQuestion(db, organizationId, today)) > daily) {
@@ -173,11 +163,15 @@ export function askPublicRouteWith({
       }
       return answerOf(
         model.chat(
-          publicChatRequest(
-            publicProfileOf(profile),
+          PublicChatService.publicChatRequest(
+            Checks.publicProfileOf(profile),
             profile.voice,
             bank,
-            publicTechnologySummaryOf(records.roles, records.projects, records.technologies),
+            PublicTechnologies.publicTechnologySummaryOf(
+              records.roles,
+              records.projects,
+              records.technologies,
+            ),
             question,
           ),
         ),
@@ -188,12 +182,12 @@ export function askPublicRouteWith({
 }
 
 /** The public chat of the API, with the limits of `publicChatLimit`. */
-export const askPublicRoute = askPublicRouteWith({ windows: visitorLimit() });
+export const askPublicRoute = askPublicRouteWith({ windows: VisitorLimitService.visitorLimit() });
 
 /** Whether the public chat answers. It reads no information, only whether the model has a key. */
-export const readPublicChatRoute = defineRoute(readPublicChat, () =>
+export const readPublicChatRoute = Routes.defineRoute(Chat.readPublicChat, () =>
   Effect.gen(function* () {
-    const model = yield* Model;
+    const model = yield* ModelService.Model;
     return HttpServerResponse.jsonUnsafe(
       { connected: model.connected },
       { headers: { 'cache-control': 'no-store' } },
@@ -208,32 +202,41 @@ export const readPublicChatRoute = defineRoute(readPublicChat, () =>
  * through the sync engine. Each fact in the answer belongs to a project or a
  * fact of that bank, and holds no number that the owner did not write.
  */
-export const askStudioRoute = defineRoute(askStudio, (request) =>
+export const askStudioRoute = Routes.defineRoute(Chat.askStudio, (request) =>
   Effect.gen(function* () {
-    const model = yield* Model;
+    const model = yield* ModelService.Model;
     const now = new Date(yield* Clock.currentTimeMillis);
     if (!model.connected) {
-      return refusal(503, studioFailureReason('not-connected', now));
+      return refusal(503, StudioChat.studioFailureReason('not-connected', now));
     }
-    const text = yield* boundedText(request);
+    const text = yield* BodyServer.boundedText(request);
     if (text === 'too-large') {
-      return refusal(413, `A message is at most ${maxBodyBytes / 1024} KB with its talk.`);
+      return refusal(
+        413,
+        `A message is at most ${BodyServer.maxBodyBytes / 1024} KB with its talk.`,
+      );
     }
-    const message = bodyOf(askStudio, text);
+    const message = Routes.bodyOf(Chat.askStudio, text);
     if (
       message === undefined ||
-      message.turns.length > studioChatLimits.turns ||
-      message.jobs.length > studioChatLimits.jobs ||
-      message.details.length > studioChatLimits.details ||
-      (message.coachGaps?.length ?? 0) > studioChatLimits.coachGaps
+      message.turns.length > Chat.studioChatLimits.turns ||
+      (message.jobs?.length ?? 0) > Chat.studioChatLimits.jobs ||
+      (message.details?.length ?? 0) > Chat.studioChatLimits.details ||
+      (message.coachGaps?.length ?? 0) > Chat.studioChatLimits.coachGaps
     ) {
-      return refusal(400, `Send one message of at most ${studioChatLimits.message} characters.`);
+      return refusal(
+        400,
+        `Send one message of at most ${Chat.studioChatLimits.message} characters.`,
+      );
     }
     const actor = yield* (yield* Actors).fromHeaders(request.headers);
-    const prompt = studioPromptOf(yield* bankRecordsOf(yield* Database, actor.organizationId));
-    return yield* model.ask(studioChatRequest(prompt, message)).pipe(
+    const db = yield* SyncDb.Database;
+    const bank = yield* bankRecordsOf(db, actor.organizationId);
+    const prompt = StudioChat.studioPromptOf(bank);
+    const withJobs = yield* studioMessageWithJobs(db, actor.organizationId, message);
+    return yield* model.ask(StudioChat.studioChatRequest(prompt, withJobs)).pipe(
       Effect.map(({ output }) =>
-        HttpServerResponse.jsonUnsafe(checkedAnswer(prompt, output, message), {
+        HttpServerResponse.jsonUnsafe(StudioChat.checkedAnswer(prompt, output, withJobs), {
           headers: { 'cache-control': 'no-store' },
         }),
       ),
@@ -241,7 +244,7 @@ export const askStudioRoute = defineRoute(askStudio, (request) =>
         Effect.succeed(
           refusal(
             problem === 'busy' || problem === 'over-budget' ? 503 : 502,
-            studioFailureReason(problem, now),
+            StudioChat.studioFailureReason(problem, now),
           ),
         ),
       ),
@@ -256,16 +259,16 @@ export const askStudioRoute = defineRoute(askStudio, (request) =>
  * holds of calls that run now, and `refused` says that the budget refused a
  * call this month, which the studio names on a `busy` rating or resume.
  */
-export const readModelSpendRoute = defineRoute(readModelSpend, (request) =>
+export const readModelSpendRoute = Routes.defineRoute(Chat.readModelSpend, (request) =>
   Effect.gen(function* () {
     yield* (yield* Actors).fromHeaders(request.headers);
     const now = new Date(yield* Clock.currentTimeMillis);
-    return yield* thisMonthSpend(yield* ModelSpend).pipe(
+    return yield* Spend.thisMonthSpend(yield* Spend.ModelSpend).pipe(
       Effect.map(({ spent, held, refused }) => {
         const body: ModelSpendBody = {
           spentUsd: spent + held,
-          budgetUsd: monthlyModelBudgetUsd,
-          resetsOn: budgetResetOf(now).toISOString(),
+          budgetUsd: Budget.monthlyModelBudgetUsd,
+          resetsOn: Budget.budgetResetOf(now).toISOString(),
           refused: refused ?? false,
         };
         return HttpServerResponse.jsonUnsafe(body, { headers: { 'cache-control': 'no-store' } });

@@ -1,8 +1,8 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { isSecretPath } from '@tools/repo-evidence-patterns';
-import { isMissingObjectError, runGitOffline } from '@tools/repo-evidence-shipped';
+import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
+import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
 
 /*
  * Accurate local module-reuse counter for `tools/repo-evidence-git.ts`.
@@ -57,8 +57,8 @@ function splitWildcard(pattern: string): {
   return { hasWildcard: true, prefix: pattern.slice(0, star), suffix: pattern.slice(star + 1) };
 }
 
-function readWorkingTreeTsconfigs(root: string | undefined): Array<string> {
-  const texts: Array<string> = [];
+function readWorkingTreeTsconfigs(root: string | undefined): string[] {
+  const texts: string[] = [];
   if (!root) {
     return texts;
   }
@@ -75,12 +75,12 @@ function readWorkingTreeTsconfigs(root: string | undefined): Array<string> {
   return texts;
 }
 
-function loadTsPathRules(texts: ReadonlyArray<string>): Array<TsPathRule> {
-  const rules: Array<TsPathRule> = [];
+function loadTsPathRules(texts: ReadonlyArray<string>): TsPathRule[] {
+  const rules: TsPathRule[] = [];
   for (const text of texts) {
     try {
       const parsed = parseJsonc(text) as {
-        compilerOptions?: { baseUrl?: string; paths?: Record<string, Array<string>> };
+        compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> };
       };
       const paths = parsed.compilerOptions?.paths;
       if (!paths) {
@@ -111,7 +111,7 @@ function loadTsPathRules(texts: ReadonlyArray<string>): Array<TsPathRule> {
   return rules;
 }
 
-function moduleKeysOf(relPath: string): Array<string> {
+function moduleKeysOf(relPath: string): string[] {
   const withoutExt = relPath.replace(/\.[^/.]+$/u, '');
   const keys = [withoutExt];
   if (withoutExt.endsWith('/index')) {
@@ -127,14 +127,14 @@ function resolveJsSpecifier(
   spec: string,
   sourceDir: string,
   tsRules: ReadonlyArray<TsPathRule>,
-): Array<string> {
+): string[] {
   const clean = spec.replace(/[?#].*$/u, '');
   if (clean.startsWith('.')) {
     const joined = path.posix.normalize(path.posix.join(sourceDir, clean));
     const stripped = joined.replace(/^\.\//u, '').replace(/\.[^/.]+$/u, '');
     return [stripped];
   }
-  const results: Array<string> = [];
+  const results: string[] = [];
   for (const rule of tsRules) {
     if (!rule.hasWildcard) {
       if (clean === rule.prefix) {
@@ -162,8 +162,8 @@ function resolveJsSpecifier(
   return results;
 }
 
-function resolvePythonImports(content: string, sourceDir: string): Array<string> {
-  const resolved: Array<string> = [];
+function resolvePythonImports(content: string, sourceDir: string): string[] {
+  const resolved: string[] = [];
   for (const match of content.matchAll(PY_FROM_PATTERN)) {
     const rawModule = match[1] ?? '';
     const importedNames = (match[2] ?? '')
@@ -225,13 +225,13 @@ export function countModuleReuse(
   trackedFileContents: ReadonlyMap<string, string>,
   root?: string,
   tsconfigTexts?: ReadonlyArray<string>,
-): Array<ModuleReuse> {
+): ModuleReuse[] {
   const candidates = createdFiles.filter((file) => !TEST_PATH_PATTERN.test(file));
   if (candidates.length === 0) {
     return [];
   }
   const tsRules = loadTsPathRules(tsconfigTexts ?? readWorkingTreeTsconfigs(root));
-  const keyToFiles = new Map<string, Array<string>>();
+  const keyToFiles = new Map<string, string[]>();
   for (const file of candidates) {
     for (const key of moduleKeysOf(file)) {
       const list = keyToFiles.get(key) ?? [];
@@ -297,13 +297,13 @@ export function readTargetRefCodeContents(
 ): {
   readonly contents: Map<string, string>;
   readonly missingObjects: number;
-  readonly tsconfigTexts: Array<string>;
+  readonly tsconfigTexts: string[];
 } {
   const contents = new Map<string, string>();
-  const tsconfigTexts: Array<string> = [];
+  const tsconfigTexts: string[] = [];
   let missingObjects = 0;
   for (const repoPath of survivingRepoPaths) {
-    if (isSecretPath(repoPath)) {
+    if (RepoEvidencePatterns.isSecretPath(repoPath)) {
       continue;
     }
     let localPath: string | null = repoPath;
@@ -319,9 +319,9 @@ export function readTargetRefCodeContents(
     if (!isTsconfig && !REUSE_SOURCE_EXTS.has(path.posix.extname(localPath).toLowerCase())) {
       continue;
     }
-    const blob = runGitOffline(repoRoot, ['show', `${targetRef}:${repoPath}`]);
+    const blob = RepoEvidenceShipped.runGitOffline(repoRoot, ['show', `${targetRef}:${repoPath}`]);
     if (!blob.ok) {
-      if (isMissingObjectError(blob.stderr)) {
+      if (RepoEvidenceShipped.isMissingObjectError(blob.stderr)) {
         missingObjects += 1;
       }
       continue;
@@ -358,7 +358,7 @@ export function replayAuthorCreatedFiles(
     const status = token.trim();
     if (status === 'A' && index + 1 < tokens.length) {
       const file = tokens[index + 1] ?? '';
-      if (currentIsAuthor && !isSecretPath(file)) {
+      if (currentIsAuthor && !RepoEvidencePatterns.isSecretPath(file)) {
         tracked.add(file);
       } else {
         tracked.delete(file);
@@ -376,7 +376,7 @@ export function replayAuthorCreatedFiles(
       const newPath = tokens[index + 2] ?? '';
       if (tracked.has(oldPath)) {
         tracked.delete(oldPath);
-        if (!isSecretPath(newPath)) {
+        if (!RepoEvidencePatterns.isSecretPath(newPath)) {
           tracked.add(newPath);
         }
       } else {

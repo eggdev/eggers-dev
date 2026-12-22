@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { devDecisionProvider, devModelFlags, devProvider } from '@/dev-model';
+import * as DevModel from '@/dev-model';
 
 /**
  * The `dev` command of the API: the Worker and its Durable Object on the
@@ -25,31 +25,31 @@ const root = path.join(import.meta.dirname, '../..');
 
 /** The environment of `wrangler dev`: the caller's, with the development identity. */
 export function devEnv(
-  env: Record<string, string | undefined>,
-): Record<string, string | undefined> {
+  env: globalThis.Record<string, string | undefined>,
+): globalThis.Record<string, string | undefined> {
   return {
     ...env,
     NODE_ENV: 'development',
     API_IDENTITY: 'dev',
-    MODEL_PROVIDER: devProvider(env),
-    DECISION_PROVIDER: devDecisionProvider(env),
+    MODEL_PROVIDER: DevModel.devProvider(env),
+    DECISION_PROVIDER: DevModel.devDecisionProvider(env),
     WRANGLER_SEND_METRICS: 'false',
   };
 }
 
 /** The command line of `wrangler dev` for this checkout. */
-export function devCommand(env: Record<string, string | undefined>): Array<string> {
+export function devCommand(env: globalThis.Record<string, string | undefined>): string[] {
   return [
     path.join(root, 'node_modules/.bin/wrangler'),
     'dev',
     '--port',
-    env.PORT ?? '4000',
+    env['PORT'] ?? '4000',
     '--ip',
-    env.HOST ?? '127.0.0.1',
+    env['HOST'] ?? '127.0.0.1',
     '--persist-to',
     path.join(root, '.data/durable-object'),
     '--show-interactive-dev-session=false',
-    ...devModelFlags(env),
+    ...DevModel.devModelFlags(env),
   ];
 }
 

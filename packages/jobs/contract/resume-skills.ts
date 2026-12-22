@@ -1,8 +1,8 @@
-import { catalog } from '@repo/bank/contract/catalog';
+import * as Catalog from '@repo/bank/contract/catalog';
 import type { TechnologyKind } from '@repo/bank/contract/catalog';
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import { technologiesOf } from '@repo/bank/contract/technology-rollup';
-import { projectsIn } from '@repo/bank/contract/tree';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as TechnologyRollup from '@repo/bank/contract/technology-rollup';
+import * as Tree from '@repo/bank/contract/tree';
 import type { ResumeSections, ResumeSources } from '@repo/jobs/contract/resume-document';
 import type { SkillGroup } from '@repo/jobs/contract/resume-format';
 
@@ -31,7 +31,7 @@ export function skillsOf(
   sources: ResumeSources,
   postingKeys: ReadonlyArray<string>,
 ): ReadonlyArray<ResumeSkill> {
-  const nodes = projectsIn(sources.tree);
+  const nodes = Tree.projectsIn(sources.tree);
   const factProject = new Map(
     nodes.flatMap((node) => node.facts.map((fact) => [fact.id, node.project.id] as const)),
   );
@@ -47,21 +47,23 @@ export function skillsOf(
       .flatMap((entry) => entry.line.factIds.map((id) => factProject.get(id) ?? '')),
   ]);
   const experienceTechs = new Set(
-    technologiesOf(
+    TechnologyRollup.technologiesOf(
       nodes.map((node) => node.project).filter((project) => shownRoles.has(project.id)),
       sources.tree.roles.map((node) => node.role),
       sources.technologies,
     ).map((use) => use.key),
   );
   const summaryNamed = new Set(
-    findTechnologies(sections.summary.map(({ line }) => line.text)).map((match) => match.key),
+    Technologies.findTechnologies(sections.summary.map(({ line }) => line.text)).map(
+      (match) => match.key,
+    ),
   );
   const bulletNamed = new Set(
-    findTechnologies(
+    Technologies.findTechnologies(
       sections.roles.flatMap((section) => section.entries).map(({ line }) => line.text),
     ).map((match) => match.key),
   );
-  const uses = technologiesOf(
+  const uses = TechnologyRollup.technologiesOf(
     nodes.map((node) => node.project).filter((project) => shown.has(project.id)),
     sources.tree.roles.map((node) => node.role),
     sources.technologies,
@@ -94,7 +96,7 @@ export function skillsOf(
     .slice(0, skillLimit)
     .map(({ use }) => ({
       key: use.key,
-      name: catalog.find((entry) => entry.key === use.key)?.name ?? use.name,
+      name: Catalog.catalog.find((entry) => entry.key === use.key)?.name ?? use.name,
       kind: use.kind,
     }));
 }

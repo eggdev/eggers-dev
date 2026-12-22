@@ -1,9 +1,9 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { bankTree } from '@repo/bank/contract/tree';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Tree from '@repo/bank/contract/tree';
 import type { ProjectNode, RoleNode } from '@repo/bank/contract/tree';
-import { list, optional, shape } from '@repo/sync/contract/fields';
+import * as ContractFields from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 
 /**
@@ -15,21 +15,21 @@ import type { TypeOf } from '@repo/sync/contract/fields';
  * checks each answer against these fields before it reads it.
  */
 
-const publicProject = shape({
+const publicProject = ContractFields.shape({
   name: 'string',
   context: 'string',
   action: 'string',
   result: 'string',
   learning: 'string',
-  facts: list('string'),
-  technologies: optional(list('string')),
+  facts: ContractFields.list('string'),
+  technologies: ContractFields.optional(ContractFields.list('string')),
   active: 'boolean?',
   teamSize: 'string?',
   partners: 'string?',
   reach: 'string?',
 });
 
-const publicEducation = shape({
+const publicEducation = ContractFields.shape({
   school: 'string',
   degree: 'string',
   field: 'string',
@@ -38,7 +38,7 @@ const publicEducation = shape({
   honors: 'string',
 });
 
-const publicCertification = shape({
+const publicCertification = ContractFields.shape({
   name: 'string',
   issuer: 'string',
   year: 'string',
@@ -52,10 +52,10 @@ const sideFields = {
   title: 'string',
   start: 'string',
   end: 'string',
-  projects: list(publicProject),
+  projects: ContractFields.list(publicProject),
 } as const;
 
-const publicRole = shape({
+const publicRole = ContractFields.shape({
   ...sideFields,
   standardTitle: 'string?',
   location: 'string?',
@@ -63,7 +63,7 @@ const publicRole = shape({
 });
 
 /** A side project as a visitor may see it: a role's fields with none that only an employer has. */
-const publicSideProject = shape(sideFields);
+const publicSideProject = ContractFields.shape(sideFields);
 
 /**
  * The fields of the public bank. It holds no ID, no "Private" mark, no time
@@ -84,11 +84,11 @@ const publicSideProject = shape(sideFields);
  * is optional, and a missing one is none.
  */
 export const publicBankFields = {
-  roles: list(publicRole),
-  sideProjects: optional(list(publicSideProject)),
-  projects: list(publicProject),
-  education: optional(list(publicEducation)),
-  certifications: optional(list(publicCertification)),
+  roles: ContractFields.list(publicRole),
+  sideProjects: ContractFields.optional(ContractFields.list(publicSideProject)),
+  projects: ContractFields.list(publicProject),
+  education: ContractFields.optional(ContractFields.list(publicEducation)),
+  certifications: ContractFields.optional(ContractFields.list(publicCertification)),
 } as const;
 export type PublicBank = TypeOf<typeof publicBankFields>;
 export type PublicBankProject = PublicBank['projects'][number];
@@ -96,7 +96,7 @@ export type PublicBankRole = PublicBank['roles'][number];
 
 /** The names of the confirmed technologies of each project, by name. */
 export function confirmedNames(technologies: ReadonlyArray<ProjectTechnology>) {
-  const names = new Map<string, Array<string>>();
+  const names = new Map<string, string[]>();
   for (const chip of technologies.filter((item) => item.status === 'confirmed')) {
     names.set(chip.projectId, [...(names.get(chip.projectId) ?? []), chip.name]);
   }
@@ -112,7 +112,7 @@ export function confirmedNames(technologies: ReadonlyArray<ProjectTechnology>) {
  */
 function publicProjectOf(
   { project, facts }: ProjectNode,
-  namesOf: (projectId: string) => Array<string>,
+  namesOf: (projectId: string) => string[],
 ): PublicBankProject {
   return {
     name: project.name.trim(),
@@ -218,7 +218,7 @@ export function publicBankOf(
     education: credentials?.education ?? [],
     certifications: credentials?.certifications ?? [],
   });
-  const tree = bankTree(bank.roles, bank.projects, bank.facts);
+  const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
   const namesOf = confirmedNames(bank.technologies);
   const publicProjectsOf = (nodes: ReadonlyArray<ProjectNode>) =>
     nodes.map((node) => publicProjectOf(node, namesOf));
@@ -232,14 +232,14 @@ export function publicBankOf(
   });
   return {
     roles: tree.roles
-      .filter((node) => !isSideRole(node.role))
+      .filter((node) => !RoleKind.isSideRole(node.role))
       .map((node) => ({
         ...sideOf(node),
         standardTitle: (node.role.standardTitle ?? '').trim(),
         location: (node.role.location ?? '').trim(),
         legalName: (node.role.legalName ?? '').trim(),
       })),
-    sideProjects: tree.roles.filter((node) => isSideRole(node.role)).map(sideOf),
+    sideProjects: tree.roles.filter((node) => RoleKind.isSideRole(node.role)).map(sideOf),
     projects: publicProjectsOf(tree.outside),
     education: publicEducationOf(bank.education),
     certifications: publicCertificationsOf(bank.certifications),

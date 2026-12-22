@@ -4,53 +4,34 @@
  *
  * 1. It checks that the API Worker holds each secret that
  *    `apps/api/wrangler.jsonc` requires, before anything deploys. With
- *    `MODEL_PROVIDER` `anthropic`, the Claude secrets are required too. Without
- *    one, the route of the web Worker would take `eggers.dev` over from the
- *    earlier build and serve an API that cannot start.
- * 2. It builds the web client as a Worker, with `WEB_DEPLOY=cloudflare`.
+ *    `MODEL_PROVIDER` `anthropic`, the Claude secrets are required too.
+ * 2. It builds the Effect UI web client and Worker (`apps/web`).
  * 3. It deploys the API Worker and its Durable Object from
  *    `apps/api/wrangler.jsonc`. The object runs the migrations when it next
  *    starts, before it takes a request.
- * 4. It deploys the web Worker from the build. Its service binding reaches
- *    the `Internal` entrypoint of the API Worker, which is live by then.
- *
- * `--dry-run` builds both and uploads nothing: Wrangler bundles each Worker
- * and prints its size. It reads no secret. Wrangler reads `CLOUDFLARE_API_TOKEN` and
- * `CLOUDFLARE_ACCOUNT_ID` from the environment. A failed step stops the run,
- * and its exit code fails the deploy. See docs/contributing/setup/deploy.md.
+ * 4. It deploys the web Worker from `apps/web/wrangler.jsonc`. Its service
+ *    binding reaches the `Internal` entrypoint of the API Worker, which is
+ *    live by then.
  */
 
-/** One command of the deploy, in a folder of the repository, with extra variables. */
 export type Step = {
   readonly command: ReadonlyArray<string>;
   readonly cwd: string;
   readonly env?: Readonly<Record<string, string>>;
 };
 
-/** The web Worker's config, as `one build` writes it. */
-const webConfig = 'dist/worker/wrangler.json';
-
-/** The config of the API Worker, which names its required secrets. */
 const apiConfig = 'apps/api/wrangler.jsonc';
-
-/** The secrets of the Claude API, which only `MODEL_PROVIDER=anthropic` needs. */
 const claudeSecrets = ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'];
 
-/**
- * The secrets that the API Worker requires: `secrets.required` of its config,
- * and the Claude secrets when its `MODEL_PROVIDER` is `anthropic`. Workers AI,
- * the default, needs no secret.
- */
-export function requiredSecrets(config: string): Array<string> {
+export function requiredSecrets(config: string): string[] {
   const parsed = Bun.JSONC.parse(config) as {
-    secrets?: { required?: Array<string> };
+    secrets?: { required?: string[] };
     vars?: { MODEL_PROVIDER?: string };
   };
   const required = parsed.secrets?.required ?? [];
   return parsed.vars?.MODEL_PROVIDER === 'anthropic' ? [...claudeSecrets, ...required] : required;
 }
 
-/** The form of each secret value, for the message of a missing one. */
 const secretFormats: Readonly<Record<string, string>> = {
   ACCESS_TEAM_DOMAIN:
     'the team domain from Zero Trust > Settings, as `<team>.cloudflareaccess.com` or `https://<team>.cloudflareaccess.com`',
@@ -61,14 +42,10 @@ const secretFormats: Readonly<Record<string, string>> = {
     'the AI Gateway address, `https://gateway.ai.cloudflare.com/v1/<account ID>/eggers-dev/anthropic`',
 };
 
-/**
- * The problem with the secrets of the API Worker, from the JSON that
- * `wrangler secret list` prints, or null when it holds each required one.
- */
 export function secretsProblem(listed: string, required: ReadonlyArray<string>): string | null {
-  let names: Array<string>;
+  let names: string[];
   try {
-    names = (JSON.parse(listed) as Array<{ name: string }>).map((secret) => secret.name);
+    names = (JSON.parse(listed) as { name: string }[]).map((secret) => secret.name);
   } catch {
     return `\`wrangler secret list\` printed no JSON list of secrets, so the deploy stopped:\n${listed.slice(0, 500)}`;
   }
@@ -84,21 +61,15 @@ export function secretsProblem(listed: string, required: ReadonlyArray<string>):
       ].join('\n');
 }
 
-/** The steps of a deploy, in order. */
-export function deploySteps(dryRun: boolean): Array<Step> {
+export function deploySteps(dryRun: boolean): Step[] {
   const dry = dryRun ? ['--dry-run'] : [];
   return [
-    {
-      command: ['bun', 'run', 'build:web'],
-      cwd: 'apps/app',
-      env: { WEB_DEPLOY: 'cloudflare' },
-    },
+    { command: ['bun', 'run', 'build:web'], cwd: 'apps/web' },
     { command: ['bunx', 'wrangler', 'deploy', ...dry], cwd: 'apps/api' },
-    { command: ['bunx', 'wrangler', 'deploy', '--config', webConfig, ...dry], cwd: 'apps/app' },
+    { command: ['bunx', 'wrangler', 'deploy', ...dry], cwd: 'apps/web' },
   ];
 }
 
-/** Runs each step in order, and stops at the first that fails. Returns the exit code. */
 export async function deploy(
   steps: ReadonlyArray<Step>,
   run: (step: Step) => Promise<number>,
@@ -127,7 +98,6 @@ async function spawnStep(step: Step) {
   return await child.exited;
 }
 
-/** Checks the secrets of the API Worker with Wrangler. Returns the exit code. */
 async function checkSecrets(log: (line: string) => void) {
   const child = Bun.spawn(['bunx', 'wrangler', 'secret', 'list', '--format', 'json'], {
     cwd: 'apps/api',

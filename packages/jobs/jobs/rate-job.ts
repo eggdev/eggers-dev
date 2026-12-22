@@ -1,41 +1,24 @@
-import { bankVersionOf } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { noChecks } from '@repo/jobs/contract/fit-checks';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { FitDepth } from '@repo/jobs/contract/fit-checks';
-import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
-import { preferenceListsOf } from '@repo/jobs/contract/preferences';
-import { scrubListingWithAlerts, unboundedJobFitAlerts } from '@repo/jobs/contract/prompt-guard';
+import * as FitJobs from '@repo/jobs/contract/fit-jobs';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import {
-  ownedInFlight,
-  resolveRequestedFit,
-  uniqueOrderedIds,
-} from '@repo/jobs/jobs/fit-ownership';
+import * as FitOwnership from '@repo/jobs/jobs/fit-ownership';
 import type { RateRequest } from '@repo/jobs/jobs/fit-ownership';
-import {
-  isAllInjectionPosting,
-  listingSnapshotOf,
-  ratingStoppedAfter,
-  writeFitStatus,
-} from '@repo/jobs/jobs/job-alerts';
-import { commitFitResult, runDeepFit, runQuickFit } from '@repo/jobs/jobs/rate-outcome';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as RateOutcome from '@repo/jobs/jobs/rate-outcome';
 import type { FitOutcome } from '@repo/jobs/jobs/rate-outcome';
-import {
-  escalatableFoundJobs,
-  findFit,
-  inFlightFoundJobs,
-  organizationsWithJobs,
-  ratingsSince,
-  storedChecks,
-  unratedFoundJobs,
-} from '@repo/jobs/repo/fits';
-import { findJob, findPreferences } from '@repo/jobs/repo/jobs';
-import type { FitRow } from '@repo/jobs/repo/schema';
-import { hardStopsOf } from '@repo/jobs/service/hard-stops';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import * as HardStops from '@repo/jobs/service/hard-stops';
 import { DecisionModel } from '@repo/model/service/decision-model';
-import { Model } from '@repo/model/service/model';
-import { Database } from '@repo/sync/service/database';
-import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import * as ModelModule from '@repo/model/service/model';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as JobsModule from '@repo/sync/service/jobs';
 import type { Job } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
@@ -65,7 +48,7 @@ export function blankFit(organizationId: string, id: string, at: Date): FitRow {
     strengths: [],
     gaps: [],
     technologies: [],
-    ...storedChecks(noChecks),
+    ...Fits.storedChecks(FitChecks.noChecks),
     depth: 'deep',
     confidence: 0,
     bankVersion: '',
@@ -92,31 +75,45 @@ function rateOne(
   request?: RateRequest,
 ) {
   return Effect.gen(function* () {
-    const db = yield* Database;
-    const model = yield* Model;
+    const db = yield* DatabaseModule.Database;
+    const model = yield* ModelModule.Model;
     const decision = yield* DecisionModel;
-    const job = yield* findJob(db, organizationId, jobId);
+    const job = yield* Jobs.findJob(db, organizationId, jobId);
     if (!job) {
       return;
     }
-    const priorFit = yield* findFit(db, organizationId, jobId);
+    const priorFit = yield* Fits.findFit(db, organizationId, jobId);
     const wasQuick = priorFit?.depth === 'quick' && priorFit.ratedAt !== null;
-    const ownership = yield* resolveRequestedFit(db, organizationId, jobId, key, asked, request);
+    const ownership = yield* FitOwnership.resolveRequestedFit(
+      db,
+      organizationId,
+      jobId,
+      key,
+      asked,
+      request,
+    );
     if (!ownership.active) {
       return;
     }
     const { expectedRequestedAt } = ownership;
     const mode = asked ? 'deep' : request?.mode;
     const allowQuickUpgrade = mode === 'deep';
-    yield* writeFitStatus(organizationId, model.connected, `${key}:status`);
+    yield* JobAlerts.writeFitStatus(organizationId, model.connected, `${key}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
-    const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
-    const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
-    const preAlerts = unboundedJobFitAlerts(job);
-    const expectedListing = listingSnapshotOf(job);
-    const scrubbedJob = { ...job, ...scrubListingWithAlerts(job, preAlerts) };
+    const bankVersion = Tree.bankVersionOf(
+      bank.roles,
+      bank.projects,
+      bank.facts,
+      bank.technologies,
+    );
+    const preferences = Preferences.preferenceListsOf(
+      yield* Jobs.findPreferences(db, organizationId),
+    );
+    const preAlerts = PromptGuard.unboundedListingAlerts(job);
+    const expectedListing = JobAlerts.listingSnapshotOf(job);
+    const scrubbedJob = { ...job, ...PromptGuard.scrubListingWithAlerts(job, preAlerts) };
     const finish = (outcome: FitOutcome, alerts: ReadonlyArray<PromptAlert> = []) =>
-      commitFitResult({
+      RateOutcome.commitFitResult({
         organizationId,
         jobId,
         key: `${key}:end`,
@@ -130,11 +127,11 @@ function rateOne(
         allowQuickUpgrade,
       });
 
-    if (isAllInjectionPosting(job)) {
+    if (JobAlerts.isAllInjectionPosting(job)) {
       yield* finish({ state: 'failed', problem: 'refused' });
       return;
     }
-    const stops = hardStopsOf(scrubbedJob, preferences);
+    const stops = HardStops.hardStopsOf(scrubbedJob, preferences);
     if (stops.length > 0) {
       yield* finish({ state: 'stopped', stops, bankVersion });
       return;
@@ -159,27 +156,29 @@ function rateOne(
     };
 
     if (mode === 'quick' && !asked && decision.connected) {
-      yield* runQuickFit({
+      yield* RateOutcome.runQuickFit({
         ...shared,
         ...(quickSavedHook ? { onQuickSaved: (tx) => quickSavedHook(tx, jobId, key) } : {}),
       });
       return;
     }
 
-    yield* runDeepFit({ ...shared, asked, allowQuickUpgrade, wasQuick });
+    yield* RateOutcome.runDeepFit({ ...shared, asked, allowQuickUpgrade, wasQuick });
   });
 }
 
 /** Rates one job: the owner asked for it, or the owner added the job by hand. */
-export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt, mode }, context) =>
-  context.organizationId === null
-    ? Effect.void
-    : rateOne(context.organizationId, jobId, asked, `jobs/fit:${context.jobId}`, {
-        requestedAt: requestedAt ?? undefined,
-        createdAt: context.createdAt,
-        outboxJobId: context.jobId,
-        mode: mode ?? undefined,
-      }),
+export const rateJobs = JobsModule.defineJob(
+  FitJobs.rateJobJob,
+  ({ jobId, asked, requestedAt, mode }, context) =>
+    context.organizationId === null
+      ? Effect.void
+      : rateOne(context.organizationId, jobId, asked, `jobs/fit:${context.jobId}`, {
+          requestedAt: requestedAt ?? undefined,
+          createdAt: context.createdAt,
+          outboxJobId: context.jobId,
+          mode: mode ?? undefined,
+        }),
 );
 
 type RateTarget = {
@@ -191,7 +190,7 @@ type RateTarget = {
 const enqueueSavedQuickUpgrade =
   (organizationId: string): NonNullable<RateRequest['onQuickSaved']> =>
   (tx, jobId, key) =>
-    Outbox.pipe(
+    JobsModule.Outbox.pipe(
       Effect.flatMap((outbox) =>
         outbox.enqueue(
           tx,
@@ -224,7 +223,7 @@ const runBatch = (
         { concurrency: ratingsAtOnce, discard: true },
       );
 
-const targetsOf = (jobId: string, ids: ReadonlyArray<string>, mode?: FitDepth): Array<RateTarget> =>
+const targetsOf = (jobId: string, ids: ReadonlyArray<string>, mode?: FitDepth): RateTarget[] =>
   ids.map((id) => ({
     id,
     key: mode ? `jobs/fit:${jobId}:${mode}:${id}` : `jobs/fit:${jobId}:${id}`,
@@ -232,13 +231,13 @@ const targetsOf = (jobId: string, ids: ReadonlyArray<string>, mode?: FitDepth): 
   }));
 
 const nextRateNewTarget: Job<{ readonly since: string }, never> = {
-  name: rateNewJobsJob.name,
+  name: FitJobs.rateNewJobsJob.name,
   encode: (payload) => payload,
   execute: () => Effect.void,
 };
 
 function enqueueQuickContinuation(
-  db: Parameters<typeof findFit>[0],
+  db: Parameters<typeof Fits.findFit>[0],
   organizationId: string,
   jobId: string,
   since: string,
@@ -246,8 +245,8 @@ function enqueueQuickContinuation(
 ) {
   return Effect.gen(function* () {
     for (const id of checkedIds) {
-      if (yield* findFit(db, organizationId, id)) {
-        const outbox = yield* Outbox;
+      if (yield* Fits.findFit(db, organizationId, id)) {
+        const outbox = yield* JobsModule.Outbox;
         yield* outbox.enqueue(
           db,
           nextRateNewTarget,
@@ -265,40 +264,44 @@ function enqueueQuickContinuation(
  * daily LLM cap, then qualifying `'Apply'` candidates escalate to deep analysis
  * within `ratedPerPull` and `ratedPerDay`.
  */
-export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
+export const rateNewJobs = JobsModule.defineJob(FitJobs.rateNewJobsJob, ({ since }, context) =>
   Effect.gen(function* () {
     const { organizationId } = context;
     if (organizationId === null) {
       return;
     }
-    const db = yield* Database;
-    const model = yield* Model;
+    const db = yield* DatabaseModule.Database;
+    const model = yield* ModelModule.Model;
     const decision = yield* DecisionModel;
-    yield* writeFitStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
+    yield* JobAlerts.writeFitStatus(
+      organizationId,
+      model.connected,
+      `jobs/fit:${context.jobId}:status`,
+    );
     const bank = yield* bankRecordsOf(db, organizationId);
     const offline = !model.connected || !bank.facts.some((fact) => fact.text.trim() !== '');
     const currentMillis = (yield* now).getTime();
-    const lately = yield* ratingsSince(db, organizationId, new Date(currentMillis - day));
+    const lately = yield* Fits.ratingsSince(db, organizationId, new Date(currentMillis - day));
     const room = offline ? ratedPerPull : Math.max(0, Math.min(ratedPerPull, ratedPerDay - lately));
     const sinceDate = new Date(since);
-    const staleBefore = new Date(currentMillis - ratingStoppedAfter);
-    const inFlight = yield* inFlightFoundJobs(db, organizationId, sinceDate);
-    const ownDeepIds = yield* ownedInFlight(
+    const staleBefore = new Date(currentMillis - JobAlerts.ratingStoppedAfter);
+    const inFlight = yield* Fits.inFlightFoundJobs(db, organizationId, sinceDate);
+    const ownDeepIds = yield* FitOwnership.ownedInFlight(
       organizationId,
       inFlight,
       (id) => `jobs/fit:${context.jobId}:deep:${id}`,
     );
 
     if (decision.connected) {
-      const ownQuickIds = yield* ownedInFlight(
+      const ownQuickIds = yield* FitOwnership.ownedInFlight(
         organizationId,
         inFlight.filter((row) => row.ratedAt === null),
         (id) => `jobs/fit:${context.jobId}:quick:${id}`,
       );
-      const queried = yield* unratedFoundJobs(db, organizationId, sinceDate, ratedPerPull + 1);
+      const queried = yield* Fits.unratedFoundJobs(db, organizationId, sinceDate, ratedPerPull + 1);
       const freshQuickIds = queried.slice(0, ratedPerPull);
       const hasMoreQuick = queried.length > ratedPerPull;
-      const quickIds = uniqueOrderedIds(
+      const quickIds = FitOwnership.uniqueOrderedIds(
         ownQuickIds,
         freshQuickIds,
         Math.max(ratedPerPull, ownQuickIds.length),
@@ -315,7 +318,7 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
         yield* runBatch(organizationId, targetsOf(context.jobId, ownDeepIds, 'deep'));
         return;
       }
-      const escalations = yield* escalatableFoundJobs(
+      const escalations = yield* Fits.escalatableFoundJobs(
         db,
         organizationId,
         sinceDate,
@@ -325,12 +328,12 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
       const escalateIds = escalations.filter((id) => !ownDeepIds.includes(id));
       const seen = new Set([...ownDeepIds, ...escalateIds]);
       const remaining = Math.max(0, room - escalateIds.length);
-      const fallbackIds: Array<string> = [];
+      const fallbackIds: string[] = [];
       for (const id of quickIds) {
         if (fallbackIds.length >= remaining) {
           break;
         }
-        if (!seen.has(id) && !(yield* findFit(db, organizationId, id))) {
+        if (!seen.has(id) && !(yield* Fits.findFit(db, organizationId, id))) {
           fallbackIds.push(id);
         }
       }
@@ -341,7 +344,7 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
       return;
     }
 
-    const ownLegacyIds = yield* ownedInFlight(
+    const ownLegacyIds = yield* FitOwnership.ownedInFlight(
       organizationId,
       inFlight,
       (id) => `jobs/fit:${context.jobId}:${id}`,
@@ -354,18 +357,18 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
       yield* runBatch(organizationId, resumeTargets);
       return;
     }
-    const freshIds = yield* unratedFoundJobs(
+    const freshIds = yield* Fits.unratedFoundJobs(
       db,
       organizationId,
       sinceDate,
       room,
-      offline ? isAllInjectionPosting : undefined,
+      offline ? JobAlerts.isAllInjectionPosting : undefined,
     );
     const ids = freshIds.filter((id) => !ownLegacyIds.includes(id) && !ownDeepIds.includes(id));
     yield* runBatch(organizationId, [...resumeTargets, ...targetsOf(context.jobId, ids)]);
     if (!offline && ids.length < room) {
       const seen = new Set([...ownLegacyIds, ...ownDeepIds, ...ids]);
-      const escalations = yield* escalatableFoundJobs(
+      const escalations = yield* Fits.escalatableFoundJobs(
         db,
         organizationId,
         sinceDate,
@@ -379,21 +382,26 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
 );
 
 /** Writes whether the model is connected, for each organization that holds a job. */
-export const checkModel = defineJob(checkModelJob, (_payload, context) =>
+export const checkModel = JobsModule.defineJob(FitJobs.checkModelJob, (_payload, context) =>
   Effect.gen(function* () {
-    const model = yield* Model;
-    for (const organizationId of yield* organizationsWithJobs(yield* Database)) {
-      yield* writeFitStatus(organizationId, model.connected, `${context.jobId}:${organizationId}`);
+    const model = yield* ModelModule.Model;
+    for (const organizationId of yield* Fits.organizationsWithJobs(
+      yield* DatabaseModule.Database,
+    )) {
+      yield* JobAlerts.writeFitStatus(
+        organizationId,
+        model.connected,
+        `${context.jobId}:${organizationId}`,
+      );
     }
   }),
 );
 
 /**
- * The check of the model, every minute. A server that starts with a
- * new key, or without one, says so within a minute.
+ * Checks the model connection hourly.
  */
-export const checkModelOften = defineSchedule('jobs/check-model', {
-  every: '1 minute',
+export const checkModelOften = JobsModule.defineSchedule('jobs/check-model', {
+  every: '60 minutes',
   job: checkModel,
   payload: {},
 });

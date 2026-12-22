@@ -3,18 +3,28 @@ import path from 'node:path';
 
 import { afterEdit } from '@tools/agent-hooks/after-edit';
 import { endOfTurn } from '@tools/agent-hooks/end-of-turn';
-import { editedFiles } from '@tools/agent-hooks/payload';
+import * as GuardGuardrails from '@tools/agent-hooks/guard-guardrails';
+import * as Payload from '@tools/agent-hooks/payload';
 import type { Run } from '@tools/agent-hooks/payload';
+import { inRepo } from '@tools/testing/in-repo';
+import { Option } from 'effect';
 
 const repo = path.resolve(import.meta.dir, '../..');
+const list = JSON.stringify({ patterns: ['oxlint.config.ts', 'tools/lint/**'] });
 
 /** The hook-specific part of a hook's JSON answer. */
+const decision = (stdout = '') => JSON.parse(stdout).hookSpecificOutput;
 
 /** A runner that records each command and answers from `answers`, in order. */
-function fakeRunner(answers: Array<{ exitCode: number; output: string }>) {
-  const commands: Array<string> = [];
+function fakeRunner(answers: { exitCode: number; output: string }[]) {
+  const commands: string[] = [];
   const runner: Run = (command) => {
-    commands.push([path.basename(command[0]), ...command.slice(1)].join(' '));
+    commands.push(
+      [
+        path.basename(Option.getOrThrow(Option.fromUndefinedOr(command[0]))),
+        ...command.slice(1),
+      ].join(' '),
+    );
     return answers.shift() ?? { exitCode: 0, output: '' };
   };
   return { commands, runner };
@@ -22,7 +32,10 @@ function fakeRunner(answers: Array<{ exitCode: number; output: string }>) {
 
 test('edited files come from Claude Code file paths and Codex patches, inside the repository only', () => {
   expect(
-    editedFiles({ tool_name: 'Write', tool_input: { file_path: '/repo/tools/a.ts' } }, '/repo'),
+    Payload.editedFiles(
+      { tool_name: 'Write', tool_input: { file_path: '/repo/tools/a.ts' } },
+      '/repo',
+    ),
   ).toEqual(['tools/a.ts']);
   const patch = [
     '*** Begin Patch',
@@ -33,31 +46,71 @@ test('edited files come from Claude Code file paths and Codex patches, inside th
     '*** End Patch',
   ].join('\n');
   expect(
-    editedFiles(
+    Payload.editedFiles(
       { tool_name: 'apply_patch', tool_input: { command: patch }, cwd: '/repo' },
       '/repo',
     ),
   ).toEqual(['tools/new.ts', 'oxlint.config.ts', 'tools/moved.ts', 'tools/old.ts']);
   expect(
-    editedFiles({ tool_name: 'Edit', tool_input: { file_path: '/elsewhere/x.ts' } }, '/repo'),
+    Payload.editedFiles(
+      { tool_name: 'Edit', tool_input: { file_path: '/elsewhere/x.ts' } },
+      '/repo',
+    ),
   ).toEqual([]);
 });
 
+test('a guardrail edit asks in Claude Code and is refused in Codex, only after kickoff', async () => {
+  const payload = { tool_name: 'Edit', tool_input: { file_path: 'tools/lint/class-policy.mjs' } };
+  const during = await inRepo({ [GuardGuardrails.guardrailList]: list, 'KICKOFF.md': '' }, (root) =>
+    GuardGuardrails.guardGuardrails({ ...payload, cwd: root }, { agent: 'claude', root }),
+  );
+  expect(during).toEqual({ exitCode: 0 });
+  const after = await inRepo({ [GuardGuardrails.guardrailList]: list }, (root) => ({
+    claude: GuardGuardrails.guardGuardrails({ ...payload, cwd: root }, { agent: 'claude', root }),
+    codex: GuardGuardrails.guardGuardrails({ ...payload, cwd: root }, { agent: 'codex', root }),
+    other: GuardGuardrails.guardGuardrails(
+      { tool_name: 'Edit', tool_input: { file_path: 'tools/check-x.ts' }, cwd: root },
+      { agent: 'claude', root },
+    ),
+  }));
+  expect(decision(after.claude.stdout).permissionDecision).toBe('ask');
+  expect(decision(after.codex.stdout).permissionDecision).toBe('deny');
+  expect(decision(after.codex.stdout).permissionDecisionReason).toContain('wait for their answer');
+  expect(after.other).toEqual({ exitCode: 0 });
+});
+
 test('after an edit, a lint problem goes back to the agent with exit 2, and a clean file is silent', () => {
-  const failing = fakeRunner([{ exitCode: 1, output: 'tools/a.ts:1:1: error no-var' }]);
+  const failing = fakeRunner([
+    { exitCode: 0, output: '' },
+    { exitCode: 1, output: 'tools/a.ts:1:1: error no-var' },
+  ]);
   const outcome = afterEdit(
     { tool_name: 'Write', tool_input: { file_path: path.join(repo, 'package.json') } },
     repo,
     failing.runner,
   );
-  expect(outcome).toEqual({ exitCode: 0 });
-  expect(failing.commands).toEqual([]);
+  expect(outcome.exitCode).toBe(2);
+  expect(outcome.stderr).toContain('tools/a.ts:1:1: error no-var');
+  expect(failing.commands).toEqual([
+    'oxfmt --no-error-on-unmatched-pattern package.json',
+    'bun tools/agent-hooks/check-files.ts package.json',
+    'gitleaks dir --redact --no-banner --config .gitleaks.toml package.json',
+  ]);
+  const lintFailing = fakeRunner([
+    { exitCode: 0, output: '' },
+    { exitCode: 1, output: 'tools/a.ts:1:1: error no-var' },
+  ]);
   const linted = afterEdit(
     { tool_name: 'Write', tool_input: { file_path: path.join(repo, 'oxlint.config.ts') } },
     repo,
-    failing.runner,
+    lintFailing.runner,
   );
-  expect(failing.commands).toEqual(['oxlint oxlint.config.ts']);
+  expect(lintFailing.commands).toEqual([
+    'oxfmt --no-error-on-unmatched-pattern oxlint.config.ts',
+    'oxlint oxlint.config.ts',
+    'bun tools/agent-hooks/check-files.ts oxlint.config.ts',
+    'gitleaks dir --redact --no-banner --config .gitleaks.toml oxlint.config.ts',
+  ]);
   expect(linted.exitCode).toBe(2);
   expect(linted.stderr).toContain('tools/a.ts:1:1: error no-var');
   const clean = fakeRunner([]);
@@ -68,6 +121,54 @@ test('after an edit, a lint problem goes back to the agent with exit 2, and a cl
       clean.runner,
     ),
   ).toEqual({ exitCode: 0 });
+});
+
+test('after an edit to a design file, the design-system validator runs before the lint', async () => {
+  const outcome = await inRepo(
+    {
+      '.clutch/design-system.json': JSON.stringify({ packageRoots: ['packages/kit'] }),
+      'packages/kit/ui/button.meta.ts': 'export const buttonMeta = {};',
+      'features/notes/web/screen.ts': 'export const view = 1;',
+      'docs/design/buttons.md': '# Buttons',
+    },
+    (root) => {
+      const failing = fakeRunner([
+        { exitCode: 0, output: '' },
+        {
+          exitCode: 2,
+          output: 'packages/kit/ui/button.meta.ts: The meta has no `component` name.',
+        },
+      ]);
+      const edit = (file: string) => ({
+        tool_name: 'Edit',
+        tool_input: { file_path: path.join(root, file) },
+      });
+      const meta = afterEdit(edit('packages/kit/ui/button.meta.ts'), root, failing.runner);
+      const quiet = fakeRunner([]);
+      afterEdit(edit('features/notes/web/screen.ts'), root, quiet.runner);
+      afterEdit(edit('docs/design/buttons.md'), root, quiet.runner);
+      return { meta, commands: failing.commands, quiet: quiet.commands };
+    },
+  );
+  expect(outcome.commands).toEqual([
+    'oxfmt --no-error-on-unmatched-pattern packages/kit/ui/button.meta.ts',
+    'bun tools/check-design-system.ts --hook packages/kit/ui/button.meta.ts',
+    'oxlint packages/kit/ui/button.meta.ts',
+    'bun tools/agent-hooks/check-files.ts packages/kit/ui/button.meta.ts',
+    'gitleaks dir --redact --no-banner --config .gitleaks.toml packages/kit/ui/button.meta.ts',
+  ]);
+  expect(outcome.meta.exitCode).toBe(2);
+  expect(outcome.meta.stderr).toContain('The meta has no `component` name.');
+  expect(outcome.quiet).toEqual([
+    'oxfmt --no-error-on-unmatched-pattern features/notes/web/screen.ts',
+    'oxlint features/notes/web/screen.ts',
+    'bun tools/agent-hooks/check-files.ts features/notes/web/screen.ts',
+    'gitleaks dir --redact --no-banner --config .gitleaks.toml features/notes/web/screen.ts',
+    'oxfmt --no-error-on-unmatched-pattern docs/design/buttons.md',
+    'bun tools/check-design-system.ts --hook docs/design/buttons.md',
+    'bun tools/agent-hooks/check-files.ts docs/design/buttons.md',
+    'gitleaks dir --redact --no-banner --config .gitleaks.toml docs/design/buttons.md',
+  ]);
 });
 
 test('the end of a turn runs the checks once, and never loops', () => {
@@ -81,17 +182,17 @@ test('the end of a turn runs the checks once, and never loops', () => {
     { exitCode: 0, output: ' M tools/a.ts\n' },
     { exitCode: 0, output: 'abc123\n' },
     { exitCode: 0, output: '' },
-    { exitCode: 1, output: 'check-file-size failed' },
+    { exitCode: 1, output: 'check-terms failed' },
   ]);
   const outcome = endOfTurn({}, repo, failing.runner);
   expect(failing.commands).toEqual([
     'git status --porcelain',
     'git merge-base HEAD origin/HEAD',
     'nx affected -t typecheck lint --base=abc123 --outputStyle=static',
-    'nx run-many -t checks --outputStyle=static',
+    'nx run-many -t checks-fast --outputStyle=static',
   ]);
   expect(outcome.exitCode).toBe(2);
-  expect(outcome.stderr).toContain('check-file-size failed');
+  expect(outcome.stderr).toContain('check-terms failed');
 });
 
 /** Runs a real entry script in `cwd` with the payload on stdin. */
@@ -103,12 +204,26 @@ function hook(name: string, agent: string, payload: object, cwd = repo) {
   return { exitCode: result.exitCode, stdout: result.stdout.toString() };
 }
 
-test('the end-of-turn entry script reads stdin and stays silent on a continued turn', () => {
+test('the entry scripts read stdin and answer each tool in its own format', async () => {
   for (const agent of ['claude', 'codex']) {
     expect(hook('end-of-turn', agent, { hook_event_name: 'Stop', stop_hook_active: true })).toEqual(
       { exitCode: 0, stdout: '' },
     );
   }
+  const answers = await inRepo({ [GuardGuardrails.guardrailList]: list }, (root) =>
+    ['claude', 'codex'].map((agent) =>
+      hook(
+        'guard-guardrails',
+        agent,
+        { tool_name: 'Edit', tool_input: { file_path: path.join(root, 'oxlint.config.ts') } },
+        root,
+      ),
+    ),
+  );
+  expect(
+    answers.map((answer) => JSON.parse(answer.stdout).hookSpecificOutput.permissionDecision),
+  ).toEqual(['ask', 'deny']);
+  expect(answers.map((answer) => answer.exitCode)).toEqual([0, 0]);
 });
 
 test('the dev-server entry script denies a direct start for both tools', () => {

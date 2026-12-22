@@ -3,13 +3,13 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -17,7 +17,7 @@ const at = '2026-12-18T11:00:00.000Z';
 const meta = { private: false, createdAt: at, updatedAt: at };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -39,10 +39,14 @@ const postStudio = (body: unknown) =>
 
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -52,7 +56,7 @@ const mockReply = (claim: string, updates: Record<string, unknown>) => ({
   },
 });
 
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -80,33 +84,34 @@ const unitPrompt = studioPromptOf({
 });
 
 test('HTTP /studio/chat rejects swapped/sign-flipped metrics, +12% from 12%, and while-frame reversals while keeping possessive-frame controls', async () => {
-  const rejectCases: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  const rejectCases: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> =
     [
-      'Gross margin was -12% and net margin was 12%.',
-      'Gross margin was 12% and net margin was -12%.',
-      { howIWork: 'Gross margin was 12% and net margin was -12%.' },
-    ],
-    ['Gross margin was 12%.', 'Gross margin was +12%.', { howIWork: 'Gross margin was +12%.' }],
-    ['Gross margin was 12%.', 'Gross margin was + 12%.', { howIWork: 'Gross margin was + 12%.' }],
-    ['Gross margin was - 12%.', 'Gross margin was 12%.', { howIWork: 'Gross margin was 12%.' }],
-    ['Gross margin was 12%.', 'Gross margin was - 12%.', { howIWork: 'Gross margin was - 12%.' }],
-    [
-      'I used to prefer public companies, but while working remotely, I avoid them.',
-      'I prefer public companies.',
-      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
-    ],
-    [
-      'I used to prefer public companies, but while I work remotely, I avoid them.',
-      'I prefer public companies.',
-      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
-    ],
-    [
-      'I used to prefer public companies, but although I went remote, I avoid them.',
-      'I prefer public companies.',
-      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
-    ],
-  ];
-  const allowCases: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+      [
+        'Gross margin was -12% and net margin was 12%.',
+        'Gross margin was 12% and net margin was -12%.',
+        { howIWork: 'Gross margin was 12% and net margin was -12%.' },
+      ],
+      ['Gross margin was 12%.', 'Gross margin was +12%.', { howIWork: 'Gross margin was +12%.' }],
+      ['Gross margin was 12%.', 'Gross margin was + 12%.', { howIWork: 'Gross margin was + 12%.' }],
+      ['Gross margin was - 12%.', 'Gross margin was 12%.', { howIWork: 'Gross margin was 12%.' }],
+      ['Gross margin was 12%.', 'Gross margin was - 12%.', { howIWork: 'Gross margin was - 12%.' }],
+      [
+        'I used to prefer public companies, but while working remotely, I avoid them.',
+        'I prefer public companies.',
+        { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+      ],
+      [
+        'I used to prefer public companies, but while I work remotely, I avoid them.',
+        'I prefer public companies.',
+        { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+      ],
+      [
+        'I used to prefer public companies, but although I went remote, I avoid them.',
+        'I prefer public companies.',
+        { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+      ],
+    ];
+  const allowCases: ReadonlyArray<readonly [string, string, globalThis.Record<string, unknown>]> = [
     [
       'Gross margin was -12% and net margin was 12%.',
       'Gross margin was -12% and net margin was 12%.',
@@ -122,7 +127,7 @@ test('HTTP /studio/chat rejects swapped/sign-flipped metrics, +12% from 12%, and
 
   for (const mode of ['default', 'interview'] as const) {
     for (const [message, claim, updates] of rejectCases) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         jobs: [],
         details: [],
@@ -134,7 +139,7 @@ test('HTTP /studio/chat rejects swapped/sign-flipped metrics, +12% from 12%, and
       expect(checked.updates).toBeUndefined();
     }
     for (const [message, claim, updates] of allowCases) {
-      const checked = checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
+      const checked = StudioChat.checkedAnswer(unitPrompt, mockReply(claim, updates).json, {
         mode,
         jobs: [],
         details: [],
@@ -150,13 +155,13 @@ test('HTTP /studio/chat rejects swapped/sign-flipped metrics, +12% from 12%, and
   const allReqs = [...rejectCases, ...allowCases].flatMap(([message, claim, updates]) =>
     (['default', 'interview'] as const).map((mode) => ({ mode, message, claim, updates })),
   );
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...allReqs.map((r) => mockReply(r.claim, r.updates)));
 
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,
@@ -315,13 +320,13 @@ test('HTTP /studio/chat rejects Round-24 conjunction reversals, attached unit sw
   const reqs = [...rejectAll, ...allowAll].flatMap(([message, claim, updates]) =>
     (['default', 'interview'] as const).map((mode) => ({ mode, message, claim, updates })),
   );
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...reqs.map((r) => mockReply(r.claim, r.updates)));
 
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,

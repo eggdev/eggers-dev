@@ -1,20 +1,15 @@
 import { expect, test } from 'bun:test';
 
-import { readImport } from '@repo/bank/contract/import';
-import { defaultTicks, previewImport } from '@repo/bank/contract/import-plan';
-import {
-  assembleBankImportBlock,
-  cleanMinedText,
-  filterVerifiedTechnologies,
-  hasDisallowedNoise,
-} from '@repo/bank/service/github-hygiene';
-import { detectManifestTechnologies } from '@repo/bank/service/github-manifest';
+import * as BankImport from '@repo/bank/contract/import';
+import * as ImportPlan from '@repo/bank/contract/import-plan';
+import * as GithubHygiene from '@repo/bank/service/github-hygiene';
+import * as GithubManifest from '@repo/bank/service/github-manifest';
 import { mineGithubRepository } from '@repo/bank/service/github-mine';
 import type { GithubEvidence } from '@repo/bank/service/github-source';
-import { fakeGithubSource } from '@repo/bank/testing/github';
-import { GithubUnread } from '@repo/bank/types/github-unread';
-import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
-import { Effect, Layer } from 'effect';
+import * as GithubTesting from '@repo/bank/testing/github';
+import * as GithubProblems from '@repo/bank/types/github-unread';
+import * as ModelTesting from '@repo/model/testing/model';
+import { Effect, Layer, Result } from 'effect';
 
 const emptyTree = { roles: [], outside: [] };
 const emptyCredentials = { education: [], certifications: [] };
@@ -82,7 +77,7 @@ function sampleEvidence(overrides: Partial<GithubEvidence> = {}): GithubEvidence
 }
 
 test('detectManifestTechnologies and word-boundary filter prevent Java/SQL/Readme false positives', () => {
-  const detected = detectManifestTechnologies(
+  const detected = GithubManifest.detectManifestTechnologies(
     [
       {
         path: 'package.json',
@@ -101,7 +96,7 @@ test('detectManifestTechnologies and word-boundary filter prevent Java/SQL/Readm
   expect(detected).toContain('PostgreSQL');
 
   expect(
-    filterVerifiedTechnologies(
+    GithubHygiene.filterVerifiedTechnologies(
       ['Java', 'SQL', 'Readme', 'JavaScript', 'PostgreSQL'],
       [],
       ['README documents JavaScript and PostgreSQL.'],
@@ -111,18 +106,23 @@ test('detectManifestTechnologies and word-boundary filter prevent Java/SQL/Readm
 
 test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields and never promote bank+question', () => {
   expect(
-    cleanMinedText('Built leases [BILL-89] (#412) Fixed #123 Merged PR 42 Shipped abc1234.', 200),
+    GithubHygiene.cleanMinedText(
+      'Built leases [BILL-89] (#412) Fixed #123 Merged PR 42 Shipped abc1234.',
+      200,
+    ),
   ).toBe('Built leases Fixed Merged Shipped.');
-  expect(cleanMinedText('#123', 200)).toBe('');
-  expect(cleanMinedText('#123.', 200)).toBe('');
-  expect(cleanMinedText('Built fail-closed Stripe checkout leases(#412).', 200)).toBe(
+  expect(GithubHygiene.cleanMinedText('#123', 200)).toBe('');
+  expect(GithubHygiene.cleanMinedText('#123.', 200)).toBe('');
+  expect(GithubHygiene.cleanMinedText('Built fail-closed Stripe checkout leases(#412).', 200)).toBe(
     'Built fail-closed Stripe checkout leases.',
   );
-  expect(hasDisallowedNoise('Authored 42 commits across the billing service.')).toBe(true);
-  expect(hasDisallowedNoise('Shipped abc1234 to production.')).toBe(true);
-  expect(hasDisallowedNoise('Loaded config/app-secret.json on boot.')).toBe(true);
+  expect(GithubHygiene.hasDisallowedNoise('Authored 42 commits across the billing service.')).toBe(
+    true,
+  );
+  expect(GithubHygiene.hasDisallowedNoise('Shipped abc1234 to production.')).toBe(true);
+  expect(GithubHygiene.hasDisallowedNoise('Loaded config/app-secret.json on boot.')).toBe(true);
 
-  const assembled = assembleBankImportBlock({
+  const assembled = GithubHygiene.assembleBankImportBlock({
     evidence: sampleEvidence({
       repo: { owner: 'eggdev', repo: 'ENG-42' },
       metadata: {
@@ -183,7 +183,7 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
   if (!assembled.ok) {
     return;
   }
-  const parsed = readImport(assembled.text);
+  const parsed = BankImport.readImport(assembled.text);
   expect(parsed.ok).toBe(true);
   if (!parsed.ok) {
     return;
@@ -213,18 +213,23 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
   expect(project.facts[1]?.value.question).toContain('Confirm this detail');
   expect(project.facts[2]?.value.question).toBe('Which percentile?');
 
-  const preview = previewImport(parsed.block, emptyTree, { kind: 'bank' }, emptyCredentials);
-  const ticks = defaultTicks(preview);
+  const preview = ImportPlan.previewImport(
+    parsed.block,
+    emptyTree,
+    { kind: 'bank' },
+    emptyCredentials,
+  );
+  const ticks = ImportPlan.defaultTicks(preview);
   const previewFacts = preview.projects[0]?.facts ?? [];
   expect(previewFacts.map((fact) => ticks.has(fact.key))).toEqual([true, false, false]);
 });
 
 test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and fails fast on errors', async () => {
-  const github = fakeGithubSource({
+  const github = GithubTesting.fakeGithubSource({
     'acme-labs/billing-core': sampleEvidence(),
-    'acme/private-repo': new GithubUnread({ problem: 'forbidden', detail: '403' }),
+    'acme/private-repo': new GithubProblems.GithubUnread({ problem: 'forbidden', detail: '403' }),
   });
-  const model = fakeModel();
+  const model = ModelTesting.fakeModel();
   model.answer(
     {
       json: {
@@ -275,7 +280,7 @@ test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and
   for (const request of model.requests) {
     expect(JSON.stringify(request.schema)).not.toContain('"maxItems"');
   }
-  const parsed = readImport(result.text);
+  const parsed = BankImport.readImport(result.text);
   expect(parsed.ok).toBe(true);
   expect(result.summary.projectsFound).toBe(1);
   expect(result.summary.factsFound).toBe(1);
@@ -283,12 +288,12 @@ test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and
 
   const disconnected = await Effect.runPromise(
     mineGithubRepository('acme/private-repo').pipe(
-      Effect.provide(Layer.mergeAll(github.layer, ModelNotConnected)),
+      Effect.provide(Layer.mergeAll(github.layer, ModelTesting.ModelNotConnected)),
       Effect.result,
     ),
   );
   expect(disconnected._tag).toBe('Failure');
-  if (disconnected._tag === 'Failure') {
+  if (Result.isFailure(disconnected)) {
     expect(disconnected.failure.problem).toBe('not-connected');
   }
 });

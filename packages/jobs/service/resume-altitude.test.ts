@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import { altitudeOf, clustersOf, sameRolePenalty } from '@repo/jobs/service/resume-altitude';
-import { jobBudget } from '@repo/jobs/service/resume-budget';
-import { planResume } from '@repo/jobs/service/resume-plan';
+import * as ResumeAltitude from '@repo/jobs/service/resume-altitude';
+import * as ResumeBudget from '@repo/jobs/service/resume-budget';
+import * as ResumePlan from '@repo/jobs/service/resume-plan';
 import type { PlanBank } from '@repo/jobs/service/resume-plan';
 
 const at = '2026-12-09T12:00:00.000Z';
@@ -83,20 +83,34 @@ test('micro-benchmark percentages, decimal ms regressions, and raw test counts n
     'Reduced p95 latency from 800 ms to 120 ms for 1M daily users by caching responses at local edge servers.',
   );
 
-  expect(altitudeOf(warmBench, p)).toBeLessThan(10);
-  expect(altitudeOf(msReg, p)).toBeLessThan(10);
-  expect(altitudeOf(testCount, p)).toBeLessThan(10);
-  expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(warmBench, p));
-  expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(msReg, p));
-  expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(testCount, p));
-  expect(altitudeOf(prodLatencyMs, p)).toBe(altitudeOf(prodLatencyWords, p));
-  expect(altitudeOf(prodLatencyDec, p)).toBe(altitudeOf(prodLatencyWords, p));
-  expect(altitudeOf(prodLatencyEdge, p)).toBe(altitudeOf(prodLatencyWords, p));
-  expect(altitudeOf(prodLatencyDec, p)).toBeGreaterThan(altitudeOf(product, p));
+  expect(ResumeAltitude.altitudeOf(warmBench, p)).toBeLessThan(10);
+  expect(ResumeAltitude.altitudeOf(msReg, p)).toBeLessThan(10);
+  expect(ResumeAltitude.altitudeOf(testCount, p)).toBeLessThan(10);
+  expect(ResumeAltitude.altitudeOf(product, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(warmBench, p),
+  );
+  expect(ResumeAltitude.altitudeOf(product, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(msReg, p),
+  );
+  expect(ResumeAltitude.altitudeOf(product, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(testCount, p),
+  );
+  expect(ResumeAltitude.altitudeOf(prodLatencyMs, p)).toBe(
+    ResumeAltitude.altitudeOf(prodLatencyWords, p),
+  );
+  expect(ResumeAltitude.altitudeOf(prodLatencyDec, p)).toBe(
+    ResumeAltitude.altitudeOf(prodLatencyWords, p),
+  );
+  expect(ResumeAltitude.altitudeOf(prodLatencyEdge, p)).toBe(
+    ResumeAltitude.altitudeOf(prodLatencyWords, p),
+  );
+  expect(ResumeAltitude.altitudeOf(prodLatencyDec, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(product, p),
+  );
 });
 
 const firstCluster = (target: Project, facts: ReadonlyArray<Fact>) => {
-  const [cluster] = clustersOf(target, facts, []);
+  const [cluster] = ResumeAltitude.clustersOf(target, facts, []);
   if (!cluster) {
     throw new Error('Expected at least one cluster');
   }
@@ -107,7 +121,7 @@ test('camelCase ScoreStrip merges with Score Strip, catalog technologies stay on
   const p = project('p-strip', 'r1');
   const f1 = fact('f1', 'p-strip', 'Owned React UI for NBA.com Score Strip across live games.');
   const f2 = fact('f2', 'p-strip', 'Built a site-wide ScoreStrip fed by the Core API feed.');
-  const clusters = clustersOf(p, [f1, f2], []);
+  const clusters = ResumeAltitude.clustersOf(p, [f1, f2], []);
   expect(clusters).toHaveLength(1);
   expect(clusters[0]?.facts.map((item) => item.id)).toEqual(['f1', 'f2']);
 
@@ -122,7 +136,11 @@ test('camelCase ScoreStrip merges with Score Strip, catalog technologies stay on
     ['Tuned PostgreSQL geospatial indexes.', 'Authored PostgreSQL onboarding tutorials.'],
   ] as const) {
     expect(
-      clustersOf(p, [fact('a', 'p-strip', pair[0]), fact('b', 'p-strip', pair[1])], []),
+      ResumeAltitude.clustersOf(
+        p,
+        [fact('a', 'p-strip', pair[0]), fact('b', 'p-strip', pair[1])],
+        [],
+      ),
     ).toHaveLength(2);
   }
 
@@ -141,9 +159,9 @@ test('camelCase ScoreStrip merges with Score Strip, catalog technologies stay on
   const unrelated = firstCluster(other, [
     fact('f4', 'p-other', 'Published a site-wide accessibility audit across landing pages.'),
   ]);
-  expect(sameRolePenalty(sameProject, [c1])).toBeGreaterThan(0);
-  expect(sameRolePenalty(checkoutB, [checkoutA])).toBeGreaterThan(0);
-  expect(sameRolePenalty(unrelated, [c1])).toBe(0);
+  expect(ResumeAltitude.sameRolePenalty(sameProject, [c1])).toBeGreaterThan(0);
+  expect(ResumeAltitude.sameRolePenalty(checkoutB, [checkoutA])).toBeGreaterThan(0);
+  expect(ResumeAltitude.sameRolePenalty(unrelated, [c1])).toBe(0);
 });
 
 test('unmarked roles over eight years old or with zero tech decay to one bullet, and future end dates clamp to now', () => {
@@ -151,9 +169,19 @@ test('unmarked roles over eight years old or with zero tech decay to one bullet,
   const latestEnd = 2026 * 12 + 11;
   const oldRole = role('r-old', '2013-08', '2017-04');
   const midRole = role('r-mid', '2017-03', '2019-12');
-  expect(jobBudget(oldRole, latestEnd, latestEnd)).toEqual({ min: 1, max: 1, tier1: false });
-  expect(jobBudget(midRole, latestEnd, latestEnd)).toEqual({ min: 2, max: 3, tier1: false });
-  expect(jobBudget(role('r-coach', '2024-01', ''), latestEnd, latestEnd, false)).toEqual({
+  expect(ResumeBudget.jobBudget(oldRole, latestEnd, latestEnd)).toEqual({
+    min: 1,
+    max: 1,
+    tier1: false,
+  });
+  expect(ResumeBudget.jobBudget(midRole, latestEnd, latestEnd)).toEqual({
+    min: 2,
+    max: 3,
+    tier1: false,
+  });
+  expect(
+    ResumeBudget.jobBudget(role('r-coach', '2024-01', ''), latestEnd, latestEnd, false),
+  ).toEqual({
     min: 1,
     max: 1,
     tier1: false,
@@ -200,7 +228,7 @@ test('unmarked roles over eight years old or with zero tech decay to one bullet,
       },
     ],
   };
-  const plan = planResume(bank, {}, [], '2026-12');
+  const plan = ResumePlan.planResume(bank, {}, [], '2026-12');
   expect(plan.slots.filter((slot) => slot.roleId === 'r-now')).toHaveLength(4);
   expect(plan.slots.filter((slot) => slot.roleId === 'r-coach')).toHaveLength(1);
   expect(plan.slots.filter((slot) => slot.roleId === 'r-old')).toHaveLength(1);
@@ -218,10 +246,14 @@ test('directed, primary technical owner, and millions MAU/DAU receive leadership
   const mau = fact('mau', 'p-scale', 'Supported account flows used by millions MAU.');
   const dau = fact('dau', 'p-scale', 'Supported live scoreboards used by millions DAU.');
 
-  expect(altitudeOf(directed, p)).toBeGreaterThan(altitudeOf(plain, p));
-  expect(altitudeOf(owner, p)).toBeGreaterThan(altitudeOf(plain, p));
-  expect(altitudeOf(mau, p)).toBeGreaterThan(altitudeOf(plain, p) + 4);
-  expect(altitudeOf(dau, p)).toBe(altitudeOf(mau, p));
+  expect(ResumeAltitude.altitudeOf(directed, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(plain, p),
+  );
+  expect(ResumeAltitude.altitudeOf(owner, p)).toBeGreaterThan(ResumeAltitude.altitudeOf(plain, p));
+  expect(ResumeAltitude.altitudeOf(mau, p)).toBeGreaterThan(
+    ResumeAltitude.altitudeOf(plain, p) + 4,
+  );
+  expect(ResumeAltitude.altitudeOf(dau, p)).toBe(ResumeAltitude.altitudeOf(mau, p));
 });
 
 test('quantified revenue/profit impact facts outrank non-revenue three-fact impact clusters', () => {

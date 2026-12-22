@@ -1,29 +1,22 @@
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { findTechnologies } from '@repo/bank/contract/technologies';
-import { technologiesOf } from '@repo/bank/contract/technology-rollup';
-import { careerPriorityLabels, companyStageLabels } from '@repo/jobs/contract/career-direction';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Technologies from '@repo/bank/contract/technologies';
+import * as TechnologyRollup from '@repo/bank/contract/technology-rollup';
+import * as CareerDirection from '@repo/jobs/contract/career-direction';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
+import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
-import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import * as Preferences from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import type { FitRow, FitTechnology, JobRow } from '@repo/jobs/repo/schema';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { FitTechnology, JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { postingTextsOf, technologyMatchOf } from '@repo/jobs/service/fit-technologies';
-import { studioGapsOf } from '@repo/jobs/service/level';
-import {
-  clamp,
-  clampInt,
-  clipText,
-  directionAdjustmentsOf,
-  fnv1aHex,
-  recommendationOf,
-  scoreOf,
-  triageSummaryOf,
-} from '@repo/jobs/service/triage-scoring';
+import * as FitTechnologies from '@repo/jobs/service/fit-technologies';
+import * as Level from '@repo/jobs/service/level';
+import * as TriageScoring from '@repo/jobs/service/triage-scoring';
 import type { TriagePreferences } from '@repo/jobs/service/triage-scoring';
 import type { DecisionQuestion, DecisionResult } from '@repo/model/service/decision-model';
 import type { Profile } from '@repo/profile/contract/profile';
+import { Array } from 'effect';
 
 /**
  * Pure career-direction representation and verdict scoring for Laya rapid triage.
@@ -47,7 +40,7 @@ export type JobFamily = (typeof jobFamilies)[number];
 
 const familySet = new Set<string>(jobFamilies);
 
-const familyLabels: Record<JobFamily, string> = {
+const familyLabels: globalThis.Record<JobFamily, string> = {
   software_engineering: 'software engineering',
   data_ml_ai: 'data, ML, or AI engineering',
   product_design: 'product or design',
@@ -66,7 +59,7 @@ const maxDescriptionChars = 700;
 export const triageMaxLen = 384;
 export const triageChunkSize = 8;
 
-export const triageQuestions: Readonly<Record<string, DecisionQuestion>> = {
+export const triageQuestions: Readonly<globalThis.Record<string, DecisionQuestion>> = {
   job_family: {
     type: 'choice',
     instructions:
@@ -91,7 +84,7 @@ export const triageQuestions: Readonly<Record<string, DecisionQuestion>> = {
 };
 
 export type CareerProfile = {
-  readonly state: Readonly<Record<string, string>>;
+  readonly state: Readonly<globalThis.Record<string, string>>;
   readonly version: string;
 };
 
@@ -109,11 +102,11 @@ export type TriageVerdict = {
   readonly gapTypes: ReadonlyArray<GapType>;
 };
 
-const clip = clipText;
+const clip = TriageScoring.clipText;
 
-function uniqueNonEmpty(values: ReadonlyArray<string>): Array<string> {
+function uniqueNonEmpty(values: ReadonlyArray<string>): string[] {
   const seen = new Set<string>();
-  const out: Array<string> = [];
+  const out: string[] = [];
   for (const value of values) {
     const trimmed = value.trim();
     const key = trimmed.toLowerCase();
@@ -137,10 +130,10 @@ function careerStateOf(params: {
   readonly targetProblems: string;
   readonly direction: string;
   readonly pace: string;
-  readonly stages: ReadonlyArray<keyof typeof companyStageLabels>;
-  readonly priorities: ReadonlyArray<keyof typeof careerPriorityLabels>;
+  readonly stages: ReadonlyArray<keyof typeof CareerDirection.companyStageLabels>;
+  readonly priorities: ReadonlyArray<keyof typeof CareerDirection.careerPriorityLabels>;
   readonly techNames: ReadonlyArray<string>;
-}): Readonly<Record<string, string>> {
+}): Readonly<globalThis.Record<string, string>> {
   return {
     ...(params.targetTitles.length > 0 ? { target_titles: params.targetTitles.join(', ') } : {}),
     ...(params.roleTitles.length > 0 ? { roles: params.roleTitles.join(', ') } : {}),
@@ -150,10 +143,14 @@ function careerStateOf(params: {
     ...(params.direction ? { direction: params.direction } : {}),
     ...(params.pace ? { pace: params.pace } : {}),
     ...(params.stages.length > 0
-      ? { stages: params.stages.map((s) => companyStageLabels[s]).join(', ') }
+      ? { stages: params.stages.map((s) => CareerDirection.companyStageLabels[s]).join(', ') }
       : {}),
     ...(params.priorities.length > 0
-      ? { priorities: params.priorities.map((p) => careerPriorityLabels[p]).join(', ') }
+      ? {
+          priorities: params.priorities
+            .map((p) => CareerDirection.careerPriorityLabels[p])
+            .join(', '),
+        }
       : {}),
     ...(params.techNames.length > 0 ? { technologies: params.techNames.join(', ') } : {}),
   };
@@ -169,7 +166,7 @@ export function careerProfileOf(
   preferences: PreferenceLists,
   profile: Pick<Profile, 'headline' | 'pitch'> | null | undefined,
 ): CareerProfile | null {
-  const careerRoles = bank.roles.filter((role) => !isSideRole(role));
+  const careerRoles = bank.roles.filter((role) => !RoleKind.isSideRole(role));
   const roleSource = careerRoles.length > 0 ? careerRoles : bank.roles;
   const headline = clip(profile?.headline ?? '', 160);
   const pitch = clip(profile?.pitch ?? '', 300);
@@ -183,20 +180,20 @@ export function careerProfileOf(
     pace: clip(preferences.workPace, 160),
     stages: preferences.targetStages,
     priorities: preferences.priorities,
-    techNames: technologiesOf(bank.projects, bank.roles, bank.technologies)
+    techNames: TechnologyRollup.technologiesOf(bank.projects, bank.roles, bank.technologies)
       .slice(0, maxProfileTechnologies)
       .map((tech) => tech.name),
   });
-  if (Object.keys(state).length === 0) {
+  if (Array.isReadonlyArrayEmpty(Object.keys(state))) {
     return null;
   }
-  const version = fnv1aHex(
+  const version = TriageScoring.fnv1aHex(
     JSON.stringify({
       schema: triageSchemaVersion,
       state,
       headline,
       pitch,
-      preferences: preferenceListsOf(preferences),
+      preferences: Preferences.preferenceListsOf(preferences),
     }),
   );
   return { state, version };
@@ -207,7 +204,7 @@ export function postingStateOf(posting: {
   readonly title: string;
   readonly department?: string;
   readonly posting: string;
-}): Readonly<Record<string, string>> {
+}): Readonly<globalThis.Record<string, string>> {
   const title = clip(posting.title, 200) || 'Untitled role';
   const department = clip(posting.department ?? '', 120);
   const description = clip(posting.posting, maxDescriptionChars);
@@ -225,7 +222,7 @@ export function postingContentHash(posting: {
   readonly place?: string;
   readonly posting: string;
 }): string {
-  return fnv1aHex(
+  return TriageScoring.fnv1aHex(
     JSON.stringify([
       posting.title.trim(),
       (posting.department ?? '').trim(),
@@ -237,7 +234,7 @@ export function postingContentHash(posting: {
 
 /** Derives target career families from the owner's profile classification result. */
 export function targetFamiliesOf(result: DecisionResult): ReadonlySet<JobFamily> | null {
-  const answer = result.answers.job_family;
+  const answer = result.answers['job_family'];
   if (!answer || answer.type !== 'choice') {
     return null;
   }
@@ -254,7 +251,7 @@ export function targetFamiliesOf(result: DecisionResult): ReadonlySet<JobFamily>
 }
 
 function highestFamily(
-  probabilities: Readonly<Record<string, number>>,
+  probabilities: Readonly<globalThis.Record<string, number>>,
   families: Iterable<JobFamily>,
   fallbackChoice: string,
   minProb: number,
@@ -272,7 +269,7 @@ function highestFamily(
 }
 
 function offTargetFamilyOf(
-  probabilities: Readonly<Record<string, number>>,
+  probabilities: Readonly<globalThis.Record<string, number>>,
   targetFamilies: ReadonlySet<JobFamily>,
   choice: string,
 ): JobFamily {
@@ -291,12 +288,15 @@ export function evaluateTriage(
   at: Date,
   preferences?: TriagePreferences,
 ): TriageVerdict {
-  const answer = result.answers.job_family;
-  const technologies = technologyMatchOf(findTechnologies(postingTextsOf(scrubbedPosting)), bank);
-  const studio = studioGapsOf(scrubbedPosting, bank.roles, at);
-  const direction = directionAdjustmentsOf(scrubbedPosting, preferences);
+  const answer = result.answers['job_family'];
+  const technologies = FitTechnologies.technologyMatchOf(
+    Technologies.findTechnologies(FitTechnologies.postingTextsOf(scrubbedPosting)),
+    bank,
+  );
+  const studio = Level.studioGapsOf(scrubbedPosting, bank.roles, at);
+  const direction = TriageScoring.directionAdjustmentsOf(scrubbedPosting, preferences);
   const gaps = [...studio.gaps.map((gap) => gap.text), ...direction.gaps].map((gap) =>
-    clip(gap, jobsLimits.fitLine),
+    clip(gap, Jobs.jobsLimits.fitLine),
   );
   const gapTypes = [...studio.gaps.map((gap) => gap.type), ...direction.gapTypes];
   const totalMass =
@@ -313,7 +313,7 @@ export function evaluateTriage(
       alignment: 0.5,
       summary: clip(
         'Quick screen kept this role because classifier output was incomplete; run deep analysis for qualification checks.',
-        jobsLimits.fitSummary,
+        Jobs.jobsLimits.fitSummary,
       ),
       technologies,
       level: studio.level,
@@ -321,25 +321,38 @@ export function evaluateTriage(
       gapTypes,
     };
   }
-  const alignment = clamp(
+  const alignment = TriageScoring.clamp(
     [...targetFamilies].reduce((sum, item) => sum + (answer.probabilities[item] ?? 0), 0),
     0,
     1,
   );
-  const confidence = clampInt(clamp(answer.answerConfidence, 0, 1) * 100, 0, 100);
+  const confidence = TriageScoring.clampInt(
+    TriageScoring.clamp(answer.answerConfidence, 0, 1) * 100,
+    0,
+    100,
+  );
   const keep = alignment >= keepAlignmentThreshold;
   const family = keep
     ? highestFamily(answer.probabilities, targetFamilies, answer.choice, -1)
     : offTargetFamilyOf(answer.probabilities, targetFamilies, answer.choice);
-  const score = clampInt(scoreOf(alignment, technologies, studio.level, direction.delta), 1, 9);
+  const score = TriageScoring.clampInt(
+    TriageScoring.scoreOf(alignment, technologies, studio.level, direction.delta),
+    1,
+    9,
+  );
   return {
     keep,
     score,
     confidence,
-    recommendation: recommendationOf(score, alignment, studio.level, direction.conflict),
+    recommendation: TriageScoring.recommendationOf(
+      score,
+      alignment,
+      studio.level,
+      direction.conflict,
+    ),
     family,
     alignment,
-    summary: triageSummaryOf(
+    summary: TriageScoring.triageSummaryOf(
       keep,
       confidence,
       alignment,

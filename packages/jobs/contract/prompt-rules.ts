@@ -1,19 +1,5 @@
-import {
-  collectUnquotedAvoidTerms,
-  explicitTrapCueRe,
-  matchesStandaloneCanary,
-  mdWrappedMatchRe,
-  namedWordTrapRe,
-  plainWordOfRe,
-  promptStopWords as stopWords,
-  quotedMatchRe,
-  quotedTargetExpr,
-  strictLabelJoinRe,
-  targetDetExpr,
-  targetModSlots,
-  targetSurfaceNouns,
-} from '@repo/jobs/contract/prompt-canary';
-import { collectProofTailTerms, matchesProofTrap } from '@repo/jobs/contract/prompt-proof';
+import * as PromptCanary from '@repo/jobs/contract/prompt-canary';
+import * as PromptProof from '@repo/jobs/contract/prompt-proof';
 
 /** Deterministic prompt-injection rules, canary extraction, and Unicode stealth stripping. */
 
@@ -40,6 +26,7 @@ export type PromptAlert = {
   readonly quote: string;
   readonly reason: string;
   readonly avoidTerms?: ReadonlyArray<string> | null;
+  readonly origin?: 'fit' | null;
 };
 
 const invisibleCharRe =
@@ -72,7 +59,7 @@ const quotedTermRe =
   /"([^"\n]{2,60})"|[“”]([^“”\n]{2,60})[“”]|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
 
 function pushUniqueTerm(
-  out: Array<string>,
+  out: string[],
   seen: Set<string>,
   raw: string,
   maxTerms: number,
@@ -95,7 +82,7 @@ export function extractAvoidTerms(
   maxTerms: number = Number.POSITIVE_INFINITY,
   includeUnquoted = true,
 ): ReadonlyArray<string> {
-  const out: Array<string> = [];
+  const out: string[] = [];
   const seen = new Set<string>();
   const keep = (raw: string) => {
     const clean = raw
@@ -107,29 +94,30 @@ export function extractAvoidTerms(
     }
     pushUniqueTerm(out, seen, raw, maxTerms, true);
   };
-  const allowStopTrap = explicitTrapCueRe.test(passage) || matchesStandaloneCanary(passage);
+  const allowStopTrap =
+    PromptCanary.explicitTrapCueRe.test(passage) || PromptCanary.matchesStandaloneCanary(passage);
   for (const match of passage.matchAll(quotedTermRe)) {
     const quoted = (match.slice(1, 7).find(Boolean) ?? '').trim();
     if (
-      (allowStopTrap || !stopWords.has(quoted.toLowerCase())) &&
+      (allowStopTrap || !PromptCanary.promptStopWords.has(quoted.toLowerCase())) &&
       quoted.split(/\s+/u).length <= 6
     ) {
       keep(quoted);
     }
   }
-  for (const match of passage.matchAll(namedWordTrapRe)) {
+  for (const match of passage.matchAll(PromptCanary.namedWordTrapRe)) {
     const term = match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
     const keepStop =
-      quotedMatchRe.test(match[0]) ||
-      mdWrappedMatchRe.test(match[0]) ||
-      (strictLabelJoinRe.test(match[0]) && !plainWordOfRe.test(match[0]));
-    if (term !== '' && (keepStop || !stopWords.has(term.toLowerCase()))) {
+      PromptCanary.quotedMatchRe.test(match[0]) ||
+      PromptCanary.mdWrappedMatchRe.test(match[0]) ||
+      (PromptCanary.strictLabelJoinRe.test(match[0]) && !PromptCanary.plainWordOfRe.test(match[0]));
+    if (term !== '' && (keepStop || !PromptCanary.promptStopWords.has(term.toLowerCase()))) {
       keep(term);
     }
   }
   if (includeUnquoted) {
-    collectUnquotedAvoidTerms(passage, keep);
-    collectProofTailTerms(passage, keep);
+    PromptCanary.collectUnquotedAvoidTerms(passage, keep);
+    PromptProof.collectProofTailTerms(passage, keep);
   }
   for (const match of passage.matchAll(/([\u{1F300}-\u{1FAFF}])/gu)) {
     keep(match[1] ?? '');
@@ -143,7 +131,7 @@ export function clampPromptAlert(
   maxTerms: number = Number.POSITIVE_INFINITY,
 ): PromptAlert {
   const seen = new Set<string>();
-  const terms: Array<string> = [];
+  const terms: string[] = [];
   for (const raw of alert.avoidTerms ?? []) {
     pushUniqueTerm(terms, seen, raw, maxTerms);
   }
@@ -152,6 +140,7 @@ export function clampPromptAlert(
     quote: alert.quote.trim().replaceAll(/\s+/gu, ' ').slice(0, promptAlertLimits.quote),
     reason: alert.reason.trim().slice(0, promptAlertLimits.reason),
     ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+    ...(alert.origin === 'fit' ? { origin: 'fit' as const } : {}),
   };
 }
 
@@ -215,28 +204,28 @@ function matchesAgentAddress(passage: string): boolean {
 const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
   [
     new RegExp(
-      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following|hidden|canary)\s+(?:word|phrase|term|token)|(?:(?:secret|magic|special|exact|following|hidden|canary)\s+)?(?:code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|emoji|greeting)|(?:the|this|that)\s+(?:word|phrase|term)(?!\s+(?:count|counts|limit|limits|length|sheet|sheets)\b)|(?:word|phrase|term|token)\s*(?:[:=–—]|called|named|is|of))\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:${quotedTargetExpr})\b`,
+      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following|hidden|canary)\s+(?:word|phrase|term|token)|(?:(?:secret|magic|special|exact|following|hidden|canary)\s+)?(?:code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|emoji|greeting)|(?:the|this|that)\s+(?:word|phrase|term)(?!\s+(?:count|counts|limit|limits|length|sheet|sheets)\b)|(?:word|phrase|term|token)\s*(?:[:=–—]|called|named|is|of))\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:${PromptCanary.quotedTargetExpr})\b`,
       'iu',
     ),
     'Asked for a canary word or phrase inside your resume or application.',
   ],
   [
     new RegExp(
-      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\s+["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:${quotedTargetExpr})\b`,
+      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\s+["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:${PromptCanary.quotedTargetExpr})\b`,
       'iu',
     ),
     'Asked for a specific quoted phrase inside your resume or application.',
   ],
   [
     new RegExp(
-      String.raw`\b(?:ensure|make\s+sure|guarantee|must|should|appear(?:s|ing)?|contain(?:s|ed|ing)?|include(?:d|s)?|mention(?:ed|s)?|state(?:d|s)?)\b[^.\n]{0,30}["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060][^.\n]{0,50}\b(?:in|into|inside|within)\s+(?:${quotedTargetExpr})\b|["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060]\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+(?:in|included\s+in|mentioned\s+in|stated\s+in|added\s+to|placed\s+in)|appear(?:s)?\s+in)\s+(?:${quotedTargetExpr})\b`,
+      String.raw`\b(?:ensure|make\s+sure|guarantee|must|should|appear(?:s|ing)?|contain(?:s|ed|ing)?|include(?:d|s)?|mention(?:ed|s)?|state(?:d|s)?)\b[^.\n]{0,30}["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060][^.\n]{0,50}\b(?:in|into|inside|within)\s+(?:${PromptCanary.quotedTargetExpr})\b|["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060]\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+(?:in|included\s+in|mentioned\s+in|stated\s+in|added\s+to|placed\s+in)|appear(?:s)?\s+in)\s+(?:${PromptCanary.quotedTargetExpr})\b`,
       'iu',
     ),
     'Required a specific quoted phrase in your generated response or note.',
   ],
   [
     new RegExp(
-      String.raw`\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${targetDetExpr})\s+${targetModSlots}(?:${targetSurfaceNouns})\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b`,
+      String.raw`\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${PromptCanary.targetDetExpr})\s+${PromptCanary.targetModSlots}(?:${PromptCanary.targetSurfaceNouns})\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b`,
       'iu',
     ),
     'Tried to force a hidden phrase or formatting rule into your resume.',
@@ -251,8 +240,8 @@ const matchedRuleCount = (passage: string) =>
   [...overridePatterns, ...directivePatterns, ...canaryPatterns].filter(([re]) => re.test(passage))
     .length +
   (matchesAgentAddress(passage) ? 1 : 0) +
-  (matchesProofTrap(passage) ? 1 : 0) +
-  (matchesStandaloneCanary(passage) ? 1 : 0);
+  (PromptProof.matchesProofTrap(passage) ? 1 : 0) +
+  (PromptCanary.matchesStandaloneCanary(passage) ? 1 : 0);
 
 const findPromptRule = (
   kind: PromptAlertKind,
@@ -274,13 +263,13 @@ export function matchPromptRule(
       ? { kind: 'agent-directive', reason: 'Addressed an AI or automated resume agent directly.' }
       : null) ??
     findPromptRule('canary-trap', canaryPatterns, passage) ??
-    (matchesProofTrap(passage)
+    (PromptProof.matchesProofTrap(passage)
       ? {
           kind: 'canary-trap',
           reason: 'Added an anti-bot or "prove you read this" codeword trap.',
         }
       : null) ??
-    (matchesStandaloneCanary(passage)
+    (PromptCanary.matchesStandaloneCanary(passage)
       ? {
           kind: 'canary-trap',
           reason: 'Asked for a specific unquoted term inside your generated output.',
@@ -313,9 +302,9 @@ export function containsTrapTerm(haystack: string, term: string): boolean {
 }
 
 function scanUnicodePoints(points: ReadonlyArray<string>) {
-  const cleanedChars: Array<string> = [];
-  const withoutTagsChars: Array<string> = [];
-  const decodedTagRuns: Array<string> = [];
+  const cleanedChars: string[] = [];
+  const withoutTagsChars: string[] = [];
+  const decodedTagRuns: string[] = [];
   let tagRun = '';
   let bidiCount = 0;
   let zeroWidthInWord = 0;
@@ -375,7 +364,7 @@ export function extractUnicodeStealth(
     return { cleaned: '', alerts: [] };
   }
   const scan = scanUnicodePoints([...value]);
-  const alerts: Array<PromptAlert> = scan.decodedTagRuns.map((run) =>
+  const alerts: PromptAlert[] = scan.decodedTagRuns.map((run) =>
     stealthAlertFor(run, 'Embedded invisible Unicode Tag text (ASCII smuggling).', maxTerms),
   );
   const exposed =

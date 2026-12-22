@@ -1,19 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { createPool } from '@repo/sync/runtime/pool';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { DatabaseTest } from '@repo/sync/testing/database';
-import {
-  applyMessage,
-  held,
-  randomCard,
-  randomCards,
-  randomLog,
-  until,
-} from '@repo/sync/testing/random-log';
-import { seeded } from '@repo/sync/testing/seeded';
+import * as Database from '@repo/sync/testing/database';
+import * as RandomLog from '@repo/sync/testing/random-log';
+import * as Seeded from '@repo/sync/testing/seeded';
 import { Effect, Fiber, Layer, Queue, Stream } from 'effect';
 
 /**
@@ -31,15 +24,19 @@ import { Effect, Fiber, Layer, Queue, Stream } from 'effect';
 const seeds = [8, 17];
 
 function trial(seed: number) {
-  const random = seeded(seed);
-  const server = randomLog(random);
+  const random = Seeded.seeded(seed);
+  const server = RandomLog.randomLog(random);
   let live = true;
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     for (let index = 0; index < 25; index += 1) {
       yield* server.commit(log);
     }
-    const pool = createPool([], { records: [randomCard], commands: [] }, { report: () => {} });
+    const pool = Pool.createPool(
+      [],
+      { records: [RandomLog.randomCard], commands: [] },
+      { report: () => {} },
+    );
     /** A pull from `lastSyncId`. Message `loadAt` asks for `space:y`, and each message may commit. */
     const pull = (lastSyncId: number, loaded: ReadonlyArray<string>, loadAt: number) =>
       Effect.gen(function* () {
@@ -57,7 +54,7 @@ function trial(seed: number) {
         }).pipe(
           Stream.runForEach((message) =>
             Effect.gen(function* () {
-              applyMessage(pool, message);
+              RandomLog.applyMessage(pool, message);
               count += 1;
               if (count === loadAt) {
                 yield* Queue.offer(requests, { group: 'space:y', pages: true });
@@ -81,13 +78,13 @@ function trial(seed: number) {
      */
     const quiet = Effect.gen(function* () {
       live = false;
-      yield* until(
+      yield* RandomLog.until(
         () =>
           pool.loadedGroups().includes('space:y') &&
-          held(pool).join(',') === server.expected(pool.loadedGroups()).join(','),
+          RandomLog.held(pool).join(',') === server.expected(pool.loadedGroups()).join(','),
       );
       yield* Effect.sleep('20 millis');
-      return { held: held(pool), expected: server.expected(pool.loadedGroups()) };
+      return { held: RandomLog.held(pool), expected: server.expected(pool.loadedGroups()) };
     });
 
     const first = yield* pull(0, ['org:a', 'space:x'], 3);
@@ -109,7 +106,11 @@ function trial(seed: number) {
     yield* Fiber.interrupt(second);
     return { afterFirst, afterSecond };
   }).pipe(
-    Effect.provide(eventLog([randomCards], { pageSize: 2 }).pipe(Layer.provide(DatabaseTest()))),
+    Effect.provide(
+      EventLog2.eventLog([RandomLog.randomCards], { pageSize: 2 }).pipe(
+        Layer.provide(Database.DatabaseTest()),
+      ),
+    ),
     Effect.runPromise,
   );
 }

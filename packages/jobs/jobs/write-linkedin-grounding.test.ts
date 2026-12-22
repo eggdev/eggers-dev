@@ -4,38 +4,24 @@ import { addCertificationServer } from '@repo/bank/commands/add-certification.se
 import { addEducationServer } from '@repo/bank/commands/add-education.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
-import { linkedinLimits } from '@repo/jobs/contract/linkedin';
-import { linkedInEditSources, linkedInTextProblem } from '@repo/jobs/contract/linkedin-sources';
-import { writeLinkedIn } from '@repo/jobs/jobs/write-linkedin';
+import * as Linkedin from '@repo/jobs/contract/linkedin';
+import * as LinkedinSources from '@repo/jobs/contract/linkedin-sources';
+import * as WriteLinkedin from '@repo/jobs/jobs/write-linkedin';
 import { linkedInRecordsOf } from '@repo/jobs/service/linkedin-records';
-import {
-  act,
-  addFact,
-  entry,
-  fact,
-  headline,
-  mark,
-  org,
-  pitch,
-  project,
-  read,
-  linkedInTest,
-  seed,
-  write,
-} from '@repo/jobs/testing/linkedin';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Linkedin2 from '@repo/jobs/testing/linkedin';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
-const runJobs = runDueJobs([writeLinkedIn]);
+const runJobs = JobRunnerServer.runDueJobs([WriteLinkedin.writeLinkedIn]);
 
 test('only public sources reach the writer, and the repair and fallback keep unsupported claims out', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const badEntry = {
     json: {
-      ...entry.json,
+      ...Linkedin2.entry.json,
       bullets: ['Cut payment delays by 999 percent from HiddenEmployer.'],
     },
   };
@@ -47,43 +33,51 @@ test('only public sources reach the writer, and the repair and fallback keep uns
   );
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* seed;
-      yield* addFact('hidden', 'queue', 'Worked on HiddenFact.');
-      yield* mark('fact', 'f-hidden');
-      yield* act(addRoleServer, { id: 'r-hidden', employer: 'HiddenEmployer', private: true });
-      yield* act(addRoleServer, { id: 'r-omit', employer: 'ExcludedEmployer', resumeRole: 'omit' });
-      yield* project('omitted', 'r-omit', 'ExcludedProject');
-      yield* addFact('omitted', 'omitted', 'Shipped the ExcludedProject.');
-      yield* project('child', 'r-hidden', 'HiddenChild');
-      yield* addFact('child', 'child', 'Launched HiddenChild.');
-      yield* project('private', 'r-queue', 'HiddenProject', true);
-      yield* addFact('private', 'private', 'Launched HiddenProject.');
-      yield* act(addTechnologyServer, {
+      yield* Linkedin2.seed;
+      yield* Linkedin2.addFact('hidden', 'queue', 'Worked on HiddenFact.');
+      yield* Linkedin2.mark('fact', 'f-hidden');
+      yield* Linkedin2.act(addRoleServer, {
+        id: 'r-hidden',
+        employer: 'HiddenEmployer',
+        private: true,
+      });
+      yield* Linkedin2.act(addRoleServer, {
+        id: 'r-omit',
+        employer: 'ExcludedEmployer',
+        resumeRole: 'omit',
+      });
+      yield* Linkedin2.project('omitted', 'r-omit', 'ExcludedProject');
+      yield* Linkedin2.addFact('omitted', 'omitted', 'Shipped the ExcludedProject.');
+      yield* Linkedin2.project('child', 'r-hidden', 'HiddenChild');
+      yield* Linkedin2.addFact('child', 'child', 'Launched HiddenChild.');
+      yield* Linkedin2.project('private', 'r-queue', 'HiddenProject', true);
+      yield* Linkedin2.addFact('private', 'private', 'Launched HiddenProject.');
+      yield* Linkedin2.act(addTechnologyServer, {
         projectId: 'p-private',
         name: 'Kubernetes',
         key: 'kubernetes',
       });
-      yield* act(addEducationServer, {
+      yield* Linkedin2.act(addEducationServer, {
         id: 'hidden-school',
         school: 'HiddenSchool',
         private: true,
       });
-      yield* act(addCertificationServer, {
+      yield* Linkedin2.act(addCertificationServer, {
         id: 'hidden-cert',
         name: 'HiddenCredential',
         private: true,
       });
-      yield* act(addCertificationServer, { id: 'open-cert', name: 'Open Credential' });
-      yield* write;
+      yield* Linkedin2.act(addCertificationServer, { id: 'open-cert', name: 'Open Credential' });
+      yield* Linkedin2.write;
       yield* runJobs;
-      return yield* read;
-    }).pipe(Effect.provide(linkedInTest(model.layer))),
+      return yield* Linkedin2.read;
+    }).pipe(Effect.provide(Linkedin2.linkedInTest(model.layer))),
   );
   expect(result).toMatchObject({
     state: 'ready',
-    headline,
-    about: pitch,
-    entries: [{ text: `• ${fact}`, roleId: 'r-queue', factIds: ['f-queue'] }],
+    headline: Linkedin2.headline,
+    about: Linkedin2.pitch,
+    entries: [{ text: `• ${Linkedin2.fact}`, roleId: 'r-queue', factIds: ['f-queue'] }],
   });
   expect(model.requests).toHaveLength(4);
   expect(model.requests[1]?.question).toContain('999%');
@@ -101,7 +95,7 @@ test('only public sources reach the writer, and the repair and fallback keep uns
 });
 
 test('refused entry drafts fall back to whole claims within the character limit', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     { problem: 'refused' },
     { problem: 'refused' },
@@ -117,15 +111,19 @@ test('refused entry drafts fall back to whole claims within the character limit'
   ];
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(addRoleServer, { id: 'r-queue', title: headline, employer: 'Quillfeather' });
-      yield* project('queue', 'r-queue');
+      yield* Linkedin2.act(addRoleServer, {
+        id: 'r-queue',
+        title: Linkedin2.headline,
+        employer: 'Quillfeather',
+      });
+      yield* Linkedin2.project('queue', 'r-queue');
       for (const [index, text] of texts.entries()) {
-        yield* addFact(String(index), 'queue', text);
+        yield* Linkedin2.addFact(String(index), 'queue', text);
       }
-      yield* write;
+      yield* Linkedin2.write;
       expect(yield* runJobs).toBe(1);
-      return yield* read;
-    }).pipe(Effect.provide(linkedInTest(model.layer))),
+      return yield* Linkedin2.read;
+    }).pipe(Effect.provide(Linkedin2.linkedInTest(model.layer))),
   );
   expect(result).toMatchObject({ state: 'ready', problem: '' });
   const [first] = result?.entries ?? [];
@@ -135,12 +133,12 @@ test('refused entry drafts fall back to whole claims within the character limit'
       .map((text) => `• ${text}`)
       .join('\n'),
   );
-  expect(first?.text.length).toBeLessThanOrEqual(linkedinLimits.entry);
+  expect(first?.text.length).toBeLessThanOrEqual(Linkedin.linkedinLimits.entry);
   expect(model.requests).toHaveLength(4);
 });
 
 test('the summary cannot use terms grounded only in the generated entry', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   const title = 'Software Engineer';
   const overview = 'Engineering reliable payment systems at Quillfeather.';
   const ungrounded = {
@@ -149,27 +147,31 @@ test('the summary cannot use terms grounded only in the generated entry', async 
       about: 'I cut payment delays.\nI work at Quillfeather.\nI build tools.',
     },
   };
-  model.answer({ json: { ...entry.json, overview } }, ungrounded, ungrounded);
+  model.answer({ json: { ...Linkedin2.entry.json, overview } }, ungrounded, ungrounded);
   await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(addRoleServer, { id: 'r-queue', title, employer: 'Quillfeather' });
-      yield* act(editProfileServer, { headline: title, pitch });
-      yield* project('queue', 'r-queue');
-      yield* addFact('queue', 'queue', fact);
-      yield* write;
+      yield* Linkedin2.act(addRoleServer, { id: 'r-queue', title, employer: 'Quillfeather' });
+      yield* Linkedin2.act(editProfileServer, { headline: title, pitch: Linkedin2.pitch });
+      yield* Linkedin2.project('queue', 'r-queue');
+      yield* Linkedin2.addFact('queue', 'queue', Linkedin2.fact);
+      yield* Linkedin2.write;
       yield* runJobs;
-      const ready = yield* read;
+      const ready = yield* Linkedin2.read;
       expect(ready).toMatchObject({
         state: 'ready',
         headline: title,
-        about: pitch,
-        entries: [{ text: `${overview}\n• ${fact}` }],
+        about: Linkedin2.pitch,
+        entries: [{ text: `${overview}\n• ${Linkedin2.fact}` }],
       });
-      const { bank, profile } = yield* linkedInRecordsOf(yield* Database, org);
-      const { sources } = linkedInEditSources(bank, profile);
-      expect(linkedInTextProblem('headline', ready?.headline ?? '', sources)).toBeUndefined();
-      expect(linkedInTextProblem('about', ready?.about ?? '', sources)).toBeUndefined();
-    }).pipe(Effect.provide(linkedInTest(model.layer))),
+      const { bank, profile } = yield* linkedInRecordsOf(yield* Database2.Database, Linkedin2.org);
+      const { sources } = LinkedinSources.linkedInEditSources(bank, profile);
+      expect(
+        LinkedinSources.linkedInTextProblem('headline', ready?.headline ?? '', sources),
+      ).toBeUndefined();
+      expect(
+        LinkedinSources.linkedInTextProblem('about', ready?.about ?? '', sources),
+      ).toBeUndefined();
+    }).pipe(Effect.provide(Linkedin2.linkedInTest(model.layer))),
   );
   expect(model.requests).toHaveLength(3);
   expect(model.requests[2]?.question).toContain('“Engineering” is not in the facts');

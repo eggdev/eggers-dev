@@ -1,4 +1,4 @@
-import { asciiLower } from '@repo/jobs/contract/html-scan';
+import * as HtmlScan from '@repo/jobs/contract/html-scan';
 
 /**
  * Linear O(N) scanner for model-control blocks (`<system>...</system>`,
@@ -67,10 +67,10 @@ export function stripControlBlocks(raw: string): {
   readonly cleaned: string;
   readonly blocks: ReadonlyArray<string>;
 } {
-  const lower = asciiLower(raw);
+  const lower = HtmlScan.asciiLower(raw);
   const noClose = new Set<string>();
-  const out: Array<string> = [];
-  const blocks: Array<string> = [];
+  const out: string[] = [];
+  const blocks: string[] = [];
   let copied = 0;
   let pos = 0;
   let nextLt = raw.indexOf('<');

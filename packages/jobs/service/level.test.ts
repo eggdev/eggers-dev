@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Role } from '@repo/bank/contract/bank';
-import { levelCheckOf, studioGapsOf, titleGapOf } from '@repo/jobs/service/level';
+import * as Level from '@repo/jobs/service/level';
 
 const now = new Date(Date.UTC(2026, 11, 1));
 
@@ -18,7 +18,7 @@ const role = (title: string, start = '2019-03', end = ''): Role => ({
 });
 
 test('a posting a level above the bank is "under", with the posting years and the bank title', () => {
-  const check = levelCheckOf(
+  const check = Level.levelCheckOf(
     { title: 'Staff Engineer, Maps', posting: 'You have 8+ years of backend experience.' },
     [role('Senior Engineer'), role('Engineer', '2016-01', '2019-02')],
     now,
@@ -31,15 +31,17 @@ test('a posting a level above the bank is "under", with the posting years and th
 
 test('a posting two levels below is "over", and one level below matches', () => {
   expect(
-    levelCheckOf({ title: 'Junior Developer', posting: '' }, [role('Staff Engineer')], now).verdict,
+    Level.levelCheckOf({ title: 'Junior Developer', posting: '' }, [role('Staff Engineer')], now)
+      .verdict,
   ).toBe('over');
   expect(
-    levelCheckOf({ title: 'Senior Engineer', posting: '' }, [role('Staff Engineer')], now).verdict,
+    Level.levelCheckOf({ title: 'Senior Engineer', posting: '' }, [role('Staff Engineer')], now)
+      .verdict,
   ).toBe('match');
 });
 
 test('with no level in the titles, the years decide, and the reason names the first month', () => {
-  const check = levelCheckOf(
+  const check = Level.levelCheckOf(
     { title: 'Software Engineer', posting: 'At least 10 years of experience building systems.' },
     [role('Software Engineer', '2022-06')],
     now,
@@ -50,7 +52,7 @@ test('with no level in the titles, the years decide, and the reason names the fi
 
 test('scope words raise a posting with no title level to Staff', () => {
   expect(
-    levelCheckOf(
+    Level.levelCheckOf(
       { title: 'Software Engineer', posting: 'You will set technical direction across teams.' },
       [role('Senior Software Engineer')],
       now,
@@ -60,26 +62,26 @@ test('scope words raise a posting with no title level to Staff', () => {
 
 test('no verdict when the posting or the bank names no level', () => {
   expect(
-    levelCheckOf({ title: 'Engineer', posting: 'Build maps.' }, [role('Engineer')], now),
+    Level.levelCheckOf({ title: 'Engineer', posting: 'Build maps.' }, [role('Engineer')], now),
   ).toEqual({
     verdict: '',
     gap: '',
   });
-  expect(levelCheckOf({ title: 'Senior Engineer', posting: '' }, [], now).verdict).toBe('');
+  expect(Level.levelCheckOf({ title: 'Senior Engineer', posting: '' }, [], now).verdict).toBe('');
 });
 
 test('a title no role of the bank resembles is a missing title; a developer resembles an engineer', () => {
   const roles = [role('Senior Software Engineer')];
-  expect(titleGapOf({ title: 'Product Designer, Growth' }, roles)).toBe(
+  expect(Level.titleGapOf({ title: 'Product Designer, Growth' }, roles)).toBe(
     'No role in the bank has a title like Product Designer. A parser matches titles, so a recruiter may not find you for it.',
   );
-  expect(titleGapOf({ title: 'Backend Developer' }, roles)).toBe('');
-  expect(titleGapOf({ title: 'Product Designer' }, [])).toBe('');
+  expect(Level.titleGapOf({ title: 'Backend Developer' }, roles)).toBe('');
+  expect(Level.titleGapOf({ title: 'Product Designer' }, [])).toBe('');
 });
 
 test('the studio gaps come typed: the missing title, then the mismatched experience', () => {
   expect(
-    studioGapsOf({ title: 'Principal Designer', posting: '' }, [role('Engineer II')], now),
+    Level.studioGapsOf({ title: 'Principal Designer', posting: '' }, [role('Engineer II')], now),
   ).toEqual({
     level: 'under',
     gaps: [
@@ -99,11 +101,15 @@ test('a side role counts for no level, no years and no title', () => {
   const side: Role = { ...role('Principal Creator', '2005-01'), id: 'side', kind: 'side' };
   // Only the job's title gives the level: the side role's "Principal" does not.
   expect(
-    levelCheckOf({ title: 'Staff Engineer', posting: '' }, [role('Senior Engineer'), side], now),
+    Level.levelCheckOf(
+      { title: 'Staff Engineer', posting: '' },
+      [role('Senior Engineer'), side],
+      now,
+    ),
   ).toMatchObject({ verdict: 'under' });
   // With no titled job, the years start at the first job, not at the side role's 2005.
   expect(
-    levelCheckOf(
+    Level.levelCheckOf(
       { title: 'Developer', posting: 'You have 10+ years of experience.' },
       [role('Coder', '2019-03'), side],
       now,
@@ -112,13 +118,15 @@ test('a side role counts for no level, no years and no title', () => {
     'The posting asks for a Staff level with 10+ years of experience, and your roles in the bank start in 2019-03. Show work at that level, or aim a level lower.',
   );
   // A bank of side roles only says no level, and no title gap.
-  expect(studioGapsOf({ title: 'Product Designer', posting: '' }, [side], now)).toEqual({
+  expect(Level.studioGapsOf({ title: 'Product Designer', posting: '' }, [side], now)).toEqual({
     level: '',
     gaps: [],
   });
   // A side role's title never stands in for a job title.
   const designer: Role = { ...role('Product Designer'), id: 'side-2', kind: 'side' };
-  expect(titleGapOf({ title: 'Product Designer' }, [role('Software Engineer'), designer])).toBe(
+  expect(
+    Level.titleGapOf({ title: 'Product Designer' }, [role('Software Engineer'), designer]),
+  ).toBe(
     'No role in the bank has a title like Product Designer. A parser matches titles, so a recruiter may not find you for it.',
   );
 });

@@ -50,10 +50,10 @@ const RawBatchResponse = Schema.Struct({
   results: Schema.Array(RawSingleResponse),
 });
 
-export const decodeSingle = Schema.decodeUnknownOption(RawSingleResponse);
-export const decodeBatch = Schema.decodeUnknownOption(RawBatchResponse);
+export const decodeSingle = Schema.decodeUnknownEffect(RawSingleResponse);
+export const decodeBatch = Schema.decodeUnknownEffect(RawBatchResponse);
 
-function validProbabilities(record: Readonly<Record<string, number>>): boolean {
+function validProbabilities(record: Readonly<globalThis.Record<string, number>>): boolean {
   const values = Object.values(record);
   return (
     values.length > 0 &&
@@ -63,14 +63,14 @@ function validProbabilities(record: Readonly<Record<string, number>>): boolean {
 }
 
 const isChoiceLabel = (
-  criteria: Readonly<Record<string, string>> | ReadonlyArray<string>,
+  criteria: Readonly<globalThis.Record<string, string>> | ReadonlyArray<string>,
   choice: string,
 ): boolean =>
-  Array.isArray(criteria) ? criteria.includes(choice) : Object.hasOwn(criteria, choice);
+  globalThis.Array.isArray(criteria) ? criteria.includes(choice) : Object.hasOwn(criteria, choice);
 
 function validChoiceProbabilities(
-  criteria: Readonly<Record<string, string>> | ReadonlyArray<string>,
-  record: Readonly<Record<string, number>>,
+  criteria: Readonly<globalThis.Record<string, string>> | ReadonlyArray<string>,
+  record: Readonly<globalThis.Record<string, number>>,
   choice: string,
 ): boolean {
   const entries = Object.entries(record);
@@ -123,9 +123,9 @@ function normalizedAnswer(
 /** Validates raw Laya per-question JSON against requested choice/score/noul criteria. */
 export function toDecisionResult(
   raw: typeof RawSingleResponse.Type,
-  questions: Readonly<Record<string, DecisionQuestion>>,
+  questions: Readonly<globalThis.Record<string, DecisionQuestion>>,
 ): DecisionResult | null {
-  const answers: Record<string, DecisionAnswer> = {};
+  const answers: globalThis.Record<string, DecisionAnswer> = {};
   for (const [qid, question] of Object.entries(questions)) {
     const entry = Object.hasOwn(raw.answers, qid) ? raw.answers[qid] : undefined;
     const normalized = entry ? normalizedAnswer(entry, question) : null;

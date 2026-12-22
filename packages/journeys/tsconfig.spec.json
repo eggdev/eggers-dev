@@ -10,6 +10,9 @@
   "exclude": ["out-tsc/**", "node_modules/**"],
   "references": [
     {
+      "path": "./tsconfig.lib.json"
+    },
+    {
       "path": "../sync/tsconfig.lib.json"
     },
     {

@@ -1,52 +1,22 @@
-import { stripListBullets } from '@repo/chat/service/studio-metric-rel';
-import {
-  addClauseToIndex,
-  bestOverlapOf,
-  chatNegatedCopulaBoundSpans,
-  computeChatMetricLabelTails,
-  hasChatInlineMetricLabel,
-  isSmuggledFrom,
-  keyOf,
-  makeIndex,
-  projOf,
-} from '@repo/chat/service/studio-polarity-dir-index';
+import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
+import * as StudioPolarityDirIndex from '@repo/chat/service/studio-polarity-dir-index';
 import type { Dir, DirIndex, UnmatchedMap } from '@repo/chat/service/studio-polarity-dir-index';
-import {
-  addTokens,
-  chatDirSplitGlobalRe,
-  classifyCues,
-  classifyNeutralSeg,
-  cuesInSegment,
-  decreaseDirRe,
-  dirCoordBreakRe,
-  dirCoordDelimRe,
-  increaseDirRe,
-  isCoordActionLead,
-  isZeroProjConflict,
-  leadOrNorRe,
-  makeNeutralState,
-  negStripRe,
-  neutralLookupOf,
-  nonActionLeadRe,
-  orNorSplitRe,
-  orNorTestRe,
-  recordNeutral,
-  rejoinChatBoundSoParts,
-} from '@repo/chat/service/studio-polarity-dir-lex';
+import * as StudioPolarityDirLex from '@repo/chat/service/studio-polarity-dir-lex';
 import type {
   DirClause,
   DirCue,
   NeutralLookup,
   NeutralState,
 } from '@repo/chat/service/studio-polarity-dir-lex';
-import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-polarity-frame';
+import * as StudioPolarityFrame from '@repo/chat/service/studio-polarity-frame';
 
 /** Linear-time clause-scoped directional metric grounding for Studio chat. */
 
 type TokFn = (text: string) => ReadonlyArray<string>;
 type DirState = { dir: Dir; neg: boolean };
-type ClauseCtx = { tokenize: TokFn; out: Array<DirClause>; neutrals?: NeutralState };
-const nKeyOf = (f: string | undefined, s: ReadonlySet<string>) => (f ? `${f}\0${keyOf(s)}` : '');
+type ClauseCtx = { tokenize: TokFn; out: DirClause[]; neutrals?: NeutralState | undefined };
+const nKeyOf = (f: string | undefined, s: ReadonlySet<string>) =>
+  f ? `${f}\0${StudioPolarityDirIndex.keyOf(s)}` : '';
 const isNeutralExempt = (c: DirClause, p: ReadonlyArray<string>, i: DirIndex, d: DirIndex) =>
   Boolean(c.firstTok) &&
   !c.isNonAction &&
@@ -55,7 +25,8 @@ const isNeutralExempt = (c: DirClause, p: ReadonlyArray<string>, i: DirIndex, d:
   !d.byToken.has(c.firstTok ?? '');
 
 function emitMixedCues(seg: string, cues: ReadonlyArray<DirCue>, ctx: ClauseCtx): void {
-  const toks = (s: string, neg?: boolean) => ctx.tokenize(neg ? s.replaceAll(negStripRe, ' ') : s);
+  const toks = (s: string, neg?: boolean) =>
+    ctx.tokenize(neg ? s.replaceAll(StudioPolarityDirLex.negStripRe, ' ') : s);
   const afterList = cues.map((c, i) =>
     toks(seg.slice(c.end, cues[i + 1]?.start ?? seg.length), c.neg),
   );
@@ -81,11 +52,12 @@ function emitHomogCues(
 ): boolean {
   const dir: Dir = hasInc ? 'increase' : 'decrease';
   const negProp = hasNeg ? { neg: true } : {};
-  const toks = (s: string) => ctx.tokenize(hasNeg ? s.replaceAll(negStripRe, ' ') : s);
+  const toks = (s: string) =>
+    ctx.tokenize(hasNeg ? s.replaceAll(StudioPolarityDirLex.negStripRe, ' ') : s);
   const single = cues.length === 1 ? cues[0] : undefined;
   const tail = single ? seg.slice(single.end) : '';
-  if (single && orNorTestRe.test(tail)) {
-    const [firstObj = '', ...restObjs] = tail.split(orNorSplitRe);
+  if (single && StudioPolarityDirLex.orNorTestRe.test(tail)) {
+    const [firstObj = '', ...restObjs] = tail.split(StudioPolarityDirLex.orNorSplitRe);
     ctx.out.push({
       dir,
       ...negProp,
@@ -93,20 +65,20 @@ function emitHomogCues(
     });
     let endedInNeutral = false;
     for (const obj of restObjs) {
-      if (dirCoordBreakRe.test(obj)) {
+      if (StudioPolarityDirLex.dirCoordBreakRe.test(obj)) {
         return true;
       }
       const objToks = toks(obj);
       const targets = new Set(objToks);
       if (targets.size > 0) {
-        const isAction = isCoordActionLead(obj);
+        const isAction = StudioPolarityDirLex.isCoordActionLead(obj);
         ctx.out.push({
           dir,
           ...negProp,
           targets,
           inherited: true,
           firstTok: objToks[0],
-          isNonAction: nonActionLeadRe.test(obj),
+          isNonAction: StudioPolarityDirLex.nonActionLeadRe.test(obj),
           isAction,
         });
         endedInNeutral = isAction;
@@ -114,7 +86,9 @@ function emitHomogCues(
     }
     return endedInNeutral;
   }
-  const stripped = seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ');
+  const stripped = seg
+    .replaceAll(StudioPolarityDirLex.increaseDirRe, ' ')
+    .replaceAll(StudioPolarityDirLex.decreaseDirRe, ' ');
   ctx.out.push({ dir, ...negProp, targets: new Set(toks(stripped)) });
   return false;
 }
@@ -126,11 +100,11 @@ function recordNoCueSeg(
   ctx: ClauseCtx,
   isLabel: boolean,
 ): { lastDir: DirState | undefined; inNeutral: boolean } {
-  const body = seg.replace(leadOrNorRe, '');
-  if (lastDir !== undefined && !dirCoordBreakRe.test(body)) {
+  const body = seg.replace(StudioPolarityDirLex.leadOrNorRe, '');
+  if (lastDir !== undefined && !StudioPolarityDirLex.dirCoordBreakRe.test(body)) {
     const toks = ctx.tokenize(body);
     const targets = new Set(toks);
-    const isAction = !isLabel && isCoordActionLead(body);
+    const isAction = !isLabel && StudioPolarityDirLex.isCoordActionLead(body);
     if (targets.size > 0) {
       ctx.out.push({
         dir: lastDir.dir,
@@ -138,7 +112,7 @@ function recordNoCueSeg(
         targets,
         inherited: true,
         firstTok: toks[0],
-        isNonAction: isLabel || nonActionLeadRe.test(body),
+        isNonAction: isLabel || StudioPolarityDirLex.nonActionLeadRe.test(body),
         isAction,
       });
     }
@@ -147,17 +121,17 @@ function recordNoCueSeg(
   if (body.trim() === '') {
     return { lastDir, inNeutral: coordNeutral };
   }
-  const neutral = isLabel ? undefined : classifyNeutralSeg(body, coordNeutral);
+  const neutral = isLabel ? undefined : StudioPolarityDirLex.classifyNeutralSeg(body, coordNeutral);
   if (!neutral) {
     if (ctx.neutrals) {
-      addTokens(ctx.neutrals.otherSourceTokens, ctx.tokenize(body));
+      StudioPolarityDirLex.addTokens(ctx.neutrals.otherSourceTokens, ctx.tokenize(body));
     }
     return { lastDir: undefined, inNeutral: false };
   }
   const toks = ctx.tokenize(neutral.normSeg);
   const targets = new Set(toks);
   if (toks[0] && targets.size > 0 && ctx.neutrals) {
-    recordNeutral(
+    StudioPolarityDirLex.recordNeutral(
       neutral.isNegNeutral ? ctx.neutrals.negNeutralKeys : ctx.neutrals.neutralKeys,
       neutral.isNegNeutral ? ctx.neutrals.negNeutralTargets : ctx.neutrals.neutralTargets,
       ctx.neutrals.otherSourceTokens,
@@ -191,19 +165,22 @@ function dirClausesOf(
   tokenize: TokFn,
   neutrals?: NeutralState,
 ): ReadonlyArray<DirClause> {
-  const out: Array<DirClause> = [];
+  const out: DirClause[] = [];
   const ctx: ClauseCtx = { tokenize, out, neutrals };
   for (const text of texts) {
-    const parts = rejoinChatBoundSoParts(
-      splitChatDelimKeepingAdverbialYet(stripListBullets(text), chatDirSplitGlobalRe),
+    const parts = StudioPolarityDirLex.rejoinChatBoundSoParts(
+      StudioPolarityFrame.splitChatDelimKeepingAdverbialYet(
+        StudioMetricRel.stripListBullets(text),
+        StudioPolarityDirLex.chatDirSplitGlobalRe,
+      ),
     );
-    const labelTails = computeChatMetricLabelTails(parts);
+    const labelTails = StudioPolarityDirIndex.computeChatMetricLabelTails(parts);
     let lastDir: DirState | undefined;
     let inNeutral = false;
     for (let p = 0; p < parts.length; p += 2) {
       const seg = parts[p] ?? '';
       const sep = p > 0 ? (parts[p - 1] ?? '').trim() : '';
-      const coordCont = sep !== '' && dirCoordDelimRe.test(sep);
+      const coordCont = sep !== '' && StudioPolarityDirLex.dirCoordDelimRe.test(sep);
       if (sep !== '' && !coordCont) {
         lastDir = undefined;
         inNeutral = false;
@@ -211,10 +188,12 @@ function dirClausesOf(
       const prevNeg = Boolean(
         lastDir?.neg && coordCont && (sep === ',' || sep === 'or' || sep === 'nor'),
       );
-      const rawCues = cuesInSegment(seg);
+      const rawCues = StudioPolarityDirLex.cuesInSegment(seg);
       const negSpans =
-        rawCues.length > 0 && /\d/u.test(seg) ? chatNegatedCopulaBoundSpans(seg) : [];
-      const cues = classifyCues(seg, rawCues, negSpans, prevNeg);
+        rawCues.length > 0 && /\d/u.test(seg)
+          ? StudioPolarityDirIndex.chatNegatedCopulaBoundSpans(seg)
+          : [];
+      const cues = StudioPolarityDirLex.classifyCues(seg, rawCues, negSpans, prevNeg);
       if (cues.length === 0) {
         if (rawCues.length > 0) {
           lastDir = undefined;
@@ -225,7 +204,7 @@ function dirClausesOf(
             lastDir,
             inNeutral && coordCont,
             ctx,
-            hasChatInlineMetricLabel(seg) || labelTails[p] === 1,
+            StudioPolarityDirIndex.hasChatInlineMetricLabel(seg) || labelTails[p] === 1,
           ));
         }
         continue;
@@ -246,17 +225,23 @@ function hasOppConflict(
   cache: UnmatchedMap,
 ): boolean {
   const [same, opp] = dir === 'increase' ? pair : [pair[1], pair[0]];
-  const bestSame = bestOverlapOf(proj, same);
+  const bestSame = StudioPolarityDirIndex.bestOverlapOf(proj, same);
   if (!inh && bestSame === 0) {
     return true;
   }
   if (!opp.hasAny) {
     return false;
   }
-  const bestOpp = bestOverlapOf(proj, opp);
+  const bestOpp = StudioPolarityDirIndex.bestOverlapOf(proj, opp);
   return (
     (inh ? bestOpp > bestSame : bestOpp >= bestSame) ||
-    isSmuggledFrom(proj, same, opp, dir === 'increase' ? 'decrease' : 'increase', cache)
+    StudioPolarityDirIndex.isSmuggledFrom(
+      proj,
+      same,
+      opp,
+      dir === 'increase' ? 'decrease' : 'increase',
+      cache,
+    )
   );
 }
 
@@ -272,10 +257,10 @@ function applyInherited(
   }
   const [inc, dec] = pair;
   const preCache: UnmatchedMap = new Map();
-  const accepted: Array<DirClause> = [];
+  const accepted: DirClause[] = [];
   for (const src of srcs) {
     if (src.isAction) {
-      recordNeutral(
+      StudioPolarityDirLex.recordNeutral(
         neutralKeys,
         neutralTargets,
         otherSourceTokens,
@@ -285,10 +270,10 @@ function applyInherited(
       );
       continue;
     }
-    const proj = projOf(src.targets, inc, dec);
+    const proj = StudioPolarityDirIndex.projOf(src.targets, inc, dec);
     if (proj.length > 0 && hasOppConflict(src.dir, true, proj, pair, preCache)) {
       if (isNeutralExempt(src, proj, inc, dec)) {
-        recordNeutral(
+        StudioPolarityDirLex.recordNeutral(
           neutralKeys,
           neutralTargets,
           otherSourceTokens,
@@ -307,22 +292,25 @@ function applyInherited(
       idx.freqCache.clear();
     }
     for (const src of accepted) {
-      addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
+      StudioPolarityDirIndex.addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
     }
   }
 }
 
 function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
-  const pos: IndexPair = [makeIndex(), makeIndex()];
-  const neg: IndexPair = [makeIndex(), makeIndex()];
-  const neutrals = makeNeutralState();
-  const [posInh, negInh]: [Array<DirClause>, Array<DirClause>] = [[], []];
+  const pos: IndexPair = [StudioPolarityDirIndex.makeIndex(), StudioPolarityDirIndex.makeIndex()];
+  const neg: IndexPair = [StudioPolarityDirIndex.makeIndex(), StudioPolarityDirIndex.makeIndex()];
+  const neutrals = StudioPolarityDirLex.makeNeutralState();
+  const [posInh, negInh]: [DirClause[], DirClause[]] = [[], []];
   for (const src of dirClausesOf(sources, tokenize, neutrals)) {
     if (src.inherited) {
       (src.neg ? negInh : posInh).push(src);
     } else {
       const pair = src.neg ? neg : pos;
-      addClauseToIndex(src.dir === 'increase' ? pair[0] : pair[1], src.targets);
+      StudioPolarityDirIndex.addClauseToIndex(
+        src.dir === 'increase' ? pair[0] : pair[1],
+        src.targets,
+      );
     }
   }
   applyInherited(
@@ -351,9 +339,9 @@ function isCandConflict(
 ): boolean {
   const [inc, dec] = pair;
   const same = cand.dir === 'increase' ? inc : dec;
-  const proj = cand.targets.size === 0 ? [] : projOf(cand.targets, inc, dec);
+  const proj = cand.targets.size === 0 ? [] : StudioPolarityDirIndex.projOf(cand.targets, inc, dec);
   if (proj.length === 0) {
-    return isZeroProjConflict(cand, same.hasAny, lookup);
+    return StudioPolarityDirLex.isZeroProjConflict(cand, same.hasAny, lookup);
   }
   if (
     cand.inherited &&
@@ -384,8 +372,8 @@ export function hasChatDirectionConflict(
     return false;
   }
   const { pos, neg, neutrals } = indexSourceClauses(sources, tokenize);
-  const posLookup = neutralLookupOf(neutrals, false);
-  const negLookup = neutralLookupOf(neutrals, true);
+  const posLookup = StudioPolarityDirLex.neutralLookupOf(neutrals, false);
+  const negLookup = StudioPolarityDirLex.neutralLookupOf(neutrals, true);
   const [posCache, negCache, checked] = [new Map(), new Map(), new Set<string>()];
   return candClauses.some((c) =>
     isCandConflict(

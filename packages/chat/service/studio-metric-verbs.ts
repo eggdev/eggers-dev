@@ -275,7 +275,7 @@ function resolveChatNodeSet(start: ChatTailNode, cache: Map<ChatTailNode, Readon
     cache.set(start, start.stems);
     return start.stems;
   }
-  const chain: Array<ChatTailNode> = [];
+  const chain: ChatTailNode[] = [];
   let cur: ChatTailNode | undefined = start;
   while (cur && !cache.has(cur)) {
     chain.push(cur);

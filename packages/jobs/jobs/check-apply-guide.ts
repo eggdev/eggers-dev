@@ -1,60 +1,52 @@
-import {
-  applyGuideLimits,
-  checkApplyGuideJob,
-  isApplyGuideFresh,
-} from '@repo/jobs/contract/apply-guide';
-import { companyKeyOf } from '@repo/jobs/contract/company-rules';
-import {
-  applyGuideChange,
-  applyGuideToRecord,
-  findApplyGuide,
-  saveApplyGuide,
-} from '@repo/jobs/repo/apply-guides';
-import {
-  CareersPages,
-  careersUrlOfCompany,
-  extractApplyGuideFromHtml,
-} from '@repo/jobs/service/apply-guide';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { defineJob } from '@repo/sync/service/jobs';
+import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
+import * as CompanyRules from '@repo/jobs/contract/company-rules';
+import * as ApplyGuides from '@repo/jobs/repo/apply-guides';
+import * as ApplyGuideModule from '@repo/jobs/service/apply-guide';
+import * as Publication from '@repo/jobs/service/publication.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Jobs from '@repo/sync/service/jobs';
 import type { Outbox } from '@repo/sync/service/jobs';
 import type { Context } from 'effect';
-import { Clock, Effect } from 'effect';
+import { Clock, Effect, Result } from 'effect';
 
 /**
  * Fetches one company's careers page HTML and extracts deterministic,
  * prompt-safe application instructions (email, subject hint, external forms,
  * required artifacts, and a scrubbed `"How to apply"` snippet).
  */
-export const checkApplyGuide = defineJob(
-  checkApplyGuideJob,
+export const checkApplyGuide = Jobs.defineJob(
+  ApplyGuide.checkApplyGuideJob,
   (payload, { organizationId, commit }) =>
     Effect.gen(function* () {
       if (organizationId === null) {
         return;
       }
-      const key = companyKeyOf(payload.company);
+      const key = CompanyRules.companyKeyOf(payload.company);
       if (!key) {
         return;
       }
       const careersUrl =
-        payload.careersUrl?.trim() || careersUrlOfCompany(payload.company, payload.jobUrl ?? '');
+        payload.careersUrl?.trim() ||
+        ApplyGuideModule.careersUrlOfCompany(payload.company, payload.jobUrl ?? '');
       const now = new Date(yield* Clock.currentTimeMillis);
       if (!careersUrl) {
-        yield* commit((tx) =>
+        yield* Publication.jobCommit(
+          organizationId,
+          commit,
+        )((tx) =>
           Effect.gen(function* () {
-            const prev = yield* findApplyGuide(tx, organizationId, key);
+            const prev = yield* ApplyGuides.findApplyGuide(tx, organizationId, key);
             if (
               !payload.force &&
               prev &&
-              isApplyGuideFresh(applyGuideToRecord(prev), now.getTime())
+              ApplyGuide.isApplyGuideFresh(ApplyGuides.applyGuideToRecord(prev), now.getTime())
             ) {
               return [];
             }
-            const saved = yield* saveApplyGuide(tx, {
+            const saved = yield* ApplyGuides.saveApplyGuide(tx, {
               id: key,
               organizationId,
-              company: payload.company.trim().slice(0, applyGuideLimits.company),
+              company: payload.company.trim().slice(0, ApplyGuide.applyGuideLimits.company),
               careersUrl: prev?.careersUrl ?? '',
               channel: prev?.channel ?? 'ats',
               email: prev?.email ?? '',
@@ -67,21 +59,24 @@ export const checkApplyGuide = defineJob(
               lastProblem: 'No careers page URL is on file for this company.',
               updatedAt: now,
             });
-            return [applyGuideChange(saved)];
+            return [ApplyGuides.applyGuideChange(saved)];
           }),
         );
         return;
       }
-      const pages = yield* CareersPages;
+      const pages = yield* ApplyGuideModule.CareersPages;
       const read = yield* pages.readHtml(careersUrl).pipe(Effect.result);
-      yield* commit((tx) =>
+      yield* Publication.jobCommit(
+        organizationId,
+        commit,
+      )((tx) =>
         Effect.gen(function* () {
-          const prev = yield* findApplyGuide(tx, organizationId, key);
-          if (read._tag === 'Failure') {
-            const saved = yield* saveApplyGuide(tx, {
+          const prev = yield* ApplyGuides.findApplyGuide(tx, organizationId, key);
+          if (Result.isFailure(read)) {
+            const saved = yield* ApplyGuides.saveApplyGuide(tx, {
               id: key,
               organizationId,
-              company: payload.company.trim().slice(0, applyGuideLimits.company),
+              company: payload.company.trim().slice(0, ApplyGuide.applyGuideLimits.company),
               careersUrl,
               channel: prev?.channel ?? 'ats',
               email: prev?.email ?? '',
@@ -91,16 +86,16 @@ export const checkApplyGuide = defineJob(
               snippet: prev?.snippet ?? '',
               overridesAts: prev?.overridesAts ?? false,
               lastCheckedAt: now,
-              lastProblem: read.failure.problem.slice(0, applyGuideLimits.problem),
+              lastProblem: read.failure.problem.slice(0, ApplyGuide.applyGuideLimits.problem),
               updatedAt: now,
             });
-            return [applyGuideChange(saved)];
+            return [ApplyGuides.applyGuideChange(saved)];
           }
-          const extracted = extractApplyGuideFromHtml(read.success, careersUrl);
-          const saved = yield* saveApplyGuide(tx, {
+          const extracted = ApplyGuideModule.extractApplyGuideFromHtml(read.success, careersUrl);
+          const saved = yield* ApplyGuides.saveApplyGuide(tx, {
             id: key,
             organizationId,
-            company: payload.company.trim().slice(0, applyGuideLimits.company),
+            company: payload.company.trim().slice(0, ApplyGuide.applyGuideLimits.company),
             careersUrl,
             channel: extracted.channel,
             email: extracted.email,
@@ -113,7 +108,7 @@ export const checkApplyGuide = defineJob(
             lastProblem: '',
             updatedAt: now,
           });
-          return [applyGuideChange(saved)];
+          return [ApplyGuides.applyGuideChange(saved)];
         }),
       );
     }),
@@ -124,7 +119,7 @@ export const checkApplyGuide = defineJob(
  * cached guide is missing or stale (older than 7 days), unless `force` is set.
  */
 export function queueCompanyApplyCheck(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   params: {
     readonly company: string;
@@ -135,14 +130,17 @@ export function queueCompanyApplyCheck(
   outbox: Context.Service.Shape<typeof Outbox>,
 ) {
   return Effect.gen(function* () {
-    const key = companyKeyOf(params.company);
+    const key = CompanyRules.companyKeyOf(params.company);
     if (!key) {
       return false;
     }
     const nowMs = yield* Clock.currentTimeMillis;
     if (!params.force) {
-      const existing = yield* findApplyGuide(db, organizationId, key);
-      if (existing && isApplyGuideFresh(applyGuideToRecord(existing), nowMs)) {
+      const existing = yield* ApplyGuides.findApplyGuide(db, organizationId, key);
+      if (
+        existing &&
+        ApplyGuide.isApplyGuideFresh(ApplyGuides.applyGuideToRecord(existing), nowMs)
+      ) {
         return false;
       }
     }
@@ -151,7 +149,7 @@ export function queueCompanyApplyCheck(
       db,
       checkApplyGuide,
       {
-        company: params.company.trim().slice(0, applyGuideLimits.company),
+        company: params.company.trim().slice(0, ApplyGuide.applyGuideLimits.company),
         ...(params.careersUrl ? { careersUrl: params.careersUrl } : {}),
         ...(params.jobUrl ? { jobUrl: params.jobUrl } : {}),
         ...(params.force ? { force: true } : {}),

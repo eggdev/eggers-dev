@@ -1,10 +1,11 @@
-import { isWebAddress } from '@repo/jobs/contract/boards';
-import { editJob, jobsLimits } from '@repo/jobs/contract/jobs';
-import { mergePromptAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
-import { extractPastedHtml } from '@repo/jobs/service/html-stealth';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import * as HtmlStealth from '@repo/jobs/service/html-stealth';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 function cleanedEdit(
@@ -23,18 +24,26 @@ function cleanedEdit(
   },
 ) {
   const parsedCompany =
-    typeof input.company === 'string' ? extractPastedHtml(input.company, jobsLimits.company) : null;
+    typeof input.company === 'string'
+      ? HtmlStealth.extractPastedHtml(input.company, Jobs.jobsLimits.company)
+      : null;
   const parsedTitle =
-    typeof input.title === 'string' ? extractPastedHtml(input.title, jobsLimits.title) : null;
+    typeof input.title === 'string'
+      ? HtmlStealth.extractPastedHtml(input.title, Jobs.jobsLimits.title)
+      : null;
   const parsedPlace =
-    typeof input.place === 'string' ? extractPastedHtml(input.place, jobsLimits.place) : null;
+    typeof input.place === 'string'
+      ? HtmlStealth.extractPastedHtml(input.place, Jobs.jobsLimits.place)
+      : null;
   const parsedPosting =
-    typeof input.posting === 'string' ? extractPastedHtml(input.posting, jobsLimits.posting) : null;
+    typeof input.posting === 'string'
+      ? HtmlStealth.extractPastedHtml(input.posting, Jobs.jobsLimits.posting)
+      : null;
   const company = parsedCompany ? parsedCompany.text.replaceAll('\n', ' ').trim() : current.company;
   const title = parsedTitle ? parsedTitle.text.replaceAll('\n', ' ').trim() : current.title;
   const place = parsedPlace ? parsedPlace.text.replaceAll('\n', ' ').trim() : current.place;
   const posting = parsedPosting ? parsedPosting.text : current.posting;
-  const stealthAlerts = mergePromptAlerts(
+  const stealthAlerts = PromptGuard.mergePromptAlerts(
     parsedCompany?.alerts,
     parsedTitle?.alerts,
     parsedPlace?.alerts,
@@ -42,13 +51,14 @@ function cleanedEdit(
   );
   const postingChanged = parsedPosting !== null && input.posting !== current.posting;
   const priorStealth = (current.promptAlerts ?? []).filter(
-    (alert) => alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode',
+    (alert) =>
+      alert.origin !== 'fit' && (alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode'),
   );
   let incomingStealth: ReadonlyArray<PromptAlert> | undefined;
   if (postingChanged || parsedPosting?.hadHtml) {
     incomingStealth = stealthAlerts;
   } else if (stealthAlerts.length > 0) {
-    incomingStealth = mergePromptAlerts(priorStealth, stealthAlerts);
+    incomingStealth = PromptGuard.mergePromptAlerts(priorStealth, stealthAlerts);
   }
   return {
     company,
@@ -61,23 +71,24 @@ function cleanedEdit(
 }
 
 /** Writes the fields of a job that the input names. A link must be a web address, or empty. */
-export const editJobServer = serverChange(editJob, {
+export const editJobServer = Publication.serverChange(Jobs.editJob, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findJob(db, actor.organizationId, input.id);
+      const current = yield* JobsModule.findJob(db, actor.organizationId, input.id);
       if (!current) {
         return yield* refuse('not-found', 'This job is not in your list.');
       }
       const url = input.url?.trim() ?? current.url;
-      if (url !== '' && !isWebAddress(url)) {
+      if (url !== '' && !Boards.isWebAddress(url)) {
         return yield* refuse(
           'invalid-value',
           'The link is not a web address. Paste the whole link, with https://.',
         );
       }
+      const currentFit = yield* Fits.findFit(db, actor.organizationId, input.id);
       const now = new Date(yield* Clock.currentTimeMillis);
       const next = cleanedEdit(input, current);
-      const promptAlerts = reconcilePromptAlerts(
+      const promptAlerts = PromptGuard.reconcilePromptAlerts(
         current.promptAlerts,
         {
           company: next.company,
@@ -88,8 +99,9 @@ export const editJobServer = serverChange(editJob, {
         },
         next.incomingStealth,
         next.postingChanged,
+        currentFit,
       );
-      const row = yield* saveJob(db, {
+      const row = yield* JobsModule.saveJob(db, {
         ...current,
         company: next.company,
         title: next.title,
@@ -99,6 +111,6 @@ export const editJobServer = serverChange(editJob, {
         promptAlerts: [...promptAlerts],
         updatedAt: now,
       });
-      return [jobChange(row)];
+      return [JobsModule.jobChange(row)];
     }),
 });

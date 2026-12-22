@@ -1,23 +1,23 @@
 import { Actors } from '@repo/identity/service/actors';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { originAllowed, syncOrigins } from '@repo/sync/config/origins';
+import * as Origins from '@repo/sync/config/origins';
 import type { Contract } from '@repo/sync/contract/define';
-import { manifestOf } from '@repo/sync/contract/manifest';
-import { closeWith, SocketEnds, SocketEndsLive } from '@repo/sync/runtime/socket-ends.server';
+import * as Manifest from '@repo/sync/contract/manifest';
+import * as SocketEndsServer from '@repo/sync/runtime/socket-ends.server';
 import type { SessionCloseCode } from '@repo/sync/runtime/socket-ends.server';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { Sessions } from '@repo/sync/service/sessions';
-import { settle } from '@repo/sync/service/settle';
+import * as Sessions2 from '@repo/sync/service/sessions';
+import * as Settle from '@repo/sync/service/settle';
 import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
 import { GroupNotAllowed } from '@repo/sync/types/group-not-allowed';
-import { SyncRpcs, transactionsPerPush } from '@repo/sync/types/protocol';
+import * as Protocol2 from '@repo/sync/types/protocol';
 import type { Outcome, Transaction } from '@repo/sync/types/protocol';
 import { ServerBehind } from '@repo/sync/types/server-behind';
-import { SessionEnded } from '@repo/sync/types/session-ended';
-import { SessionExpired } from '@repo/sync/types/session-expired';
+import * as SessionEnded2 from '@repo/sync/types/session-ended';
+import * as SessionExpired2 from '@repo/sync/types/session-expired';
 import { Deferred, Effect, Layer, Queue, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { RpcServer } from 'effect/rpc';
@@ -32,7 +32,9 @@ const syncPath = '/sync';
  * server fault, so a client keeps its local database.
  */
 const sessionCode = (defect: unknown): SessionCloseCode | null =>
-  defect instanceof SessionEnded || defect instanceof SessionExpired ? defect.code : null;
+  defect instanceof SessionEnded2.SessionEnded || defect instanceof SessionExpired2.SessionExpired
+    ? defect.code
+    : null;
 
 const noSession = (defect: unknown) => {
   const code = sessionCode(defect);
@@ -58,7 +60,7 @@ const upgradeOf = (request: HttpServerRequest.HttpServerRequest, tags: ReadonlyA
 const endedSocket = (request: HttpServerRequest.HttpServerRequest, code: SessionCloseCode) =>
   Effect.gen(function* () {
     const socket = yield* Effect.orDie(yield* upgradeOf(request, []));
-    yield* closeWith(yield* socket.writer, code);
+    yield* SocketEndsServer.closeWith(yield* socket.writer, code);
     return HttpServerResponse.empty();
   });
 
@@ -76,12 +78,12 @@ const trackedWebsocket = Layer.effect(RpcServer.Protocol)(
   Effect.gen(function* () {
     const { httpEffect, protocol } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
     const router = yield* HttpRouter.HttpRouter;
-    const sessions = yield* Sessions;
-    const ends = yield* SocketEnds;
+    const sessions = yield* Sessions2.Sessions;
+    const ends = yield* SocketEndsServer.SocketEnds;
     const actors = yield* Actors;
-    const origins = yield* syncOrigins;
+    const origins = yield* Origins.syncOrigins;
     yield* router.add('GET', syncPath, (request) => {
-      if (!originAllowed(request.headers.origin, origins)) {
+      if (!Origins.originAllowed(request.headers['origin'], origins)) {
         return Effect.succeed(
           HttpServerResponse.text('This origin may not open the sync socket.', { status: 403 }),
         );
@@ -130,9 +132,9 @@ export function SyncServer<R>(
   contracts: ReadonlyArray<Contract>,
 ) {
   const byName = new Map(changes.map((change) => [change.name, change]));
-  const manifest = manifestOf(contracts);
+  const manifest = Manifest.manifestOf(contracts);
   const unserved = manifest.commands.filter((declared) => !byName.has(declared.name));
-  const handlers = SyncRpcs.toLayer(
+  const handlers = Protocol2.SyncRpcs.toLayer(
     Effect.gen(function* () {
       // A command that a contract declares and no server change serves would
       // refuse every write of it. The server stops at its start instead.
@@ -143,18 +145,21 @@ export function SyncServer<R>(
           ),
         );
       }
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       // The services of every server change. The composition root provides
       // them, so a missing service fails the typecheck of the server app.
       const services = yield* Effect.context<R>();
       const actors = yield* Actors;
-      const ends = yield* SocketEnds;
+      const ends = yield* SocketEndsServer.SocketEnds;
       const syncGroups = yield* SyncGroups;
       // The actor of a call on an open socket. When the session ended or
       // the sign-in expired since the upgrade, the socket closes with its
       // code, as at the upgrade, and the call stops. Each other defect stays
       // a server fault.
-      const actorOf = (client: Rpc.ServerClient, headers: Readonly<Record<string, string>>) =>
+      const actorOf = (
+        client: Rpc.ServerClient,
+        headers: Readonly<globalThis.Record<string, string>>,
+      ) =>
         actors.fromHeaders(headers).pipe(
           Effect.catchDefect((defect) => {
             const code = sessionCode(defect);
@@ -187,13 +192,13 @@ export function SyncServer<R>(
       const push = (
         transaction: Transaction,
         client: Rpc.ServerClient,
-        headers: Readonly<Record<string, string>>,
+        headers: Readonly<globalThis.Record<string, string>>,
       ) =>
         Effect.gen(function* () {
           const actor = yield* actorOf(client, headers);
-          return yield* settle(byName.get(transaction.command), transaction, actor).pipe(
+          return yield* Settle.settle(byName.get(transaction.command), transaction, actor).pipe(
             Effect.provideContext(services),
-            Effect.provideService(EventLog, log),
+            Effect.provideService(EventLog2.EventLog, log),
           );
         });
       return {
@@ -204,14 +209,14 @@ export function SyncServer<R>(
         // list is refused whole, before any of it runs.
         Push: ({ transactions }, { client, headers }) =>
           Effect.gen(function* () {
-            if (transactions.length > transactionsPerPush) {
+            if (transactions.length > Protocol2.transactionsPerPush) {
               return yield* Effect.die(
                 new Error(
-                  `A push holds ${transactions.length} transactions. The server takes at most ${transactionsPerPush}.`,
+                  `A push holds ${transactions.length} transactions. The server takes at most ${Protocol2.transactionsPerPush}.`,
                 ),
               );
             }
-            const outcomes: Array<Outcome> = [];
+            const outcomes: Outcome[] = [];
             for (const transaction of transactions) {
               const outcome = yield* push(transaction, client, headers).pipe(
                 Effect.catchTag('ServerUnavailable', () => Effect.void),
@@ -316,9 +321,9 @@ export function SyncServer<R>(
   // The server app provides one `EventLog` for the sync server, the job
   // runner and the routes, so a commit from any of them reaches each client.
   // `trackedWebsocket` and the handlers share one `SocketEnds`.
-  return RpcServer.layer(SyncRpcs).pipe(
+  return RpcServer.layer(Protocol2.SyncRpcs).pipe(
     Layer.provide(trackedWebsocket),
     Layer.provide(handlers),
-    Layer.provide(SocketEndsLive),
+    Layer.provide(SocketEndsServer.SocketEndsLive),
   );
 }

@@ -11,8 +11,8 @@ import Anthropic, {
   PermissionDeniedError,
   RateLimitError,
 } from '@anthropic-ai/sdk';
-import { modelSettings } from '@repo/model/config/model';
-import { claudeModel as modelId } from '@repo/model/service/model';
+import * as Model from '@repo/model/config/model';
+import * as ModelService from '@repo/model/service/model';
 import type {
   ModelAnswer,
   ModelChatRequest,
@@ -21,7 +21,7 @@ import type {
 } from '@repo/model/service/model';
 import { ModelProvider } from '@repo/model/service/provider';
 import type { Charge } from '@repo/model/service/provider';
-import { claudeCostOf, claudeHold } from '@repo/model/service/spend';
+import * as Spend from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import { Effect, Layer, Option, Redacted, Stream } from 'effect';
 
@@ -58,7 +58,10 @@ export function failureOf(error: unknown): ModelFailed {
     return failed('key-refused', status(error));
   }
   if (error instanceof NotFoundError) {
-    return failed('rejected', `${status(error)} The model ${modelId} is not available.`);
+    return failed(
+      'rejected',
+      `${status(error)} The model ${ModelService.claudeModel} is not available.`,
+    );
   }
   if (error instanceof RateLimitError) {
     return failed('busy', status(error));
@@ -89,7 +92,7 @@ export function failureOf(error: unknown): ModelFailed {
  * missing or broken count charges nothing, so the call stays at its hold.
  */
 const chargeOf = (charge: Charge, message: Anthropic.Message) => {
-  const usd = claudeCostOf(message.usage);
+  const usd = Spend.claudeCostOf(message.usage);
   return usd === undefined ? Effect.void : charge(usd);
 };
 
@@ -163,7 +166,7 @@ export function readMessage<A>(
  */
 export function bodyOf<A>(request: ModelRequest<A>): Anthropic.MessageCreateParamsNonStreaming {
   return {
-    model: modelId,
+    model: ModelService.claudeModel,
     max_tokens: request.maxTokens,
     output_config: {
       effort: request.effort,
@@ -196,10 +199,10 @@ export function bodyOf<A>(request: ModelRequest<A>): Anthropic.MessageCreatePara
 export function chatBodyOf(request: ModelChatRequest): Anthropic.MessageStreamParams {
   const [first, ...rest] = request.turns;
   const opening = first?.said ?? request.said;
-  const later: Array<Anthropic.MessageParam> = first
+  const later: Anthropic.MessageParam[] = first
     ? [
         { role: 'assistant', content: first.answer },
-        ...rest.flatMap((turn): Array<Anthropic.MessageParam> => [
+        ...rest.flatMap((turn): Anthropic.MessageParam[] => [
           { role: 'user', content: turn.said },
           { role: 'assistant', content: turn.answer },
         ]),
@@ -207,7 +210,7 @@ export function chatBodyOf(request: ModelChatRequest): Anthropic.MessageStreamPa
       ]
     : [];
   return {
-    model: modelId,
+    model: ModelService.claudeModel,
     max_tokens: request.maxTokens,
     output_config: { effort: request.effort },
     system: request.instructions,
@@ -270,7 +273,7 @@ export function chatWith(
     }).pipe(
       Effect.tap((message) =>
         Effect.logInfo('A model call ended', {
-          model: modelId,
+          model: ModelService.claudeModel,
           stopReason: message.stop_reason,
           ...usageOf(message),
         }),
@@ -304,7 +307,7 @@ export function chatWith(
       Stream.onEnd(end),
       Stream.tapError(({ problem, detail }) =>
         Effect.logWarning('A model call failed', {
-          model: modelId,
+          model: ModelService.claudeModel,
           problem,
           detail,
         }),
@@ -312,7 +315,10 @@ export function chatWith(
       Stream.ensuring(
         Effect.suspend(() => {
           controller.abort();
-          return Effect.logDebug('A model talk closed', { model: modelId, ...partial });
+          return Effect.logDebug('A model talk closed', {
+            model: ModelService.claudeModel,
+            ...partial,
+          });
         }),
       ),
     );
@@ -340,7 +346,7 @@ export function askWith<A>(
   }).pipe(
     Effect.tap((message) =>
       Effect.logInfo('A model call ended', {
-        model: modelId,
+        model: ModelService.claudeModel,
         stopReason: message.stop_reason,
         ...usageOf(message),
       }),
@@ -348,7 +354,11 @@ export function askWith<A>(
     Effect.tap((message) => chargeOf(charge, message)),
     Effect.flatMap((message) => readMessage(message, request.decode)),
     Effect.tapError(({ problem, detail }) =>
-      Effect.logWarning('A model call failed', { model: modelId, problem, detail }),
+      Effect.logWarning('A model call failed', {
+        model: ModelService.claudeModel,
+        problem,
+        detail,
+      }),
     ),
   );
 }
@@ -357,7 +367,7 @@ export function askWith<A>(
 function providerWith(client: Anthropic | undefined) {
   return Layer.succeed(ModelProvider)({
     connected: client !== undefined,
-    hold: claudeHold,
+    hold: Spend.claudeHold,
     ask: (request, charge) =>
       client === undefined
         ? Effect.fail(failed('not-connected', 'ANTHROPIC_API_KEY is not set.'))
@@ -379,7 +389,7 @@ export const clientOptions = { timeout: attemptTimeout, maxRetries: 0, logLevel:
  */
 export const ClaudeLive = Layer.unwrap(
   Effect.gen(function* () {
-    const { apiKey, baseUrl } = yield* modelSettings;
+    const { apiKey, baseUrl } = yield* Model.modelSettings;
     return providerWith(
       Option.isSome(apiKey) && Redacted.value(apiKey.value).trim() !== ''
         ? new Anthropic({

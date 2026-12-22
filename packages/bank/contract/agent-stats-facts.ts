@@ -1,10 +1,4 @@
-import {
-  agentKeys,
-  agentNames,
-  agentRunNames,
-  agentUseNames,
-  usageWindowDays,
-} from '@repo/bank/contract/agent-stats';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type { AgentKey, AgentStatsDocument } from '@repo/bank/contract/agent-stats';
 
 /**
@@ -76,12 +70,14 @@ export function listText(names: ReadonlyArray<string>): string {
 }
 
 const inOrder = <T extends { readonly agent: AgentKey }>(items: ReadonlyArray<T>) =>
-  items.toSorted((a, b) => agentKeys.indexOf(a.agent) - agentKeys.indexOf(b.agent));
+  items.toSorted(
+    (a, b) => AgentStats.agentKeys.indexOf(a.agent) - AgentStats.agentKeys.indexOf(b.agent),
+  );
 
-function githubFacts(github: AgentStatsDocument['github']): Array<StatsFact> {
+function githubFacts(github: AgentStatsDocument['github']): StatsFact[] {
   return inOrder(github?.agents ?? []).flatMap((item) => {
-    const name = agentNames[item.agent];
-    const facts: Array<StatsFact> = [];
+    const name = AgentStats.agentNames[item.agent];
+    const facts: StatsFact[] = [];
     if (item.commits >= leastCount) {
       facts.push(
         {
@@ -104,21 +100,21 @@ function githubFacts(github: AgentStatsDocument['github']): Array<StatsFact> {
   });
 }
 
-function t3Facts(t3: AgentStatsDocument['t3']): Array<StatsFact> {
+function t3Facts(t3: AgentStatsDocument['t3']): StatsFact[] {
   if (!t3) {
     return [];
   }
   const agents = inOrder(t3.agents).filter((item) => item.runs > 0);
-  const facts: Array<StatsFact> = agents
+  const facts: StatsFact[] = agents
     .filter((item) => item.runs >= leastCount)
     .map((item) => ({
       key: `t3-runs-${item.agent}`,
-      text: `Ran ${countText(item.runs)} ${agentRunNames[item.agent]} across ${countText(item.threads)} threads in T3 Code since ${monthYear(item.firstUse)}`,
+      text: `Ran ${countText(item.runs)} ${AgentStats.agentRunNames[item.agent]} across ${countText(item.threads)} threads in T3 Code since ${monthYear(item.firstUse)}`,
     }));
   const { total } = t3;
   const since = monthYear(total.firstUse);
   if (agents.length >= 2 && total.runs >= leastCount) {
-    const names = listText(agents.map((item) => agentNames[item.agent]));
+    const names = listText(agents.map((item) => AgentStats.agentNames[item.agent]));
     const parallel =
       total.peakParallel >= 2 ? `, up to ${countText(total.peakParallel)} at once` : '';
     facts.push({
@@ -147,32 +143,32 @@ function t3Facts(t3: AgentStatsDocument['t3']): Array<StatsFact> {
   return facts;
 }
 
-function usageFacts(usage: AgentStatsDocument['usage']): Array<StatsFact> {
+function usageFacts(usage: AgentStatsDocument['usage']): StatsFact[] {
   if (!usage) {
     return [];
   }
   const agents = inOrder(usage.agents).filter((item) => item.last90Days.total > 0);
-  const facts: Array<StatsFact> = [];
+  const facts: StatsFact[] = [];
   const recent = agents.reduce((sum, item) => sum + item.last90Days.total, 0);
-  const names = listText(agents.map((item) => agentNames[item.agent]));
+  const names = listText(agents.map((item) => AgentStats.agentNames[item.agent]));
   if (recent >= leastTokens) {
     facts.push({
       key: 'usage-tokens-90-days',
-      text: `Used ${tokenText(recent)} tokens with ${names} in the last ${String(usageWindowDays)} days, as T3 Code measures it`,
+      text: `Used ${tokenText(recent)} tokens with ${names} in the last ${String(AgentStats.usageWindowDays)} days, as T3 Code measures it`,
     });
   }
   if (agents.length >= 2) {
     for (const item of agents.filter((entry) => entry.last90Days.total >= leastTokens)) {
       facts.push({
         key: `usage-tokens-90-days-${item.agent}`,
-        text: `Used ${tokenText(item.last90Days.total)} tokens with ${agentUseNames[item.agent]} in the last ${String(usageWindowDays)} days, as T3 Code measures it`,
+        text: `Used ${tokenText(item.last90Days.total)} tokens with ${AgentStats.agentUseNames[item.agent]} in the last ${String(AgentStats.usageWindowDays)} days, as T3 Code measures it`,
       });
     }
   }
   // All time says more than the window only once the kept days reach past it.
   const since = agents.map((item) => item.since).toSorted()[0] ?? '';
   const windowStart = new Date(
-    Date.parse(`${usage.until}T00:00:00Z`) - (usageWindowDays - 1) * 86_400_000,
+    Date.parse(`${usage.until}T00:00:00Z`) - (AgentStats.usageWindowDays - 1) * 86_400_000,
   )
     .toISOString()
     .slice(0, 10);

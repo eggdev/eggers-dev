@@ -1,47 +1,33 @@
 import { expect, test } from 'bun:test';
 
-import {
-  datesLabel,
-  datesProblem,
-  monthLabel,
-  monthOf,
-  monthProblem,
-  notASideLink,
-  notAWebsite,
-  partsOf,
-  roleWebsiteOf,
-  roleWebsiteProblem,
-  websiteLabel,
-  websiteOf,
-  websiteProblem,
-} from '@repo/bank/contract/checks';
+import * as Checks from '@repo/bank/contract/checks';
 
 test('a month is YYYY-MM, and an empty one is not set yet', () => {
-  expect(monthOf(2024, 3)).toBe('2024-03');
-  expect(partsOf('2024-03')).toEqual({ year: 2024, month: 3 });
-  expect(partsOf('2024-3')).toBeUndefined();
-  expect(monthProblem('')).toBeUndefined();
-  expect(monthProblem('2024-12')).toBeUndefined();
-  expect(monthProblem('2024-13')).toBe('Choose a month and a year.');
-  expect(monthProblem('March')).toBe('Choose a month and a year.');
-  expect(monthProblem('1900-01')).toBe('Choose a year from 1950 to 2100.');
+  expect(Checks.monthOf(2024, 3)).toBe('2024-03');
+  expect(Checks.partsOf('2024-03')).toEqual({ year: 2024, month: 3 });
+  expect(Checks.partsOf('2024-3')).toBeUndefined();
+  expect(Checks.monthProblem('')).toBeUndefined();
+  expect(Checks.monthProblem('2024-12')).toBeUndefined();
+  expect(Checks.monthProblem('2024-13')).toBe('Choose a month and a year.');
+  expect(Checks.monthProblem('March')).toBe('Choose a month and a year.');
+  expect(Checks.monthProblem('1900-01')).toBe('Choose a year from 1950 to 2100.');
 });
 
 test('an end before the start is refused, and an end in the start month is not', () => {
-  expect(datesProblem({ start: '2022-03', end: '2021-12' })).toBe(
+  expect(Checks.datesProblem({ start: '2022-03', end: '2021-12' })).toBe(
     'The end comes before the start. Choose an end on or after the start.',
   );
-  expect(datesProblem({ start: '2022-03', end: '2022-03' })).toBeUndefined();
-  expect(datesProblem({ start: '2022-03', end: '' })).toBeUndefined();
-  expect(datesProblem({ start: '', end: '2021-01' })).toBeUndefined();
-  expect(datesProblem({ start: '2022-3', end: '' })).toBe('Choose a month and a year.');
+  expect(Checks.datesProblem({ start: '2022-03', end: '2022-03' })).toBeUndefined();
+  expect(Checks.datesProblem({ start: '2022-03', end: '' })).toBeUndefined();
+  expect(Checks.datesProblem({ start: '', end: '2021-01' })).toBeUndefined();
+  expect(Checks.datesProblem({ start: '2022-3', end: '' })).toBe('Choose a month and a year.');
 });
 
 test('dates read in words, with "now" for a role held now', () => {
-  expect(monthLabel('2024-03')).toBe('March 2024');
-  expect(datesLabel({ start: '2021-03', end: '' })).toBe('March 2021 to now');
-  expect(datesLabel({ start: '2018-01', end: '2022-06' })).toBe('January 2018 to June 2022');
-  expect(datesLabel({ start: '', end: '2022-06' })).toBe('');
+  expect(Checks.monthLabel('2024-03')).toBe('March 2024');
+  expect(Checks.datesLabel({ start: '2021-03', end: '' })).toBe('March 2021 to now');
+  expect(Checks.datesLabel({ start: '2018-01', end: '2022-06' })).toBe('January 2018 to June 2022');
+  expect(Checks.datesLabel({ start: '', end: '2022-06' })).toBe('');
 });
 
 test('a website saves as the https origin of a bare domain or a whole link', () => {
@@ -56,17 +42,17 @@ test('a website saves as the https origin of a bare domain or a whole link', () 
     ['xn--mnchen-3ya.de', 'https://xn--mnchen-3ya.de'],
   ];
   for (const [typed, stored] of cases) {
-    expect(websiteOf(typed)).toBe(stored);
-    expect(websiteProblem(typed)).toBeUndefined();
+    expect(Checks.websiteOf(typed)).toBe(stored);
+    expect(Checks.websiteProblem(typed)).toBeUndefined();
   }
   // A stored website saves as itself, so an edit of another field keeps it.
-  expect(websiteOf('https://nba.com')).toBe('https://nba.com');
+  expect(Checks.websiteOf('https://nba.com')).toBe('https://nba.com');
 });
 
 test('an empty website clears it', () => {
-  expect(websiteOf('')).toBe('');
-  expect(websiteOf('   ')).toBe('');
-  expect(websiteProblem('')).toBeUndefined();
+  expect(Checks.websiteOf('')).toBe('');
+  expect(Checks.websiteOf('   ')).toBe('');
+  expect(Checks.websiteProblem('')).toBeUndefined();
 });
 
 test('a text that is not a web host is refused with a sentence', () => {
@@ -89,40 +75,42 @@ test('a text that is not a web host is refused with a sentence', () => {
     `${`${'a'.repeat(60)}.`.repeat(5)}com`,
     `${'a'.repeat(64)}.com`,
   ]) {
-    expect(websiteOf(typed)).toBeUndefined();
-    expect(websiteProblem(typed)).toBe(notAWebsite);
+    expect(Checks.websiteOf(typed)).toBeUndefined();
+    expect(Checks.websiteProblem(typed)).toBe(Checks.notAWebsite);
   }
 });
 
 test('a website is labelled by its bare host', () => {
-  expect(websiteLabel('https://nba.com')).toBe('nba.com');
-  expect(websiteLabel('https://www.nba.com')).toBe('nba.com');
-  expect(websiteLabel('https://careers.nba.com')).toBe('careers.nba.com');
-  expect(websiteLabel('')).toBe('');
+  expect(Checks.websiteLabel('https://nba.com')).toBe('nba.com');
+  expect(Checks.websiteLabel('https://www.nba.com')).toBe('nba.com');
+  expect(Checks.websiteLabel('https://careers.nba.com')).toBe('careers.nba.com');
+  expect(Checks.websiteLabel('')).toBe('');
 });
 
 test('a job keeps the origin of its website, and a side project keeps its whole link', () => {
   const store = 'apps.apple.com/us/app/orbit/id123456?l=en&mt=8';
-  expect(roleWebsiteOf(store, 'job')).toBe('https://apps.apple.com');
-  expect(roleWebsiteOf(store, 'side')).toBe(`https://${store}`);
-  expect(roleWebsiteOf('', 'side')).toBe('');
-  expect(roleWebsiteOf('mailto:me@orbit.example', 'side')).toBeUndefined();
-  expect(roleWebsiteProblem('not a link', 'side')).toBe(notASideLink);
-  expect(roleWebsiteProblem('not a link', 'job')).toBe(notAWebsite);
-  expect(roleWebsiteProblem(store, 'side')).toBeUndefined();
+  expect(Checks.roleWebsiteOf(store, 'job')).toBe('https://apps.apple.com');
+  expect(Checks.roleWebsiteOf(store, 'side')).toBe(`https://${store}`);
+  expect(Checks.roleWebsiteOf('', 'side')).toBe('');
+  expect(Checks.roleWebsiteOf('mailto:me@orbit.example', 'side')).toBeUndefined();
+  expect(Checks.roleWebsiteProblem('not a link', 'side')).toBe(Checks.notASideLink);
+  expect(Checks.roleWebsiteProblem('not a link', 'job')).toBe(Checks.notAWebsite);
+  expect(Checks.roleWebsiteProblem(store, 'side')).toBeUndefined();
 });
 
 test('a website is measured as it is stored, with https:// before a bare address', () => {
   const bare = `orbit.example/${'a'.repeat(486)}`;
   expect(bare.length).toBe(500);
-  expect(roleWebsiteOf(bare, 'side')).toHaveLength(508);
-  expect(roleWebsiteProblem(bare, 'side')).toBe(
+  expect(Checks.roleWebsiteOf(bare, 'side')).toHaveLength(508);
+  expect(Checks.roleWebsiteProblem(bare, 'side')).toBe(
     'The website has 508 characters with https:// before it. It takes at most 500.',
   );
-  expect(roleWebsiteProblem(`https://orbit.example/${'a'.repeat(478)}`, 'side')).toBeUndefined();
+  expect(
+    Checks.roleWebsiteProblem(`https://orbit.example/${'a'.repeat(478)}`, 'side'),
+  ).toBeUndefined();
 });
 
 test('a side project with a bare site stores it with no lone slash', () => {
-  expect(roleWebsiteOf('orbit.example', 'side')).toBe('https://orbit.example');
-  expect(roleWebsiteOf('https://orbit.example/', 'side')).toBe('https://orbit.example');
+  expect(Checks.roleWebsiteOf('orbit.example', 'side')).toBe('https://orbit.example');
+  expect(Checks.roleWebsiteOf('https://orbit.example/', 'side')).toBe('https://orbit.example');
 });

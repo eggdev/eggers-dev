@@ -1,7 +1,7 @@
-import { findRecordCommit, findTransactionChanges } from '@repo/sync/repo/events';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as Events from '@repo/sync/repo/events';
+import * as Database2 from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { Change } from '@repo/sync/types/protocol';
 import { Effect } from 'effect';
 
@@ -14,21 +14,23 @@ import { Effect } from 'effect';
 export function commitAsSystem<E, R>(
   organizationId: string,
   key: string,
-  write: (db: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, E, R>,
+  write: (db: SqlDatabase) => Effect.Effect<ReadonlyArray<Change>, E, R>,
 ) {
-  return EventLog.pipe(Effect.flatMap((log) => log.commit(organizationId, `system:${key}`, write)));
+  return EventLog2.EventLog.pipe(
+    Effect.flatMap((log) => log.commit(organizationId, `system:${key}`, write)),
+  );
 }
 
 /** Reads whether a prior `commitAsSystem` key already committed and its recorded changes when available. */
 export function findSystemCommit(organizationId: string, key: string) {
-  return Database.pipe(
-    Effect.flatMap((db) => findTransactionChanges(db, organizationId, `system:${key}`)),
+  return Database2.Database.pipe(
+    Effect.flatMap((db) => Events.findTransactionChanges(db, organizationId, `system:${key}`)),
   );
 }
 
 /** Reads the latest live record data and transaction ID that wrote it, surviving log trims. */
 export function findRecordWriter(organizationId: string, model: string, recordId: string) {
-  return Database.pipe(
-    Effect.flatMap((db) => findRecordCommit(db, organizationId, model, recordId)),
+  return Database2.Database.pipe(
+    Effect.flatMap((db) => Events.findRecordCommit(db, organizationId, model, recordId)),
   );
 }

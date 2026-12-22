@@ -1,8 +1,19 @@
 {
   "version": 1,
-  "digest": "9f5c5cfc83995e08",
-  "since": "8fb1d191830859b5",
-  "breaks": [],
+  "digest": "6f50f851d27bc39d",
+  "since": "9f5c5cfc83995e08",
+  "breaks": [
+    "record-field-changed:Job.history",
+    "record-field-changed:Job.promptAlerts",
+    "record-field-changed:Job.stage",
+    "record-groups-changed:BoardSummary",
+    "record-groups-changed:CompanyApplyGuide",
+    "record-groups-changed:Fit",
+    "record-groups-changed:InterviewPrep",
+    "record-groups-changed:Job",
+    "record-groups-changed:JobContact",
+    "record-groups-changed:Resume"
+  ],
   "records": [
     {
       "name": "AgentStats",
@@ -63,7 +74,7 @@
           }
         }
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "Certification",
@@ -165,7 +176,7 @@
         },
         "updatedAt": "string"
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "Education",
@@ -460,7 +471,7 @@
           }
         }
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "FitStatus",
@@ -565,7 +576,7 @@
         },
         "updatedAt": "string"
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "Job",
@@ -621,7 +632,7 @@
                 "at": "string",
                 "stage": {
                   "kind": "enum",
-                  "values": ["Applied", "Closed", "Found", "Interviewing", "Saved"]
+                  "values": ["Applied", "Closed", "Found", "Interviewing", "Offer", "Saved"]
                 }
               }
             }
@@ -686,6 +697,13 @@
                     "override-attempt"
                   ]
                 },
+                "origin": {
+                  "kind": "optional",
+                  "of": {
+                    "kind": "enum",
+                    "values": ["fit"]
+                  }
+                },
                 "quote": {
                   "kind": "string",
                   "min": 0,
@@ -718,7 +736,7 @@
         },
         "stage": {
           "kind": "enum",
-          "values": ["Applied", "Closed", "Found", "Interviewing", "Saved"]
+          "values": ["Applied", "Closed", "Found", "Interviewing", "Offer", "Saved"]
         },
         "title": {
           "kind": "string",
@@ -739,7 +757,7 @@
           }
         }
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "JobContact",
@@ -775,7 +793,7 @@
         },
         "updatedAt": "string"
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "JobPreferences",
@@ -1465,7 +1483,7 @@
         },
         "updatedAt": "string"
       },
-      "groups": ["org:{organizationId}"]
+      "groups": ["jobs-server:{organizationId}"]
     },
     {
       "name": "Role",
@@ -1555,6 +1573,19 @@
           "min": 0,
           "max": 80
         },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "StudioPulse",
+      "contract": "jobs",
+      "fields": {
+        "boardsRev": "integer",
+        "companiesRev": "integer",
+        "id": "string",
+        "jobsRev": "integer",
+        "resumesRev": "integer",
         "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
@@ -2566,7 +2597,7 @@
           "max": 500
         }
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
@@ -2636,7 +2667,7 @@
           "max": 500
         }
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
@@ -2683,7 +2714,7 @@
       "input": {
         "id": "string"
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": []
@@ -2727,7 +2758,7 @@
           }
         }
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
@@ -2815,7 +2846,7 @@
           }
         }
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
@@ -2867,7 +2898,7 @@
           }
         }
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
@@ -3117,7 +3148,7 @@
       "input": {
         "id": "string"
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": []
@@ -3158,10 +3189,10 @@
         "id": "string",
         "stage": {
           "kind": "enum",
-          "values": ["Applied", "Closed", "Found", "Interviewing", "Saved"]
+          "values": ["Applied", "Closed", "Found", "Interviewing", "Offer", "Saved"]
         }
       },
-      "waits": "local",
+      "waits": "server",
       "access": "organization",
       "permission": null,
       "refuses": []
@@ -3565,63 +3596,77 @@
           }
         },
         "details": {
-          "kind": "list",
+          "kind": "optional",
           "of": {
-            "kind": "shape",
-            "fields": {
-              "company": {
-                "kind": "string",
-                "min": 0,
-                "max": 200
-              },
-              "fit": {
-                "kind": "string",
-                "min": 0,
-                "max": 4000
-              },
-              "place": {
-                "kind": "string",
-                "min": 0,
-                "max": 300
-              },
-              "posting": {
-                "kind": "string",
-                "min": 0,
-                "max": 8000
-              },
-              "title": {
-                "kind": "string",
-                "min": 0,
-                "max": 300
-              },
-              "url": {
-                "kind": "string",
-                "min": 0,
-                "max": 2000
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "company": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 200
+                },
+                "fit": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 4000
+                },
+                "place": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 300
+                },
+                "posting": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 8000
+                },
+                "title": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 300
+                },
+                "url": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 2000
+                }
               }
             }
           }
         },
-        "jobs": {
-          "kind": "list",
+        "jobId": {
+          "kind": "optional",
           "of": {
-            "kind": "shape",
-            "fields": {
-              "company": {
-                "kind": "string",
-                "min": 0,
-                "max": 200
-              },
-              "score": "integer",
-              "stage": {
-                "kind": "string",
-                "min": 0,
-                "max": 40
-              },
-              "title": {
-                "kind": "string",
-                "min": 0,
-                "max": 300
+            "kind": "string",
+            "min": 1,
+            "max": 300
+          }
+        },
+        "jobs": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "company": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 200
+                },
+                "score": "integer",
+                "stage": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 40
+                },
+                "title": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 300
+                }
               }
             }
           }
@@ -3684,6 +3729,54 @@
       "says": "The server of the public page reads whether the public chat answers, to show or hide it."
     },
     {
+      "name": "jobs/query-applications",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/applications",
+      "body": "none",
+      "says": "The owner reads a filtered page of applications and their contacts."
+    },
+    {
+      "name": "jobs/query-companies",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/companies",
+      "body": "none",
+      "says": "The owner browses a page of directory and Studio companies."
+    },
+    {
+      "name": "jobs/query-company",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/companies/:id",
+      "body": "none",
+      "says": "The owner reads a company, its contacts, and a page of its jobs."
+    },
+    {
+      "name": "jobs/query-general-resume",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/resume/general",
+      "body": "none",
+      "says": "The owner reads the general resume and the counts of bank records."
+    },
+    {
+      "name": "jobs/query-job",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/jobs/:id",
+      "body": "none",
+      "says": "The owner reads one job, its posting, and its application materials."
+    },
+    {
+      "name": "jobs/query-jobs",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/jobs",
+      "body": "none",
+      "says": "The owner reads a filtered page of jobs and ratings."
+    },
+    {
       "name": "jobs/read-board-openings",
       "contract": "jobs",
       "method": "GET",
@@ -3715,5 +3808,6 @@
       "body": "none",
       "says": "The server of the public page reads the public fields of the profile for each visit."
     }
-  ]
+  ],
+  "workflows": []
 }

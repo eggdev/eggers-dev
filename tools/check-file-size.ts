@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { formatFinding, writeFindings } from '@tools/findings';
+import * as Findings from '@tools/findings';
 import type { Finding } from '@tools/findings';
 
 /**
@@ -9,9 +9,23 @@ import type { Finding } from '@tools/findings';
  * budget, because agents load it on every task in its scope
  * (docs/principles/lean-agent-context.md). Source and test files have one
  * limit. A file can pass it only with an entry in tools/file-size-budgets.json
- * that gives a line budget and the reason the file stays deep.
+ * that gives a line budget and the reason the file stays deep. The design
+ * docs have fixed budgets too: an agent reads DESIGN.md before every UI change
+ * and a topic page of docs/design/ for each component it picks.
  */
 export const agentsFiles = { pattern: '**/AGENTS.md', budget: 20 };
+export const designDocs = [
+  {
+    pattern: 'DESIGN.md',
+    budget: 99,
+    fix: 'Move detail to the topic page in docs/design/ that owns it.',
+  },
+  {
+    pattern: 'docs/design/*.md',
+    budget: 149,
+    fix: 'Split the topic, or move detail to the page that owns it.',
+  },
+];
 const sources = '{apps,features,packages,tools}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 
 type Budgets = {
@@ -25,7 +39,7 @@ async function countLines(file: string) {
 }
 
 /** The files that Git ignores, such as build output. None when `root` is not a repository. */
-export function ignoredByGit(root: string, files: Array<string>): Set<string> {
+export function ignoredByGit(root: string, files: string[]): Set<string> {
   const run = Bun.spawnSync(['git', 'check-ignore', '--stdin'], {
     cwd: root,
     stdin: new TextEncoder().encode(files.join('\n')),
@@ -42,7 +56,7 @@ function sizeProblems(
   lines: number,
   limit: number,
   entry: { lines: number; reason: string } | undefined,
-): Array<Finding> {
+): Finding[] {
   if (!entry) {
     return lines > limit
       ? [
@@ -55,7 +69,7 @@ function sizeProblems(
         ]
       : [];
   }
-  const problems: Array<Finding> = [];
+  const problems: Finding[] = [];
   if (!entry.reason?.trim()) {
     problems.push({
       id: `${check}/budget-without-reason`,
@@ -83,17 +97,78 @@ function sizeProblems(
 }
 
 /** The findings, in the order of their text form. */
-function sorted(findings: Array<Finding>) {
-  const text = new Map(findings.map((finding) => [finding, formatFinding(finding)]));
+function sorted(findings: Finding[]) {
+  const text = new Map(findings.map((finding) => [finding, Findings.formatFinding(finding)]));
   return findings.toSorted((a, b) => {
     const [left, right] = [text.get(a) ?? '', text.get(b) ?? ''];
     return left < right ? -1 : Number(left > right);
   });
 }
 
-export async function checkFileSize(root: string): Promise<Array<Finding>> {
-  const errors: Array<Finding> = [];
-  const agents: Array<string> = [];
+export async function checkFileSizeForFiles(
+  root: string,
+  candidates: ReadonlyArray<string>,
+): Promise<Finding[]> {
+  const errors: Finding[] = [];
+  const agentsGlob = new Bun.Glob(agentsFiles.pattern);
+  const designGlobs = designDocs.map((entry) => ({
+    ...entry,
+    glob: new Bun.Glob(entry.pattern),
+  }));
+  const sourceGlob = new Bun.Glob(sources);
+  const existing = candidates.filter(
+    (file) => !file.split('/').includes('node_modules') && existsSync(path.join(root, file)),
+  );
+  const ignored = ignoredByGit(root, existing);
+  const budgetsFile = path.join(root, 'tools/file-size-budgets.json');
+  const budgets: Budgets | null = existsSync(budgetsFile)
+    ? await Bun.file(budgetsFile).json()
+    : null;
+  const agents = existing.filter((item) => !ignored.has(item) && agentsGlob.match(item));
+  const agentSet = new Set(agents);
+  for (const file of agents) {
+    const lines = await countLines(path.join(root, file));
+    if (lines > agentsFiles.budget) {
+      errors.push({
+        id: `${check}/agents-file-over-budget`,
+        file,
+        problem: `${lines} lines, budget ${agentsFiles.budget}.`,
+        fix: 'Move detail to the page that owns it.',
+      });
+    }
+  }
+  const nonAgents = existing.filter((item) => !ignored.has(item) && !agentSet.has(item));
+  for (const { glob, budget, fix } of designGlobs) {
+    for (const file of nonAgents.filter((item) => glob.match(item))) {
+      const lines = await countLines(path.join(root, file));
+      if (lines > budget) {
+        errors.push({
+          id: `${check}/design-doc-over-budget`,
+          file,
+          problem: `${lines} lines, budget ${budget}.`,
+          fix,
+        });
+      }
+    }
+  }
+  if (budgets) {
+    for (const file of nonAgents.filter((item) => sourceGlob.match(item))) {
+      errors.push(
+        ...sizeProblems(
+          file,
+          await countLines(path.join(root, file)),
+          budgets.limit,
+          budgets.files[file],
+        ),
+      );
+    }
+  }
+  return sorted(errors);
+}
+
+export async function checkFileSize(root: string): Promise<Finding[]> {
+  const errors: Finding[] = [];
+  const agents: string[] = [];
   for await (const file of new Bun.Glob(agentsFiles.pattern).scan({
     cwd: root,
     dot: true,
@@ -117,13 +192,26 @@ export async function checkFileSize(root: string): Promise<Array<Finding>> {
       });
     }
   }
+  for (const { pattern, budget, fix } of designDocs) {
+    for await (const file of new Bun.Glob(pattern).scan({ cwd: root })) {
+      const lines = await countLines(path.join(root, file));
+      if (lines > budget) {
+        errors.push({
+          id: `${check}/design-doc-over-budget`,
+          file,
+          problem: `${lines} lines, budget ${budget}.`,
+          fix,
+        });
+      }
+    }
+  }
   const budgetsFile = path.join(root, 'tools/file-size-budgets.json');
   if (!existsSync(budgetsFile)) {
     return sorted(errors);
   }
   const { limit, files }: Budgets = await Bun.file(budgetsFile).json();
   const seen = new Set<string>();
-  const scanned: Array<string> = [];
+  const scanned: string[] = [];
   for await (const file of new Bun.Glob(sources).scan({ cwd: root })) {
     if (!file.split('/').includes('node_modules')) {
       scanned.push(file);
@@ -156,10 +244,14 @@ export async function checkFileSize(root: string): Promise<Array<Finding>> {
 if (import.meta.main) {
   const root = process.cwd();
   const errors = await checkFileSize(root);
-  writeFindings(root, check, errors);
+  Findings.writeFindings(root, check, errors);
   if (errors.length) {
     console.error(
-      [`File size check failed (${errors.length}).`, '', ...errors.map(formatFinding)].join('\n'),
+      [
+        `File size check failed (${errors.length}).`,
+        '',
+        ...errors.map(Findings.formatFinding),
+      ].join('\n'),
     );
     process.exitCode = 1;
   } else {

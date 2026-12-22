@@ -1,15 +1,10 @@
-import {
-  catalogEntryOf,
-  checkedNames,
-  findTechnologies,
-  technologyKeyOf,
-} from '@repo/bank/contract/technologies';
+import * as Technologies from '@repo/bank/contract/technologies';
 import type { TechnologyMatch } from '@repo/bank/contract/technologies';
-import { technologiesOf } from '@repo/bank/contract/technology-rollup';
-import { fitCheckLimits } from '@repo/jobs/contract/fit-checks';
+import * as TechnologyRollup from '@repo/bank/contract/technology-rollup';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { EvidenceStatus, FitSkill } from '@repo/jobs/contract/fit-checks';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
-import type { FitTechnology, JobRow } from '@repo/jobs/repo/schema';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import type { FitTechnology, JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { BankRecords } from '@repo/jobs/service/fit';
 
 /**
@@ -37,10 +32,13 @@ export function technologyMatchOf(
   bank: BankRecords,
 ): ReadonlyArray<FitTechnology> {
   const uses = new Map(
-    technologiesOf(bank.projects, bank.roles, bank.technologies).map((use) => [use.key, use]),
+    TechnologyRollup.technologiesOf(bank.projects, bank.roles, bank.technologies).map((use) => [
+      use.key,
+      use,
+    ]),
   );
   const keys = new Set<string>();
-  const matched = found.flatMap((match): Array<FitTechnology> => {
+  const matched = found.flatMap((match): FitTechnology[] => {
     if (keys.has(match.key)) {
       return [];
     }
@@ -51,12 +49,12 @@ export function technologyMatchOf(
         key: match.key,
         name: match.name,
         count: use?.count ?? 0,
-        projectIds: use?.projectIds.slice(0, jobsLimits.fitTechnologyProjects) ?? [],
+        projectIds: use?.projectIds.slice(0, Jobs.jobsLimits.fitTechnologyProjects) ?? [],
       },
     ];
   });
   return matched
-    .slice(0, jobsLimits.fitTechnologies)
+    .slice(0, Jobs.jobsLimits.fitTechnologies)
     .map((technology, position) => ({ technology, position }))
     .toSorted(
       (a, b) =>
@@ -93,9 +91,10 @@ export function namesUnconfirmed(
   confirmed: ReadonlySet<string>,
   missing: ReadonlyArray<string>,
 ): boolean {
-  return [...findTechnologies([text]), ...checkedNames(missing, [text])].some(
-    (match) => !confirmed.has(match.key),
-  );
+  return [
+    ...Technologies.findTechnologies([text]),
+    ...Technologies.checkedNames(missing, [text]),
+  ].some((match) => !confirmed.has(match.key));
 }
 
 /**
@@ -110,9 +109,10 @@ export function fullMatchOf(
   bank: BankRecords,
 ): ReadonlyArray<FitTechnology> {
   const keys = new Set(technologies.map((technology) => technology.key));
-  const added = checkedNames(named.slice(0, jobsLimits.fitTechnologies), texts).filter(
-    (match) => !keys.has(match.key),
-  );
+  const added = Technologies.checkedNames(
+    named.slice(0, Jobs.jobsLimits.fitTechnologies),
+    texts,
+  ).filter((match) => !keys.has(match.key));
   if (added.length === 0) {
     return technologies;
   }
@@ -141,7 +141,8 @@ export type SkillCheck = {
   readonly factIdsOf: (shorts: ReadonlyArray<string>) => ReadonlyArray<string>;
 };
 
-const keyOfName = (name: string) => catalogEntryOf(name)?.key ?? technologyKeyOf(name);
+const keyOfName = (name: string) =>
+  Technologies.catalogEntryOf(name)?.key ?? Technologies.technologyKeyOf(name);
 
 /**
  * The skill evidence of a posting, by meaning and not by counting words:
@@ -162,7 +163,7 @@ export function skillEvidenceOf(
   check: SkillCheck,
 ): ReadonlyArray<FitSkill> {
   const said = new Map(answers.map((answer) => [keyOfName(answer.name), answer]));
-  const skills: Array<FitSkill> = technologies.map((technology) => {
+  const skills: FitSkill[] = technologies.map((technology) => {
     if (technology.count > 0) {
       return {
         name: technology.name,
@@ -182,7 +183,7 @@ export function skillEvidenceOf(
   });
   const keys = new Set(technologies.map((technology) => technology.key));
   for (const answer of answers) {
-    const [match] = checkedNames([answer.name], check.texts);
+    const [match] = Technologies.checkedNames([answer.name], check.texts);
     if (!match || keys.has(match.key)) {
       continue;
     }
@@ -196,11 +197,11 @@ export function skillEvidenceOf(
       status = answer.status === 'found' && !technology ? 'found' : 'unclear';
     }
     skills.push({
-      name: match.name.slice(0, fitCheckLimits.skillName),
+      name: match.name.slice(0, FitChecks.fitCheckLimits.skillName),
       status,
       factIds: status === 'missing' ? [] : factIds,
       projectIds: [],
     });
   }
-  return skills.slice(0, fitCheckLimits.skills);
+  return skills.slice(0, FitChecks.fitCheckLimits.skills);
 }

@@ -2,6 +2,7 @@
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "analytics": false,
   "neverConnectToCloud": true,
+  "parallel": 4,
   "namedInputs": {
     "default": ["{projectRoot}/**/*", "sharedGlobals"],
     "production": ["default", "!{projectRoot}/**/?(*.)+(spec|test).[jt]s?(x)?(.snap)"],
@@ -18,7 +19,7 @@
           "buildDepsName": "build-deps",
           "watchDepsName": "watch-deps"
         },
-        "compiler": "tsgo"
+        "compiler": "tsrs"
       }
     },
     {
@@ -64,7 +65,25 @@
         { "env": "CI" }
       ]
     },
+    "test-tools-*": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/tools/testing/**/*",
+        { "env": "CI" }
+      ]
+    },
     "lint-policy-test": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/tools/testing/**/*",
+        { "env": "CI" }
+      ]
+    },
+    "lint-policy-test-*": {
       "cache": true,
       "inputs": [
         "default",

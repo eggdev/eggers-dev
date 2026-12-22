@@ -1,9 +1,9 @@
-import { generalSpaceId, spaceGroup } from '@repo/access/contract/access';
-import { findMembership, spacesOf } from '@repo/access/repo/membership';
+import * as Access2 from '@repo/access/contract/access';
+import * as Membership from '@repo/access/repo/membership';
 import type { Actor } from '@repo/identity/types/actor';
-import { organizationGroup, userGroup } from '@repo/sync/contract/engine-groups';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Database2 from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
 import type { Granted } from '@repo/sync/service/sync-groups';
 import { Context, Effect, Layer } from 'effect';
@@ -19,7 +19,7 @@ export class Access extends Context.Service<
   {
     readonly groupsFor: (actor: Actor) => Effect.Effect<Granted, unknown>;
     readonly canUseGroup: (
-      db: DrizzleDatabase,
+      db: SqlDatabase,
       actor: Actor,
       group: string,
     ) => Effect.Effect<boolean, unknown>;
@@ -30,10 +30,12 @@ export class Access extends Context.Service<
  * The access check for a record in a space: the general space, or a space
  * the actor is a member of. It runs in the transaction it is given.
  */
-function canUseSpace(db: DrizzleDatabase, actor: Actor, spaceId: string) {
-  return spaceId === generalSpaceId
+function canUseSpace(db: SqlDatabase, actor: Actor, spaceId: string) {
+  return spaceId === Access2.generalSpaceId
     ? Effect.succeed(true)
-    : findMembership(db, actor.organizationId, spaceId, actor.userId).pipe(Effect.map(Boolean));
+    : Membership.findMembership(db, actor.organizationId, spaceId, actor.userId).pipe(
+        Effect.map(Boolean),
+      );
 }
 
 /**
@@ -41,26 +43,29 @@ function canUseSpace(db: DrizzleDatabase, actor: Actor, spaceId: string) {
  * and own user group pass. A space group passes for a member of the space.
  * Every other group fails, so a new kind of group needs a rule here first.
  */
-function canUseGroup(db: DrizzleDatabase, actor: Actor, group: string) {
+function canUseGroup(db: SqlDatabase, actor: Actor, group: string) {
   if (
-    group === organizationGroup.of(actor.organizationId) ||
-    group === userGroup.of(actor.userId)
+    group === EngineGroups.organizationGroup.of(actor.organizationId) ||
+    group === EngineGroups.userGroup.of(actor.userId)
   ) {
     return Effect.succeed(true);
   }
-  const spaceId = spaceGroup.idOf(group);
+  const spaceId = Access2.spaceGroup.idOf(group);
   return spaceId === undefined ? Effect.succeed(false) : canUseSpace(db, actor, spaceId);
 }
 
 const AccessLive = Layer.effect(Access)(
   Effect.gen(function* () {
-    const db = yield* Database;
+    const db = yield* Database2.Database;
     return {
       groupsFor: (actor) =>
-        spacesOf(db, actor.organizationId, actor.userId).pipe(
+        Membership.spacesOf(db, actor.organizationId, actor.userId).pipe(
           Effect.map((spaceIds) => ({
-            eager: [organizationGroup.of(actor.organizationId), userGroup.of(actor.userId)],
-            lazy: [generalSpaceId, ...spaceIds].map(spaceGroup.of),
+            eager: [
+              EngineGroups.organizationGroup.of(actor.organizationId),
+              EngineGroups.userGroup.of(actor.userId),
+            ],
+            lazy: [Access2.generalSpaceId, ...spaceIds].map(Access2.spaceGroup.of),
           })),
         ),
       canUseGroup,

@@ -11,8 +11,8 @@ export type ConsoleLevel = 'error' | 'warn';
 
 type Allowed = { level: ConsoleLevel; message: string; seen: boolean };
 
-const allowed: Array<Allowed> = [];
-const unexpected: Array<string> = [];
+const allowed: Allowed[] = [];
+const unexpected: string[] = [];
 
 /**
  * Allows one exact message for the rest of the current test. The message is
@@ -24,12 +24,12 @@ export function allowConsole(level: ConsoleLevel, message: string): void {
 }
 
 /** The text that `allowConsole` compares. Errors drop their stack, so the text is stable. */
-export const consoleMessage = (args: Array<unknown>) =>
+export const consoleMessage = (args: unknown[]) =>
   format(...args.map((arg) => (arg instanceof Error ? `${arg.name}: ${arg.message}` : arg)));
 
 for (const level of ['error', 'warn'] as const) {
   const original = console[level].bind(console);
-  console[level] = (...args: Array<unknown>) => {
+  console[level] = (...args: unknown[]) => {
     const message = consoleMessage(args);
     const entry = allowed.find((item) => item.level === level && item.message === message);
     if (entry) {

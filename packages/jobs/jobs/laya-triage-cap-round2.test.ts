@@ -3,46 +3,53 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { blankFit, checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findFit, ratingsSince, readFits, saveFit } from '@repo/jobs/repo/fits';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Decision from '@repo/model/testing/decision';
+import * as Model from '@repo/model/testing/model';
 import { DecisionFailed } from '@repo/model/types/decision-failed';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Deferred, Effect, Fiber, Layer } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 13, 17, 0, seq++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `r2-cap:${seq++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const allJobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+const allJobs = [
+  PullBoards.pullBoards,
+  readPosting,
+  RateJob.rateJobs,
+  RateJob.rateNewJobs,
+  RateJob.checkModel,
+  WriteResume.writeResumes,
+];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
 const drainJobs = Effect.andThen(runJobs, runJobs);
 
 const seedBank = Effect.gen(function* () {
@@ -62,9 +69,9 @@ const seedBank = Effect.gen(function* () {
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.88,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -83,7 +90,7 @@ function evaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.96 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (title.includes('apply-fit')) {
     return choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.92);
   }
@@ -102,11 +109,11 @@ const deepFitJson = {
 };
 
 test('saving a job during an active Maybe quick screen queues deep upgrade and writes resume once deep finishes', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       {
         id: '31',
         title: 'Maybe-Fit InFlight Engineer',
@@ -117,7 +124,7 @@ test('saving a job during an active Maybe quick screen queues deep upgrade and w
   );
   const enteredQuick = Deferred.makeUnsafe<boolean>();
   const holdQuick = Deferred.makeUnsafe<boolean>();
-  const baseDecision = fakeDecisionModel(evaluator);
+  const baseDecision = Decision.fakeDecisionModel(evaluator);
   let decisionCalls = 0;
   const pausedDecisionLayer = Layer.effect(
     DecisionModel,
@@ -141,7 +148,7 @@ test('saving a job during an active Maybe quick screen queues deep upgrade and w
     }),
   ).pipe(Layer.provide(baseDecision.layer));
 
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     deepFitJson,
     {
@@ -161,23 +168,26 @@ test('saving a job during an active Maybe quick screen queues deep upgrade and w
   const out = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const db = yield* Database;
+        const db = yield* SyncDb.Database;
         yield* seedBank;
         yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
         // Fail open during discovery so rateNewJobs enters Stage-1 quick screen.
         yield* runJobs;
         const jobId = 'pull:greenhouse:ottermile:31';
-        expect(yield* findFit(db, org, jobId)).toBeUndefined();
+        expect(yield* Fits.findFit(db, org, jobId)).toBeUndefined();
 
         const worker = yield* Effect.forkScoped(runJobs);
         yield* Deferred.await(enteredQuick);
-        expect(yield* findFit(db, org, jobId)).toMatchObject({ state: 'rating', depth: 'quick' });
+        expect(yield* Fits.findFit(db, org, jobId)).toMatchObject({
+          state: 'rating',
+          depth: 'quick',
+        });
 
         yield* act(setStageServer, { id: jobId, stage: 'Saved' });
         yield* Deferred.succeed(holdQuick, true);
         yield* Fiber.join(worker);
 
-        const afterQuick = yield* findFit(db, org, jobId);
+        const afterQuick = yield* Fits.findFit(db, org, jobId);
         expect(afterQuick).toMatchObject({
           state: 'rated',
           depth: 'quick',
@@ -186,11 +196,13 @@ test('saving a job during an active Maybe quick screen queues deep upgrade and w
 
         // Upgrade quick fit to deep, then execute queued resume writer.
         yield* runJobs;
-        const afterDeep = yield* findFit(db, org, jobId);
+        const afterDeep = yield* Fits.findFit(db, org, jobId);
         yield* runJobs;
-        const resume = yield* findResume(db, org, jobId);
+        const resume = yield* Resumes.findResume(db, org, jobId);
         return { afterDeep, resume };
-      }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), pausedDecisionLayer))),
+      }).pipe(
+        Effect.provide(Jobs.JobsTest(boards, model.layer, Jobs.noSources(), pausedDecisionLayer)),
+      ),
     ),
   );
   expect(out.afterDeep).toMatchObject({ state: 'rated', depth: 'deep' });
@@ -198,27 +210,27 @@ test('saving a job during an active Maybe quick screen queues deep upgrade and w
 });
 
 test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the 26th straight to deep', async () => {
-  const boards = fakeBoards();
+  const boards = Jobs.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
   boards.answer(
     board,
-    greenhouseJson('ottermile', [
+    Fixtures.greenhouseJson('ottermile', [
       { id: '201', title: 'Apply-Fit One Engineer', place: 'Remote', html: '<p>Build queues.</p>' },
       { id: '202', title: 'Maybe-Fit Two Engineer', place: 'Remote', html: '<p>Build queues.</p>' },
     ]),
   );
-  const decision = fakeDecisionModel(evaluator);
-  const model = fakeModel();
+  const decision = Decision.fakeDecisionModel(evaluator);
+  const model = Model.fakeModel();
   model.answer({ problem: 'unreadable' }, { problem: 'unreadable' });
 
   const capOut = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* SyncDb.Database;
       yield* seedBank;
       const now = new Date();
-      for (let i = 0; i < ratedPerDay - 1; i += 1) {
-        yield* saveFit(db, {
-          ...blankFit(org, `cap-${i}`, now),
+      for (let i = 0; i < RateJob.ratedPerDay - 1; i += 1) {
+        yield* Fits.saveFit(db, {
+          ...RateJob.blankFit(org, `cap-${i}`, now),
           state: 'rated',
           depth: 'deep',
           score: 7,
@@ -236,21 +248,21 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
       yield* drainJobs;
 
       const sinceDay = new Date(now.getTime() - 86_400_000);
-      const afterFirstFail = yield* ratingsSince(db, org, sinceDay);
+      const afterFirstFail = yield* Fits.ratingsSince(db, org, sinceDay);
       expect(afterFirstFail).toBe(100);
-      expect(yield* findFit(db, org, 'pull:greenhouse:ottermile:201')).toMatchObject({
+      expect(yield* Fits.findFit(db, org, 'pull:greenhouse:ottermile:201')).toMatchObject({
         state: 'rated',
         depth: 'quick',
       });
 
       yield* act(rateJobServer, { id: 'pull:greenhouse:ottermile:202' });
       yield* drainJobs;
-      const afterSecondFail = yield* ratingsSince(db, org, sinceDay);
+      const afterSecondFail = yield* Fits.ratingsSince(db, org, sinceDay);
       const callsBeforeZeroRoom = model.requests.length;
 
       boards.answer(
         board,
-        greenhouseJson('ottermile', [
+        Fixtures.greenhouseJson('ottermile', [
           {
             id: '201',
             title: 'Apply-Fit One Engineer',
@@ -278,20 +290,20 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
         afterSecondFail,
         callsDuringZeroRoom: model.requests.length - callsBeforeZeroRoom,
       };
-    }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(boards, model.layer, Jobs.noSources(), decision.layer))),
   );
   expect(capOut).toEqual({ afterFirstFail: 100, afterSecondFail: 101, callsDuringZeroRoom: 0 });
 
   // 26 unrated Found jobs + healthy classifier returning Maybe -> all 26 quick screens via continuation, 0 deep calls.
-  const twentySix = Array.from({ length: 26 }, (_, idx) => ({
+  const twentySix = globalThis.Array.from({ length: 26 }, (_, idx) => ({
     id: String(300 + idx),
     title: `Maybe-Fit Engineer ${idx}`,
     place: 'Remote',
     html: '<p>Build backend APIs.</p>',
   }));
-  const twentySixBoards = fakeBoards();
-  twentySixBoards.answer(board, greenhouseJson('ottermile', twentySix));
-  const baseDecision = fakeDecisionModel(evaluator);
+  const twentySixBoards = Jobs.fakeBoards();
+  twentySixBoards.answer(board, Fixtures.greenhouseJson('ottermile', twentySix));
+  const baseDecision = Decision.fakeDecisionModel(evaluator);
   let batchNo = 0;
   const pullFailRatePassLayer = Layer.effect(
     DecisionModel,
@@ -310,7 +322,7 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
     }),
   ).pipe(Layer.provide(baseDecision.layer));
 
-  const twentySixModel = fakeModel();
+  const twentySixModel = Model.fakeModel();
   const twentySixOut = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
@@ -320,8 +332,8 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
           break;
         }
       }
-      const db = yield* Database;
-      const fits = yield* readFits(db, org);
+      const db = yield* SyncDb.Database;
+      const fits = yield* Fits.readFits(db, org);
       return {
         quickCount: fits.filter((fit) => fit.state === 'rated' && fit.depth === 'quick').length,
         totalFits: fits.length,
@@ -329,7 +341,12 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
       };
     }).pipe(
       Effect.provide(
-        JobsTest(twentySixBoards, twentySixModel.layer, noSources(), pullFailRatePassLayer),
+        Jobs.JobsTest(
+          twentySixBoards,
+          twentySixModel.layer,
+          Jobs.noSources(),
+          pullFailRatePassLayer,
+        ),
       ),
     ),
   );

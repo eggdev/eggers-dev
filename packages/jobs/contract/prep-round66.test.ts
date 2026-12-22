@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { isGroundedRoleProblem } from '@repo/jobs/contract/interview-prep-grounding';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import { topicStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 
 const naiveTokenize = (text: string): ReadonlyArray<string> =>
@@ -22,8 +22,14 @@ test('Round-66 universal exclusion tails cover coordinated nouns and VP continua
     'under any condition or circumstance.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer public companies.', [src], tok)).toBe(true);
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer public companies.',
+          [src],
+          tok,
+        ),
+      ).toBe(true);
     }
   }
   for (const kept of [
@@ -35,10 +41,14 @@ test('Round-66 universal exclusion tails cover coordinated nouns and VP continua
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any time zone.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions or caveats for caregivers.',
   ]) {
-    for (const tok of [topicStemsOf, naiveTokenize]) {
-      expect(hasPolarityOrDirectionConflict('I prefer early-stage companies.', [kept], tok)).toBe(
-        false,
-      );
+    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+      expect(
+        PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+          'I prefer early-stage companies.',
+          [kept],
+          tok,
+        ),
+      ).toBe(false);
     }
   }
 });
@@ -72,13 +82,19 @@ test('Round-66 chained approx bounds, modal never exceed, and never exceeds pola
     ['Margin < minus $ 12 at Acme.', 'Margin < -12 at Acme.'],
   ] as const) {
     expect(hasNumberUnitMismatch(ok, [src])).toBe(false);
-    expect(hasPolarityOrDirectionConflict(ok, [src], topicStemsOf)).toBe(false);
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        ok,
+        [src],
+        PrepGroundingLex.topicStemsOf,
+      ),
+    ).toBe(false);
   }
   expect(
-    hasPolarityOrDirectionConflict(
+    PrepGroundingPolarity.hasPolarityOrDirectionConflict(
       'It exceeds expectations.',
       ['It never exceeds expectations.'],
-      topicStemsOf,
+      PrepGroundingLex.topicStemsOf,
     ),
   ).toBe(true);
   expect(hasNumberUnitMismatch('Margin <= -12 at Acme.', ['Margin < minus $ 12 at Acme.'])).toBe(
@@ -110,9 +126,9 @@ test('Round-66 compound operators, modal never-exceed label veto, and sub-linear
   ]) {
     const src = `${base} Track API latency ${label}.`;
     const claim = 'Increase API throughput and track API latency.';
-    expect(hasDirectionConflict(claim, [src], topicStemsOf)).toBe(true);
+    expect(hasDirectionConflict(claim, [src], PrepGroundingLex.topicStemsOf)).toBe(true);
     expect(
-      isGroundedRoleProblem({
+      InterviewPrepGrounding.isGroundedRoleProblem({
         problem: 'Build reliable APIs.',
         evidence: claim,
         postingSources: ['Build reliable APIs.', src],

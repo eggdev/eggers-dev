@@ -1,39 +1,16 @@
-import { fitProblemOf } from '@repo/jobs/contract/problems';
+import * as Problems from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import {
-  checkAnswerSchema,
-  checkInstructions,
-  checkQuestionOf,
-  decodeCheckAnswer,
-  fallbackOf,
-  generalResumeInstructions,
-  resumeInstructions,
-  storedLines,
-  verdictsOf,
-} from '@repo/jobs/service/resume';
+import * as Resume from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged, ResumeProfile } from '@repo/jobs/service/resume';
-import { factKeyOf, reusableBaseline } from '@repo/jobs/service/resume-baseline';
-import { capSummaryWords, judge, pastSummary, wordCount } from '@repo/jobs/service/resume-judge';
+import * as ResumeBaseline from '@repo/jobs/service/resume-baseline';
+import * as ResumeJudge from '@repo/jobs/service/resume-judge';
 import type { PlannedSlot, ResumePlan } from '@repo/jobs/service/resume-plan';
-import {
-  decodeSlotAnswer,
-  decodeSummaryAnswer,
-  projectHeaderOf,
-  roleHeaderOf,
-  slotAnswerSchema,
-  slotDraftsOf,
-  slotQuestionOf,
-  summaryAnswerSchema,
-  summaryEntriesOf,
-  summaryInstructionsOf,
-  summaryQuestionOf,
-  writerGroupsOf,
-} from '@repo/jobs/service/resume-slots';
+import * as ResumeSlots from '@repo/jobs/service/resume-slots';
 import type { SummaryDraft, SummaryPrompt, TargetJob } from '@repo/jobs/service/resume-slots';
-import { Model } from '@repo/model/service/model';
-import { Effect } from 'effect';
+import * as Model2 from '@repo/model/service/model';
+import { Effect, Result } from 'effect';
 
 /**
  * The model calls of a resume, after the plan: the writer's calls, one for
@@ -59,27 +36,26 @@ export const refusalsOf = (rewords: ReadonlyArray<Judged>) =>
     if (rewords.length === 0) {
       return (_line: Judged): string | null => null;
     }
-    const model = yield* Model;
+    const model = yield* Model2.Model;
     const result = yield* model
       .ask({
-        instructions: checkInstructions,
+        instructions: Resume.checkInstructions,
         context: '',
-        question: checkQuestionOf(
+        question: Resume.checkQuestionOf(
           rewords.map((line) => ({
             text: line.draft.text,
             sources: line.kind === 'refused' ? [] : line.sources,
           })),
         ),
-        schema: checkAnswerSchema,
-        decode: decodeCheckAnswer,
+        schema: Resume.checkAnswerSchema,
+        decode: Resume.decodeCheckAnswer,
         maxTokens: checkTokens,
         effort: 'low',
       })
       .pipe(Effect.result);
-    const verdict =
-      result._tag === 'Failure'
-        ? () => notChecked
-        : verdictsOf(result.success.output, rewords.length);
+    const verdict = Result.isFailure(result)
+      ? () => notChecked
+      : Resume.verdictsOf(result.success.output, rewords.length);
     return (line: Judged): string | null => verdict(rewords.indexOf(line) + 1);
   });
 
@@ -95,7 +71,7 @@ const checkAll = (
 ) =>
   Effect.gen(function* () {
     const verdicts = drafts.map((draft, at) =>
-      judge(draft, grounding, over[at] ?? null, avoidTerms),
+      ResumeJudge.judge(draft, grounding, over[at] ?? null, avoidTerms),
     );
     const refusalOf = yield* refusalsOf(verdicts.filter((verdict) => verdict.kind === 'reword'));
     return verdicts.map((verdict): Checked => {
@@ -112,7 +88,7 @@ const fixable = (line: Checked) => line.reason !== null && line.reason !== notCh
 /** The stored lines of checked lines: each kept one, and in place of a refused one, its fallback. */
 const storedOf = (lines: ReadonlyArray<Checked>, grounding: Grounding, profile: ResumeProfile) => {
   const reasons = new Map(lines.map((line) => [line.verdict, line.reason]));
-  return storedLines(
+  return Resume.storedLines(
     lines.map((line) => line.verdict),
     (verdict) => reasons.get(verdict) ?? null,
     grounding,
@@ -145,7 +121,7 @@ export type WriteContext = {
  */
 export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
   Effect.gen(function* () {
-    const model = yield* Model;
+    const model = yield* Model2.Model;
     const { bank, grounding } = context;
     const roles = new Map(bank.roles.map((role) => [role.id, role]));
     const projects = new Map(bank.projects.map((project) => [project.id, project]));
@@ -155,9 +131,9 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     ) =>
       model
         .ask({
-          instructions: context.job ? resumeInstructions : generalResumeInstructions,
+          instructions: context.job ? Resume.resumeInstructions : Resume.generalResumeInstructions,
           context: '',
-          question: slotQuestionOf(
+          question: ResumeSlots.slotQuestionOf(
             context.job,
             context.profile,
             context.vocabulary,
@@ -167,32 +143,36 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
               const refusal = refusals.get(slot.slotId);
               return {
                 slot,
-                role: role ? roleHeaderOf(role) : 'A project outside any employer',
-                project: project ? projectHeaderOf(project) : slot.projectName,
+                role: role ? ResumeSlots.roleHeaderOf(role) : 'A project outside any employer',
+                project: project ? ResumeSlots.projectHeaderOf(project) : slot.projectName,
                 ...(refusal ? { refusal } : {}),
               };
             }),
             context.avoidTerms,
           ),
-          schema: slotAnswerSchema(slots.map((slot) => slot.slotId)),
-          decode: decodeSlotAnswer,
+          schema: ResumeSlots.slotAnswerSchema(slots.map((slot) => slot.slotId)),
+          decode: ResumeSlots.decodeSlotAnswer,
           maxTokens: writerTokens,
           effort: 'medium',
         })
         .pipe(
-          Effect.map((answer) => slotDraftsOf(answer.output, slots)),
+          Effect.map((answer) => ResumeSlots.slotDraftsOf(answer.output, slots)),
           Effect.result,
         );
     const reused = new Map<string, ResumeLine>();
     for (const slot of plan.slots) {
-      const baseline = reusableBaseline(slot, context.baselineLines, context.vocabulary);
+      const baseline = ResumeBaseline.reusableBaseline(
+        slot,
+        context.baselineLines,
+        context.vocabulary,
+      );
       if (baseline) {
         reused.set(slot.slotId, baseline);
       }
     }
     /** The fact of a slot as written, highest first: a quote, so no check needs it. */
     const asWritten = (slot: PlannedSlot): Draft => {
-      const fact = fallbackOf(
+      const fact = Resume.fallbackOf(
         { part: 'Action', text: '', factIds: slot.factIds },
         grounding,
         context.profile,
@@ -205,7 +185,9 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         factIds: fact?.factIds ?? slot.factIds,
       };
     };
-    const groups = writerGroupsOf(plan.slots.filter((slot) => !reused.has(slot.slotId)));
+    const groups = ResumeSlots.writerGroupsOf(
+      plan.slots.filter((slot) => !reused.has(slot.slotId)),
+    );
     const answers =
       groups.length === 0
         ? []
@@ -213,13 +195,16 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
             groups.map((group) => ask(group)),
             { concurrency: 'unbounded' },
           );
-    const failure = answers.find((answer) => answer._tag === 'Failure');
+    const failure = answers.find((answer) => Result.isFailure(answer));
     if (
       groups.length > 0 &&
       failure?._tag === 'Failure' &&
-      answers.every((answer) => answer._tag === 'Failure')
+      answers.every((answer) => Result.isFailure(answer))
     ) {
-      return { problem: fitProblemOf(failure.failure.problem), lines: [] } satisfies Written;
+      return {
+        problem: Problems.fitProblemOf(failure.failure.problem),
+        lines: [],
+      } satisfies Written;
     }
     const written = new Map<string, Draft>();
     const failed = new Set<string>();
@@ -264,7 +249,7 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         }),
       );
       const repaired = yield* ask(retry, refusals);
-      if (repaired._tag === 'Success') {
+      if (Result.isSuccess(repaired)) {
         const again = retry.filter((slot) => repaired.success.has(slot.slotId));
         const checked = yield* checkAll(
           again.flatMap((slot) => repaired.success.get(slot.slotId) ?? []),
@@ -278,7 +263,7 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
       }
     }
     const baselineFor = (slot: PlannedSlot) =>
-      reused.get(slot.slotId) ?? context.baselineLines?.get(factKeyOf(slot.factIds));
+      reused.get(slot.slotId) ?? context.baselineLines?.get(ResumeBaseline.factKeyOf(slot.factIds));
     const toStore = plan.slots.filter((slot) => {
       if (reused.has(slot.slotId)) {
         return false;
@@ -290,7 +275,7 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
       toStore.map((slot): Checked => {
         const line = lines.get(slot.slotId);
         if (!line) {
-          return { verdict: judge(asWritten(slot), grounding), reason: null };
+          return { verdict: ResumeJudge.judge(asWritten(slot), grounding), reason: null };
         }
         if (line.reason === null) {
           return line;
@@ -320,13 +305,13 @@ const checkSummaryEntries = (
   avoidTerms: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
-    const over = pastSummary(
+    const over = ResumeJudge.pastSummary(
       entries.map((entry) => entry.draft),
       before,
     );
     const verdicts = entries.map((entry, at): Judged =>
       entry.badBullet === null
-        ? judge(entry.draft, grounding, over[at] ?? null, avoidTerms)
+        ? ResumeJudge.judge(entry.draft, grounding, over[at] ?? null, avoidTerms)
         : { draft: entry.draft, kind: 'refused', reason: entry.badBullet },
     );
     const refusalOf = yield* refusalsOf(verdicts.filter((verdict) => verdict.kind === 'reword'));
@@ -350,44 +335,47 @@ export const writtenSummary = (
   profile: ResumeProfile,
 ) =>
   Effect.gen(function* () {
-    const model = yield* Model;
+    const model = yield* Model2.Model;
     const ask = (refusals: SummaryPrompt['refusals'] = []) =>
       model
         .ask({
-          instructions: summaryInstructionsOf(prompt.job === null),
+          instructions: ResumeSlots.summaryInstructionsOf(prompt.job === null),
           context: '',
-          question: summaryQuestionOf({ ...prompt, refusals }),
-          schema: summaryAnswerSchema,
-          decode: decodeSummaryAnswer,
+          question: ResumeSlots.summaryQuestionOf({ ...prompt, refusals }),
+          schema: ResumeSlots.summaryAnswerSchema,
+          decode: ResumeSlots.decodeSummaryAnswer,
           maxTokens: writerTokens,
           effort: 'medium',
         })
         .pipe(
-          Effect.map((answer) => summaryEntriesOf(answer.output, prompt.bullets)),
+          Effect.map((answer) => ResumeSlots.summaryEntriesOf(answer.output, prompt.bullets)),
           Effect.result,
         );
     const answer = yield* ask();
     const none: ReadonlyArray<ResumeLine> = [];
-    if (answer._tag === 'Failure') {
+    if (Result.isFailure(answer)) {
       return none;
     }
     const lines = yield* checkSummaryEntries(answer.success, grounding, 0, prompt.avoidTerms);
     const refused = lines.filter(fixable);
     if (refused.length === 0) {
-      return capSummaryWords(storedOf(lines, grounding, profile));
+      return ResumeJudge.capSummaryWords(storedOf(lines, grounding, profile));
     }
     const repaired = yield* ask(
       refused.map((line) => ({ text: line.verdict.draft.text, reason: line.reason ?? '' })),
     );
-    if (repaired._tag === 'Failure' || repaired.success.length === 0) {
-      return capSummaryWords(storedOf(lines, grounding, profile));
+    if (Result.isFailure(repaired) || repaired.success.length === 0) {
+      return ResumeJudge.capSummaryWords(storedOf(lines, grounding, profile));
     }
     const rewritten = repaired.success.slice(0, refused.length);
     const kept = lines.filter((line) => !fixable(line));
-    const before = kept.reduce((sum, line) => sum + wordCount(line.verdict.draft.text), 0);
+    const before = kept.reduce(
+      (sum, line) => sum + ResumeJudge.wordCount(line.verdict.draft.text),
+      0,
+    );
     const checked = yield* checkSummaryEntries(rewritten, grounding, before, prompt.avoidTerms);
     const again = new Map(refused.map((line, at) => [line, checked[at] ?? line]));
-    return capSummaryWords(
+    return ResumeJudge.capSummaryWords(
       storedOf(
         lines.map((line) => again.get(line) ?? line),
         grounding,

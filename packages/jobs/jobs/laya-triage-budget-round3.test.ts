@@ -3,40 +3,40 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
-import { commitFound, now as discoveredNow } from '@repo/jobs/jobs/discovered';
+import * as Discovered from '@repo/jobs/jobs/discovered';
 import type { Found } from '@repo/jobs/jobs/discovered';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
-import { readJobs } from '@repo/jobs/repo/jobs';
-import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
-import { readScreened } from '@repo/jobs/repo/screened';
-import { findSource } from '@repo/jobs/repo/sources';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { runOnce } from '@repo/jobs/testing/discovery';
-import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
+import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as Sources from '@repo/jobs/repo/sources';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as JobsModule from '@repo/jobs/testing/jobs';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import { fakeDecisionModel } from '@repo/model/testing/decision';
+import * as Decision from '@repo/model/testing/decision';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as DatabaseModule from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Effect, Layer } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 13, 19, 0, seq++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLogModule.EventLog;
     return yield* log.commit(org, `r3-budget:${seq++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
@@ -58,9 +58,9 @@ const seedBank = Effect.gen(function* () {
 
 function choice(
   selected: string,
-  probs: Readonly<Record<string, number>>,
+  probs: Readonly<globalThis.Record<string, number>>,
   confidence = 0.9,
-): Readonly<Record<string, DecisionAnswer>> {
+): Readonly<globalThis.Record<string, DecisionAnswer>> {
   return {
     job_family: {
       type: 'choice',
@@ -79,7 +79,7 @@ function layaEvaluator(state: DecisionState) {
   if ('target_titles' in state || 'roles' in state || 'headline' in state) {
     return choice('software_engineering', { software_engineering: 0.96, data_ml_ai: 0.04 });
   }
-  const title = (state.title ?? '').toLowerCase();
+  const title = (state['title'] ?? '').toLowerCase();
   if (title.includes('assistant')) {
     return choice('admin_support_operations', {
       admin_support_operations: 0.96,
@@ -110,7 +110,7 @@ function makeManualClock(startMs: number) {
 
 function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>) {
   let batchCalls = 0;
-  const base = fakeDecisionModel(layaEvaluator);
+  const base = Decision.fakeDecisionModel(layaEvaluator);
   const layer = Layer.effect(
     DecisionModel,
     Effect.gen(function* () {
@@ -130,7 +130,7 @@ function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>) {
 }
 
 function mixedPostings(offset: number) {
-  return Array.from({ length: 32 }, (_, idx) => ({
+  return globalThis.Array.from({ length: 32 }, (_, idx) => ({
     id: String(offset + idx),
     title: idx % 4 === 0 ? `Office Assistant ${idx}` : `Software Engineer ${idx}`,
     place: 'Remote',
@@ -139,35 +139,37 @@ function mixedPostings(offset: number) {
 }
 
 test('readCatalog and pullBoards stop screening within alarm budget, cache progress, hold cursor/enqueue continuation, and complete next wake', async () => {
-  const boards = fakeBoards();
+  const boards = JobsModule.fakeBoards();
   const catUrl = 'https://boards.greenhouse.io/stripe';
   const pullUrl = 'https://job-boards.greenhouse.io/giantco';
-  boards.answer(catUrl, greenhouseJson('stripe', mixedPostings(10_000)));
-  boards.answer(pullUrl, greenhouseJson('giantco', mixedPostings(20_000)));
+  boards.answer(catUrl, Fixtures.greenhouseJson('stripe', mixedPostings(10_000)));
+  boards.answer(pullUrl, Fixtures.greenhouseJson('giantco', mixedPostings(20_000)));
 
   const catStart = Date.UTC(2026, 11, 13, 19, 0, 0);
   const catClock = makeManualClock(catStart);
   const catDecision = slowDecisionLayer(catClock);
   const catOut = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       yield* seedBank;
       yield* act(editPreferencesServer, { titleWords: ['engineer', 'assistant'] });
 
-      yield* runOnce(readCatalog, 'cat-budget-1');
+      yield* Discovery.runOnce(ReadCatalog.readCatalog, 'cat-budget-1');
       const midCalls = catDecision.calls();
-      const midJobs = (yield* readJobs(db, org)).jobs.length;
-      const midScreened = (yield* readScreened(db, org)).length;
-      const midSummaries = (yield* db.select().from(jobsBoardSummaries)).filter(
+      const midJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
+      const midScreened = (yield* Screened.readScreened(db, org)).length;
+      const midSummaries = (yield* BoardSummaries.readBoardSummaries(db, 'org-test')).filter(
         (s) => s.organizationId === org,
       ).length;
-      const midSource = yield* findSource(db, org, 'catalog', new Date(catStart));
+      const midSource = yield* Sources.findSource(db, org, 'catalog', new Date(catStart));
 
       catClock.advance(60_000);
-      yield* runDueJobs<JobServicesOf<[typeof readCatalog]>>([readCatalog]);
-      const endJobs = (yield* readJobs(db, org)).jobs.length;
-      const endScreened = (yield* readScreened(db, org)).length;
-      const endSource = yield* findSource(db, org, 'catalog', new Date(catStart + 300_000));
+      yield* JobRunner.runDueJobs<JobServicesOf<[typeof ReadCatalog.readCatalog]>>([
+        ReadCatalog.readCatalog,
+      ]);
+      const endJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
+      const endScreened = (yield* Screened.readScreened(db, org)).length;
+      const endSource = yield* Sources.findSource(db, org, 'catalog', new Date(catStart + 300_000));
       return {
         midCalls,
         midJobs,
@@ -180,10 +182,10 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
       };
     }).pipe(
       Effect.provide(
-        JobsTest(
+        JobsModule.JobsTest(
           boards,
           undefined,
-          { ...noSources(), catalog: catalogOf('greenhouse\tstripe\tStripe') },
+          { ...JobsModule.noSources(), catalog: Catalog.catalogOf('greenhouse\tstripe\tStripe') },
           catDecision.layer,
         ),
       ),
@@ -203,23 +205,29 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
   const pullDecision = slowDecisionLayer(pullClock);
   const pullOut = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       yield* seedBank;
       yield* act(editPreferencesServer, { titleWords: ['engineer', 'assistant'] });
       yield* act(addCompanyServer, { id: 'c1', name: 'GiantCo', boardUrl: pullUrl });
-      yield* runDueJobs<JobServicesOf<[typeof pullBoards]>>([pullBoards]);
+      yield* JobRunner.runDueJobs<JobServicesOf<[typeof PullBoards.pullBoards]>>([
+        PullBoards.pullBoards,
+      ]);
 
       const midCalls = pullDecision.calls();
-      const midJobs = (yield* readJobs(db, org)).jobs.length;
-      const midScreened = (yield* readScreened(db, org)).length;
+      const midJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
+      const midScreened = (yield* Screened.readScreened(db, org)).length;
 
       pullClock.advance(60_000);
-      yield* runDueJobs<JobServicesOf<[typeof pullBoards]>>([pullBoards]);
-      const endJobs = (yield* readJobs(db, org)).jobs.length;
-      const endScreened = (yield* readScreened(db, org)).length;
+      yield* JobRunner.runDueJobs<JobServicesOf<[typeof PullBoards.pullBoards]>>([
+        PullBoards.pullBoards,
+      ]);
+      const endJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
+      const endScreened = (yield* Screened.readScreened(db, org)).length;
       return { midCalls, midJobs, midScreened, endJobs, endScreened };
     }).pipe(
-      Effect.provide(JobsTest(boards, undefined, noSources(), pullDecision.layer)),
+      Effect.provide(
+        JobsModule.JobsTest(boards, undefined, JobsModule.noSources(), pullDecision.layer),
+      ),
       Effect.provideService(Clock.Clock, pullClock.clock),
     ),
   );
@@ -231,7 +239,7 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
 
   const hnClock = makeManualClock(Date.UTC(2026, 11, 13, 21, 0, 0));
   const hnDecision = slowDecisionLayer(hnClock);
-  const foundItems: Array<Found> = mixedPostings(30_000).map((p, idx) => ({
+  const foundItems: Found[] = mixedPostings(30_000).map((p, idx) => ({
     source: 'hn',
     postingKey: `hn:${idx}`,
     company: `Co ${idx}`,
@@ -248,15 +256,22 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
   }));
   const hnOut = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       yield* seedBank;
       yield* act(editPreferencesServer, { titleWords: ['engineer', 'assistant'] });
-      yield* commitFound(org, 'jobs/hn:budget', foundItems, yield* discoveredNow);
-      const { jobs } = yield* readJobs(db, org);
-      const screened = (yield* readScreened(db, org)).length;
+      yield* Discovered.commitFound(org, 'jobs/hn:budget', foundItems, yield* Discovered.now);
+      const { jobs } = yield* Jobs.readJobs(db, org);
+      const screened = (yield* Screened.readScreened(db, org)).length;
       return { calls: hnDecision.calls(), jobsCount: jobs.length, screened };
     }).pipe(
-      Effect.provide(JobsTest(fakeBoards(), undefined, noSources(), hnDecision.layer)),
+      Effect.provide(
+        JobsModule.JobsTest(
+          JobsModule.fakeBoards(),
+          undefined,
+          JobsModule.noSources(),
+          hnDecision.layer,
+        ),
+      ),
       Effect.provideService(Clock.Clock, hnClock.clock),
     ),
   );

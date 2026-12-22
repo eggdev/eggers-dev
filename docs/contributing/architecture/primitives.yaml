@@ -1,38 +1,3 @@
-# The primitives registry: one list of the parts of this system.
-#
-# Each primitive names the folders it owns (`code`), the pages that explain it
-# (`docs`) and, for a service, the vendors that only it imports (`vendors`).
-# The import policy (tools/lint/import-policy.mjs) reads the vendor owners,
-# the languages and the exceptions from this file. tools/check-primitives.ts
-# checks the file. See docs/contributing/architecture/index.md#modules.
-#
-# This file never records dependencies between primitives. Nx derives them
-# from the imports. Run `mise exec -- bun nx graph` to see them.
-#
-# Fields:
-#   groups:     id, name
-#   primitives: id, group, name, kind (package | feature | app | tool),
-#               summary (one line, at most 120 characters),
-#               code (folder roots; the longest matching root owns a file),
-#               docs (paths), vendors (a package only: vendor, imports)
-#               transactionSafe (a package only: the Context.Service keys that
-#               a server change may use; check-transaction-safe reads it)
-#   languages:  shared languages: imports, where, primitives, packagePaths, files
-#   invariants: id, summary, docs, journey (the id of the journey that
-#               proves it: a file <id>.pw.ts, <id>.maestro.yaml or
-#               <id>.journey.ts in features/<feature>/journeys/)
-#   exceptions: rule, file, imports, reason. See
-#               docs/contributing/import-boundaries.md#exceptions.
-#
-# Kickoff adds the product primitives, and fills `languages` and `invariants`.
-# Kickoff gives each invariant the journey that proves it.
-#
-# Risk levels. A PR names the highest level that applies.
-#   composes (low):   wires existing primitives together. Their behavior stays.
-#   extends (medium): changes the behavior or the interface of a primitive.
-#   adds (high):      adds, removes or reshapes a primitive. Update this file
-#                     in the same PR.
-
 version: 1
 
 groups:
@@ -69,18 +34,16 @@ primitives:
     group: product
     name: Sync engine
     kind: package
-    summary: The object pool, the local database, the event log and the socket that keep each client in step.
+    summary: Pure Effect SQLite event log, slim client pool, pulse invalidation and typed HTTP queries.
     code:
       - packages/sync/
     docs:
       - docs/contributing/architecture/local-first-sync.md
     vendors:
-      - vendor: IndexedDB through idb
-        imports: ^idb(?:/|$)
-      - vendor: SQLite through op-sqlite
-        imports: ^@op-engineering/op-sqlite(?:/|$)
       - vendor: SQLite in a Durable Object
         imports: ^@effect/sql-sqlite-do(?:/|$)
+      - vendor: SQLite through Bun
+        imports: ^@effect/sql-sqlite-bun(?:/|$)
     transactionSafe:
       - sync/Outbox
 
@@ -94,41 +57,41 @@ primitives:
     docs:
       - docs/contributing/architecture/request-context.md
 
+  - id: application
+    group: product
+    name: Application
+    kind: package
+    summary: Shared client route definitions, shortcuts and error boundaries.
+    code:
+      - packages/application/
+    docs:
+      - docs/contributing/architecture/index.md
+
   - id: design-system
     group: product
     name: Design system
     kind: package
-    summary: The token file and the shared components.
+    summary: The token file and shared Effect UI web components.
     code:
       - packages/design-system/
     docs:
       - docs/contributing/architecture/styling.md
 
-  - id: app
+  - id: web
     group: product
-    name: Universal app
+    name: Web app
     kind: app
-    summary: The One app. It runs on the web, iOS and Android, and loads the object pool before the first paint.
+    summary: Effect UI Vite 8 web app and Cloudflare SSR Worker for the public page and lazy-loaded studio.
     code:
-      - apps/app/
+      - apps/web/
     docs:
       - docs/principles/fast-first-load.md
-
-  - id: app-build
-    group: product
-    name: App build
-    kind: package
-    summary: The Vite plugins of the app. They give native components className and compile its classes.
-    code:
-      - packages/app-build/
-    docs:
-      - docs/contributing/architecture/styling.md
 
   - id: api
     group: product
     name: API
     kind: app
-    summary: The Bun server. It runs the sync socket and selects the database driver.
+    summary: Cloudflare Worker and Space Durable Object running Effect HTTP, sync sockets, MCP and alarms.
     code:
       - apps/api/
     docs:
@@ -148,7 +111,7 @@ primitives:
     group: product
     name: Studio feature
     kind: feature
-    summary: The studio screen and its gate.
+    summary: The Effect UI studio screens and lazy route loaders.
     code:
       - features/studio/
     docs:
@@ -158,7 +121,7 @@ primitives:
     group: product
     name: Public page feature
     kind: feature
-    summary: The public page screen and its gate.
+    summary: The server-rendered public page and lightweight PublicChat island.
     code:
       - features/public-page/
     docs:
@@ -191,7 +154,7 @@ primitives:
     group: product
     name: Jobs
     kind: package
-    summary: 'Jobs: the watched companies, the preferences, the daily pull of job boards and the jobs it finds.'
+    summary: 'Jobs: watched companies, preferences, paginated queries, daily pulls, fits and resumes.'
     code:
       - packages/jobs/
     docs:
@@ -224,34 +187,23 @@ primitives:
       - docs/contributing/architecture/visitor-asks-a-question.md
 
 languages:
-  - imports: ^react(?:-dom)?(?:/|$)
-    where: '`ui/`, features, apps and `@repo/design-system`'
+  - imports: ^effect/ui/kit(?:/|$)
+    where: '`packages/design-system` only; import shared controls from `@repo/design-system/ui/web/<component>`'
     primitives:
       - design-system
-    packagePaths:
-      - ui/
-      - testing/
-    files:
-      - /apps/app/
-      - /features/
-  - imports: ^react-native(?:-web|-css|-safe-area-context|-screens)?(?:/|$)
-    where: '`ui/`, features, `apps/app`, `@repo/design-system` and `@repo/app-build`'
+  - imports: ^@effect/ui-native/kit(?:/|$)
+    where: '`packages/design-system` only; import shared controls from `@repo/design-system/ui/native/<component>`'
     primitives:
       - design-system
-    packagePaths:
-      - ui/
-    files:
-      - /apps/app/
-      - /features/
-      - /packages/app-build/
-  - imports: ^(?:one|expo(?:-[a-z-]+)?|@react-navigation/[a-z-]+)(?:/|$)
-    where: '`apps/app`'
-    files:
-      - /apps/app/
   - imports: ^effect(?:/|$)
-    where: '`types/`, `config/`, `repo/`, `service/`, `jobs/`, `runtime/`, `testing/`, `.server` files, tests, `packages/sync` and the API'
+    where: '`types/`, `config/`, `repo/`, `service/`, `jobs/`, `runtime/`, `testing/`, `ui/`, `.server` files, tests, `apps/web`, `features/`, `packages/sync` and the API'
     primitives:
       - sync
+      - design-system
+      - application
+      - web
+      - studio-feature
+      - public-page-feature
     packagePaths:
       - types/
       - config/
@@ -260,19 +212,14 @@ languages:
       - jobs/
       - runtime/
       - testing/
+      - ui/
     files:
       - \.server\.[cm]?[jt]sx?$
       - \.test\.[cm]?[jt]sx?$
       - /apps/api/
-  - imports: ^drizzle-orm(?:/|$)
-    where: '`repo/`, `service/`, `.server` files and `packages/sync`'
-    primitives:
-      - sync
-    packagePaths:
-      - repo/
-      - service/
-    files:
-      - \.server\.[cm]?[jt]sx?$
+      - /apps/web/
+      - /features/
+      - /tools/
 
 invariants:
   - id: one-copy

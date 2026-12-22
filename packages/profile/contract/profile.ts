@@ -1,8 +1,8 @@
-import { command } from '@repo/sync/contract/command';
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, optional, shape, text } from '@repo/sync/contract/fields';
-import { record } from '@repo/sync/contract/record';
+import * as Command from '@repo/sync/contract/command';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 
@@ -35,32 +35,32 @@ export const profileLimits = {
 } as const;
 
 /** One link of the contact details: the text that the page shows, and the web address. */
-const link = shape({
-  label: text({ max: profileLimits.linkLabel }),
-  url: text({ max: profileLimits.linkUrl }),
+const link = Fields.shape({
+  label: Fields.text({ max: profileLimits.linkLabel }),
+  url: Fields.text({ max: profileLimits.linkUrl }),
 });
 
 /** The fields of the profile, declared once: the record and the edit command use them. */
 const profileFields = {
-  name: text({ max: profileLimits.name }),
-  headline: text({ max: profileLimits.headline }),
-  pitch: text({ max: profileLimits.pitch }),
-  voice: text({ max: profileLimits.voice }),
-  email: text({ max: profileLimits.email }),
-  phone: text({ max: profileLimits.phone }),
-  place: text({ max: profileLimits.place }),
-  links: list(link),
+  name: Fields.text({ max: profileLimits.name }),
+  headline: Fields.text({ max: profileLimits.headline }),
+  pitch: Fields.text({ max: profileLimits.pitch }),
+  voice: Fields.text({ max: profileLimits.voice }),
+  email: Fields.text({ max: profileLimits.email }),
+  phone: Fields.text({ max: profileLimits.phone }),
+  place: Fields.text({ max: profileLimits.place }),
+  links: Fields.list(link),
 };
 
 const optionalAboutFields = {
-  howIWork: optional(text({ max: profileLimits.howIWork })),
+  howIWork: Fields.optional(Fields.text({ max: profileLimits.howIWork })),
 };
 
 /** The text fields of "Search and sharing": what search engines and link previews show. */
 const searchFields = {
-  searchTitle: text({ max: profileLimits.searchTitle }),
-  searchDescription: text({ max: profileLimits.searchDescription }),
-  previewImage: text({ max: profileLimits.previewImage }),
+  searchTitle: Fields.text({ max: profileLimits.searchTitle }),
+  searchDescription: Fields.text({ max: profileLimits.searchDescription }),
+  previewImage: Fields.text({ max: profileLimits.previewImage }),
 };
 
 /**
@@ -76,18 +76,18 @@ const searchFields = {
  * four are optional, so a copy saved before them still fits: the sync log
  * and each device keep such copies. `searchSettingsOf` reads them.
  */
-export const profileRecord = record('Profile', {
+export const profileRecord = Record.record('Profile', {
   fields: {
     id: 'string',
     ...profileFields,
     ...optionalAboutFields,
-    searchTitle: optional(searchFields.searchTitle),
-    searchDescription: optional(searchFields.searchDescription),
-    previewImage: optional(searchFields.previewImage),
+    searchTitle: Fields.optional(searchFields.searchTitle),
+    searchDescription: Fields.optional(searchFields.searchDescription),
+    previewImage: Fields.optional(searchFields.previewImage),
     showInSearch: 'boolean?',
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 export type Profile = RowOf<typeof profileRecord>;
 export type ProfileLink = Profile['links'][number];
@@ -146,20 +146,20 @@ export type ProfileTextField =
  * at once, and the server confirms it later. The server refuses a value that
  * the profile does not take, such as an email with no `@`.
  */
-export const editProfile = command('profile/edit', {
+export const editProfile = Command.command('profile/edit', {
   input: {
-    name: optional(profileFields.name),
-    headline: optional(profileFields.headline),
-    pitch: optional(profileFields.pitch),
+    name: Fields.optional(profileFields.name),
+    headline: Fields.optional(profileFields.headline),
+    pitch: Fields.optional(profileFields.pitch),
     ...optionalAboutFields,
-    voice: optional(profileFields.voice),
-    email: optional(profileFields.email),
-    phone: optional(profileFields.phone),
-    place: optional(profileFields.place),
-    links: optional(profileFields.links),
-    searchTitle: optional(searchFields.searchTitle),
-    searchDescription: optional(searchFields.searchDescription),
-    previewImage: optional(searchFields.previewImage),
+    voice: Fields.optional(profileFields.voice),
+    email: Fields.optional(profileFields.email),
+    phone: Fields.optional(profileFields.phone),
+    place: Fields.optional(profileFields.place),
+    links: Fields.optional(profileFields.links),
+    searchTitle: Fields.optional(searchFields.searchTitle),
+    searchDescription: Fields.optional(searchFields.searchDescription),
+    previewImage: Fields.optional(searchFields.previewImage),
     showInSearch: 'boolean?',
     at: 'now',
   },
@@ -179,7 +179,7 @@ export const readPublicProfile = route('profile/read-public', {
   says: 'The server of the public page reads the public fields of the profile for each visit.',
 });
 
-export const profileContract = defineContract('profile', {
+export const profileContract = Define.defineContract('profile', {
   records: [profileRecord],
   commands: [editProfile],
   loads: [],

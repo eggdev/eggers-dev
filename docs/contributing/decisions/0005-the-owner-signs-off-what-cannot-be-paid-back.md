@@ -28,7 +28,7 @@ The code and the rules of the merge gate, the decision records and the policy do
 
 An agent can change a check, a lint rule or this policy with no person. The owner accepts that risk, and reads such changes after the fact in the weekly digest (CL-472).
 
-On the same 100 PRs, the rule holds 16. Fifteen of them are workflow lines that give a grant. A leaked credential is the reason that this hold stays.
+On the same 100 PRs, the rule holds 16. Fifteen are workflow lines that give a grant. A leaked credential is the reason that this hold stays.
 
 Auth, access and identity leave the owner when their journeys exist: the `journeys:` list of their rule in `.clutch/risk.yaml` (CL-459). See [proof gates code](../../principles/proof-gates-code.md).
 

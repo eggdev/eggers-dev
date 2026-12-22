@@ -1,5 +1,5 @@
-import { workplaces } from '@repo/jobs/contract/applications';
-import { list, oneOf, optional, text } from '@repo/sync/contract/fields';
+import * as Applications from '@repo/jobs/contract/applications';
+import * as Fields from '@repo/sync/contract/fields';
 
 /**
  * The hard stops: what the owner states once, and what rules a job out
@@ -46,11 +46,11 @@ export const hardStopLimits = {
  * release, so a client reads a missing one as not set.
  */
 export const hardStopFields = {
-  authorizedIn: optional(list(text({ max: hardStopLimits.country }))),
+  authorizedIn: Fields.optional(Fields.list(Fields.text({ max: hardStopLimits.country }))),
   needsSponsorship: 'boolean?',
   payFloor: 'integer?',
-  payCurrency: optional(oneOf(...payCurrencies)),
-  workplaces: optional(list(oneOf(...workplaces))),
+  payCurrency: Fields.optional(Fields.oneOf(...payCurrencies)),
+  workplaces: Fields.optional(Fields.list(Fields.oneOf(...Applications.workplaces))),
 } as const;
 
 /** The kinds of a hard stop that a job fails. */

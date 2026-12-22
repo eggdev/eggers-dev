@@ -5,15 +5,15 @@
  */
 
 /** The fields of one object of a block. */
-export type Fields = Readonly<Record<string, unknown>>;
+export type Fields = Readonly<globalThis.Record<string, unknown>>;
 
 /** Whether a value of a block is one object in { }. */
 export const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+  typeof value === 'object' && value !== null && !globalThis.Array.isArray(value);
 
 /** A reader of one object's fields, which collects the problems of each field it reads. */
 export function reader(fields: Fields) {
-  const problems: Array<string> = [];
+  const problems: string[] = [];
   return {
     problems,
     /** A text field. A missing one is ''. */
@@ -46,7 +46,7 @@ export function reader(fields: Fields) {
       if (value === undefined || value === null) {
         return [];
       }
-      if (!Array.isArray(value)) {
+      if (!globalThis.Array.isArray(value)) {
         problems.push(`"${name}" is not a list. Put its items in [ ].`);
         return [];
       }

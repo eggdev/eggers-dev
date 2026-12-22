@@ -1,17 +1,17 @@
 import { afterEach, expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
-import { defineContract } from '@repo/sync/contract/define';
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { manifestOf } from '@repo/sync/contract/manifest';
-import { record } from '@repo/sync/contract/record';
-import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
+import * as Define from '@repo/sync/contract/define';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Manifest from '@repo/sync/contract/manifest';
+import * as Record from '@repo/sync/contract/record';
+import * as HibernationServer from '@repo/sync/runtime/hibernation.server';
 import type { HibernatingSocket } from '@repo/sync/runtime/hibernation.server';
 import { SyncServer } from '@repo/sync/runtime/server.server';
-import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import * as Database from '@repo/sync/testing/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Context, Effect, Layer, PubSub } from 'effect';
 import type { Duration } from 'effect';
@@ -50,11 +50,11 @@ function countingClock() {
   return { clock, pending: () => pending };
 }
 
-const cardRecord = record('Card', {
+const cardRecord = Record.record('Card', {
   fields: { id: 'string', title: 'string' },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
-const cards = defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
+const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 const card: Change = {
   model: 'Card',
   id: 'a',
@@ -64,19 +64,21 @@ const card: Change = {
 };
 
 /** Commits one card while a connection follows the log, and gives the pending sleeps then. */
-const idleAfterCommit = (options: Parameters<typeof eventLog>[1]) => {
+const idleAfterCommit = (options: Parameters<typeof EventLog2.eventLog>[1]) => {
   const counting = countingClock();
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const log = yield* EventLog;
+        const log = yield* EventLog2.EventLog;
         const subscription = yield* log.subscribe('org-a');
         yield* log.commit('org-a', 't1', () => Effect.succeed([card]));
         const delta = yield* PubSub.take(subscription);
         return { delta: delta.transactionId, pending: counting.pending() };
       }),
     ).pipe(
-      Effect.provide(eventLog([cards], options).pipe(Layer.provide(DatabaseTest()))),
+      Effect.provide(
+        EventLog2.eventLog([cards], options).pipe(Layer.provide(Database.DatabaseTest())),
+      ),
       Effect.provideService(Clock.Clock, counting.clock),
     ),
   );
@@ -95,34 +97,34 @@ test('committed runs after each commit that appends, and not after a resent one'
   let committed = 0;
   const heads = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       yield* log.commit('org-a', 't1', () => Effect.succeed([card]));
       yield* log.commit('org-a', 't1', () => Effect.succeed([card]));
       yield* log.commit('org-a', 't2', () => Effect.fail('refused')).pipe(Effect.ignore);
       return yield* log.head('org-a');
     }).pipe(
       Effect.provide(
-        eventLog([cards], {
+        EventLog2.eventLog([cards], {
           rereadEvery: 'never',
           committed: Effect.sync(() => {
             committed += 1;
           }),
-        }).pipe(Layer.provide(DatabaseTest())),
+        }).pipe(Layer.provide(Database.DatabaseTest())),
       ),
     ),
   );
   expect({ heads, committed }).toEqual({ heads: 1, committed: 1 });
 });
 
-const disposers: Array<() => Promise<void>> = [];
+const disposers: (() => Promise<void>)[] = [];
 afterEach(async () => {
   await Promise.all(disposers.splice(0).map((dispose) => dispose()));
 });
 
 test('the sync server of a Durable Object holds no pending timer with an open Pull stream', async () => {
   const counting = countingClock();
-  const open: Array<HibernatingSocket> = [];
-  const sockets = hibernationSockets<HibernatingSocket>({
+  const open: HibernatingSocket[] = [];
+  const sockets = HibernationServer.hibernationSockets<HibernatingSocket>({
     acceptWebSocket: (socket) => {
       open.push(socket);
     },
@@ -136,8 +138,10 @@ test('the sync server of a Durable Object holds no pending timer with an open Pu
     canUse: () => Effect.succeed(true),
   });
   const app = SyncServer<never>([], [cards]).pipe(
-    Layer.provide(eventLog([cards], { rereadEvery: 'never', committed: sockets.closeAsleep })),
-    Layer.provide(DatabaseTest()),
+    Layer.provide(
+      EventLog2.eventLog([cards], { rereadEvery: 'never', committed: sockets.closeAsleep }),
+    ),
+    Layer.provide(Database.DatabaseTest()),
     Layer.provide(actors),
     Layer.provide(groups),
     Layer.provide(sockets.SessionsLive),
@@ -166,7 +170,7 @@ test('the sync server of a Durable Object holds no pending timer with an open Pu
       _tag: 'Request',
       id: '1',
       tag: 'Pull',
-      payload: { lastSyncId: 0, groups: [], contract: manifestOf([cards]).digest },
+      payload: { lastSyncId: 0, groups: [], contract: Manifest.manifestOf([cards]).digest },
       headers: [],
     }),
   );

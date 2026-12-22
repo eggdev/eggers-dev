@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { createPool } from '@repo/sync/runtime/pool';
-import { engine } from '@repo/sync/runtime/transport';
-import { testModel, testStamps } from '@repo/sync/testing/pool-state';
-import { SyncRpcs } from '@repo/sync/types/protocol';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as Transport from '@repo/sync/runtime/transport';
+import * as PoolState from '@repo/sync/testing/pool-state';
+import * as Protocol from '@repo/sync/types/protocol';
 import type { SyncMessage } from '@repo/sync/types/protocol';
 import { Effect, Queue, Schedule, Schema, Stream } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -13,7 +13,7 @@ import { RpcTest } from 'effect/rpc';
  * that ask for pages, and a socket that drops between two pages.
  */
 
-const card = testModel('Card', { id: 'string', title: 'string' });
+const card = PoolState.testModel('Card', { id: 'string', title: 'string' });
 const declared = { records: [card], commands: [] };
 
 type PullCall = { readonly lastSyncId: number; readonly groups: ReadonlyArray<string> };
@@ -38,17 +38,17 @@ const inSpace = (id: string, syncId: number) => ({
 });
 
 test('a client that drops between two pages loads the whole group again on the next pull', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = Pool.createPool([], declared, { stamps: PoolState.testStamps() });
   const gate = pool.loadGroup('space:x');
-  const pulls: Array<PullCall> = [];
-  const asked: Array<{ group: string; pages: boolean | undefined }> = [];
+  const pulls: PullCall[] = [];
+  const asked: { group: string; pages: boolean | undefined }[] = [];
   const loads = Effect.runSync(Queue.unbounded<string>());
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: () => Effect.succeed([]),
     Pull: (call) => {
       pulls.push({ lastSyncId: call.lastSyncId, groups: call.groups });
       const first = pulls.length === 1;
-      const opened = Stream.make<Array<SyncMessage>>({
+      const opened = Stream.make<SyncMessage[]>({
         _tag: 'Groups',
         loaded: ['org:a'],
         backfill: [],
@@ -57,7 +57,7 @@ test('a client that drops between two pages loads the whole group again on the n
         Effect.map(Queue.take(loads), (): Stream.Stream<SyncMessage> =>
           first
             ? Stream.concat(
-                Stream.make<Array<SyncMessage>>({
+                Stream.make<SyncMessage[]>({
                   _tag: 'Page',
                   group: 'space:x',
                   backfill: [inSpace('a', 1)],
@@ -65,7 +65,7 @@ test('a client that drops between two pages loads the whole group again on the n
                 Stream.die('The socket dropped.'),
               )
             : Stream.concat(
-                Stream.make<Array<SyncMessage>>(
+                Stream.make<SyncMessage[]>(
                   { _tag: 'Page', group: 'space:x', backfill: [inSpace('a', 1)] },
                   { _tag: 'Groups', loaded: ['org:a', 'space:x'], backfill: [inSpace('b', 2)] },
                 ),
@@ -87,8 +87,8 @@ test('a client that drops between two pages loads the whole group again on the n
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* Effect.forkScoped(engine(pool, client, 'digest', sessionStays));
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', sessionStays));
       yield* Effect.suspend(() => (loaded ? Effect.void : Effect.fail('not yet'))).pipe(
         Effect.retry(Schedule.spaced('10 millis')),
         Effect.timeout('5 seconds'),
@@ -110,16 +110,16 @@ test('an older server reads a load that asks for pages, and a newer one reads a 
   expect(Schema.decodeUnknownSync(older)({ group: 'space:x', pages: true })).toEqual({
     group: 'space:x',
   });
-  const load = SyncRpcs.requests.get('Load');
+  const load = Protocol.SyncRpcs.requests.get('Load');
   expect(load && Schema.decodeUnknownSync(load.payloadSchema)({ group: 'space:x' })).toEqual({
     group: 'space:x',
   });
 });
 
 test('a pull says that the client reads pages', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
-  const asked: Array<boolean | undefined> = [];
-  const handlers = SyncRpcs.toLayer({
+  const pool = Pool.createPool([], declared, { stamps: PoolState.testStamps() });
+  const asked: (boolean | undefined)[] = [];
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: () => Effect.succeed([]),
     Pull: ({ pages }) => {
       asked.push(pages);
@@ -129,8 +129,8 @@ test('a pull says that the client reads pages', async () => {
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* Effect.forkScoped(engine(pool, client, 'digest', sessionStays));
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', sessionStays));
       yield* Effect.suspend(() => (asked.length ? Effect.void : Effect.fail('not yet'))).pipe(
         Effect.retry(Schedule.spaced('10 millis')),
         Effect.timeout('5 seconds'),
@@ -147,7 +147,7 @@ const inOrganization = (id: string, syncId: number) => ({
 });
 
 test('a pull that names its actor before the first page ends with each record of a part-finished first load', async () => {
-  const pool = createPool([], declared, { stamps: testStamps() });
+  const pool = Pool.createPool([], declared, { stamps: PoolState.testStamps() });
   // A first load was cut off: the copy holds a record at sync ID 0 that the server deleted since.
   pool.load({
     lastSyncId: 0,
@@ -156,12 +156,12 @@ test('a pull that names its actor before the first page ends with each record of
     meta: { 'Card\u0000gone': { groups: ['org:a'], syncId: 1 } },
     pending: [],
   });
-  const handlers = SyncRpcs.toLayer({
+  const handlers = Protocol.SyncRpcs.toLayer({
     Push: () => Effect.succeed([]),
     // The server names the actor first, with no group loaded yet, then sends the pages.
     Pull: () =>
       Stream.concat(
-        Stream.make<Array<SyncMessage>>(
+        Stream.make<SyncMessage[]>(
           {
             _tag: 'Groups',
             loaded: [],
@@ -178,8 +178,8 @@ test('a pull that names its actor before the first page ends with each record of
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(SyncRpcs);
-      yield* Effect.forkScoped(engine(pool, client, 'digest', sessionStays));
+      const client = yield* RpcTest.makeClient(Protocol.SyncRpcs);
+      yield* Effect.forkScoped(Transport.engine(pool, client, 'digest', sessionStays));
       yield* Effect.sync(() => pool.lastSyncId()).pipe(
         Effect.repeat({ until: (last) => last === 3, schedule: Schedule.spaced('10 millis') }),
       );

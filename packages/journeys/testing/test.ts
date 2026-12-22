@@ -1,16 +1,9 @@
 import { test as base } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { accessible } from '@repo/journeys/testing/a11y';
-import {
-  flush,
-  kindOf,
-  layoutShiftProblem,
-  markFailure,
-  startMeasure,
-  writeMeasure,
-} from '@repo/journeys/testing/measure';
+import * as TestingMeasure from '@repo/journeys/testing/measure';
 import type { Measure, ScreenFindings } from '@repo/journeys/testing/measure';
-import { atLargestText, screenProblems } from '@repo/journeys/testing/screen';
+import * as Screen from '@repo/journeys/testing/screen';
 
 /**
  * The screen findings of the last page: its layout problems as shown, and at
@@ -19,8 +12,8 @@ import { atLargestText, screenProblems } from '@repo/journeys/testing/screen';
  */
 async function findingsOf(page: Page, measure: Measure): Promise<ScreenFindings> {
   const before = measure.shifts.length;
-  const asShown = await screenProblems(page);
-  const largestText = await atLargestText(page, () => screenProblems(page));
+  const asShown = await Screen.screenProblems(page);
+  const largestText = await Screen.atLargestText(page, () => Screen.screenProblems(page));
   // The page sends each shift a moment after it happens, so two frames pass first.
   await page.evaluate(
     () =>
@@ -28,7 +21,7 @@ async function findingsOf(page: Page, measure: Measure): Promise<ScreenFindings>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }),
   );
-  await flush(page);
+  await TestingMeasure.flush(page);
   measure.shifts.splice(before);
   return { asShown, largestText };
 }
@@ -56,7 +49,7 @@ export const test = base.extend<{ journeyMeasure: null }>({
     async ({ context, page }, use, info) => {
       // A data journey registers its test from journey.ts, so the file of the journey comes from its annotation.
       const declared = info.annotations.find((item) => item.type === 'journey-file')?.description;
-      const measure = await startMeasure(context, {
+      const measure = await TestingMeasure.startMeasure(context, {
         file: declared ?? info.file,
         retry: info.retry,
         project: info.project,
@@ -72,18 +65,18 @@ export const test = base.extend<{ journeyMeasure: null }>({
         );
       }
       for (const open of context.pages()) {
-        await flush(open);
+        await TestingMeasure.flush(open);
       }
       // Checked on every try, so a shift on a try that also failed for another reason still counts.
-      const shift = layoutShiftProblem(measure);
+      const shift = TestingMeasure.layoutShiftProblem(measure);
       if (shift !== null) {
-        markFailure(measure, 'layout-shift', shift);
+        TestingMeasure.markFailure(measure, 'layout-shift', shift);
         thrown ??= passed ? new Error(shift) : null;
       }
       if (!passed) {
-        markFailure(
+        TestingMeasure.markFailure(
           measure,
-          kindOf(info),
+          TestingMeasure.kindOf(info),
           info.error?.message ?? `The try ended as ${info.status}.`,
         );
       }
@@ -91,7 +84,7 @@ export const test = base.extend<{ journeyMeasure: null }>({
       if (passed && !page.isClosed()) {
         measure.screen = await findingsOf(page, measure);
       }
-      writeMeasure(measure, {
+      TestingMeasure.writeMeasure(measure, {
         status: passed && thrown === null ? 'passed' : 'failed',
         durationMs: Date.now() - measure.startedAt,
       });

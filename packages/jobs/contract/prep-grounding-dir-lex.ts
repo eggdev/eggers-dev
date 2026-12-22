@@ -1,4 +1,4 @@
-import { boundSpanCrossingEnd } from '@repo/jobs/contract/prep-grounding-dir-index';
+import * as PrepGroundingDirIndex from '@repo/jobs/contract/prep-grounding-dir-index';
 
 /** Lexical patterns and clause-rejoining helpers for prep directional metric grounding. */
 
@@ -7,18 +7,18 @@ export const metricClauseSplitGlobalRe =
 const boundBridgeSepRe = /^(?:so|as)$/iu;
 
 /** Rejoins bound clauses split on `so` or `as` when a negated numeric bound crosses the separator. */
-export function rejoinBoundSoParts(parts: ReadonlyArray<string>): Array<string> {
+export function rejoinBoundSoParts(parts: ReadonlyArray<string>): string[] {
   if (parts.length < 3) {
     return [...parts];
   }
-  const out: Array<string> = [];
-  let curChunks: Array<string> = [parts[0] ?? ''];
+  const out: string[] = [];
+  let curChunks: string[] = [parts[0] ?? ''];
   let tail = parts[0] ?? '';
   for (let p = 1; p + 1 < parts.length; p += 2) {
     const [sep, next] = [parts[p] ?? '', parts[p + 1] ?? ''];
     if (boundBridgeSepRe.test(sep.trim())) {
       const cand1 = `${tail}${sep}${next}`;
-      const end1 = boundSpanCrossingEnd(cand1, tail.length);
+      const end1 = PrepGroundingDirIndex.boundSpanCrossingEnd(cand1, tail.length);
       if (end1 >= 0) {
         curChunks.push(sep, next);
         tail = cand1.slice(end1 + 1);
@@ -27,7 +27,7 @@ export function rejoinBoundSoParts(parts: ReadonlyArray<string>): Array<string> 
       const [sep2, next2] = [parts[p + 2] ?? '', parts[p + 3] ?? ''];
       const cand2 =
         p + 3 < parts.length && boundBridgeSepRe.test(sep2.trim()) ? `${cand1}${sep2}${next2}` : '';
-      const end2 = cand2 ? boundSpanCrossingEnd(cand2, tail.length) : -1;
+      const end2 = cand2 ? PrepGroundingDirIndex.boundSpanCrossingEnd(cand2, tail.length) : -1;
       if (end2 >= 0) {
         curChunks.push(sep, next, sep2, next2);
         tail = cand2.slice(end2 + 1);
@@ -192,7 +192,7 @@ export type DirClause = {
   targets: ReadonlySet<string>;
   neg?: boolean;
   inherited?: boolean;
-  firstTok?: string;
+  firstTok?: string | undefined;
   isNonAction?: boolean;
   isAction?: boolean;
 };
@@ -235,7 +235,7 @@ export function normalizeClauseEnDashes(text: string): string {
     .replaceAll(enDashRepeatClauseRe, '$1 \u2014 ');
 }
 export const orNorTestRe = /\b(?:or|nor)\b/iu;
-const cueHits = (seg: string, re: RegExp, dir: 'increase' | 'decrease'): Array<DirCue> =>
+const cueHits = (seg: string, re: RegExp, dir: 'increase' | 'decrease'): DirCue[] =>
   [...seg.matchAll(re)].map((m) => ({ dir, start: m.index, end: m.index + m[0].length }));
 export const cuesInSegment = (seg: string): ReadonlyArray<DirCue> =>
   [...cueHits(seg, increaseDirRe, 'increase'), ...cueHits(seg, decreaseDirRe, 'decrease')].toSorted(
@@ -272,7 +272,7 @@ export function classifyCues(
   if (spans.length === 0 && !hasNeg && !prevNeg) {
     return raw;
   }
-  const out: Array<DirCue> = [];
+  const out: DirCue[] = [];
   let lastNegEnd = -1;
   let spIdx = 0;
   for (let i = 0; i < raw.length; i += 1) {

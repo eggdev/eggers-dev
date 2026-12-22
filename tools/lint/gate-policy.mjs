@@ -49,12 +49,44 @@ function strings(node, found = []) {
 export function gateProblem(text, file, gates) {
   for (const [route, { gate, routes }] of Object.entries(gates)) {
     const opens = text === route || text.startsWith(`${route}/`) || text.startsWith(`${route}?`);
-    const ownRoute = file === routes || file.startsWith(`${routes}/`);
+    const owners = Array.isArray(routes) ? routes : [routes];
+    const ownRoute = owners.some((owner) => file === owner || file.startsWith(`${owner}/`));
     if (opens && file !== gate && !ownRoute) {
       return { route, gate };
     }
   }
   return null;
+}
+
+/** Typed route constructors inside a navigation argument. */
+function routeCalls(node, found = []) {
+  if (!node || typeof node !== 'object') {
+    return found;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      routeCalls(item, found);
+    }
+    return found;
+  }
+  const { callee } = node;
+  if (node.type === 'CallExpression' && callee.type === 'MemberExpression' && !callee.computed) {
+    if (callee.object.type === 'Identifier') {
+      found.push({ node, name: `${callee.object.name}.${callee.property.name}` });
+    } else if (
+      callee.object.type === 'MemberExpression' &&
+      !callee.object.computed &&
+      callee.object.property.type === 'Identifier'
+    ) {
+      found.push({ node, name: `${callee.object.property.name}.${callee.property.name}` });
+    }
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (!skippedKeys.has(key)) {
+      routeCalls(value, found);
+    }
+  }
+  return found;
 }
 
 export default {
@@ -73,6 +105,16 @@ export default {
         const gates = context.options[0]?.gates ?? {};
         const file = path.relative(context.cwd, context.filename).split(path.sep).join('/');
         const check = (target) => {
+          for (const { node, name } of routeCalls(target)) {
+            for (const [route, entry] of Object.entries(gates)) {
+              if (entry.constructors?.includes(name)) {
+                const problem = gateProblem(route, file, gates);
+                if (problem) {
+                  context.report({ node, messageId: 'one-gate', data: problem });
+                }
+              }
+            }
+          }
           for (const { node, text } of strings(target)) {
             const problem = gateProblem(text, file, gates);
             if (problem) {
@@ -87,6 +129,13 @@ export default {
             const name = callee.type === 'MemberExpression' ? callee.property.name : callee.name;
             if (navigations.has(name)) {
               check(node.arguments);
+            }
+            if (
+              name === 'attr' &&
+              node.arguments[0]?.type === 'Literal' &&
+              node.arguments[0].value === 'href'
+            ) {
+              check(node.arguments.slice(1));
             }
           },
           JSXAttribute(node) {

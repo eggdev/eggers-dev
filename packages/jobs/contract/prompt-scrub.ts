@@ -1,19 +1,6 @@
 import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
-import {
-  followUpAvoidText,
-  followUpPayloadTerms,
-  isFollowUpDirective,
-  leadingMarkerRe,
-  mdPrefixRe,
-} from '@repo/jobs/contract/prompt-followup';
-import {
-  clampPromptAlert,
-  containsTrapTerm,
-  extractAvoidTerms,
-  extractUnicodeStealth,
-  matchPromptRule,
-  normalizeForMatch,
-} from '@repo/jobs/contract/prompt-rules';
+import * as PromptFollowup from '@repo/jobs/contract/prompt-followup';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-rules';
 
 /** Scans and scrubs single-line and multiline prompt injections while preserving clean lines. */
@@ -26,9 +13,9 @@ const standaloneMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}(?:\s*[:.)-])?)\s*$/iu;
 const trailingInlineMarkerRe =
   /(?<!\s)\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
-const bulletStartRe = leadingMarkerRe;
+const bulletStartRe = PromptFollowup.leadingMarkerRe;
 const isBulletStart = (trimmed: string): boolean =>
-  bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));
+  bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(PromptFollowup.mdPrefixRe, ''));
 
 const allTerms = Number.POSITIVE_INFINITY;
 const alertFor = (
@@ -38,13 +25,18 @@ const alertFor = (
   extraTerms: ReadonlyArray<string> = [],
   termSource: string = quote,
 ): PromptAlert =>
-  clampPromptAlert(
-    { kind, quote, reason, avoidTerms: [...extractAvoidTerms(termSource), ...extraTerms] },
+  PromptRules.clampPromptAlert(
+    {
+      kind,
+      quote,
+      reason,
+      avoidTerms: [...PromptRules.extractAvoidTerms(termSource), ...extraTerms],
+    },
     allTerms,
   );
 
 const matchesExtraQuote = (seg: string, quotes: ReadonlyArray<string>): boolean => {
-  const norm = normalizeForMatch(seg);
+  const norm = PromptRules.normalizeForMatch(seg);
   return quotes.some(
     (quote) =>
       quote.length >= 12 && (norm.includes(quote) || (norm.length >= 12 && quote.includes(norm))),
@@ -52,10 +44,10 @@ const matchesExtraQuote = (seg: string, quotes: ReadonlyArray<string>): boolean 
 };
 
 function scanSpanText(text: string, extraMatchedQuotes: ReadonlyArray<string>): PromptAlert | null {
-  const hit = matchPromptRule(text);
+  const hit = PromptRules.matchPromptRule(text);
   if (hit) {
-    const quoted = extractAvoidTerms(text, allTerms, false);
-    return alertFor(hit.kind, text, hit.reason, quoted, followUpAvoidText(text));
+    const quoted = PromptRules.extractAvoidTerms(text, allTerms, false);
+    return alertFor(hit.kind, text, hit.reason, quoted, PromptFollowup.followUpAvoidText(text));
   }
   if (matchesExtraQuote(text, extraMatchedQuotes)) {
     return alertFor('model-detected', text, 'Matched flagged prompt text.');
@@ -67,7 +59,7 @@ const preservesTerms = (candidate: string, requiredTerms: ReadonlyArray<string>)
   if (requiredTerms.length === 0) {
     return true;
   }
-  const found = new Set(extractAvoidTerms(candidate).map((term) => term.toLowerCase()));
+  const found = new Set(PromptRules.extractAvoidTerms(candidate).map((term) => term.toLowerCase()));
   return requiredTerms.every((term) => found.has(term.toLowerCase()));
 };
 
@@ -86,14 +78,14 @@ function stillMatchesWithoutPiece(
   if (!preservesTerms(candidateText, requiredTerms)) {
     return false;
   }
-  const hit = matchPromptRule(candidateText);
+  const hit = PromptRules.matchPromptRule(candidateText);
   if (hit !== null) {
     return hit.kind === fullAlert.kind;
   }
   if (fullAlert.kind !== 'model-detected') {
     return false;
   }
-  const norm = normalizeForMatch(candidateText);
+  const norm = PromptRules.normalizeForMatch(candidateText);
   return extraMatchedQuotes.some((quote) => quote.length >= 12 && norm.includes(quote));
 }
 
@@ -121,7 +113,7 @@ function trimMatchedPieces(
     const isAfterDelimiter =
       standaloneStartRe.test(candidate) &&
       trailingBlockEndRe.test(prev) &&
-      matchPromptRule(prev) !== null;
+      PromptRules.matchPromptRule(prev) !== null;
     const prefix = joinPieces(pieces.slice(start, end - 1));
     if (
       !(bulletStartRe.test(candidate) || isAfterDelimiter) ||
@@ -135,7 +127,7 @@ function trimMatchedPieces(
 }
 
 function splitLineSentences(trimmed: string): ReadonlyArray<string> {
-  const markerMatch = leadingMarkerRe.exec(trimmed);
+  const markerMatch = PromptFollowup.leadingMarkerRe.exec(trimmed);
   const rawMarker = markerMatch ? markerMatch[0] : '';
   const prefix = rawMarker.trimEnd();
   const sep = /\s$/u.test(rawMarker) ? ' ' : '';
@@ -144,12 +136,12 @@ function splitLineSentences(trimmed: string): ReadonlyArray<string> {
     return [prefix];
   }
   const rawSegs = body.split(sentenceEndRe).filter((s) => s.length > 0);
-  const segs: Array<string> = [];
+  const segs: string[] = [];
   const pushSeg = (s: string) =>
     segs.push(segs.length === 0 && prefix !== '' ? `${prefix}${sep}${s}` : s);
   for (let i = 0; i < rawSegs.length; i += 1) {
     const seg = rawSegs[i] ?? '';
-    const unwrapped = seg.replace(mdPrefixRe, '').replace(mdSuffixRe, '');
+    const unwrapped = seg.replace(PromptFollowup.mdPrefixRe, '').replace(mdSuffixRe, '');
     if (standaloneMarkerRe.test(unwrapped) && i + 1 < rawSegs.length) {
       rawSegs[i + 1] = `${seg} ${rawSegs[i + 1] ?? ''}`;
       continue;
@@ -170,13 +162,13 @@ function shouldSplitCleanLine(
   trimmed: string,
   extraMatchedQuotes: ReadonlyArray<string>,
 ): boolean {
-  if (current.length === 0 || isFollowUpDirective(trimmed)) {
+  if (current.length === 0 || PromptFollowup.isFollowUpDirective(trimmed)) {
     return false;
   }
   const currentText = joinPieces(current);
   return (
     scanSpanText(currentText, extraMatchedQuotes) !== null ||
-    isFollowUpDirective(currentText) ||
+    PromptFollowup.isFollowUpDirective(currentText) ||
     !danglingTailRe.test(current.at(-1)?.text ?? '')
   );
 }
@@ -186,8 +178,8 @@ function buildSentenceSpans(
   extraMatchedQuotes: ReadonlyArray<string>,
 ): ReadonlyArray<ReadonlyArray<SegPiece>> {
   const rawLines = cleaned.split('\n');
-  const spans: Array<Array<SegPiece>> = [];
-  let current: Array<SegPiece> = [];
+  const spans: SegPiece[][] = [];
+  let current: SegPiece[] = [];
   const flush = () => {
     if (current.length > 0) {
       spans.push(current);
@@ -223,7 +215,7 @@ function buildSentenceSpans(
 }
 
 function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
-  const out: Array<string> = [];
+  const out: string[] = [];
   for (const [i, piece] of pieces.entries()) {
     if (piece.text === '') {
       if (out.length > 0) {
@@ -256,9 +248,9 @@ function absorbFollowUpSpans(
 ) {
   let lastAbsorbed = startIndex;
   let combined = currentCollapsed;
-  let termSource = followUpAvoidText(currentCollapsed);
+  let termSource = PromptFollowup.followUpAvoidText(currentCollapsed);
   let pendingMarkers = '';
-  const extraTerms = [...extractAvoidTerms(currentCollapsed, allTerms, false)];
+  const extraTerms = [...PromptRules.extractAvoidTerms(currentCollapsed, allTerms, false)];
   for (let scan = startIndex + 1; scan < spans.length; scan += 1) {
     const nextNonBlank = (spans[scan] ?? []).filter((p) => p.text !== '');
     if (nextNonBlank.length === 0) {
@@ -271,14 +263,14 @@ function absorbFollowUpSpans(
     }
     if (
       scanSpanText(nextCollapsed, extraMatchedQuotes) !== null ||
-      !isFollowUpDirective(nextCollapsed)
+      !PromptFollowup.isFollowUpDirective(nextCollapsed)
     ) {
       break;
     }
-    const avoidPart = followUpAvoidText(nextCollapsed);
+    const avoidPart = PromptFollowup.followUpAvoidText(nextCollapsed);
     extraTerms.push(
-      ...extractAvoidTerms(nextCollapsed, allTerms, false),
-      ...followUpPayloadTerms(avoidPart),
+      ...PromptRules.extractAvoidTerms(nextCollapsed, allTerms, false),
+      ...PromptFollowup.followUpPayloadTerms(avoidPart),
     );
     combined = pendingMarkers
       ? `${combined} ${pendingMarkers} ${nextCollapsed}`
@@ -310,7 +302,7 @@ export function redactTrapTerms(text: string, terms: ReadonlyArray<string>): str
   }
   return out
     .split('\n')
-    .filter((line) => !unique.some((term) => containsTrapTerm(line, term)))
+    .filter((line) => !unique.some((term) => PromptRules.containsTrapTerm(line, term)))
     .join('\n');
 }
 
@@ -333,21 +325,21 @@ export function scanAndScrubText(
   readonly alerts: ReadonlyArray<PromptAlert>;
   readonly hadTrap: boolean;
 } {
-  const stealth = extractUnicodeStealth(raw);
-  const alerts: Array<PromptAlert> = [...stealth.alerts];
+  const stealth = PromptRules.extractUnicodeStealth(raw);
+  const alerts: PromptAlert[] = [...stealth.alerts];
   let hadTrap = stealth.alerts.length > 0;
   const blocked = stripControlBlocks(stealth.cleaned);
   for (const whole of blocked.blocks) {
     hadTrap = true;
     alerts.push(alertFor('override-attempt', whole, 'Used model control delimiters in listing.'));
   }
-  const kept: Array<SegPiece> = [];
+  const kept: SegPiece[] = [];
   const collapsedAll = blocked.cleaned.replaceAll(/\s+/gu, ' ').trim();
   const maybeTrap =
     hadTrap ||
     extraMatchedQuotes.length > 0 ||
     (collapsedAll !== '' &&
-      (matchPromptRule(collapsedAll) !== null || lineRuleRe.test(blocked.cleaned)));
+      (PromptRules.matchPromptRule(collapsedAll) !== null || lineRuleRe.test(blocked.cleaned)));
   if (!maybeTrap) {
     return { scrubbed: cleanScrub(blocked.cleaned), alerts, hadTrap: false };
   }
@@ -368,10 +360,13 @@ export function scanAndScrubText(
     hadTrap = true;
     const { keptBefore, keptAfter } = trimMatchedPieces(span, alert, extraMatchedQuotes);
     kept.push(...keptBefore, ...keptAfter);
-    if (matchesExtraQuote(collapsed, extraMatchedQuotes) && matchPromptRule(collapsed) === null) {
+    if (
+      matchesExtraQuote(collapsed, extraMatchedQuotes) &&
+      PromptRules.matchPromptRule(collapsed) === null
+    ) {
       continue;
     }
-    if (keptAfter.length === 0 && matchPromptRule(collapsed) !== null) {
+    if (keptAfter.length === 0 && PromptRules.matchPromptRule(collapsed) !== null) {
       const abs = absorbFollowUpSpans(spans, idx, collapsed, extraMatchedQuotes);
       idx = abs.lastIndex;
       alerts.push(
@@ -385,7 +380,10 @@ export function scanAndScrubText(
   const fallbackAlert = compact === '' ? null : scanSpanText(compact, extraMatchedQuotes);
   if (fallbackAlert) {
     hadTrap = true;
-    if (!matchesExtraQuote(compact, extraMatchedQuotes) || matchPromptRule(compact) !== null) {
+    if (
+      !matchesExtraQuote(compact, extraMatchedQuotes) ||
+      PromptRules.matchPromptRule(compact) !== null
+    ) {
       alerts.push(fallbackAlert);
     }
     return { scrubbed: '', alerts, hadTrap };

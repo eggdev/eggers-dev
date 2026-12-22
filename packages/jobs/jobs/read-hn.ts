@@ -1,18 +1,18 @@
-import { boardOf, postingKeyOf } from '@repo/jobs/contract/boards';
-import { jobsLimits } from '@repo/jobs/contract/jobs';
-import { suits } from '@repo/jobs/contract/preferences';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Preferences from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { readHackerNewsJob } from '@repo/jobs/contract/sources';
-import { commitFound, commitSource, now, rateFound, sourceOf } from '@repo/jobs/jobs/discovered';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as Discovered from '@repo/jobs/jobs/discovered';
 import type { Found } from '@repo/jobs/jobs/discovered';
-import { organizationsWithTitleWords } from '@repo/jobs/repo/sources';
-import { HackerNews } from '@repo/jobs/service/hacker-news';
-import { hnCommentUrl, hnJobOf } from '@repo/jobs/service/hn-comments';
+import * as SourcesModule from '@repo/jobs/repo/sources';
+import * as HackerNewsModule from '@repo/jobs/service/hacker-news';
+import * as HnComments from '@repo/jobs/service/hn-comments';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
-import { timeOf } from '@repo/jobs/service/posting-details';
-import { Database } from '@repo/sync/service/database';
-import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
-import { Cause, Effect } from 'effect';
+import * as PostingDetails from '@repo/jobs/service/posting-details';
+import * as SyncDb from '@repo/sync/service/database';
+import * as JobsModule from '@repo/sync/service/jobs';
+import { Cause, Effect, Result } from 'effect';
 
 /**
  * The read of the Hacker News "Who is hiring?" thread, once a day. Each read
@@ -40,28 +40,34 @@ function cursorOf(cursor: string): { readonly thread: string; readonly after: nu
  * whole first line.
  */
 function foundOfComment(comment: HnComment, preferences: PreferenceLists): Found | undefined {
-  const job = hnJobOf(comment.html);
+  const job = HnComments.hnJobOf(comment.html);
   const titles = job.titles.length > 0 ? job.titles : [job.head];
   const suited = titles.filter((title) =>
-    suits({ title, place: job.place, company: job.company, remote: job.remote }, preferences),
+    Preferences.suits(
+      { title, place: job.place, company: job.company, remote: job.remote },
+      preferences,
+    ),
   );
   if (suited.length === 0) {
     return undefined;
   }
-  const board = boardOf(job.url);
+  const board = Boards.boardOf(job.url);
   const contact = [job.url, job.email].filter(Boolean).join(' · ');
   return {
     source: 'hn',
     postingKey:
       board && board.postingId !== '' && !board.eu
-        ? postingKeyOf(board, board.postingId)
+        ? Boards.postingKeyOf(board, board.postingId)
         : `hn:${comment.id}`,
     company: job.company || comment.author,
-    title: suited.join(', ').slice(0, jobsLimits.title),
+    title: suited.join(', ').slice(0, Jobs.jobsLimits.title),
     place: job.place,
-    posting: (contact ? `Apply: ${contact}\n\n${job.text}` : job.text).slice(0, jobsLimits.posting),
-    url: hnCommentUrl(comment.id),
-    postedAt: timeOf(comment.createdAt * 1000),
+    posting: (contact ? `Apply: ${contact}\n\n${job.text}` : job.text).slice(
+      0,
+      Jobs.jobsLimits.posting,
+    ),
+    url: HnComments.hnCommentUrl(comment.id),
+    postedAt: PostingDetails.timeOf(comment.createdAt * 1000),
     closesAt: '',
     workplace: job.workplace,
     employment: job.employment,
@@ -73,12 +79,12 @@ function foundOfComment(comment: HnComment, preferences: PreferenceLists): Found
 
 function readFor(organizationId: string, preferences: PreferenceLists, run: string) {
   return Effect.gen(function* () {
-    const source = yield* sourceOf(organizationId, 'hn');
+    const source = yield* Discovered.sourceOf(organizationId, 'hn');
     if (!source.enabled) {
       return;
     }
-    const hn = yield* HackerNews;
-    const at = yield* now;
+    const hn = yield* HackerNewsModule.HackerNews;
+    const at = yield* Discovered.now;
     const read = yield* Effect.gen(function* () {
       const thread = yield* hn.latestThread;
       if (!thread || at.getTime() / 1000 - thread.createdAt > threadDays * 24 * 60 * 60) {
@@ -95,45 +101,54 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
           .filter((item): item is Found => item !== undefined),
       };
     }).pipe(Effect.result);
-    if (read._tag === 'Failure') {
+    if (Result.isFailure(read)) {
       yield* Effect.logWarning(`Hacker News could not be read: ${read.failure.detail}`);
-      yield* commitSource(organizationId, 'hn', `jobs/hn:${run}:state`, (row) => ({
+      yield* Discovered.commitSource(organizationId, 'hn', `jobs/hn:${run}:state`, (row) => ({
         ...row,
         lastReadAt: at,
         problem: read.failure.problem === 'no-answer' ? 'no-answer' : 'unreadable',
       }));
       return;
     }
-    const added = yield* commitFound(organizationId, `jobs/hn:${run}`, read.success.found, at);
-    yield* commitSource(organizationId, 'hn', `jobs/hn:${run}:state`, (row) => ({
+    const added = yield* Discovered.commitFound(
+      organizationId,
+      `jobs/hn:${run}`,
+      read.success.found,
+      at,
+    );
+    yield* Discovered.commitSource(organizationId, 'hn', `jobs/hn:${run}:state`, (row) => ({
       ...row,
       cursor: read.success.cursor,
       lastReadAt: at,
       problem: '',
     }));
     if (added > 0) {
-      yield* rateFound(organizationId, at, `hn:${run}`);
+      yield* Discovered.rateFound(organizationId, at, `hn:${run}`);
     }
   });
 }
 
 /** One read of Hacker News, for each organization whose preferences hold a title word. */
-export const readHackerNews = defineJob(readHackerNewsJob, (_payload, { jobId }) =>
-  Effect.gen(function* () {
-    for (const preferences of yield* organizationsWithTitleWords(yield* Database)) {
-      yield* readFor(preferences.organizationId, preferences, jobId).pipe(
-        Effect.catchCause((cause) =>
-          Cause.hasInterrupts(cause)
-            ? Effect.failCause(cause)
-            : Effect.logError('A read of Hacker News failed', cause),
-        ),
-      );
-    }
-  }),
+export const readHackerNews = JobsModule.defineJob(
+  Sources.readHackerNewsJob,
+  (_payload, { jobId }) =>
+    Effect.gen(function* () {
+      for (const preferences of yield* SourcesModule.organizationsWithTitleWords(
+        yield* SyncDb.Database,
+      )) {
+        yield* readFor(preferences.organizationId, preferences, jobId).pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterrupts(cause)
+              ? Effect.failCause(cause)
+              : Effect.logError('A read of Hacker News failed', cause),
+          ),
+        );
+      }
+    }),
 );
 
 /** The daily read of the thread: two requests a day, three at most in its first days. */
-export const readHackerNewsDaily = defineSchedule('jobs/read-hn', {
+export const readHackerNewsDaily = JobsModule.defineSchedule('jobs/read-hn', {
   every: '1 day',
   job: readHackerNews,
   payload: {},

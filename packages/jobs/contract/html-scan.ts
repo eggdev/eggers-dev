@@ -100,7 +100,7 @@ export function parseAttributes(
   readonly style: string;
 } {
   let hidden = false;
-  const styles: Array<string> = [];
+  const styles: string[] = [];
   let pos = 0;
   while (pos < attrs.length) {
     pos = skipSpaces(attrs, pos);
@@ -186,7 +186,7 @@ export function scanHtmlTags(html: string): ReadonlyArray<ScannedTag> {
   if (lastGt === -1) {
     return [];
   }
-  const tags: Array<ScannedTag> = [];
+  const tags: ScannedTag[] = [];
   const state: QuoteScanState = { noDouble: false, noSingle: false };
   let pos = 0;
   while (pos <= lastGt) {
@@ -311,7 +311,7 @@ export function stripDroppedElements(html: string, names: ReadonlySet<string>): 
   }
   const lower = asciiLower(html);
   const state: QuoteScanState = { noDouble: false, noSingle: false };
-  const out: Array<string> = [];
+  const out: string[] = [];
   let copied = 0;
   let nextLt = lower.indexOf('<');
   while (nextLt !== -1 && nextLt <= lastGt) {

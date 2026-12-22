@@ -1,52 +1,33 @@
-import { bankVersionOf } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { interviewPrepLimits, writeInterviewPrepJob } from '@repo/jobs/contract/interview-prep';
-import { withHiringManagerBasis } from '@repo/jobs/contract/interview-prep-grounding';
+import * as InterviewPrep from '@repo/jobs/contract/interview-prep';
+import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import {
-  allAvoidTermsOf,
-  scrubListingWithAlerts,
-  unboundedJobFitAlerts,
-} from '@repo/jobs/contract/prompt-guard';
-import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
-import { redactTrapTerms } from '@repo/jobs/contract/prompt-scrub';
-import { listingSnapshotOf, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
+import * as PromptScrub from '@repo/jobs/contract/prompt-scrub';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
-import { contactsOfJob } from '@repo/jobs/repo/contacts';
-import { findFit } from '@repo/jobs/repo/fits';
-import {
-  findInterviewPrep,
-  interviewPrepChange,
-  saveInterviewPrep,
-} from '@repo/jobs/repo/interview-prep';
-import { findJob } from '@repo/jobs/repo/jobs';
-import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
+import * as Contacts from '@repo/jobs/repo/contacts';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as InterviewPrepModule from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import {
-  bankPrepPromptOf,
-  checkedInterviewPrep,
-  decodeInterviewPrepAnswer,
-  interviewPrepAnswerSchema,
-  interviewPrepInstructions,
-  interviewPrepQuestionOf,
-} from '@repo/jobs/service/interview-prep';
+import * as InterviewPrep3 from '@repo/jobs/service/interview-prep';
 import type { CheckedInterviewPrep } from '@repo/jobs/service/interview-prep';
-import {
-  matchesAlertProject,
-  resumeGuardMismatch,
-  resumeGuardSnapshotOf,
-  sanitizeFitForResume,
-} from '@repo/jobs/service/prompt-guard';
+import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
 import type { ResumeGuardSnapshot } from '@repo/jobs/service/prompt-guard';
-import { Model } from '@repo/model/service/model';
+import * as Publication from '@repo/jobs/service/publication.server';
+import * as ModelModule from '@repo/model/service/model';
 import type { Profile } from '@repo/profile/contract/profile';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { defineJob, Outbox } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
-import { Clock, Effect } from 'effect';
+import * as DatabaseModule from '@repo/sync/service/database';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as JobsModule from '@repo/sync/service/jobs';
+import { Clock, Effect, Result } from 'effect';
 
 const prepRunId = (organizationId: string, jobId: string, startedAt: Date) =>
   `prep:${organizationId}:${jobId}:${startedAt.getTime()}`;
@@ -55,7 +36,7 @@ function bankPrepVersionOf(
   profile: Pick<Profile, 'headline' | 'pitch' | 'howIWork'> | null | undefined,
   fit: FitRow | null | undefined,
 ): string {
-  return `${bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies)}|${JSON.stringify(
+  return `${Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies)}|${JSON.stringify(
     [
       profile?.headline ?? '',
       profile?.pitch ?? '',
@@ -84,8 +65,8 @@ function draftInterviewPrepOutcome(params: {
   readonly allowFlagged: boolean;
 }) {
   return Effect.gen(function* () {
-    const model = yield* Model;
-    const alerts = unboundedJobFitAlerts(params.job, params.fit);
+    const model = yield* ModelModule.Model;
+    const alerts = PromptGuard.unboundedJobFitAlerts(params.job, params.fit);
     if (alerts.length > 0 && !params.allowFlagged) {
       return { problem: 'refused' as const } satisfies DraftPrepOutcome;
     }
@@ -98,16 +79,17 @@ function draftInterviewPrepOutcome(params: {
     ) {
       return { problem: 'empty-bank' as const } satisfies DraftPrepOutcome;
     }
-    const db = yield* Database;
+    const db = yield* DatabaseModule.Database;
     const now = yield* Clock.currentTimeMillis;
-    const alertTerms = allAvoidTermsOf(alerts);
+    const alertTerms = PromptGuard.allAvoidTermsOf(alerts);
     const projectTerms =
       alerts.length > 0
         ? params.bank.projects
             .map((project) => project.name.trim())
             .filter(
               (name) =>
-                name.length >= 3 && alerts.some((alert) => matchesAlertProject(alert, name)),
+                name.length >= 3 &&
+                alerts.some((alert) => PromptGuardModule.matchesAlertProject(alert, name)),
             )
         : [];
     const seenTerms = new Set(alertTerms.map((term) => term.toLowerCase()));
@@ -124,40 +106,44 @@ function draftInterviewPrepOutcome(params: {
     ];
     const cleanJob: JobRow =
       alerts.length > 0
-        ? { ...params.job, ...scrubListingWithAlerts(params.job, alerts) }
+        ? { ...params.job, ...PromptGuard.scrubListingWithAlerts(params.job, alerts) }
         : params.job;
     const cleanFit =
-      params.fit && alerts.length > 0 ? sanitizeFitForResume(params.fit, avoidTerms) : params.fit;
+      params.fit && alerts.length > 0
+        ? PromptGuardModule.sanitizeFitForResume(params.fit, avoidTerms)
+        : params.fit;
     const [hiringContext, contacts] = yield* Effect.all([
       companyHiringContextOf(db, params.organizationId, cleanJob, now),
-      contactsOfJob(db, params.organizationId, params.job.id),
+      Contacts.contactsOfJob(db, params.organizationId, params.job.id),
     ]);
-    const bankPrompt = bankPrepPromptOf(params.bank, params.profile);
+    const bankPrompt = InterviewPrep3.bankPrepPromptOf(params.bank, params.profile);
     const context =
-      avoidTerms.length > 0 ? redactTrapTerms(bankPrompt.context, avoidTerms) : bankPrompt.context;
+      avoidTerms.length > 0
+        ? PromptScrub.redactTrapTerms(bankPrompt.context, avoidTerms)
+        : bankPrompt.context;
     const answer = yield* model
       .ask({
-        instructions: interviewPrepInstructions,
+        instructions: InterviewPrep3.interviewPrepInstructions,
         context,
-        question: interviewPrepQuestionOf({
+        question: InterviewPrep3.interviewPrepQuestionOf({
           job: cleanJob,
           fit: cleanFit,
           hiringContext,
           contacts,
         }),
-        schema: interviewPrepAnswerSchema,
-        decode: decodeInterviewPrepAnswer,
+        schema: InterviewPrep3.interviewPrepAnswerSchema,
+        decode: InterviewPrep3.decodeInterviewPrepAnswer,
         maxTokens: prepTokens,
         effort: 'medium',
       })
       .pipe(Effect.result);
-    if (answer._tag === 'Failure') {
+    if (Result.isFailure(answer)) {
       return { problem: 'unreadable' as const } satisfies DraftPrepOutcome;
     }
     const missingTechs = (cleanFit?.technologies ?? [])
       .filter((tech) => tech.count === 0)
       .map((tech) => tech.name);
-    const prep = checkedInterviewPrep(answer.success.output, bankPrompt, {
+    const prep = InterviewPrep3.checkedInterviewPrep(answer.success.output, bankPrompt, {
       title: cleanJob.title,
       company: cleanJob.company,
       posting: cleanJob.posting,
@@ -177,7 +163,7 @@ function draftInterviewPrepOutcome(params: {
 }
 
 function verifyPrepGuard(
-  tx: DrizzleDatabase,
+  tx: SqlDatabase,
   currentJob: JobRow,
   currentFit: FitRow | null,
   startGuard: ResumeGuardSnapshot,
@@ -185,18 +171,20 @@ function verifyPrepGuard(
   allowFlagged: boolean,
 ) {
   return Effect.gen(function* () {
-    const rawGuard = resumeGuardSnapshotOf(currentJob, currentFit);
-    const rawMismatch = resumeGuardMismatch(startGuard, rawGuard, allowFlagged, {
+    const rawGuard = PromptGuardModule.resumeGuardSnapshotOf(currentJob, currentFit);
+    const rawMismatch = PromptGuardModule.resumeGuardMismatch(startGuard, rawGuard, allowFlagged, {
       requireRatedFit: false,
     });
-    if (currentJob.promptAlerts.length > promptAlertLimits.alerts) {
+    if (currentJob.promptAlerts.length > PromptRules.promptAlertLimits.alerts) {
       return { guardFailed: rawMismatch, changes: [] as const };
     }
-    const synced = yield* syncJobAlerts(tx, currentJob, [], expectedListing);
-    const syncedGuard = resumeGuardSnapshotOf(synced.job, currentFit);
+    const synced = yield* JobAlerts.syncJobAlerts(tx, currentJob, [], expectedListing, currentFit);
+    const syncedGuard = PromptGuardModule.resumeGuardSnapshotOf(synced.job, currentFit);
     const guardFailed =
       rawMismatch ||
-      resumeGuardMismatch(startGuard, syncedGuard, allowFlagged, { requireRatedFit: false });
+      PromptGuardModule.resumeGuardMismatch(startGuard, syncedGuard, allowFlagged, {
+        requireRatedFit: false,
+      });
     return { guardFailed, changes: synced.changes };
   });
 }
@@ -205,19 +193,19 @@ function verifyPrepGuard(
  * Generates grounded private interview prep for one job, re-checking listing
  * guards, alerts, and bank versions before committing.
  */
-export const writeInterviewPrep = defineJob(
-  writeInterviewPrepJob,
+export const writeInterviewPrep = JobsModule.defineJob(
+  InterviewPrep.writeInterviewPrepJob,
   ({ jobId, allowFlagged }, context) =>
     Effect.gen(function* () {
       const { organizationId } = context;
       if (organizationId === null) {
         return;
       }
-      const db = yield* Database;
+      const db = yield* DatabaseModule.Database;
       const [job, prep, fit, bank, profile] = yield* Effect.all([
-        findJob(db, organizationId, jobId),
-        findInterviewPrep(db, organizationId, jobId),
-        findFit(db, organizationId, jobId),
+        Jobs.findJob(db, organizationId, jobId),
+        InterviewPrepModule.findInterviewPrep(db, organizationId, jobId),
+        Fits.findFit(db, organizationId, jobId),
         bankRecordsOf(db, organizationId),
         profileRecordOf(db, organizationId),
       ]);
@@ -228,9 +216,9 @@ export const writeInterviewPrep = defineJob(
       ) {
         return;
       }
-      const startGuard = resumeGuardSnapshotOf(job, fit);
+      const startGuard = PromptGuardModule.resumeGuardSnapshotOf(job, fit);
       const startVersion = bankPrepVersionOf(bank, profile, fit);
-      const expectedListing = listingSnapshotOf(job);
+      const expectedListing = JobAlerts.listingSnapshotOf(job);
       const outcome = yield* draftInterviewPrepOutcome({
         organizationId,
         job,
@@ -239,12 +227,12 @@ export const writeInterviewPrep = defineJob(
         profile,
         allowFlagged: allowFlagged === true,
       });
-      yield* commitAsSystem(organizationId, `prep:${context.jobId}:end`, (tx) =>
+      yield* Publication.commitAsSystem(organizationId, `prep:${context.jobId}:end`, (tx) =>
         Effect.gen(function* () {
           const [current, currentJob, currentFit, latestBank, latestProfile] = yield* Effect.all([
-            findInterviewPrep(tx, organizationId, jobId),
-            findJob(tx, organizationId, jobId),
-            findFit(tx, organizationId, jobId),
+            InterviewPrepModule.findInterviewPrep(tx, organizationId, jobId),
+            Jobs.findJob(tx, organizationId, jobId),
+            Fits.findFit(tx, organizationId, jobId),
             bankRecordsOf(tx, organizationId),
             profileRecordOf(tx, organizationId),
           ]);
@@ -269,7 +257,7 @@ export const writeInterviewPrep = defineJob(
             ? 'refused'
             : outcome.problem || 'unreadable';
           const fresh = !failed && outcome.prep ? outcome.prep : undefined;
-          const bankVersion = bankVersionOf(
+          const bankVersion = Tree.bankVersionOf(
             latestBank.roles,
             latestBank.projects,
             latestBank.facts,
@@ -277,8 +265,8 @@ export const writeInterviewPrep = defineJob(
           );
           return [
             ...changes,
-            interviewPrepChange(
-              yield* saveInterviewPrep(tx, {
+            InterviewPrepModule.interviewPrepChange(
+              yield* InterviewPrepModule.saveInterviewPrep(tx, {
                 ...current,
                 ...(fresh
                   ? {
@@ -286,7 +274,10 @@ export const writeInterviewPrep = defineJob(
                       questions: [...fresh.questions],
                       hiringManagerNote: fresh.hiringManagerNote,
                       hiringManagerFactIds: [...fresh.hiringManagerFactIds],
-                      bankVersion: withHiringManagerBasis(bankVersion, fresh.hiringManagerBasis),
+                      bankVersion: InterviewPrepGrounding.withHiringManagerBasis(
+                        bankVersion,
+                        fresh.hiringManagerBasis,
+                      ),
                     }
                   : {}),
                 state: fresh ? 'ready' : 'failed',
@@ -304,23 +295,23 @@ export const writeInterviewPrep = defineJob(
 
 /** Queues an exclusive interview-prep run identified by `prepRunId` so stale workers cannot overwrite it. */
 export function queueInterviewPrep(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   jobId: string,
   allowFlagged: boolean,
   auto = false,
 ) {
   return Effect.gen(function* () {
-    const current = yield* findInterviewPrep(db, organizationId, jobId);
+    const current = yield* InterviewPrepModule.findInterviewPrep(db, organizationId, jobId);
     const now = yield* Clock.currentTimeMillis;
     const running =
       current?.state === 'writing' &&
-      now - current.updatedAt.getTime() < interviewPrepLimits.stoppedAfterMs;
+      now - current.updatedAt.getTime() < InterviewPrep.interviewPrepLimits.stoppedAfterMs;
     if (running || (auto && current?.state === 'ready')) {
       return [];
     }
     const startedAt = new Date(Math.max(now, (current?.updatedAt.getTime() ?? 0) + 1));
-    const outbox = yield* Outbox;
+    const outbox = yield* JobsModule.Outbox;
     yield* outbox.enqueue(
       db,
       writeInterviewPrep,
@@ -328,8 +319,8 @@ export function queueInterviewPrep(
       { id: prepRunId(organizationId, jobId, startedAt), organizationId },
     );
     return [
-      interviewPrepChange(
-        yield* saveInterviewPrep(db, {
+      InterviewPrepModule.interviewPrepChange(
+        yield* InterviewPrepModule.saveInterviewPrep(db, {
           id: jobId,
           organizationId,
           state: 'writing',

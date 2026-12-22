@@ -1,11 +1,10 @@
 import type { Role } from '@repo/bank/contract/bank';
 import type { Checked } from '@repo/bank/contract/import';
-import { pickARole, roleKey } from '@repo/bank/contract/import-plan';
+import * as ImportPlan from '@repo/bank/contract/import-plan';
 import type { ImportPreview, ProjectPreview, Ticks } from '@repo/bank/contract/import-plan';
 import type { ImportKind, ImportStep } from '@repo/bank/contract/import-steps';
-import { roleKindOf } from '@repo/bank/contract/role-kind';
-import type { RoleKind } from '@repo/bank/contract/role-kind';
-import { newestFirst } from '@repo/bank/contract/tree';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as Tree from '@repo/bank/contract/tree';
 
 /*
  * The machine import: an agent on the owner's machine sends a bank-import
@@ -19,7 +18,7 @@ import { newestFirst } from '@repo/bank/contract/tree';
 /** A role of the bank, as the caller picks a `roleId` from it. */
 export type ImportRoleSummary = {
   readonly id: string;
-  readonly kind: RoleKind;
+  readonly kind: RoleKind.RoleKind;
   readonly employer: string;
   readonly title: string;
   readonly start: string;
@@ -28,9 +27,9 @@ export type ImportRoleSummary = {
 
 /** Every role of the bank, newest first, as the studio lists them. */
 export function roleSummaries(roles: ReadonlyArray<Role>): ReadonlyArray<ImportRoleSummary> {
-  return roles.toSorted(newestFirst).map((role) => ({
+  return roles.toSorted(Tree.newestFirst).map((role) => ({
     id: role.id,
-    kind: roleKindOf(role),
+    kind: RoleKind.roleKindOf(role),
     employer: role.employer,
     title: role.title,
     start: role.start,
@@ -39,9 +38,17 @@ export function roleSummaries(roles: ReadonlyArray<Role>): ReadonlyArray<ImportR
 }
 
 /** The kind of an item in the report: a school is `education` in the steps. */
-export type ReportKind = 'role' | 'project' | 'fact' | 'technology' | 'school' | 'certification';
+export const reportItemKinds = [
+  'role',
+  'project',
+  'fact',
+  'technology',
+  'school',
+  'certification',
+] as const;
+export type ReportKind = (typeof reportItemKinds)[number];
 
-const reportKinds: Record<ImportKind, ReportKind> = {
+const reportKinds: globalThis.Record<ImportKind, ReportKind> = {
   role: 'role',
   project: 'project',
   fact: 'fact',
@@ -63,6 +70,16 @@ export type ReportItem = {
   readonly reason?: string;
 } & ({ readonly added: boolean } | { readonly wouldAdd: boolean });
 
+/** The response of a dry run or completed machine import. */
+export type BankImportBody = {
+  readonly dryRun: boolean;
+  readonly roles: ReadonlyArray<ImportRoleSummary>;
+  readonly problem?: string;
+  readonly home: { readonly id: string; readonly employer: string } | null;
+  readonly ignored: ReadonlyArray<string>;
+  readonly items: ReadonlyArray<ReportItem>;
+};
+
 /** Why a project's part stays out while its project does. */
 export const projectLeftOut = 'Its project is not added.';
 
@@ -78,11 +95,11 @@ const problemsOf = (item: Checked<unknown>) =>
 /** Why the block's role adds no role: a problem, no single match, or the role it matched. */
 function roleReason(role: NonNullable<ImportPreview['role']>): string | undefined {
   if (role.ambiguous.length > 0) {
-    return pickARole;
+    return ImportPlan.pickARole;
   }
   if (role.match) {
     const where =
-      roleKindOf(role.match) === 'side'
+      RoleKind.roleKindOf(role.match) === 'side'
         ? `Adds to your existing side project ${role.match.employer.trim()}`
         : `Adds to your existing role at ${role.match.employer.trim()}`;
     return `${where} (${role.match.id}).`;
@@ -148,7 +165,7 @@ export function reportOf(
   const roleItems = role
     ? [
         item(
-          roleKey,
+          ImportPlan.roleKey,
           'role',
           role.value.employer,
           () => problemsOf(role) ?? roleReason(role) ?? 'Not ticked.',

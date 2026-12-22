@@ -60,7 +60,7 @@ invariant "there is one copy of the information".
 The profile is one record of the organization: `profileRecord` in
 `packages/profile/contract/profile.ts`, with the ID `profile`. It is in the
 organization group, so the studio loads it when it connects. The table is
-`profiles` in `packages/profile/repo/schema.ts`, keyed by the organization and
+`profiles` in `packages/profile/repo/profile.ts`, keyed by the organization and
 the ID.
 
 The four search fields are optional in the record. The sync log and each

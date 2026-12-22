@@ -15,6 +15,27 @@
         "options": {
           "command": "bun tools/test-budget.ts 60 -- bun test packages/journeys --path-ignore-patterns '**/*.browser.test.ts'"
         }
+      },
+      "test-browser": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "options": {
+          "command": "bun tools/journeys/run-browser-tests.ts --if-browser"
+        },
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/tools/journeys/run-browser-tests.ts",
+          "{workspaceRoot}/bunfig.toml",
+          "{workspaceRoot}/tools/testing/**/*",
+          "{workspaceRoot}/tools/test-budget.ts",
+          {
+            "runtime": "bun tools/journeys/run-browser-tests.ts --browser-state"
+          },
+          {
+            "env": "CI"
+          }
+        ]
       }
     }
   }

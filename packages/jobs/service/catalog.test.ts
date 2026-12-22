@@ -1,31 +1,33 @@
 import { expect, test } from 'bun:test';
 
-import { boardSummaryKeyOf } from '@repo/jobs/contract/board-summaries';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
-import { catalogCapacity } from '@repo/jobs/contract/sources';
-import { Catalog } from '@repo/jobs/service/catalog';
+import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
+import * as Boards from '@repo/jobs/contract/boards';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as Catalog2 from '@repo/jobs/service/catalog';
 import catalogText from '@repo/jobs/service/catalog.txt';
-import { bundledDirectoryBoards } from '@repo/jobs/service/directory-boards';
+import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import { Effect } from 'effect';
 
 test('the shipped catalog holds thousands of boards, includes every directory board without duplicates, within capacity', async () => {
   const boards = await Effect.runPromise(
     Effect.gen(function* () {
-      return yield* Catalog;
+      return yield* Catalog2.Catalog;
     }),
   );
   expect(boards.length).toBeGreaterThan(1000);
-  expect(boards.length).toBeLessThanOrEqual(catalogCapacity);
+  expect(boards.length).toBeLessThanOrEqual(Sources.catalogCapacity);
   const byKey = new Map(boards.map((item) => [item.key, item]));
   expect(byKey.size).toBe(boards.length);
-  const canonicalUrls = new Set(boards.map((item) => boardUrlOf(item.board).toLowerCase()));
+  const canonicalUrls = new Set(boards.map((item) => Boards.boardUrlOf(item.board).toLowerCase()));
   expect(canonicalUrls.size).toBe(boards.length);
-  for (const entry of bundledDirectoryBoards) {
+  for (const entry of DirectoryBoards.bundledDirectoryBoards) {
     expect(byKey.has(entry.key)).toBe(true);
-    expect(canonicalUrls.has(boardUrlOf(entry.board).toLowerCase())).toBe(true);
+    expect(canonicalUrls.has(Boards.boardUrlOf(entry.board).toLowerCase())).toBe(true);
   }
   expect(
-    byKey.get(boardSummaryKeyOf({ provider: 'lever', name: 'quantinuum', eu: true })),
+    byKey.get(
+      BoardSummaries.boardSummaryKeyOf({ provider: 'lever', name: 'quantinuum', eu: true }),
+    ),
   ).toMatchObject({
     key: 'lever:eu:quantinuum',
     company: 'Quantinuum',

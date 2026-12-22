@@ -1,5 +1,5 @@
 import type { WorkersAi, WorkersAiOptions } from '@repo/model/service/ai-binding';
-import { workersAiModel } from '@repo/model/service/model';
+import * as ModelService from '@repo/model/service/model';
 
 /**
  * Workers AI in the shapes that the live model answers, for the tests of
@@ -17,7 +17,7 @@ type Call = {
 
 /** A fake `AI` binding: each call records itself and takes `answer`, or fails with `error`. */
 export function fakeAi(answer: unknown, error?: string) {
-  const calls: Array<Call> = [];
+  const calls: Call[] = [];
   const ai: WorkersAi = {
     run: (model, inputs, options) => {
       calls.push({ model, inputs, options });
@@ -47,7 +47,8 @@ export function sse(chunks: ReadonlyArray<string>, open = false) {
 }
 
 /** One event of a stream. */
-export const event = (data: Record<string, unknown>) => `data: ${JSON.stringify(data)}\n\n`;
+export const event = (data: globalThis.Record<string, unknown>) =>
+  `data: ${JSON.stringify(data)}\n\n`;
 
 const defaultUsage = { prompt_tokens: 50, completion_tokens: 6 };
 
@@ -55,12 +56,12 @@ const defaultUsage = { prompt_tokens: 50, completion_tokens: 6 };
 export function completion(
   content: string | null,
   finish = 'stop',
-  usage: Record<string, unknown> = defaultUsage,
+  usage: globalThis.Record<string, unknown> = defaultUsage,
 ) {
   return {
     id: 'chatcmpl-1',
     object: 'chat.completion',
-    model: workersAiModel,
+    model: ModelService.workersAiModel,
     choices: [
       {
         index: 0,
@@ -79,7 +80,7 @@ export function completion(
 
 /** One chunk of the stream, with the tokens that it counts by itself. */
 export const chunk = (
-  delta: Record<string, unknown>,
+  delta: globalThis.Record<string, unknown>,
   finish: string | null = null,
   completionTokens = 1,
 ) =>
@@ -94,7 +95,8 @@ export const chunk = (
   });
 
 /** The closing event of Workers AI: no choices, the usage of the whole call. */
-export const closing = (usage: Record<string, unknown>) => event({ response: '', usage });
+export const closing = (usage: globalThis.Record<string, unknown>) =>
+  event({ response: '', usage });
 
 /** A chunk of reasoning only, which must never reach the caller. */
 export const thinking = (text: string) => chunk({ reasoning: text, reasoning_content: text });

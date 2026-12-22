@@ -1,11 +1,6 @@
-import {
-  fitCheckLimits,
-  evidenceStatuses,
-  gapTypes,
-  qualificationKinds,
-} from '@repo/jobs/contract/fit-checks';
-import { jobsLimits, recommendations } from '@repo/jobs/contract/jobs';
-import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import { Schema } from 'effect';
 
 /**
@@ -34,7 +29,7 @@ export const fitAnswerSchema = {
   ],
   properties: {
     score: { type: 'integer', enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
-    recommendation: { type: 'string', enum: [...recommendations] },
+    recommendation: { type: 'string', enum: [...Jobs.recommendations] },
     summary: { type: 'string' },
     roleProblem: { type: 'string' },
     strengths: {
@@ -57,49 +52,49 @@ export const fitAnswerSchema = {
         required: ['text', 'kind'],
         properties: {
           text: { type: 'string' },
-          kind: { type: 'string', enum: [...gapTypes] },
+          kind: { type: 'string', enum: [...FitChecks.gapTypes] },
         },
       },
     },
     qualifications: {
       type: 'array',
-      maxItems: fitCheckLimits.qualifications,
+      maxItems: FitChecks.fitCheckLimits.qualifications,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['text', 'kind', 'status', 'facts'],
         properties: {
           text: { type: 'string' },
-          kind: { type: 'string', enum: [...qualificationKinds] },
-          status: { type: 'string', enum: [...evidenceStatuses] },
+          kind: { type: 'string', enum: [...FitChecks.qualificationKinds] },
+          status: { type: 'string', enum: [...FitChecks.evidenceStatuses] },
           facts: { type: 'array', items: { type: 'string' } },
         },
       },
     },
     duties: {
       type: 'array',
-      maxItems: fitCheckLimits.duties,
+      maxItems: FitChecks.fitCheckLimits.duties,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['text', 'status', 'facts'],
         properties: {
           text: { type: 'string' },
-          status: { type: 'string', enum: [...evidenceStatuses] },
+          status: { type: 'string', enum: [...FitChecks.evidenceStatuses] },
           facts: { type: 'array', items: { type: 'string' } },
         },
       },
     },
     skills: {
       type: 'array',
-      maxItems: fitCheckLimits.skills,
+      maxItems: FitChecks.fitCheckLimits.skills,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['name', 'status', 'facts'],
         properties: {
           name: { type: 'string' },
-          status: { type: 'string', enum: [...evidenceStatuses] },
+          status: { type: 'string', enum: [...FitChecks.evidenceStatuses] },
           facts: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -107,11 +102,11 @@ export const fitAnswerSchema = {
     technologies: {
       type: 'array',
       items: { type: 'string' },
-      maxItems: jobsLimits.fitTechnologies,
+      maxItems: Jobs.jobsLimits.fitTechnologies,
     },
     promptAlerts: {
       type: 'array',
-      maxItems: promptAlertLimits.alerts,
+      maxItems: PromptRules.promptAlertLimits.alerts,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -128,7 +123,7 @@ export const fitAnswerSchema = {
 
 const FitAnswer = Schema.Struct({
   score: Schema.Number,
-  recommendation: Schema.Literals(recommendations),
+  recommendation: Schema.Literals(Jobs.recommendations),
   summary: Schema.String,
   roleProblem: Schema.optionalKey(Schema.String),
   strengths: Schema.Array(
@@ -144,8 +139,8 @@ const FitAnswer = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         text: Schema.String,
-        kind: Schema.Literals(qualificationKinds),
-        status: Schema.Literals(evidenceStatuses),
+        kind: Schema.Literals(FitChecks.qualificationKinds),
+        status: Schema.Literals(FitChecks.evidenceStatuses),
         facts: Schema.Array(Schema.String),
       }),
     ),
@@ -154,7 +149,7 @@ const FitAnswer = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         text: Schema.String,
-        status: Schema.Literals(evidenceStatuses),
+        status: Schema.Literals(FitChecks.evidenceStatuses),
         facts: Schema.Array(Schema.String),
       }),
     ),
@@ -163,7 +158,7 @@ const FitAnswer = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         name: Schema.String,
-        status: Schema.Literals(evidenceStatuses),
+        status: Schema.Literals(FitChecks.evidenceStatuses),
         facts: Schema.Array(Schema.String),
       }),
     ),

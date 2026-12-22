@@ -3,14 +3,14 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
-import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
-import { hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import * as StudioChat from '@repo/chat/service/studio-chat';
+import * as StudioMetricGrounding from '@repo/chat/service/studio-metric-grounding';
 import { ChatTest } from '@repo/chat/testing/chat';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
-import { fakeModel } from '@repo/model/testing/model';
-import { Database } from '@repo/sync/service/database';
+import * as Model2 from '@repo/model/testing/model';
+import * as Database2 from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -19,11 +19,11 @@ const meta = { private: false, createdAt: at, updatedAt: at };
 type ChatAnswerBody = {
   readonly add?: ReadonlyArray<{ readonly text: string }>;
   readonly correct?: ReadonlyArray<{ readonly text: string }>;
-  readonly updates?: Record<string, unknown>;
+  readonly updates?: globalThis.Record<string, unknown>;
 };
 
 const postStudio = (body: unknown) =>
-  askStudioRoute
+  RoutesServer.askStudioRoute
     .handle(
       HttpServerRequest.fromWeb(
         new Request('http://api.test/studio/chat', {
@@ -44,9 +44,13 @@ const postStudio = (body: unknown) =>
     );
 const runChat = <A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
+  >,
 ) => Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
-const mockReply = (claim: string, updates: Record<string, unknown>) => ({
+const mockReply = (claim: string, updates: globalThis.Record<string, unknown>) => ({
   json: {
     reply: 'Understood.',
     add: [{ project: 'P1', text: claim }],
@@ -61,7 +65,7 @@ const allFields = (claim: string) => ({
   careerDirection: claim,
   workPace: claim,
 });
-const unitPrompt = studioPromptOf({
+const unitPrompt = StudioChat.studioPromptOf({
   roles: [
     {
       id: 'r1',
@@ -259,10 +263,10 @@ const cases: ReadonlyArray<ChatCase> = [
 const sixOf = (answer: ChatAnswerBody) => [
   answer.add?.[0]?.text ?? '',
   answer.correct?.[0]?.text ?? '',
-  String(answer.updates?.howIWork ?? ''),
-  String(answer.updates?.targetProblems ?? ''),
-  String(answer.updates?.careerDirection ?? ''),
-  String(answer.updates?.workPace ?? ''),
+  String(answer.updates?.['howIWork'] ?? ''),
+  String(answer.updates?.['targetProblems'] ?? ''),
+  String(answer.updates?.['careerDirection'] ?? ''),
+  String(answer.updates?.['workPace'] ?? ''),
 ];
 
 test('Round-77 chat checkedAnswer and HTTP enforce compound polarity, parens, lifestyle, and bounds', async () => {
@@ -274,7 +278,7 @@ test('Round-77 chat checkedAnswer and HTTP enforce compound polarity, parens, li
     return (['default', 'interview'] as const).map((mode) => ({ item, mode, updates }));
   });
   for (const { item, mode, updates } of reqs) {
-    const unit = checkedAnswer(unitPrompt, mockReply(item.claim, updates).json, {
+    const unit = StudioChat.checkedAnswer(unitPrompt, mockReply(item.claim, updates).json, {
       mode,
       message: item.src,
       turns: [],
@@ -284,17 +288,17 @@ test('Round-77 chat checkedAnswer and HTTP enforce compound polarity, parens, li
     const want = item.accept ? item.claim : '';
     expect(sixOf(unit), `${mode}:${item.id}:unit`).toEqual([want, want, want, want, want, want]);
     if (item.stage) {
-      expect(unit.updates?.targetStages ?? [], `${mode}:${item.id}:stage`).toEqual(
+      expect(unit.updates?.['targetStages'] ?? [], `${mode}:${item.id}:stage`).toEqual(
         item.accept ? [item.stage] : [],
       );
     }
   }
-  const model = fakeModel();
+  const model = Model2.fakeModel();
   model.answer(...reqs.map((r) => mockReply(r.item.claim, r.updates)));
   const responses = await runChat(
     model.layer,
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
+      const ctx = { db: yield* Database2.Database, actor: Actor.testActor };
       yield* addRoleServer.run(
         { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,
@@ -335,37 +339,45 @@ test('Round-77 chat checkedAnswer and HTTP enforce compound polarity, parens, li
       want,
     ]);
     if (req.item.stage) {
-      expect(res.body.updates?.targetStages ?? [], `${req.mode}:${req.item.id}:httpStage`).toEqual(
-        req.item.accept ? [req.item.stage] : [],
-      );
+      expect(
+        res.body.updates?.['targetStages'] ?? [],
+        `${req.mode}:${req.item.id}:httpStage`,
+      ).toEqual(req.item.accept ? [req.item.stage] : []);
     }
   }
 });
 
 test('Round-77 chat metric matching handles reuse17 and distinct17 linearly', () => {
-  const big = Array.from({ length: 40 }, (_x, i) => `ctx${i}`).join(', ');
-  const reuse17 = Array.from({ length: 20 }, (_d, d) =>
-    Array.from({ length: 20 }, (_s, s) => {
-      const vals = Array.from({ length: 17 }, () => `${6000 + d} ms`).join(' ');
+  const big = globalThis.Array.from({ length: 40 }, (_x, i) => `ctx${i}`).join(', ');
+  const reuse17 = globalThis.Array.from({ length: 20 }, (_d, d) =>
+    globalThis.Array.from({ length: 20 }, (_s, s) => {
+      const vals = globalThis.Array.from({ length: 17 }, () => `${6000 + d} ms`).join(' ');
       return `Latency ${vals}, ${big}, set${s}.`;
     }).join(' '),
   ).join(' ');
-  const cand = Array.from({ length: 20 }, (_d, d) =>
-    Array.from({ length: 20 }, (_s, s) => `Latency ${6000 + d} ms, set${s}.`).join(' '),
+  const cand = globalThis.Array.from({ length: 20 }, (_d, d) =>
+    globalThis.Array.from({ length: 20 }, (_s, s) => `Latency ${6000 + d} ms, set${s}.`).join(' '),
   ).join(' ');
-  expect(hasChatMetricMismatch(cand, [reuse17])).toBe(false);
-  const d17Src = Array.from({ length: 20 }, (_d, d) =>
-    Array.from({ length: 20 }, (_s, s) => {
-      const vals = Array.from({ length: 17 }, (_i, i) => `${6000 + 18 * d + i} ms`).join(' ');
+  expect(StudioMetricGrounding.hasChatMetricMismatch(cand, [reuse17])).toBe(false);
+  const d17Src = globalThis.Array.from({ length: 20 }, (_d, d) =>
+    globalThis.Array.from({ length: 20 }, (_s, s) => {
+      const vals = globalThis.Array.from({ length: 17 }, (_i, i) => `${6000 + 18 * d + i} ms`).join(
+        ' ',
+      );
       return `Latency ${vals}, ${big}, set${s}.`;
     }).join(' '),
   ).join(' ');
-  const d17A = Array.from({ length: 20 }, (_d, d) =>
-    Array.from({ length: 20 }, (_s, s) => `Latency ${6000 + 18 * d} ms, set${s}.`).join(' '),
+  const d17A = globalThis.Array.from({ length: 20 }, (_d, d) =>
+    globalThis.Array.from({ length: 20 }, (_s, s) => `Latency ${6000 + 18 * d} ms, set${s}.`).join(
+      ' ',
+    ),
   ).join(' ');
-  const d17B = Array.from({ length: 20 }, (_d, d) =>
-    Array.from({ length: 16 }, (_i, i) => `Latency ${6000 + 18 * d + i + 1} ms, set0.`).join(' '),
+  const d17B = globalThis.Array.from({ length: 20 }, (_d, d) =>
+    globalThis.Array.from(
+      { length: 16 },
+      (_i, i) => `Latency ${6000 + 18 * d + i + 1} ms, set0.`,
+    ).join(' '),
   ).join(' ');
   const d17Cand = `${d17A} ${d17B}`;
-  expect(hasChatMetricMismatch(d17Cand, [d17Src])).toBe(false);
+  expect(StudioMetricGrounding.hasChatMetricMismatch(d17Cand, [d17Src])).toBe(false);
 });

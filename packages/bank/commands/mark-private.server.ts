@@ -1,23 +1,6 @@
-import { markPrivate } from '@repo/bank/contract/bank';
-import {
-  factChange,
-  findFact,
-  findProject,
-  findRole,
-  projectChange,
-  roleChange,
-  saveFact,
-  saveProject,
-  saveRole,
-} from '@repo/bank/repo/bank';
-import {
-  certificationChange,
-  educationChange,
-  findCertification,
-  findEducation,
-  saveCertification,
-  saveEducation,
-} from '@repo/bank/repo/credentials';
+import * as Bank from '@repo/bank/contract/bank';
+import * as BankRepo from '@repo/bank/repo/bank';
+import * as CredentialRepo from '@repo/bank/repo/credentials';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -35,39 +18,47 @@ const missing = {
  * follow yet. The mark of a role or a project hides what is under it too:
  * `publicBankOf` reads the marks of the parents, so a child keeps its own.
  */
-export const markPrivateServer = serverChange(markPrivate, {
+export const markPrivateServer = serverChange(Bank.markPrivate, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
       const updatedAt = new Date(yield* Clock.currentTimeMillis);
       const mark = { private: input.private, updatedAt };
       if (input.record === 'role') {
-        const role = yield* findRole(db, organizationId, input.id);
+        const role = yield* BankRepo.findRole(db, organizationId, input.id);
         return role
-          ? [roleChange(yield* saveRole(db, { ...role, ...mark }))]
+          ? [BankRepo.roleChange(yield* BankRepo.saveRole(db, { ...role, ...mark }))]
           : yield* refuse('not-found', missing.role);
       }
       if (input.record === 'project') {
-        const project = yield* findProject(db, organizationId, input.id);
+        const project = yield* BankRepo.findProject(db, organizationId, input.id);
         return project
-          ? [projectChange(yield* saveProject(db, { ...project, ...mark }))]
+          ? [BankRepo.projectChange(yield* BankRepo.saveProject(db, { ...project, ...mark }))]
           : yield* refuse('not-found', missing.project);
       }
       if (input.record === 'education') {
-        const school = yield* findEducation(db, organizationId, input.id);
+        const school = yield* CredentialRepo.findEducation(db, organizationId, input.id);
         return school
-          ? [educationChange(yield* saveEducation(db, { ...school, ...mark }))]
+          ? [
+              CredentialRepo.educationChange(
+                yield* CredentialRepo.saveEducation(db, { ...school, ...mark }),
+              ),
+            ]
           : yield* refuse('not-found', missing.education);
       }
       if (input.record === 'certification') {
-        const certification = yield* findCertification(db, organizationId, input.id);
+        const certification = yield* CredentialRepo.findCertification(db, organizationId, input.id);
         return certification
-          ? [certificationChange(yield* saveCertification(db, { ...certification, ...mark }))]
+          ? [
+              CredentialRepo.certificationChange(
+                yield* CredentialRepo.saveCertification(db, { ...certification, ...mark }),
+              ),
+            ]
           : yield* refuse('not-found', missing.certification);
       }
-      const fact = yield* findFact(db, organizationId, input.id);
+      const fact = yield* BankRepo.findFact(db, organizationId, input.id);
       return fact
-        ? [factChange(yield* saveFact(db, { ...fact, ...mark }))]
+        ? [BankRepo.factChange(yield* BankRepo.saveFact(db, { ...fact, ...mark }))]
         : yield* refuse('not-found', missing.fact);
     }),
 });

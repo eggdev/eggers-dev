@@ -39,15 +39,16 @@ Only `packages/sync` uses the network or device storage on the client. The
 `fetch`, `WebSocket`, `localStorage` and the other network and storage calls
 everywhere else.
 
-The device keeps the pool in IndexedDB on the web and in SQLite on iOS and
-Android. `openLocalDatabase` opens the one for each platform. Both pass the same
-cases in `packages/sync/testing/local-database-conformance.ts`.
+The device caches confirmed records in Effect's `KeyValueStore` (Web Storage on
+web, memory on native) for fast warm startup, and clears the cache on sign-out.
+Products that need offline write queuing across reloads adopt an opt-in
+durable event-log adapter.
 
 ## Boot
 
-Render first, then connect. The composition root, `apps/app/lib/boot.ts`, loads
-the object pool from the local database. It renders the pool at once and
-connects the sync engine after the first paint. When
+Render first, then connect. The composition root, `apps/web/src/main.ts`, mounts
+the Effect UI shell immediately and connects the sync engine after the first
+paint. When
 the server ends the session, it closes the socket with code 4401. The client
 then clears the local database and opens the sign-in layout. A sign-out on the
 device clears it too, with no server.
@@ -71,9 +72,8 @@ async function rename(issue: Issue, title: string) {
 The local-first path calls a command, and the screen re-renders from the
 object pool:
 
-```tsx
-const rename = useCommand(renameNote);
-rename({ id: note.id, title }); // the object pool adds the time; next frame shows the new title
+```ts
+FinishedEditing: ($, { title }) => $.run(RenameNote.make({ id: $.props.id, title }));
 ```
 
 ## Related

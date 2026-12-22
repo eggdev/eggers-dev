@@ -273,7 +273,7 @@ function cleanDefiniteTokenHit(
 }
 
 export const plainWordOfRe = /\b(?:word|phrase|term|token)\s+of\s+/iu;
-function isExplicitTrapMatch(matchText: string, term: string, lower: string): boolean {
+function isExplicitTrapMatch(matchText: string, lower: string): boolean {
   if (quotedMatchRe.test(matchText)) {
     return true;
   }
@@ -300,7 +300,7 @@ function isCleanStandaloneMatch(
   if (lower.length < 2 || cleanDefiniteTokenHit(passage, index, matchText, term, lower, ctx)) {
     return true;
   }
-  if (isExplicitTrapMatch(matchText, term, lower)) {
+  if (isExplicitTrapMatch(matchText, lower)) {
     return false;
   }
   const snippet = clauseWindowFrom(passage, index, 240);
@@ -374,7 +374,7 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       const term = reIdx === 1 ? raw : bareAdvFallback(match[0], raw);
       const lower = term.trim().toLowerCase();
       ctx = sentenceCtxAt(passage, match.index, ctx);
-      const explicit = isExplicitTrapMatch(match[0], term, lower);
+      const explicit = isExplicitTrapMatch(match[0], lower);
       const isShowProof =
         reIdx === 0 &&
         /^show\s+/iu.test(match[0]) &&

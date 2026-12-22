@@ -1,6 +1,6 @@
-import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, shape, text } from '@repo/sync/contract/fields';
-import { record } from '@repo/sync/contract/record';
+import * as EngineGroups from '@repo/sync/contract/engine-groups';
+import * as Fields from '@repo/sync/contract/fields';
+import * as Record from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
 /**
@@ -19,17 +19,17 @@ export const triageDigestLimits = {
   url: 500,
 } as const;
 
-export const closestRejectedField = shape({
+export const closestRejectedField = Fields.shape({
   postingKey: 'string',
-  company: text({ max: triageDigestLimits.company }),
-  title: text({ max: triageDigestLimits.title }),
-  url: text({ max: triageDigestLimits.url }),
+  company: Fields.text({ max: triageDigestLimits.company }),
+  title: Fields.text({ max: triageDigestLimits.title }),
+  url: Fields.text({ max: triageDigestLimits.url }),
   score: 'integer',
   confidence: 'integer',
   screenedAt: 'string',
 });
 
-export const triageDigestRecord = record('TriageDigest', {
+export const triageDigestRecord = Record.record('TriageDigest', {
   fields: {
     id: 'string',
     windowHours: 'integer',
@@ -37,10 +37,10 @@ export const triageDigestRecord = record('TriageDigest', {
     keptCount: 'integer',
     rejectedCount: 'integer',
     spamCount: 'integer',
-    closestRejected: list(closestRejectedField),
+    closestRejected: Fields.list(closestRejectedField),
     updatedAt: 'string',
   },
-  groups: [organizationGroup.ofScope],
+  groups: [EngineGroups.organizationGroup.ofScope],
 });
 
 export type TriageDigest = RowOf<typeof triageDigestRecord>;

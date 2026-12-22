@@ -1,15 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import { gradeOf } from '@repo/jobs/contract/fit-checks';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { FitQualification } from '@repo/jobs/contract/fit-checks';
-import {
-  checkedDuties,
-  checkedQualifications,
-  kindOf,
-  postingSectionsOf,
-  scoreCapOf,
-  sectionLinesOf,
-} from '@repo/jobs/service/qualifications';
+import * as Qualifications from '@repo/jobs/service/qualifications';
 import type { QualificationCheck } from '@repo/jobs/service/qualifications';
 
 const posting = [
@@ -27,7 +20,7 @@ const posting = [
 ].join('\n');
 
 test("a posting's headings split its required and preferred lines, and an inline cue counts", () => {
-  expect(postingSectionsOf(posting)).toEqual({
+  expect(Qualifications.postingSectionsOf(posting)).toEqual({
     required: ['5+ years of backend experience', 'Experience running queues in production'],
     preferred: [
       'Experience with Go',
@@ -38,13 +31,15 @@ test("a posting's headings split its required and preferred lines, and an inline
   });
   // A heading with a curly apostrophe, as a board's HTML writes it, counts too.
   expect(
-    postingSectionsOf('What you’ll bring\n- Go in production\nAbout the team\n- Ten people'),
+    Qualifications.postingSectionsOf(
+      'What you’ll bring\n- Go in production\nAbout the team\n- Ten people',
+    ),
   ).toEqual({
     required: ['Go in production'],
     preferred: [],
     duties: [],
   });
-  expect(postingSectionsOf('We build maps. You will love it here.')).toEqual({
+  expect(Qualifications.postingSectionsOf('We build maps. You will love it here.')).toEqual({
     required: [],
     preferred: [],
     duties: [],
@@ -52,7 +47,7 @@ test("a posting's headings split its required and preferred lines, and an inline
 });
 
 test("a posting's responsibilities are its duties, and an intro under the role stays out", () => {
-  const sections = postingSectionsOf(
+  const sections = Qualifications.postingSectionsOf(
     [
       'About the role',
       'You run the queues behind our maps.',
@@ -76,17 +71,19 @@ test("a posting's responsibilities are its duties, and an intro under the role s
       'Mentor two engineers',
     ],
   });
-  expect(sectionLinesOf(sections)).toContain('- Duty: Write the on-call guide');
-  expect(postingSectionsOf('In this role, you will:\n- Own the maps API').duties).toEqual([
-    'Own the maps API',
-  ]);
+  expect(Qualifications.sectionLinesOf(sections)).toContain('- Duty: Write the on-call guide');
+  expect(
+    Qualifications.postingSectionsOf('In this role, you will:\n- Own the maps API').duties,
+  ).toEqual(['Own the maps API']);
 });
 
 test("the posting's heading wins over the model's kind, and a line under none keeps it", () => {
-  const sections = postingSectionsOf(posting);
-  expect(kindOf('Experience with Go', 'required', sections)).toBe('preferred');
-  expect(kindOf('Running queues in production', 'preferred', sections)).toBe('required');
-  expect(kindOf('A degree in mathematics', 'preferred', sections)).toBe('preferred');
+  const sections = Qualifications.postingSectionsOf(posting);
+  expect(Qualifications.kindOf('Experience with Go', 'required', sections)).toBe('preferred');
+  expect(Qualifications.kindOf('Running queues in production', 'preferred', sections)).toBe(
+    'required',
+  );
+  expect(Qualifications.kindOf('A degree in mathematics', 'preferred', sections)).toBe('preferred');
 });
 
 const facts = new Map([
@@ -94,7 +91,7 @@ const facts = new Map([
   ['F2', 'f-guide'],
 ]);
 const check: QualificationCheck = {
-  sections: postingSectionsOf(posting),
+  sections: Qualifications.postingSectionsOf(posting),
   factIdsOf: (shorts) => [...new Set(shorts.flatMap((short) => facts.get(short) ?? []))],
   namesUnconfirmed: (text) => /\bGo\b/u.test(text),
   numbersInPosting: (text) =>
@@ -103,7 +100,7 @@ const check: QualificationCheck = {
 };
 
 test('a found qualification cites a real fact; without one, or naming an unconfirmed technology, it is unclear', () => {
-  const kept = checkedQualifications(
+  const kept = Qualifications.checkedQualifications(
     [
       { text: 'Experience with Go', kind: 'required', status: 'found', facts: ['F1'] },
       { text: 'Running queues in production', kind: 'required', status: 'found', facts: ['F1'] },
@@ -130,12 +127,12 @@ test('a found qualification cites a real fact; without one, or naming an unconfi
 });
 
 test('a duty keeps the rules of a qualification, and one that restates a kept qualification is dropped', () => {
-  const qualifications = checkedQualifications(
+  const qualifications = Qualifications.checkedQualifications(
     [{ text: 'Running queues in production', kind: 'required', status: 'found', facts: ['F1'] }],
     check,
   );
   expect(
-    checkedDuties(
+    Qualifications.checkedDuties(
       [
         { text: 'Run the payments queue', status: 'found', facts: ['F1'] },
         { text: 'Write on-call guides in Go', status: 'found', facts: ['F2'] },
@@ -167,31 +164,43 @@ const q = (
 });
 
 test('the grade follows HiredScore: A, B, C and D by the required and preferred ones found', () => {
-  expect(gradeOf([])).toBe('');
+  expect(FitChecks.gradeOf([])).toBe('');
   expect(
-    gradeOf([
+    FitChecks.gradeOf([
       q('required', 'found'),
       q('preferred', 'found'),
       q('preferred', 'unclear'),
       q('preferred', 'found'),
     ]),
   ).toBe('A');
-  expect(gradeOf([q('required', 'found')])).toBe('A');
-  expect(gradeOf([q('required', 'found'), q('preferred', 'missing')])).toBe('B');
-  expect(gradeOf([q('required', 'found'), q('required', 'found'), q('required', 'unclear')])).toBe(
-    'C',
-  );
-  expect(gradeOf([q('required', 'found'), q('required', 'missing')])).toBe('D');
+  expect(FitChecks.gradeOf([q('required', 'found')])).toBe('A');
+  expect(FitChecks.gradeOf([q('required', 'found'), q('preferred', 'missing')])).toBe('B');
+  expect(
+    FitChecks.gradeOf([q('required', 'found'), q('required', 'found'), q('required', 'unclear')]),
+  ).toBe('C');
+  expect(FitChecks.gradeOf([q('required', 'found'), q('required', 'missing')])).toBe('D');
 });
 
 test('a missing required qualification caps the score; a missing preferred or an unclear one does not', () => {
   expect(
-    scoreCapOf([q('required', 'found'), q('preferred', 'missing'), q('required', 'unclear')]),
+    Qualifications.scoreCapOf([
+      q('required', 'found'),
+      q('preferred', 'missing'),
+      q('required', 'unclear'),
+    ]),
   ).toBe(10);
   expect(
-    scoreCapOf([q('required', 'found'), q('required', 'found'), q('required', 'missing')]),
+    Qualifications.scoreCapOf([
+      q('required', 'found'),
+      q('required', 'found'),
+      q('required', 'missing'),
+    ]),
   ).toBe(6);
   expect(
-    scoreCapOf([q('required', 'found'), q('required', 'missing'), q('required', 'missing')]),
+    Qualifications.scoreCapOf([
+      q('required', 'found'),
+      q('required', 'missing'),
+      q('required', 'missing'),
+    ]),
   ).toBe(4);
 });

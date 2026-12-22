@@ -128,8 +128,7 @@ its job: `name`, `kind` (`recruiter`, `hiring-manager`, `referral` or
 `jobs/add-contact`, `jobs/edit-contact` and `jobs/remove-contact` write them;
 the server refuses a contact with no name, and an email or a link that is
 not one. "Contacted today" sends `contactedNow`, which takes the command's
-own time. A screen reads the clock only through `useDisplayClock` of
-`packages/sync/ui/clock.ts`, for an age or a due date.
+own time. A screen reads the clock through Effect `Clock` for an age or a due date.
 
 ## How it works
 

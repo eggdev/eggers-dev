@@ -1,37 +1,37 @@
 import { expect, test } from 'bun:test';
 
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { checkCompanyApplyServer } from '@repo/jobs/commands/check-company-apply.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { checkApplyGuide } from '@repo/jobs/jobs/check-apply-guide';
-import { rateJobs } from '@repo/jobs/jobs/rate-job';
+import * as CheckApplyGuide from '@repo/jobs/jobs/check-apply-guide';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { findApplyGuide } from '@repo/jobs/repo/apply-guides';
-import { readStudioCompanies, readStudioJob } from '@repo/jobs/service/studio-jobs';
-import { JobsTest, fakeBoards, fakeCareersPages } from '@repo/jobs/testing/jobs';
+import * as ApplyGuides from '@repo/jobs/repo/apply-guides';
+import * as StudioJobs from '@repo/jobs/service/studio-jobs';
+import * as Jobs from '@repo/jobs/testing/jobs';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let tick = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 21, 12, 0, tick++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     yield* log.commit(org, `apply-test:${tick++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [readPosting, rateJobs, checkApplyGuide];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [readPosting, RateJob.rateJobs, CheckApplyGuide.checkApplyGuide];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const careersHtml = `
 <main>
@@ -45,7 +45,7 @@ const careersHtml = `
 `;
 
 test('saving a job queues a per-company careers-page check once, caches it, and merges it into readStudioJob', async () => {
-  const careers = fakeCareersPages();
+  const careers = Jobs.fakeCareersPages();
   careers.answer('https://nousresearch.com/careers', careersHtml);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -72,14 +72,14 @@ test('saving a job queues a per-company careers-page check once, caches it, and 
       // Saving a second job at the same company reuses the fresh cached guide without refetching.
       yield* act(setStageServer, { id: 'j2', stage: 'Saved' });
       yield* runJobs;
-      const db = yield* Database;
-      const detail1 = yield* readStudioJob(db, org, 'j1');
-      const detail2 = yield* readStudioJob(db, org, 'j2');
-      const cached = yield* findApplyGuide(db, org, 'Nous Research');
+      const db = yield* Database2.Database;
+      const detail1 = yield* StudioJobs.readStudioJob(db, org, 'j1');
+      const detail2 = yield* StudioJobs.readStudioJob(db, org, 'j2');
+      const cached = yield* ApplyGuides.findApplyGuide(db, org, 'Nous Research');
       // Force refresh fetches again.
       yield* act(checkCompanyApplyServer, { company: 'Nous Research', force: true });
       yield* runJobs;
-      const companies = yield* readStudioCompanies(db, org);
+      const companies = yield* StudioJobs.readStudioCompanies(db, org);
       return {
         detail1,
         detail2,
@@ -87,7 +87,9 @@ test('saving a job queues a per-company careers-page check once, caches it, and 
         companies,
         fetchCount: careers.reads.get('https://nousresearch.com/careers') ?? 0,
       };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), undefined, undefined, undefined, careers))),
+    }).pipe(
+      Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), undefined, undefined, undefined, careers)),
+    ),
   );
   expect(result.fetchCount).toBe(2);
   expect(result.cached?.channel).toBe('email');
@@ -121,8 +123,8 @@ test('readStudioJob surfaces posting-level apply instructions even before any ca
         posting:
           'Build pipelines.\n\nHOW TO APPLY\nEmail recruiting@example.ai with your resume, cover letter, and GitHub.',
       });
-      return yield* readStudioJob(yield* Database, org, 'j-inline');
-    }).pipe(Effect.provide(JobsTest())),
+      return yield* StudioJobs.readStudioJob(yield* Database2.Database, org, 'j-inline');
+    }).pipe(Effect.provide(Jobs.JobsTest())),
   );
   expect(detail?.applyGuide).toMatchObject({
     channel: 'email',

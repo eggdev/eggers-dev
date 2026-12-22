@@ -1,4 +1,4 @@
-import { findTechnologies } from '@repo/bank/contract/technologies';
+import * as Technologies from '@repo/bank/contract/technologies';
 
 /**
  * The grounding check of a rewording: whether a new text says only what its
@@ -183,7 +183,7 @@ export const plainVerbs = [
 const allowedWords = new Set<string>([...joiningWords, ...plainVerbs]);
 
 /** The words of a text in lower case, with an apostrophe's tail taken off. */
-function wordsOf(text: string): Array<string> {
+function wordsOf(text: string): string[] {
   return (
     normalized(text)
       .toLowerCase()
@@ -233,8 +233,8 @@ function vocabularyOf(sources: ReadonlyArray<string>) {
 }
 
 /** The words of a text that open with a capital letter, past the first word of each sentence. */
-function namesOf(text: string): Array<string> {
-  const names: Array<string> = [];
+function namesOf(text: string): string[] {
+  const names: string[] = [];
   for (const sentence of normalized(text).split(/(?<=[.!?:;])\s+|\n/u)) {
     const words = sentence.match(/[\p{L}\p{N}][\p{L}\p{N}.'&+-]*/gu) ?? [];
     for (const word of words.slice(1)) {
@@ -256,8 +256,8 @@ export function groundingProblems(
   text: string,
   sources: ReadonlyArray<string>,
   original: string,
-): Array<string> {
-  const problems: Array<string> = [];
+): string[] {
+  const problems: string[] = [];
   const said = normalized(text);
   const all = sources.map(normalized).join('\n');
   if (said === '') {
@@ -269,8 +269,10 @@ export function groundingProblems(
       problems.push(`It adds the number ${value}.`);
     }
   }
-  const sourceTechnologies = new Set(findTechnologies([all]).map((match) => match.key));
-  for (const match of findTechnologies([said])) {
+  const sourceTechnologies = new Set(
+    Technologies.findTechnologies([all]).map((match) => match.key),
+  );
+  for (const match of Technologies.findTechnologies([said])) {
     if (!sourceTechnologies.has(match.key)) {
       problems.push(`It adds the technology ${match.name}.`);
     }

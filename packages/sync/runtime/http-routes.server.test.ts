@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { defineContract } from '@repo/sync/contract/define';
+import * as Define from '@repo/sync/contract/define';
 import { route } from '@repo/sync/contract/route';
 import { HttpRoutes } from '@repo/sync/runtime/http-routes.server';
-import { defineRoute } from '@repo/sync/service/routes';
+import * as Routes from '@repo/sync/service/routes';
 import { Cause, Effect, Exit, Layer } from 'effect';
 import { HttpRouter, HttpServerResponse } from 'effect/http';
 
@@ -13,13 +13,15 @@ const pingDeclaration = route('test/ping', {
   body: 'none',
   says: 'A monitor.',
 });
-const pingContract = defineContract('test', {
+const pingContract = Define.defineContract('test', {
   records: [],
   commands: [],
   loads: [],
   routes: [pingDeclaration],
 });
-const ping = defineRoute(pingDeclaration, () => Effect.succeed(HttpServerResponse.text('pong')));
+const ping = Routes.defineRoute(pingDeclaration, () =>
+  Effect.succeed(HttpServerResponse.text('pong')),
+);
 
 /** Starts the routes in a router of a scope, then ends the scope. The exit says whether it started. */
 function startRoutes(routes: Layer.Layer<never, unknown, HttpRouter.HttpRouter>) {

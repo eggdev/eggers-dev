@@ -1,22 +1,13 @@
-import {
-  chatCareerPriorities,
-  chatCompanyStages,
-  studioUpdateLimits,
-} from '@repo/chat/contract/studio-chat';
+import * as StudioChat from '@repo/chat/contract/studio-chat';
 import type {
   ChatCareerPriority,
   ChatCompanyStage,
   StudioProfileUpdates,
 } from '@repo/chat/contract/studio-chat';
-import { extractChatRelativePeriods } from '@repo/chat/service/studio-metric-lex';
-import {
-  chatStopwords,
-  hasActivePositiveMatch,
-  polarityStemsOf,
-  stemChatWord,
-} from '@repo/chat/service/studio-polarity';
+import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
+import * as StudioPolarity from '@repo/chat/service/studio-polarity';
 import { hasChatDirectionConflict } from '@repo/chat/service/studio-polarity-dir';
-import { Schema } from 'effect';
+import { Array, Schema } from 'effect';
 
 /**
  * Guided Home-chat interview prompt instructions and strict grounded
@@ -47,8 +38,14 @@ export const updatesSchemaProperty = {
     targetProblems: { type: 'string' },
     careerDirection: { type: 'string' },
     workPace: { type: 'string' },
-    targetStages: { type: 'array', items: { type: 'string', enum: [...chatCompanyStages] } },
-    priorities: { type: 'array', items: { type: 'string', enum: [...chatCareerPriorities] } },
+    targetStages: {
+      type: 'array',
+      items: { type: 'string', enum: [...StudioChat.chatCompanyStages] },
+    },
+    priorities: {
+      type: 'array',
+      items: { type: 'string', enum: [...StudioChat.chatCareerPriorities] },
+    },
   },
   required: [
     'howIWork',
@@ -88,8 +85,8 @@ export function filterOwnerSaid(said: ReadonlyArray<string>): ReadonlyArray<stri
 }
 
 export function contentStemsOf(text: string): ReadonlyArray<string> {
-  const { stripped, periodStems } = extractChatRelativePeriods(text);
-  const out: Array<string> = [];
+  const { stripped, periodStems } = StudioMetricLex.extractChatRelativePeriods(text);
+  const out: string[] = [];
   const seen = new Set<string>();
   for (const periodStem of periodStems) {
     if (!seen.has(periodStem)) {
@@ -99,10 +96,10 @@ export function contentStemsOf(text: string): ReadonlyArray<string> {
   }
   for (const match of stripped.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
-    if (chatStopwords.has(token)) {
+    if (StudioPolarity.chatStopwords.has(token)) {
       continue;
     }
-    const stemmed = stemChatWord(token);
+    const stemmed = StudioPolarity.stemChatWord(token);
     if (!seen.has(stemmed)) {
       seen.add(stemmed);
       out.push(stemmed);
@@ -160,8 +157,8 @@ export function groundedInOwner(
   if (hasChatDirectionConflict(value, ownerSaid, contentStemsOf)) {
     return false;
   }
-  const srcPol = polarityStemsOf(ownerSaid);
-  const candPol = polarityStemsOf([value], false);
+  const srcPol = StudioPolarity.polarityStemsOf(ownerSaid);
+  const candPol = StudioPolarity.polarityStemsOf([value], false);
   return (
     [...candPol.positive].every((token) => srcPol.positive.has(token)) &&
     [...candPol.negated].every((token) => srcPol.negated.has(token))
@@ -181,7 +178,7 @@ const cleanSingle = (
   return value;
 };
 
-const stageCueMatchers: Readonly<Record<ChatCompanyStage, RegExp>> = {
+const stageCueMatchers: Readonly<globalThis.Record<ChatCompanyStage, RegExp>> = {
   seed: /\b(?:pre[-\s]?seed|seed(?:\s+stage)?|founding\s+(?:engineer|role|team|compan(?:y|ies)))\b/iu,
   early: /\b(?:early[-\s]?stage|series\s+[ab]\b|startup)\b/iu,
   growth:
@@ -190,64 +187,66 @@ const stageCueMatchers: Readonly<Record<ChatCompanyStage, RegExp>> = {
     /\b(?:public(?:ly)?\s+(?:traded|listed|compan(?:y|ies)|markets?|enterprises?)|established\s+(?:compan(?:y|ies)|enterprises?|orgs?)|big\s+tech|post[-\s]?ipo|large\s+compan(?:y|ies))\b/iu,
 };
 
+const priorityMatchers: Readonly<
+  globalThis.Record<ChatCareerPriority, (ownerSaid: ReadonlyArray<string>) => boolean>
+> = {
+  work: (ownerSaid) => {
+    const stripped = ownerSaid.map((line) =>
+      line.replaceAll(
+        /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with)|remote\s+work)\b/giu,
+        ' ',
+      ),
+    );
+    return StudioPolarity.hasActivePositiveMatch(
+      stripped,
+      /\b(?:the\s+work|interesting\s+work|meaningful\s+work|priorit\w*(?:\s+\w+){0,4}\s+work|work\s+(?:over|first|above|and|matters)|mission|craft|technical\s+problems|work\s+problems)\b/iu,
+    );
+  },
+  money: (ownerSaid) =>
+    StudioPolarity.hasActivePositiveMatch(
+      ownerSaid,
+      /\b(?:money|comp(?:ensation)?|pay|salary|salaries|equity|cash|tc|total\s+comp|finances?)\b/iu,
+    ),
+  growth: (ownerSaid) => {
+    const stripped = ownerSaid.map((line) =>
+      line.replaceAll(
+        /\b(?:(?:machine|deep|reinforcement|supervised|unsupervised|transfer)\s+learning|learning\s+(?:rates?|models?|pipelines?|systems?|algorithms?|infra(?:structure)?)|growth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round|engineering|marketing|product|metrics?|rate|hacker)))\b/giu,
+        ' ',
+      ),
+    );
+    return StudioPolarity.hasActivePositiveMatch(
+      stripped,
+      /\b(?:(?:career|personal|skill|professional)\s+growth|room\s+(?:for|to)\s+(?:grow|growth|learn)|(?:prioriti[sz]\w*|focus(?:ing)?|care|valu(?:e|ing)|want(?:ing)?|need(?:ing)?)\s+(?:\w+\s+){0,3}(?:growth|learning)|(?:growth|learning)\s+(?:opportunit\w*|over|first|above|matters?|and\s+(?:mentorship|work|balance|impact))|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu,
+    );
+  },
+  balance: (ownerSaid) =>
+    StudioPolarity.hasActivePositiveMatch(
+      ownerSaid,
+      /\b(?:balance|work[-\s]?life|wlb|hours|sustainable|family|flexib(?:le|ility)|40\s*h)\b/iu,
+      (text) =>
+        /\b(?:no|avoid(?:ing)?|without|prevent(?:ing)?)\s+(?:\w+\s+){0,2}(?:burnout|crunch)\b/iu.test(
+          text,
+        ),
+    ),
+};
+
 function priorityMentioned(
   priority: ChatCareerPriority,
   ownerSaid: ReadonlyArray<string>,
 ): boolean {
-  switch (priority) {
-    case 'work': {
-      const stripped = ownerSaid.map((line) =>
-        line.replaceAll(
-          /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with)|remote\s+work)\b/giu,
-          ' ',
-        ),
-      );
-      return hasActivePositiveMatch(
-        stripped,
-        /\b(?:the\s+work|interesting\s+work|meaningful\s+work|priorit\w*(?:\s+\w+){0,4}\s+work|work\s+(?:over|first|above|and|matters)|mission|craft|technical\s+problems|work\s+problems)\b/iu,
-      );
-    }
-    case 'money': {
-      return hasActivePositiveMatch(
-        ownerSaid,
-        /\b(?:money|comp(?:ensation)?|pay|salary|salaries|equity|cash|tc|total\s+comp|finances?)\b/iu,
-      );
-    }
-    case 'growth': {
-      const stripped = ownerSaid.map((line) =>
-        line.replaceAll(
-          /\b(?:(?:machine|deep|reinforcement|supervised|unsupervised|transfer)\s+learning|learning\s+(?:rates?|models?|pipelines?|systems?|algorithms?|infra(?:structure)?)|growth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round|engineering|marketing|product|metrics?|rate|hacker)))\b/giu,
-          ' ',
-        ),
-      );
-      return hasActivePositiveMatch(
-        stripped,
-        /\b(?:(?:career|personal|skill|professional)\s+growth|room\s+(?:for|to)\s+(?:grow|growth|learn)|(?:prioriti[sz]\w*|focus(?:ing)?|care|valu(?:e|ing)|want(?:ing)?|need(?:ing)?)\s+(?:\w+\s+){0,3}(?:growth|learning)|(?:growth|learning)\s+(?:opportunit\w*|over|first|above|matters?|and\s+(?:mentorship|work|balance|impact))|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu,
-      );
-    }
-    case 'balance': {
-      return hasActivePositiveMatch(
-        ownerSaid,
-        /\b(?:balance|work[-\s]?life|wlb|hours|sustainable|family|flexib(?:le|ility)|40\s*h)\b/iu,
-        (text) =>
-          /\b(?:no|avoid(?:ing)?|without|prevent(?:ing)?)\s+(?:\w+\s+){0,2}(?:burnout|crunch)\b/iu.test(
-            text,
-          ),
-      );
-    }
-  }
+  return priorityMatchers[priority](ownerSaid);
 }
 
 function cleanEnumList<const Values extends ReadonlyArray<string>>(
   raw: ReadonlyArray<string> | undefined,
   allowed: Values,
   isGrounded: (value: Values[number]) => boolean,
-): Array<Values[number]> | undefined {
+): Values[number][] | undefined {
   if (!raw || raw.length === 0) {
     return undefined;
   }
   const seen = new Set<string>();
-  const out: Array<Values[number]> = [];
+  const out: Values[number][] = [];
   for (const item of raw) {
     const matched = allowed.find((value) => value === item.trim());
     if (matched && !seen.has(matched) && isGrounded(matched)) {
@@ -268,28 +267,38 @@ export function sanitizeStudioUpdates(
   if (!raw || ownerSaid.length === 0) {
     return undefined;
   }
-  const howIWork = cleanSingle(raw.howIWork, studioUpdateLimits.howIWork, ownerSaid, backed);
+  const howIWork = cleanSingle(
+    raw.howIWork,
+    StudioChat.studioUpdateLimits.howIWork,
+    ownerSaid,
+    backed,
+  );
   const targetProblems = cleanSingle(
     raw.targetProblems,
-    studioUpdateLimits.targetProblems,
+    StudioChat.studioUpdateLimits.targetProblems,
     ownerSaid,
     backed,
   );
   const careerDirection = cleanSingle(
     raw.careerDirection,
-    studioUpdateLimits.careerDirection,
+    StudioChat.studioUpdateLimits.careerDirection,
     ownerSaid,
     backed,
   );
-  const workPace = cleanSingle(raw.workPace, studioUpdateLimits.workPace, ownerSaid, backed);
+  const workPace = cleanSingle(
+    raw.workPace,
+    StudioChat.studioUpdateLimits.workPace,
+    ownerSaid,
+    backed,
+  );
   const targetStages: ReadonlyArray<ChatCompanyStage> | undefined = cleanEnumList(
     raw.targetStages,
-    chatCompanyStages,
-    (stage) => hasActivePositiveMatch(ownerSaid, stageCueMatchers[stage]),
+    StudioChat.chatCompanyStages,
+    (stage) => StudioPolarity.hasActivePositiveMatch(ownerSaid, stageCueMatchers[stage]),
   );
   const priorities: ReadonlyArray<ChatCareerPriority> | undefined = cleanEnumList(
     raw.priorities,
-    chatCareerPriorities,
+    StudioChat.chatCareerPriorities,
     (priority) => priorityMentioned(priority, ownerSaid),
   );
   const result: StudioProfileUpdates = {
@@ -300,5 +309,5 @@ export function sanitizeStudioUpdates(
     ...(targetStages ? { targetStages } : {}),
     ...(priorities ? { priorities } : {}),
   };
-  return Object.keys(result).length > 0 ? result : undefined;
+  return Array.isReadonlyArrayNonEmpty(Object.keys(result)) ? result : undefined;
 }

@@ -123,16 +123,11 @@ Bun applies each file in `patches/` that `patchedDependencies` in the root
 `package.json` names. A patch changes the code of a dependency, so each one
 has a section here with its reason and the event that removes it.
 
-### One and a navigator that mounts late
+### Effect UI routing
 
-The root layout of the app is
-[`apps/app/app/_layout+ssg.tsx`](../../../apps/app/app/_layout+ssg.tsx), so
-One renders it at build time as the document of each page. In that mode, One
-1.27.1 resets its navigation one frame after the page loads. The app mounts
-its navigator only after it reads the local database, so the reset finds no
-navigator. React Navigation then logs that the navigation object is not
-ready. `patches/one@1.27.1.patch` skips the reset until the navigator is
-ready, in each build of `Root`. The same patch keeps the duplicate-route
+The web app shell mounts in `apps/web/src/app.ts` using Effect UI's typed
+`Router` and `WebRoute` union from `packages/application/ui/routes.ts`.
+Legacy One and React Navigation dependencies have been removed.
 warning of `getServerManifest` to routes that differ.
 
 Remove the patch when One checks `isReady()` before the reset. To see whether

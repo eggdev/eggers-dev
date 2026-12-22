@@ -3,7 +3,7 @@ import { Context } from 'effect';
 import type { Effect } from 'effect';
 
 /** The request headers of a connection, keyed by lowercase name. */
-export type RequestHeaders = Readonly<Record<string, string | undefined>>;
+export type RequestHeaders = Readonly<globalThis.Record<string, string | undefined>>;
 
 /**
  * Finds the actor of a connection from its request headers. The sync server

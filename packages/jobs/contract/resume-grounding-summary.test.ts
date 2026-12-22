@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { claimProblem } from '@repo/jobs/contract/resume-claims';
-import { basisOf, groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 
 const at = '2026-12-01T00:00:00.000Z';
 const stamps = { private: false, createdAt: at, updatedAt: at };
@@ -85,36 +85,38 @@ const baseBank = {
     },
   ],
   profile: { headline: 'Engineer', pitch: '' },
-};
+} as const;
 
 test('swapping titles between two employers changes the summary basis and invalidates the old line', () => {
-  const before = groundingOf(baseBank);
+  const before = ResumeGrounding.groundingOf(baseBank);
   const sourcesBefore = before.sourcesOf({ part: 'Summary', factIds: [] }) ?? [];
   const line = {
     part: 'Summary' as const,
     text: 'Director at Alpha Co and Engineer at Brown Labs',
     factIds: [],
-    basis: basisOf(sourcesBefore),
+    basis: ResumeGrounding.basisOf(sourcesBefore),
   };
-  expect(groundedLine(line, before)).toBe(true);
+  expect(ResumeGrounding.groundedLine(line, before)).toBe(true);
 
-  const swapped = groundingOf({
+  const swapped = ResumeGrounding.groundingOf({
     ...baseBank,
     roles: [{ ...roleA, title: 'Engineer' }, { ...roleB, title: 'Director' }, sideRole],
   });
   const sourcesAfter = swapped.sourcesOf({ part: 'Summary', factIds: [] }) ?? [];
-  expect(basisOf(sourcesAfter)).not.toBe(basisOf(sourcesBefore));
-  expect(groundedLine(line, swapped)).toBe(false);
+  expect(ResumeGrounding.basisOf(sourcesAfter)).not.toBe(ResumeGrounding.basisOf(sourcesBefore));
+  expect(ResumeGrounding.groundedLine(line, swapped)).toBe(false);
 });
 
 test('a summary citing a side project receives no employer job headers and refuses employer attribution', () => {
-  const grounding = groundingOf(baseBank);
+  const grounding = ResumeGrounding.groundingOf(baseBank);
   const sideSources = grounding.sourcesOf({ part: 'Summary', factIds: ['f-side'] }) ?? [];
   expect(sideSources.some((source) => source.startsWith('Job:'))).toBe(false);
   expect(sideSources.some((source) => source.includes('Alpha Co'))).toBe(false);
   expect(sideSources).toContain('Side project technologies (HoopStats): Rust');
-  expect(claimProblem('Built HoopStats in Rust for live basketball games', sideSources)).toBeNull();
-  expect(claimProblem('Built HoopStats at Alpha Co in Rust', sideSources)).toBe(
+  expect(
+    ResumeClaims.claimProblem('Built HoopStats in Rust for live basketball games', sideSources),
+  ).toBeNull();
+  expect(ResumeClaims.claimProblem('Built HoopStats at Alpha Co in Rust', sideSources)).toBe(
     '“Alpha” is not in the facts behind this line.',
   );
 });
@@ -126,7 +128,7 @@ test('a summary may state the career arc: the titles, employers and dates of the
     employer: 'Otter Swim',
     resumeRole: 'omit' as const,
   };
-  const career = groundingOf({
+  const career = ResumeGrounding.groundingOf({
     ...baseBank,
     roles: [{ ...roleA, standardTitle: 'Senior Software Engineer' }, roleB, swim],
     projects: [
@@ -163,9 +165,9 @@ test('a summary may state the career arc: the titles, employers and dates of the
   expect(summary.some((source) => /Otter Swim|Excel/u.test(source))).toBe(false);
   expect(career.sourcesOf({ part: 'Result', factIds: ['f-a'] })).not.toContain('Brown Labs');
   const said = 'Senior Software Engineer at Alpha Co since Jan 2019, building in React';
-  expect(claimProblem(said, summary)).toBeNull();
+  expect(ResumeClaims.claimProblem(said, summary)).toBeNull();
   const invented = ['Staff Engineer at Brown', 'Engineer since 2015', 'Coached at Otter Swim'];
-  expect(invented.filter((line) => claimProblem(line, summary) === null)).toEqual([]);
+  expect(invented.filter((line) => ResumeClaims.claimProblem(line, summary) === null)).toEqual([]);
   // A summary line checked before the envelope keeps its basis; any other basis hides it.
   const line = {
     part: 'Summary',
@@ -173,10 +175,15 @@ test('a summary may state the career arc: the titles, employers and dates of the
     factIds: [],
   } as const;
   expect(
-    groundedLine({ ...line, basis: basisOf(['Platform engineer', 'I keep queues fast.']) }, career),
+    ResumeGrounding.groundedLine(
+      { ...line, basis: ResumeGrounding.basisOf(['Platform engineer', 'I keep queues fast.']) },
+      career,
+    ),
   ).toBe(true);
-  expect(groundedLine({ ...line, basis: basisOf(summary) }, career)).toBe(true);
-  expect(groundedLine({ ...line, basis: 'other' }, career)).toBe(false);
+  expect(
+    ResumeGrounding.groundedLine({ ...line, basis: ResumeGrounding.basisOf(summary) }, career),
+  ).toBe(true);
+  expect(ResumeGrounding.groundedLine({ ...line, basis: 'other' }, career)).toBe(false);
 });
 
 test('swapping cited projects between employers invalidates the summary, and a no-role project gets no job headers', () => {
@@ -186,24 +193,24 @@ test('swapping cited projects between employers invalidates the summary, and a n
       { ...baseBank.projects[0], id: 'p-pay', roleId: 'r-a', name: 'Payments' },
       { ...baseBank.projects[0], id: 'p-hire', roleId: 'r-b', name: 'Hiring' },
       { ...baseBank.projects[0], id: 'p-ind', roleId: '', name: 'Open CLI' },
-    ],
+    ] as const,
     facts: [
       { id: 'f-pay', projectId: 'p-pay', text: 'Built the payments service.', ...stamps },
       { id: 'f-hire', projectId: 'p-hire', text: 'Led hiring.', ...stamps },
       { id: 'f-ind', projectId: 'p-ind', text: 'Shipped an open CLI tool.', ...stamps },
     ],
   };
-  const before = groundingOf(twoProjects);
+  const before = ResumeGrounding.groundingOf(twoProjects);
   const sourcesBefore = before.sourcesOf({ part: 'Summary', factIds: ['f-pay', 'f-hire'] }) ?? [];
   const summaryLine = {
     part: 'Summary' as const,
     text: 'Built the payments service at Alpha Co and led hiring at Brown Labs',
     factIds: ['f-pay', 'f-hire'],
-    basis: basisOf(sourcesBefore),
+    basis: ResumeGrounding.basisOf(sourcesBefore),
   };
-  expect(groundedLine(summaryLine, before)).toBe(true);
+  expect(ResumeGrounding.groundedLine(summaryLine, before)).toBe(true);
 
-  const swapped = groundingOf({
+  const swapped = ResumeGrounding.groundingOf({
     ...twoProjects,
     projects: [
       { ...twoProjects.projects[0], roleId: 'r-b' },
@@ -212,13 +219,13 @@ test('swapping cited projects between employers invalidates the summary, and a n
     ],
   });
   const sourcesAfter = swapped.sourcesOf({ part: 'Summary', factIds: ['f-pay', 'f-hire'] }) ?? [];
-  expect(basisOf(sourcesAfter)).not.toBe(basisOf(sourcesBefore));
-  expect(groundedLine(summaryLine, swapped)).toBe(false);
+  expect(ResumeGrounding.basisOf(sourcesAfter)).not.toBe(ResumeGrounding.basisOf(sourcesBefore));
+  expect(ResumeGrounding.groundedLine(summaryLine, swapped)).toBe(false);
 
   // An independent project (no role) never receives employer job headers.
   const indSources = before.sourcesOf({ part: 'Summary', factIds: ['f-ind'] }) ?? [];
   expect(indSources.some((source) => source.startsWith('Job:'))).toBe(false);
-  expect(claimProblem('Shipped an open CLI tool at Alpha Co', indSources)).toBe(
+  expect(ResumeClaims.claimProblem('Shipped an open CLI tool at Alpha Co', indSources)).toBe(
     '“Alpha” is not in the facts behind this line.',
   );
 
@@ -239,24 +246,24 @@ test('swapping cited projects between employers invalidates the summary, and a n
     projects: [
       { ...twoProjects.projects[0], id: 'p-pay', roleId: 'r-eng', name: 'Payments' },
       { ...twoProjects.projects[1], id: 'p-hire', roleId: 'r-dir', name: 'Hiring' },
-    ],
+    ] as const,
   };
-  const promoBefore = groundingOf(promoted);
+  const promoBefore = ResumeGrounding.groundingOf(promoted);
   const promoSources =
     promoBefore.sourcesOf({ part: 'Summary', factIds: ['f-pay', 'f-hire'] }) ?? [];
   const promoLine = {
     part: 'Summary' as const,
     text: 'Built the payments service as Engineer and led hiring as Director at Alpha Co',
     factIds: ['f-pay', 'f-hire'],
-    basis: basisOf(promoSources),
+    basis: ResumeGrounding.basisOf(promoSources),
   };
-  expect(groundedLine(promoLine, promoBefore)).toBe(true);
-  const promoSwapped = groundingOf({
+  expect(ResumeGrounding.groundedLine(promoLine, promoBefore)).toBe(true);
+  const promoSwapped = ResumeGrounding.groundingOf({
     ...promoted,
     projects: [
       { ...promoted.projects[0], roleId: 'r-dir' },
       { ...promoted.projects[1], roleId: 'r-eng' },
     ],
   });
-  expect(groundedLine(promoLine, promoSwapped)).toBe(false);
+  expect(ResumeGrounding.groundedLine(promoLine, promoSwapped)).toBe(false);
 });

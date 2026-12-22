@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { checkSuppressions } from '@tools/check-suppressions';
+import * as CheckSuppressions from '@tools/check-suppressions';
 import { inRepo } from '@tools/testing/in-repo';
 
 /** Joins a directive from parts, so this file does not match the check itself. */
-const directive = (...parts: Array<string>) => parts.join('-');
+const directive = (...parts: string[]) => parts.join('-');
 
 test('each lint and type suppression fails, in source, tooling and root config files', async () => {
   const matches = await inRepo(
@@ -24,7 +24,7 @@ test('each lint and type suppression fails, in source, tooling and root config f
       ].join('\n'),
       'vite.config.ts': `// ${directive('eslint', 'disable', 'next', 'line')}`,
     },
-    checkSuppressions,
+    CheckSuppressions.checkSuppressions,
   );
   expect(matches.map((m) => `${m.file}:${m.line} ${m.label}`)).toEqual([
     'apps/web/src/a.ts:1 lint disable',
@@ -48,7 +48,7 @@ test('prose about a directive, a string that is not a comment, and node_modules 
         'node_modules/x/index.ts': `// @${directive('ts', 'ignore')}`,
         'packages/ui/src/f.ts': 'export const value = 1;\n',
       },
-      checkSuppressions,
+      CheckSuppressions.checkSuppressions,
     ),
   ).toEqual([]);
 });
@@ -71,7 +71,7 @@ test('a file that git ignores is skipped, and a tracked file is checked', async 
         stderr: 'ignore',
       });
       await tracked.exited;
-      return checkSuppressions(root);
+      return CheckSuppressions.checkSuppressions(root);
     },
   );
   expect(matches.map((m) => `${m.file}:${m.line} ${m.label}`)).toEqual([
@@ -93,7 +93,7 @@ test('a git-ignored file in a git repository is left out of the check', async ()
         stderr: 'ignore',
       });
       await git.exited;
-      return checkSuppressions(root);
+      return CheckSuppressions.checkSuppressions(root);
     },
   );
   expect(matches.map((m) => `${m.file}:${m.line} ${m.label}`)).toEqual([
@@ -107,7 +107,7 @@ test('outside a git repository nothing is ignored, so every file is checked', as
       '.gitignore': 'apps/app/app/routes.d.ts\n',
       'apps/app/app/routes.d.ts': `// ${directive('eslint', 'disable')}\n`,
     },
-    checkSuppressions,
+    CheckSuppressions.checkSuppressions,
   );
   expect(matches.map((m) => `${m.file}:${m.line} ${m.label}`)).toEqual([
     'apps/app/app/routes.d.ts:1 lint disable',
@@ -127,7 +127,7 @@ test('a semgrep suppression needs the rule and a reason, in source, scripts and 
       'tools/verification/h.py': `x = 1  # ${semgrep}\ny = 2  # ${semgrep}: rule -- a reason\n`,
       '.github/workflows/i.yml': `# no${'sem'}: rule\n`,
     },
-    checkSuppressions,
+    CheckSuppressions.checkSuppressions,
   );
   expect(matches.map((m) => `${m.file}:${m.line} ${m.label}`)).toEqual([
     '.github/workflows/i.yml:1 semgrep suppression without a reason',

@@ -9,7 +9,7 @@ export type RecordChange = {
   readonly model: string;
   readonly id: string;
   readonly action: 'upsert' | 'delete';
-  readonly data: Readonly<Record<string, unknown>> | null;
+  readonly data: Readonly<globalThis.Record<string, unknown>> | null;
   readonly groups: ReadonlyArray<string>;
 };
 

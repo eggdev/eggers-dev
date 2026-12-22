@@ -1,7 +1,7 @@
 /**
  * linkedin: The owner opens LinkedIn from Profile, requests a draft and copies confirmed skills.
  * State: retained
- * Contract: docs/product/features/profile.md#linkedin-copy
+ * Contract: LinkedIn, jobs/write-linkedin, jobs/edit-linkedin
  * Actor and platform: the dev owner, web
  * Entry: /studio/profile
  * Prerequisites: dev servers and Chromium. The dev model may be off.
@@ -24,11 +24,14 @@ import { test } from '@repo/journeys/testing/test';
 
 test('the owner opens LinkedIn, sees the write result and copies a confirmed skill', async ({
   baseURL,
+  browserName,
   context,
   page,
 }) => {
   await ownOrganization(context, baseURL);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
   await page.goto('/studio/profile');
   const section = page.getByRole('region', { name: 'LinkedIn' });
   await expect(section.getByRole('status')).toHaveText('Not written yet');
@@ -63,7 +66,9 @@ test('the owner opens LinkedIn, sees the write result and copies a confirmed ski
   await expect(page.getByText('PostgreSQL', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Copy skills' }).click();
   await expect(page.getByText('Skills copied.')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('PostgreSQL');
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('PostgreSQL');
+  }
   const screenshot = test.info().outputPath('linkedin-copy.png');
   await page.screenshot({ path: screenshot });
   await test.info().attach('linkedin-copy', { path: screenshot, contentType: 'image/png' });

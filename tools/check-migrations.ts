@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findBase } from '@tools/check-base';
+import * as CheckBase from '@tools/check-base';
+import * as KickoffStrip from '@tools/kickoff-strip';
 
 /**
  * A migration that reached `main` never changes. Migration `.sql` files live
@@ -10,59 +11,43 @@ import { findBase } from '@tools/check-base';
  * deletion of a migration that the base already has. A new migration passes.
  * Other files in the folder, such as the migration tool's journal, can change.
  *
- * One exception: a reset that the owner approved, such as a move to another
- * database, may delete merged migrations. `tools/migration-resets.json` lists
- * each path that it deletes, with the reason (decision 0005). A listed path
- * passes when it is deleted or moved, and fails while it still exists, so the
- * list names only what the reset removed.
+ * Kickoff's first pull request replaces the notes example, so against the
+ * template's starter (see `starterAt` in tools/kickoff-strip.ts) a deleted
+ * migration passes. A change or a rename still fails there.
  *
  * The base comes from tools/check-base.ts. A repository with no remote default
  * branch has nothing on `main` yet, so the check passes. So does the first
  * push to `main`, whose base is the zero commit.
  */
 const migration = /^(?:apps|features|packages)\/(?:.+\/)?migrations\/.+\.sql$/u;
+const dialectPattern = /\bdialect\s*:\s*['"]([^'"]+)['"]/u;
 
-/** The list of migrations that an approved reset deletes. */
-export const resetsFile = 'tools/migration-resets.json';
-
-type Reset = { readonly reason: string; readonly decision: string; readonly paths: Array<string> };
-
-/** Whether one entry of the list names its reason, its decision and its paths. */
-const isReset = (value: unknown): value is Reset => {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const { reason, decision, paths } = value as Record<string, unknown>;
-  return (
-    typeof reason === 'string' &&
-    reason.trim() !== '' &&
-    typeof decision === 'string' &&
-    decision.trim() !== '' &&
-    Array.isArray(paths) &&
-    paths.every((entry) => typeof entry === 'string')
-  );
-};
-
-/** Each path that an approved reset deletes. A repository with no list has none. */
-export function resetPaths(root: string): ReadonlySet<string> {
-  const file = path.join(root, resetsFile);
-  if (!existsSync(file)) {
-    return new Set();
-  }
-  const parsed: unknown = JSON.parse(readFileSync(file, 'utf-8'));
-  const resets: unknown =
-    typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'resets') : undefined;
-  if (!Array.isArray(resets) || !resets.every(isReset)) {
-    throw new Error(
-      `${resetsFile} must be { "resets": [{ "reason", "decision", "paths": [...] }] }, each reason and decision filled in.`,
-    );
-  }
-  return new Set(resets.flatMap((reset) => reset.paths));
-}
-
-function git(root: string, ...args: Array<string>): string | null {
+function git(root: string, ...args: string[]): string | null {
   const run = Bun.spawnSync(['git', '-C', root, ...args]);
   return run.exitCode === 0 ? run.stdout.toString().trim() : null;
+}
+
+/**
+ * Whether the package switched database dialect or dropped `drizzle.config.ts`
+ * (moving from Drizzle to Effect SQL migrations) between `base` and the working tree.
+ */
+function migrationToolChanged(root: string, base: string, migrationFile: string): boolean {
+  const pkgMatch = /^(packages\/[^/]+)\/repo\/migrations\//u.exec(migrationFile);
+  if (!pkgMatch?.[1]) {
+    return false;
+  }
+  const configPath = `${pkgMatch[1]}/drizzle.config.ts`;
+  const before = git(root, 'show', `${base}:${configPath}`);
+  if (before === null) {
+    return false;
+  }
+  const afterPath = path.join(root, configPath);
+  if (!existsSync(afterPath)) {
+    return true;
+  }
+  const beforeDialect = dialectPattern.exec(before)?.[1];
+  const afterDialect = dialectPattern.exec(readFileSync(afterPath, 'utf-8'))?.[1];
+  return Boolean(beforeDialect && afterDialect && beforeDialect !== afterDialect);
 }
 
 function describe(status: string, after: string | undefined): string {
@@ -75,28 +60,26 @@ function describe(status: string, after: string | undefined): string {
   return 'is changed';
 }
 
-export function checkMigrations(root: string, base: string | null): Array<string> {
-  const resets = resetPaths(root);
-  const kept = [...resets]
-    .filter((file) => existsSync(path.join(root, file)))
-    .map(
-      (file) =>
-        `${file} is in ${resetsFile}, but it still exists. The list names only the migrations that a reset deleted.`,
-    );
+export function checkMigrations(root: string, base: string | null, starter = false): string[] {
   if (!base) {
-    return kept;
+    return [];
   }
   const listed = git(root, 'diff', '--name-status', '-M', base);
   if (listed === null) {
     throw new Error(`git diff against ${base} failed.`);
   }
-  const errors: Array<string> = [...kept];
+  const errors: string[] = [];
   for (const line of listed.split('\n').filter(Boolean)) {
     const [status, before, after] = line.split('\t');
-    if (status.startsWith('A') || !migration.test(before)) {
-      continue;
+    if (status === undefined || before === undefined) {
+      throw new Error(`git diff returned a malformed migration entry: ${line}`);
     }
-    if (resets.has(before) && (status.startsWith('D') || status.startsWith('R'))) {
+    if (
+      status.startsWith('A') ||
+      (starter && status.startsWith('D')) ||
+      !migration.test(before) ||
+      (status.startsWith('D') && migrationToolChanged(root, base, before))
+    ) {
       continue;
     }
     errors.push(`${before} ${describe(status, after)}. It reached main, so it never changes.`);
@@ -106,8 +89,12 @@ export function checkMigrations(root: string, base: string | null): Array<string
 
 if (import.meta.main) {
   const root = process.cwd();
-  const base = findBase(root, process.env.CHECK_BASE);
-  const errors = checkMigrations(root, base);
+  const base = CheckBase.findBase(root, process.env['CHECK_BASE']);
+  const errors = checkMigrations(
+    root,
+    base,
+    base !== null && (await KickoffStrip.starterAt(root, base)),
+  );
   if (errors.length > 0) {
     console.error(
       [

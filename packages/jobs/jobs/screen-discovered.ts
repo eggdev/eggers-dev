@@ -1,45 +1,27 @@
-import { bankVersionOf } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import * as Preferences from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { allAvoidTermsOf } from '@repo/jobs/contract/prompt-guard';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import {
-  budgetClockMillis,
-  canStartBatch,
-  defaultScreenBudgetMs,
-  timedDecideBatch,
-} from '@repo/jobs/jobs/screen-budget';
+import * as ScreenBudget from '@repo/jobs/jobs/screen-budget';
 import type { ScreenOptions } from '@repo/jobs/jobs/screen-budget';
-import {
-  dedupeCandidates,
-  prepareCandidates,
-  screenedMeta,
-  splitDeterministicSpam,
-} from '@repo/jobs/jobs/screen-prepare';
+import * as ScreenPrepare from '@repo/jobs/jobs/screen-prepare';
 import type { PreparedCandidate } from '@repo/jobs/jobs/screen-prepare';
-import { findPreferences } from '@repo/jobs/repo/jobs';
-import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
-import { findScreenedAmong, screenedRowOf } from '@repo/jobs/repo/screened';
-import type { ScreenedRow } from '@repo/jobs/repo/triage-schema';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import type { ScreenedRow } from '@repo/jobs/repo/rows-boards';
+import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import type { JobRow } from '@repo/jobs/repo/rows-jobs';
+import * as Screened from '@repo/jobs/repo/screened';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { sanitizeFitForResume } from '@repo/jobs/service/prompt-guard';
-import {
-  careerProfileOf,
-  evaluateTriage,
-  postingStateOf,
-  quickFitRowOf,
-  targetFamiliesOf,
-  triageChunkSize,
-  triageMaxLen,
-  triageQuestions,
-} from '@repo/jobs/service/triage';
+import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
+import * as Triage from '@repo/jobs/service/triage';
 import type { JobFamily } from '@repo/jobs/service/triage';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionResult } from '@repo/model/service/decision-model';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
-import { Database } from '@repo/sync/service/database';
-import { Effect } from 'effect';
+import * as DatabaseModule from '@repo/sync/service/database';
+import { Effect, Result } from 'effect';
 
 /**
  * Rapid-triage gate for external job discovery (`pullBoards`, `readCatalog`,
@@ -86,7 +68,7 @@ type VerdictContext = {
   readonly at: Date;
   readonly rejectedKeys: Set<string>;
   readonly quickFits: Map<string, FitRow>;
-  readonly screenedRows: Array<ScreenedRow>;
+  readonly screenedRows: ScreenedRow[];
 };
 
 function recordChunkVerdicts(
@@ -99,7 +81,7 @@ function recordChunkVerdicts(
     if (!result) {
       continue;
     }
-    const verdict = evaluateTriage(
+    const verdict = Triage.evaluateTriage(
       result,
       ctx.targetFamilies,
       item.scrubbed,
@@ -108,7 +90,7 @@ function recordChunkVerdicts(
       ctx.preferences,
     );
     ctx.screenedRows.push(
-      screenedRowOf({
+      Screened.screenedRowOf({
         organizationId: ctx.organizationId,
         postingKey: item.candidate.postingKey,
         contentHash: item.contentHash,
@@ -117,11 +99,11 @@ function recordChunkVerdicts(
         score: verdict.score,
         confidence: verdict.confidence,
         screenedAt: ctx.at,
-        ...screenedMeta(item.candidate, item.promptAlerts, item.scrubbed),
+        ...ScreenPrepare.screenedMeta(item.candidate, item.promptAlerts, item.scrubbed),
       }),
     );
     if (verdict.keep) {
-      const rawFit = quickFitRowOf(
+      const rawFit = Triage.quickFitRowOf(
         ctx.organizationId,
         item.candidate.jobId,
         verdict,
@@ -130,7 +112,10 @@ function recordChunkVerdicts(
       );
       ctx.quickFits.set(
         item.candidate.postingKey,
-        sanitizeFitForResume(rawFit, allAvoidTermsOf(item.promptAlerts)),
+        PromptGuardModule.sanitizeFitForResume(
+          rawFit,
+          PromptGuard.allAvoidTermsOf(item.promptAlerts),
+        ),
       );
     } else {
       ctx.rejectedKeys.add(item.candidate.postingKey);
@@ -169,9 +154,9 @@ function screenRemainingChunks(
     const mode = options?.onBudgetExceeded ?? 'defer';
     const budget = options?.budget;
     let maxBatchMs = initialMaxBatchMs;
-    for (let offset = startOffset; offset < toScreen.length; offset += triageChunkSize) {
-      const nowMs = yield* budgetClockMillis(budget);
-      if (!canStartBatch(nowMs, localDeadline, budget, maxBatchMs)) {
+    for (let offset = startOffset; offset < toScreen.length; offset += Triage.triageChunkSize) {
+      const nowMs = yield* ScreenBudget.budgetClockMillis(budget);
+      if (!ScreenBudget.canStartBatch(nowMs, localDeadline, budget, maxBatchMs)) {
         deferRemainder(deferredKeys, toScreen.slice(offset), mode);
         yield* Effect.logWarning('Laya screening budget reached; stopping incremental sweep', {
           screened: offset,
@@ -180,16 +165,16 @@ function screenRemainingChunks(
         });
         break;
       }
-      const chunk = toScreen.slice(offset, offset + triageChunkSize);
-      const { batch: nextBatch, durationMs } = yield* timedDecideBatch(
+      const chunk = toScreen.slice(offset, offset + Triage.triageChunkSize);
+      const { batch: nextBatch, durationMs } = yield* ScreenBudget.timedDecideBatch(
         decision,
-        chunk.map((item) => postingStateOf(item.scrubbed)),
-        triageQuestions,
-        triageMaxLen,
+        chunk.map((item) => Triage.postingStateOf(item.scrubbed)),
+        Triage.triageQuestions,
+        Triage.triageMaxLen,
         options?.budget,
       );
       maxBatchMs = Math.max(maxBatchMs, durationMs);
-      if (nextBatch._tag === 'Failure') {
+      if (Result.isFailure(nextBatch)) {
         yield* Effect.logWarning(
           'Laya batch chunk failed; keeping completed chunks and failing open on remaining candidates',
           { problem: nextBatch.failure.problem, remaining: toScreen.length - offset },
@@ -211,8 +196,8 @@ export function screenDiscovered(
     if (candidates.length === 0) {
       return emptyScreening;
     }
-    const unique = dedupeCandidates(candidates);
-    const { rejectedKeys, screenedRows, clean } = splitDeterministicSpam(
+    const unique = ScreenPrepare.dedupeCandidates(candidates);
+    const { rejectedKeys, screenedRows, clean } = ScreenPrepare.splitDeterministicSpam(
       organizationId,
       unique,
       at,
@@ -224,21 +209,23 @@ export function screenDiscovered(
     if (!decision.connected || clean.length === 0) {
       return outcome;
     }
-    const db = yield* Database;
+    const db = yield* DatabaseModule.Database;
     const bank = yield* bankRecordsOf(db, organizationId);
-    const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
+    const preferences = Preferences.preferenceListsOf(
+      yield* Jobs.findPreferences(db, organizationId),
+    );
     const profile = yield* profileRecordOf(db, organizationId);
-    const career = careerProfileOf(bank, preferences, profile);
+    const career = Triage.careerProfileOf(bank, preferences, profile);
     if (career === null) {
       return outcome;
     }
 
-    const cached = yield* findScreenedAmong(
+    const cached = yield* Screened.findScreenedAmong(
       db,
       organizationId,
       clean.map((item) => item.candidate.postingKey),
     );
-    const toScreen = prepareCandidates({
+    const toScreen = ScreenPrepare.prepareCandidates({
       clean,
       cached,
       preferences,
@@ -249,10 +236,10 @@ export function screenDiscovered(
     if (toScreen.length === 0) {
       return outcome;
     }
-    const startMs = yield* budgetClockMillis(options?.budget);
-    const localDeadline = startMs + (options?.maxDurationMs ?? defaultScreenBudgetMs);
+    const startMs = yield* ScreenBudget.budgetClockMillis(options?.budget);
+    const localDeadline = startMs + (options?.maxDurationMs ?? ScreenBudget.defaultScreenBudgetMs);
     const mode = options?.onBudgetExceeded ?? 'defer';
-    if (!canStartBatch(startMs, localDeadline, options?.budget, 0)) {
+    if (!ScreenBudget.canStartBatch(startMs, localDeadline, options?.budget, 0)) {
       deferRemainder(deferredKeys, toScreen, mode);
       yield* Effect.logWarning('Laya screening deadline reached before first chunk', {
         screened: 0,
@@ -261,15 +248,15 @@ export function screenDiscovered(
       });
       return outcome;
     }
-    const firstChunk = toScreen.slice(0, Math.max(1, triageChunkSize - 1));
-    const { batch: firstBatch, durationMs: firstDuration } = yield* timedDecideBatch(
+    const firstChunk = toScreen.slice(0, Math.max(1, Triage.triageChunkSize - 1));
+    const { batch: firstBatch, durationMs: firstDuration } = yield* ScreenBudget.timedDecideBatch(
       decision,
-      [career.state, ...firstChunk.map((item) => postingStateOf(item.scrubbed))],
-      triageQuestions,
-      triageMaxLen,
+      [career.state, ...firstChunk.map((item) => Triage.postingStateOf(item.scrubbed))],
+      Triage.triageQuestions,
+      Triage.triageMaxLen,
       options?.budget,
     );
-    if (firstBatch._tag === 'Failure') {
+    if (Result.isFailure(firstBatch)) {
       yield* Effect.logWarning('Laya batch screening unavailable; failing open', {
         problem: firstBatch.failure.problem,
         candidates: toScreen.length,
@@ -277,7 +264,7 @@ export function screenDiscovered(
       return outcome;
     }
     const [profileResult, ...firstResults] = firstBatch.success;
-    const targetFamilies = profileResult ? targetFamiliesOf(profileResult) : null;
+    const targetFamilies = profileResult ? Triage.targetFamiliesOf(profileResult) : null;
     if (targetFamilies === null) {
       yield* Effect.logWarning('Laya career profile ambiguous; failing open', {
         candidates: toScreen.length,
@@ -289,7 +276,7 @@ export function screenDiscovered(
       targetFamilies,
       preferences,
       bank,
-      bankVersion: bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
+      bankVersion: Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
       profileVersion: career.version,
       at,
       rejectedKeys,

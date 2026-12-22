@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { toRecord, toRow } from '@repo/<%= packageName %>/repo/<%= fileName %>';
+import * as <%= className %>Repo from '@repo/<%= packageName %>/repo/<%= fileName %>';
 
 const record = {
   id: '<%= fileName %>-1',
@@ -10,5 +10,5 @@ const record = {
 };
 
 test('a <%= title %> record becomes a row and comes back the same', () => {
-  expect(toRecord(toRow(record, 'org-a'))).toEqual(record);
+  expect(<%= className %>Repo.toRecord(<%= className %>Repo.toRow(record, 'org-a'))).toEqual(record);
 });

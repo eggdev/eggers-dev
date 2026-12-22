@@ -1,7 +1,7 @@
 import { Container } from '@cloudflare/containers';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
-import { forwarded, isPublicPath } from '@/forward';
+import * as Forward from '@/forward';
 import { openSpace } from '@/space';
 import type { Env } from '@/space';
 
@@ -74,10 +74,12 @@ const space = (env: Env) => env.SPACE.getByName('owner', { locationHint: spaceLo
  */
 export class Internal extends WorkerEntrypoint<Env> {
   override fetch(request: Request) {
-    if (!isPublicPath(request.url)) {
+    if (!Forward.isPublicPath(request.url)) {
       return new Response('The service binding reaches only /public/.', { status: 404 });
     }
-    return space(this.env).fetch(forwarded(request, request.headers.get('x-visitor-address')));
+    return space(this.env).fetch(
+      Forward.forwarded(request, request.headers.get('x-visitor-address')),
+    );
   }
 }
 
@@ -88,6 +90,6 @@ export class Internal extends WorkerEntrypoint<Env> {
  */
 export default {
   fetch(request, env) {
-    return space(env).fetch(forwarded(request, request.headers.get('cf-connecting-ip')));
+    return space(env).fetch(Forward.forwarded(request, request.headers.get('cf-connecting-ip')));
   },
 } satisfies ExportedHandler<Env>;

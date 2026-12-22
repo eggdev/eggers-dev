@@ -1,8 +1,8 @@
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { claimProblem } from '@repo/jobs/contract/resume-claims';
-import { quotesFact } from '@repo/jobs/contract/resume-grounding';
-import { avoidTermProblem } from '@repo/jobs/service/prompt-guard';
-import { judged, lengthProblem, summarySentencesOf } from '@repo/jobs/service/resume';
+import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as PromptGuard from '@repo/jobs/service/prompt-guard';
+import * as Resume from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
 
 /**
@@ -56,7 +56,7 @@ function completeCitations(
   const chosen = [...candidate];
   const valid = (factIds: ReadonlyArray<string>) => {
     const sources = grounding.sourcesOf({ ...draft, factIds });
-    return sources !== null && claimProblem(draft.text, sources) === null;
+    return sources !== null && ResumeClaims.claimProblem(draft.text, sources) === null;
   };
   if (valid(chosen)) {
     return chosen;
@@ -82,7 +82,9 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
   if (draft.part === 'Summary' || draft.factIds.length <= 1) {
     return draft;
   }
-  const quoted = draft.factIds.filter((id) => quotesFact(draft.text, [id], grounding.factTexts));
+  const quoted = draft.factIds.filter((id) =>
+    ResumeGrounding.quotesFact(draft.text, [id], grounding.factTexts),
+  );
   if (quoted.length > 0) {
     return { ...draft, factIds: quoted };
   }
@@ -107,7 +109,7 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
     }
     const without = draft.factIds.filter((other) => other !== id);
     const restSources = grounding.sourcesOf({ ...draft, factIds: without });
-    return restSources === null || claimProblem(draft.text, restSources) !== null;
+    return restSources === null || ResumeClaims.claimProblem(draft.text, restSources) !== null;
   });
   let candidate: ReadonlyArray<string> | null = null;
   if (kept.length > 0 && kept.length < draft.factIds.length) {
@@ -145,9 +147,9 @@ export function judge(
   avoidTerms: ReadonlyArray<string> = [],
 ): Judged {
   const narrowed = narrowedDraft(draft, grounding);
-  const verdict = judged(narrowed, grounding);
+  const verdict = Resume.judged(narrowed, grounding);
   if (verdict.kind !== 'refused' && avoidTerms.length > 0) {
-    const trapped = avoidTermProblem(narrowed.text, verdict.sources, avoidTerms);
+    const trapped = PromptGuard.avoidTermProblem(narrowed.text, verdict.sources, avoidTerms);
     if (trapped) {
       return { draft: narrowed, kind: 'refused', reason: trapped };
     }
@@ -155,12 +157,15 @@ export function judge(
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');
   const multiSentence =
-    narrowed.part === 'Summary' && summarySentencesOf(narrowed.text).length > 1
+    narrowed.part === 'Summary' && Resume.summarySentencesOf(narrowed.text).length > 1
       ? 'Each summary entry holds one sentence.'
       : null;
   const long = checkLength
     ? (multiSentence ??
-      lengthProblem(narrowed.text, narrowed.part === 'Summary' ? summaryLength : undefined) ??
+      Resume.lengthProblem(
+        narrowed.text,
+        narrowed.part === 'Summary' ? summaryLength : undefined,
+      ) ??
       over)
     : null;
   return long ? { draft: narrowed, kind: 'refused', reason: long } : verdict;
@@ -184,13 +189,13 @@ export function pastSummary(
 
 /** Keeps summary lines within per-sentence and 45-word aggregate caps, including profile fallbacks. */
 export function capSummaryWords(lines: ReadonlyArray<ResumeLine>): ReadonlyArray<ResumeLine> {
-  const kept: Array<ResumeLine> = [];
+  const kept: ResumeLine[] = [];
   let words = 0;
   for (const line of lines) {
     if (
       kept.length >= 2 ||
-      summarySentencesOf(line.text).length > 1 ||
-      lengthProblem(line.text, summaryLength) !== null
+      Resume.summarySentencesOf(line.text).length > 1 ||
+      Resume.lengthProblem(line.text, summaryLength) !== null
     ) {
       continue;
     }

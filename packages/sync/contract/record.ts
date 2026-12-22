@@ -1,13 +1,15 @@
-import { matches, undeclared } from '@repo/sync/contract/fields';
+import * as Fields from '@repo/sync/contract/fields';
 import type { RecordField, TypeOf } from '@repo/sync/contract/fields';
-import { groupsOf } from '@repo/sync/contract/groups';
+import * as Groups from '@repo/sync/contract/groups';
 import type { Group, GroupRef, GroupScope } from '@repo/sync/contract/groups';
 
 /** One record in the object pool. Its fields are plain JSON, as the server sent them. */
-export type RecordRow = { readonly id: string } & Readonly<Record<string, unknown>>;
+export type RecordRow = { readonly id: string } & Readonly<globalThis.Record<string, unknown>>;
 
 /** The fields of a record. Each record has a string `id`. */
-export type RecordFields = { readonly id: 'string' } & Readonly<Record<string, RecordField>>;
+export type RecordFields = { readonly id: 'string' } & Readonly<
+  globalThis.Record<string, RecordField>
+>;
 
 /**
  * One kind of record, as the object pool and the server use it. Screens read
@@ -68,9 +70,9 @@ export function record<const Name extends string, const F extends RecordFields>(
     name,
     fields: definition.fields,
     groups: definition.groups,
-    groupsOf: (row, scope) => groupsOf(definition.groups, row, scope),
-    is: (row): row is TypeOf<F> => matches(definition.fields, row),
-    undeclared: (row) => undeclared(definition.fields, row),
+    groupsOf: (row, scope) => Groups.groupsOf(definition.groups, row, scope),
+    is: (row): row is TypeOf<F> => Fields.matches(definition.fields, row),
+    undeclared: (row) => Fields.undeclared(definition.fields, row),
   };
 }
 

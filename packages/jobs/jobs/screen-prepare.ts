@@ -1,13 +1,13 @@
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { reconcilePromptAlerts, scrubListingWithAlerts } from '@repo/jobs/contract/prompt-guard';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { triageDigestLimits } from '@repo/jobs/contract/triage-digest';
-import { isAllInjectionPosting } from '@repo/jobs/jobs/job-alerts';
+import * as TriageDigest from '@repo/jobs/contract/triage-digest';
+import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import type { TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
-import { screenedRowOf } from '@repo/jobs/repo/screened';
-import type { ScreenedRow } from '@repo/jobs/repo/triage-schema';
-import { hardStopsOf } from '@repo/jobs/service/hard-stops';
-import { postingContentHash } from '@repo/jobs/service/triage';
+import type { ScreenedRow } from '@repo/jobs/repo/rows-boards';
+import * as Screened from '@repo/jobs/repo/screened';
+import * as HardStops from '@repo/jobs/service/hard-stops';
+import * as Triage from '@repo/jobs/service/triage';
 
 export type CleanCandidate = {
   readonly candidate: TriageCandidate;
@@ -34,16 +34,17 @@ export function screenedMeta(
     return { company: '', title: '', url: '' };
   }
   return {
-    company: (scrubbed?.company ?? candidate.company).slice(0, triageDigestLimits.company),
-    title: (scrubbed?.title ?? candidate.title).slice(0, triageDigestLimits.title),
-    url: (candidate.url ?? '').slice(0, triageDigestLimits.url),
+    company: (scrubbed?.company ?? candidate.company).slice(
+      0,
+      TriageDigest.triageDigestLimits.company,
+    ),
+    title: (scrubbed?.title ?? candidate.title).slice(0, TriageDigest.triageDigestLimits.title),
+    url: (candidate.url ?? '').slice(0, TriageDigest.triageDigestLimits.url),
   };
 }
 
-export function dedupeCandidates(
-  candidates: ReadonlyArray<TriageCandidate>,
-): Array<TriageCandidate> {
-  const unique: Array<TriageCandidate> = [];
+export function dedupeCandidates(candidates: ReadonlyArray<TriageCandidate>): TriageCandidate[] {
+  const unique: TriageCandidate[] = [];
   const seenKeys = new Set<string>();
   for (const candidate of candidates) {
     if (!seenKeys.has(candidate.postingKey)) {
@@ -60,10 +61,10 @@ export function splitDeterministicSpam(
   at: Date,
 ) {
   const rejectedKeys = new Set<string>();
-  const screenedRows: Array<ScreenedRow> = [];
-  const clean: Array<CleanCandidate> = [];
+  const screenedRows: ScreenedRow[] = [];
+  const clean: CleanCandidate[] = [];
   for (const candidate of unique) {
-    const promptAlerts = reconcilePromptAlerts(
+    const promptAlerts = PromptGuard.reconcilePromptAlerts(
       [],
       {
         company: candidate.company,
@@ -74,13 +75,13 @@ export function splitDeterministicSpam(
       },
       candidate.stealthAlerts ?? [],
     );
-    if (isAllInjectionPosting({ ...candidate, promptAlerts })) {
+    if (JobAlerts.isAllInjectionPosting({ ...candidate, promptAlerts })) {
       rejectedKeys.add(candidate.postingKey);
       screenedRows.push(
-        screenedRowOf({
+        Screened.screenedRowOf({
           organizationId,
           postingKey: candidate.postingKey,
-          contentHash: postingContentHash(candidate),
+          contentHash: Triage.postingContentHash(candidate),
           profileVersion: 'deterministic',
           decision: 'reject',
           score: 1,
@@ -103,17 +104,17 @@ export function prepareCandidates(params: {
   readonly profileVersion: string;
   readonly rejectedKeys: Set<string>;
 }) {
-  const toScreen: Array<PreparedCandidate> = [];
+  const toScreen: PreparedCandidate[] = [];
 
   for (const { candidate, promptAlerts } of params.clean) {
-    const cleaned = scrubListingWithAlerts(candidate, promptAlerts);
+    const cleaned = PromptGuard.scrubListingWithAlerts(candidate, promptAlerts);
     const scrubbed = { ...candidate, ...cleaned };
-    if (hardStopsOf(scrubbed, params.preferences).length > 0) {
+    if (HardStops.hardStopsOf(scrubbed, params.preferences).length > 0) {
       // Keep hard-stopped postings so `rateNewJobs` records explicit Skip · hard stop.
       continue;
     }
 
-    const contentHash = postingContentHash(scrubbed);
+    const contentHash = Triage.postingContentHash(scrubbed);
     const hit = params.cached.get(candidate.postingKey);
     if (
       hit &&

@@ -12,17 +12,17 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { collectRepoEvidence, writeReportSafely } from '@tools/repo-evidence';
-import { isSecretPath } from '@tools/repo-evidence-patterns';
-import { countModuleReuse } from '@tools/repo-evidence-reuse';
-import { addedLinesFromPatch, ticketKeysOf } from '@tools/repo-evidence-shipped';
+import * as RepoEvidence from '@tools/repo-evidence';
+import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
+import * as RepoEvidenceReuse from '@tools/repo-evidence-reuse';
+import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
 
 /*
  * Offline codebase scanning, path-aware secret exclusions, safe report output,
  * module reuse resolution, and telemetry/offline hygiene checks.
  */
 
-const temps: Array<string> = [];
+const temps: string[] = [];
 
 function makeTempDir(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'repo-evidence-'));
@@ -40,31 +40,33 @@ afterEach(() => {
 });
 
 test('isSecretPath blocks credential directories, key files, and secret envs', () => {
-  expect(isSecretPath('.env')).toBe(true);
-  expect(isSecretPath('apps/api/.env.local')).toBe(true);
-  expect(isSecretPath('.ENV.PRODUCTION')).toBe(true);
-  expect(isSecretPath('.docker/config.json')).toBe(true);
-  expect(isSecretPath('.aws/cli/cache/example.json')).toBe(true);
-  expect(isSecretPath('.ssh/id_ed25519')).toBe(true);
-  expect(isSecretPath('.config/gcloud/application_default_credentials.json')).toBe(true);
-  expect(isSecretPath('certs/server.pem')).toBe(true);
-  expect(isSecretPath('private.key')).toBe(true);
-  expect(isSecretPath('.npmrc')).toBe(true);
-  expect(isSecretPath('credentials.json')).toBe(true);
-  expect(isSecretPath('app-secret.json')).toBe(true);
-  expect(isSecretPath('secret.json')).toBe(true);
-  expect(isSecretPath('my_credentials_prod.json')).toBe(true);
-  expect(isSecretPath('secret.prod.json')).toBe(true);
-  expect(isSecretPath('app-secret-\nprod.json')).toBe(true);
-  expect(isSecretPath('service-account-\nprod.json')).toBe(true);
-  expect(isSecretPath('id_rsa.\nbackup')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('.env')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('apps/api/.env.local')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('.ENV.PRODUCTION')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('.docker/config.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('.aws/cli/cache/example.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('.ssh/id_ed25519')).toBe(true);
+  expect(
+    RepoEvidencePatterns.isSecretPath('.config/gcloud/application_default_credentials.json'),
+  ).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('certs/server.pem')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('private.key')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('.npmrc')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('credentials.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('app-secret.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('secret.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('my_credentials_prod.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('secret.prod.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('app-secret-\nprod.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('service-account-\nprod.json')).toBe(true);
+  expect(RepoEvidencePatterns.isSecretPath('id_rsa.\nbackup')).toBe(true);
 
-  expect(isSecretPath('.env.example')).toBe(false);
-  expect(isSecretPath('apps/api/.env.sample')).toBe(false);
-  expect(isSecretPath('.env.template')).toBe(false);
-  expect(isSecretPath('package.json')).toBe(false);
-  expect(isSecretPath('secretariat.json')).toBe(false);
-  expect(isSecretPath('src/auth/login.ts')).toBe(false);
+  expect(RepoEvidencePatterns.isSecretPath('.env.example')).toBe(false);
+  expect(RepoEvidencePatterns.isSecretPath('apps/api/.env.sample')).toBe(false);
+  expect(RepoEvidencePatterns.isSecretPath('.env.template')).toBe(false);
+  expect(RepoEvidencePatterns.isSecretPath('package.json')).toBe(false);
+  expect(RepoEvidencePatterns.isSecretPath('secretariat.json')).toBe(false);
+  expect(RepoEvidencePatterns.isSecretPath('src/auth/login.ts')).toBe(false);
 });
 
 test('collectRepoEvidence skips secret directories, secret files, skipped dirs, and symlinks', () => {
@@ -100,21 +102,21 @@ test('collectRepoEvidence skips secret directories, secret files, skipped dirs, 
   writeFileSync(path.join(root, 'node_modules/pkg/index.ts'), 'const openai = "ignored";\n');
   symlinkSync(path.join(root, 'src/server.ts'), path.join(root, 'src/link.ts'));
 
-  const index = collectRepoEvidence(root);
-  expect(index.languages.TypeScript).toBe(1);
-  expect(index.languages.SQL).toBe(1);
+  const index = RepoEvidence.collectRepoEvidence(root);
+  expect(index.languages['TypeScript']).toBe(1);
+  expect(index.languages['SQL']).toBe(1);
   expect(index.importantFiles).toEqual(['.github/workflows/ci.yml', 'package.json']);
-  expect(index.evidenceHints.api?.some((m) => m.file === 'src/server.ts')).toBe(true);
-  expect(index.evidenceHints.reliability?.some((m) => m.file === 'src/server.ts')).toBe(true);
-  expect(index.evidenceHints.data?.some((m) => m.file === 'src/schema.sql')).toBe(true);
-  expect(index.evidenceHints.ai_llm).toBeUndefined();
-  expect(index.evidenceHints.cache).toBeUndefined();
+  expect(index.evidenceHints['api']?.some((m) => m.file === 'src/server.ts')).toBe(true);
+  expect(index.evidenceHints['reliability']?.some((m) => m.file === 'src/server.ts')).toBe(true);
+  expect(index.evidenceHints['data']?.some((m) => m.file === 'src/schema.sql')).toBe(true);
+  expect(index.evidenceHints['ai_llm']).toBeUndefined();
+  expect(index.evidenceHints['cache']).toBeUndefined();
   expect(
     Object.values(index.evidenceHints)
       .flat()
       .every(
         (match) =>
-          !isSecretPath(match.file) &&
+          !RepoEvidencePatterns.isSecretPath(match.file) &&
           !match.file.startsWith('node_modules/') &&
           match.file !== 'src/link.ts',
       ),
@@ -122,9 +124,9 @@ test('collectRepoEvidence skips secret directories, secret files, skipped dirs, 
 });
 
 test('ticketKeysOf ignores cross-repo owner/repo#N references', () => {
-  expect(ticketKeysOf('Fix #12 and PROJ-42')).toEqual(['PROJ-42', '#12']);
-  expect(ticketKeysOf('See other/repo#1 and org/service#99')).toEqual([]);
-  expect(ticketKeysOf('Revert #10')).toEqual(['#10']);
+  expect(RepoEvidenceShipped.ticketKeysOf('Fix #12 and PROJ-42')).toEqual(['PROJ-42', '#12']);
+  expect(RepoEvidenceShipped.ticketKeysOf('See other/repo#1 and org/service#99')).toEqual([]);
+  expect(RepoEvidenceShipped.ticketKeysOf('Revert #10')).toEqual(['#10']);
 });
 
 test('addedLinesFromPatch ignores secret files and short/comment lines', () => {
@@ -139,7 +141,7 @@ test('addedLinesFromPatch ignores secret files and short/comment lines', () => {
     '+++ /dev/null',
     '+should be ignored',
   ].join('\n');
-  const lines = addedLinesFromPatch(patch);
+  const lines = RepoEvidenceShipped.addedLinesFromPatch(patch);
   expect(lines.get('.env')).toBeUndefined();
   expect(lines.get('src/cache.ts')).toEqual([
     'export const ttlSeconds = 300;',
@@ -177,7 +179,7 @@ test('countModuleReuse resolves relative, index, JSONC tsconfig aliases, and Pyt
     ['pkg/core/worker.py', 'from .helper import run\n'],
     ['pkg/app/main.py', 'from ..core import helper\n'],
   ]);
-  const reuse = countModuleReuse(
+  const reuse = RepoEvidenceReuse.countModuleReuse(
     ['src/shared/index.ts', 'src/utils.ts', 'lib/utils.ts', 'pkg/core/helper.py'],
     contents,
     root,
@@ -197,10 +199,10 @@ test('countModuleReuse preserves quoted comma and bracket in a JSONC alias targe
     '{"compilerOptions": {"paths": {"@tool": ["dir,]/tool.ts",],},},}',
   );
   const contents = new Map([['app.ts', 'import { tool } from "@tool";\n']]);
-  expect(countModuleReuse(['dir,]/tool.ts'], contents, root)).toEqual([
+  expect(RepoEvidenceReuse.countModuleReuse(['dir,]/tool.ts'], contents, root)).toEqual([
     { file: 'dir,]/tool.ts', importers: 1 },
   ]);
-  expect(countModuleReuse(['dir,]/tool.ts'], contents, root, [])).toEqual([]);
+  expect(RepoEvidenceReuse.countModuleReuse(['dir,]/tool.ts'], contents, root, [])).toEqual([]);
 });
 
 test('countModuleReuse ignores symlinked tsconfig.json', () => {
@@ -215,37 +217,41 @@ test('countModuleReuse ignores symlinked tsconfig.json', () => {
     ['src/core.ts', 'export const x = 1;\n'],
     ['src/app.ts', 'import { x } from "@leak/core";\n'],
   ]);
-  expect(countModuleReuse(['src/core.ts'], contents, root)).toEqual([]);
+  expect(RepoEvidenceReuse.countModuleReuse(['src/core.ts'], contents, root)).toEqual([]);
 });
 
 test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites, and .git writes', () => {
   const root = makeTempDir();
   const report = path.join(root, 'output/nested/out.json');
-  writeReportSafely(report, '{"ok":true}\n');
+  RepoEvidence.writeReportSafely(report, '{"ok":true}\n');
   expect(readFileSync(report, 'utf-8')).toBe('{"ok":true}\n');
   expect(statSync(report).mode & 0o777).toBe(0o600);
 
   // Refuses overwriting existing file.
-  expect(() => writeReportSafely(report, '{"ok":false}\n')).toThrow(/already exists/u);
+  expect(() => RepoEvidence.writeReportSafely(report, '{"ok":false}\n')).toThrow(/already exists/u);
 
   // Refuses following symlink.
   const target = path.join(root, 'real.txt');
   writeFileSync(target, 'keep');
   const link = path.join(root, 'link.json');
   symlinkSync(target, link);
-  expect(() => writeReportSafely(link, '{"overwrite":true}\n')).toThrow(/symlink/u);
+  expect(() => RepoEvidence.writeReportSafely(link, '{"overwrite":true}\n')).toThrow(/symlink/u);
   expect(readFileSync(target, 'utf-8')).toBe('keep');
 
   // Refuses writing inside .git directly or via a symlinked parent directory.
-  expect(() => writeReportSafely(path.join(root, '.git/report.json'), '{}')).toThrow(/\.git/u);
+  expect(() => RepoEvidence.writeReportSafely(path.join(root, '.git/report.json'), '{}')).toThrow(
+    /\.git/u,
+  );
   const gitDir = path.join(root, '.git');
   mkdirSync(gitDir, { recursive: true });
   const parentLink = path.join(root, 'sneaky-parent');
   symlinkSync(gitDir, parentLink);
-  expect(() => writeReportSafely(path.join(parentLink, 'report.json'), '{}')).toThrow(/\.git/u);
-  expect(() => writeReportSafely(path.join(parentLink, 'nested/deeper/report.json'), '{}')).toThrow(
-    'Refusing to write output inside a .git directory.',
+  expect(() => RepoEvidence.writeReportSafely(path.join(parentLink, 'report.json'), '{}')).toThrow(
+    /\.git/u,
   );
+  expect(() =>
+    RepoEvidence.writeReportSafely(path.join(parentLink, 'nested/deeper/report.json'), '{}'),
+  ).toThrow('Refusing to write output inside a .git directory.');
   expect(existsSync(path.join(gitDir, 'nested'))).toBe(false);
 });
 

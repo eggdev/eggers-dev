@@ -1,14 +1,17 @@
 import { expect, test } from 'bun:test';
 
-import { selectImportantBlobs } from '@repo/bank/service/github-manifest';
-import { isGithubSecretPath } from '@repo/bank/service/github-secret-path';
-import { GithubSource, GithubSourceLive, decodeBase64Text } from '@repo/bank/service/github-source';
-import { ConfigProvider, Effect, Layer } from 'effect';
+import * as GithubManifest from '@repo/bank/service/github-manifest';
+import * as GithubSecretPath from '@repo/bank/service/github-secret-path';
+import * as GithubSourceModule from '@repo/bank/service/github-source';
+import { ConfigProvider, Effect, Layer, Result } from 'effect';
 
 const makeBlob = (path: string, suffix: string) => ({ path, sha: suffix.repeat(40) });
 
-const jsonResponse = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  Response.json(body, { status, headers });
+const jsonResponse = (
+  body: unknown,
+  status = 200,
+  headers: globalThis.Record<string, string> = {},
+) => Response.json(body, { status, headers });
 
 function urlOf(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
@@ -35,7 +38,7 @@ test('secret path filter blocks env, secret json, key and newline filenames whil
     'config/app-secret.\njson.json',
     'config/service-account\nprod.json',
   ]) {
-    expect(isGithubSecretPath(secret)).toBe(true);
+    expect(GithubSecretPath.isGithubSecretPath(secret)).toBe(true);
   }
   for (const safe of [
     '.env.example',
@@ -44,12 +47,12 @@ test('secret path filter blocks env, secret json, key and newline filenames whil
     'README.md',
     'packages/bank/package.json',
   ]) {
-    expect(isGithubSecretPath(safe)).toBe(false);
+    expect(GithubSecretPath.isGithubSecretPath(safe)).toBe(false);
   }
 });
 
 test('selectImportantBlobs skips secret files and preserves immutable SHAs', () => {
-  const picked = selectImportantBlobs([
+  const picked = GithubManifest.selectImportantBlobs([
     makeBlob('.env', '0'),
     makeBlob('secrets/credentials.json', '1'),
     makeBlob('node_modules/foo/package.json', '2'),
@@ -70,15 +73,19 @@ test('selectImportantBlobs skips secret files and preserves immutable SHAs', () 
 });
 
 test('decodeBase64Text rejects corrupt base64, invalid UTF-8 and NUL binary data cleanly', async () => {
-  expect(await Effect.runPromise(decodeBase64Text('SGVsbG8gd29ybGQ='))).toBe('Hello world');
-  expect(await Effect.runPromise(decodeBase64Text('%%%not-base64%%%'))).toBeNull();
-  expect(await Effect.runPromise(decodeBase64Text('AAECAw=='))).toBeNull();
-  expect(await Effect.runPromise(decodeBase64Text('/+8='))).toBeNull();
+  expect(await Effect.runPromise(GithubSourceModule.decodeBase64Text('SGVsbG8gd29ybGQ='))).toBe(
+    'Hello world',
+  );
+  expect(
+    await Effect.runPromise(GithubSourceModule.decodeBase64Text('%%%not-base64%%%')),
+  ).toBeNull();
+  expect(await Effect.runPromise(GithubSourceModule.decodeBase64Text('AAECAw=='))).toBeNull();
+  expect(await Effect.runPromise(GithubSourceModule.decodeBase64Text('/+8='))).toBeNull();
 });
 
 test('GithubSourceLive skips symlinks, fetches immutable blobs, preserves upstream errors and fails on empty author filter', async () => {
   const originalFetch = globalThis.fetch;
-  const requestedUrls: Array<string> = [];
+  const requestedUrls: string[] = [];
   const readmeSha = '1'.repeat(40);
   const symlinkSha = '2'.repeat(40);
 
@@ -161,12 +168,17 @@ test('GithubSourceLive skips symlinks, fetches immutable blobs, preserves upstre
   }) as typeof fetch;
 
   const liveLayer = Layer.orDie(
-    GithubSourceLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+    GithubSourceModule.GithubSourceLive.pipe(
+      Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+    ),
   );
   const runCollect = (author?: string) =>
     Effect.runPromise(
       Effect.gen(function* () {
-        return yield* (yield* GithubSource).collect({ owner: 'acme', repo: 'app' }, author);
+        return yield* (yield* GithubSourceModule.GithubSource).collect(
+          { owner: 'acme', repo: 'app' },
+          author,
+        );
       }).pipe(Effect.provide(liveLayer), Effect.result),
     );
 
@@ -174,7 +186,7 @@ test('GithubSourceLive skips symlinks, fetches immutable blobs, preserves upstre
     mode = 'ok';
     const ok = await runCollect('owner');
     expect(ok._tag).toBe('Success');
-    if (ok._tag === 'Success') {
+    if (Result.isSuccess(ok)) {
       expect(ok.success.treeTruncated).toBe(true);
       expect(ok.success.files.map((file) => file.path)).toEqual(['package.json']);
       expect(requestedUrls.some((url) => url.includes('/contents/'))).toBe(false);
@@ -185,28 +197,28 @@ test('GithubSourceLive skips symlinks, fetches immutable blobs, preserves upstre
     mode = 'tree-503';
     const treeErr = await runCollect();
     expect(treeErr._tag).toBe('Failure');
-    if (treeErr._tag === 'Failure') {
+    if (Result.isFailure(treeErr)) {
       expect(treeErr.failure.problem).toBe('no-answer');
     }
 
     mode = 'secondary-403';
     const rateErr = await runCollect();
     expect(rateErr._tag).toBe('Failure');
-    if (rateErr._tag === 'Failure') {
+    if (Result.isFailure(rateErr)) {
       expect(rateErr.failure.problem).toBe('rate-limited');
     }
 
     mode = 'author-503';
     const authorErr = await runCollect('owner');
     expect(authorErr._tag).toBe('Failure');
-    if (authorErr._tag === 'Failure') {
+    if (Result.isFailure(authorErr)) {
       expect(authorErr.failure.problem).toBe('no-answer');
     }
 
     mode = 'author-empty';
     const noAuthor = await runCollect('ghost');
     expect(noAuthor._tag).toBe('Failure');
-    if (noAuthor._tag === 'Failure') {
+    if (Result.isFailure(noAuthor)) {
       expect(noAuthor.failure.problem).toBe('no-author-commits');
     }
   } finally {

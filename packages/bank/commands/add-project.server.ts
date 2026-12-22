@@ -1,7 +1,7 @@
-import { agentStatsProjectId } from '@repo/bank/contract/agent-stats';
-import { addProject } from '@repo/bank/contract/bank';
-import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
-import { findRole, projectChange, projectToRow, saveProject } from '@repo/bank/repo/bank';
+import * as AgentStats from '@repo/bank/contract/agent-stats';
+import * as Bank from '@repo/bank/contract/bank';
+import * as FindTechnologies from '@repo/bank/jobs/find-technologies';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -10,13 +10,16 @@ import { Clock, Effect } from 'effect';
  * role when `roleId` is ''. A role that does not exist is refused. A project
  * with text asks for a search of its technologies.
  */
-export const addProjectServer = serverChange(addProject, {
+export const addProjectServer = serverChange(Bank.addProject, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      if (input.id === agentStatsProjectId) {
+      if (input.id === AgentStats.agentStatsProjectId) {
         return yield* refuse('invalid-value', 'This ID belongs to your agent stats.');
       }
-      if (input.roleId !== '' && !(yield* findRole(db, actor.organizationId, input.roleId))) {
+      if (
+        input.roleId !== '' &&
+        !(yield* BankRepo.findRole(db, actor.organizationId, input.roleId))
+      ) {
         return yield* refuse('not-found', 'The role of this project is not in your bank.');
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
@@ -36,14 +39,17 @@ export const addProjectServer = serverChange(addProject, {
         createdAt: now,
         updatedAt: now,
       };
-      const saved = yield* saveProject(db, projectToRow(project, actor.organizationId));
+      const saved = yield* BankRepo.saveProject(
+        db,
+        BankRepo.projectToRow(project, actor.organizationId),
+      );
       if (
         [project.name, project.context, project.action, project.result, project.learning].some(
           (part) => part.trim() !== '',
         )
       ) {
-        yield* queueTechnologies(db, actor.organizationId, project.id);
+        yield* FindTechnologies.queueTechnologies(db, actor.organizationId, project.id);
       }
-      return [projectChange(saved)];
+      return [BankRepo.projectChange(saved)];
     }),
 });

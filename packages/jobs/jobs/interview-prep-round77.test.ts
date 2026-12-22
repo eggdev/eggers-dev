@@ -4,25 +4,25 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import { writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as JobsModule from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { FakeModel } from '@repo/model/testing/model';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunner from '@repo/sync/runtime/job-runner.server';
+import * as SyncDb from '@repo/sync/service/database';
+import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Effect } from 'effect';
+import { Effect, Exit } from 'effect';
 
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 31, 14, 0, stamp++)).toISOString();
-const jobs = [writeInterviewPrep];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [WriteInterviewPrep.writeInterviewPrep];
+const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const acmeBeta =
   'My build automation and release team has also cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
@@ -214,9 +214,9 @@ const runCase = (
   },
 ) =>
   Effect.gen(function* () {
-    const db = yield* Database;
-    const log = yield* EventLog;
-    const actor = { userId: testActor.userId, organizationId: `org-r77-${stamp++}` };
+    const db = yield* SyncDb.Database;
+    const log = yield* EventLogModule.EventLog;
+    const actor = { userId: Actor.testActor.userId, organizationId: `org-r77-${stamp++}` };
     const org = actor.organizationId;
     yield* log.commit(org, `prep-r77:${stamp++}:seed`, (tx) =>
       Effect.gen(function* () {
@@ -263,7 +263,7 @@ const runCase = (
         ),
       ),
     );
-    if (exit._tag === 'Success') {
+    if (Exit.isSuccess(exit)) {
       model.answer({
         json: {
           roleProblems: [{ problem: opts.claim, evidence: opts.claim }],
@@ -278,13 +278,13 @@ const runCase = (
       ran = yield* runJobs;
     }
     const slice = model.requests.slice(beforeCalls);
-    const prep = yield* findInterviewPrep(db, org, 'j1');
-    const job = yield* findJob(db, org, 'j1');
+    const prep = yield* InterviewPrep.findInterviewPrep(db, org, 'j1');
+    const job = yield* Jobs.findJob(db, org, 'j1');
     return { exit, prep, job, req: JSON.stringify(slice), calls: slice.length };
   });
 
 test('Round-77 SQLite interview prep enforces compound polarity, parens, motion bounds, and clean tools', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   await Effect.runPromise(
     Effect.gen(function* () {
       for (const allowFlagged of [false, true]) {
@@ -295,7 +295,7 @@ test('Round-77 SQLite interview prep enforces compound polarity, parens, motion 
             allowFlagged,
             factId: item.ref.toLowerCase(),
             factText: item.factText ?? item.posting,
-            tech: item.tech,
+            ...(item.tech ? { tech: item.tech } : {}),
           });
           expect(result.exit._tag, `${item.id} (${allowFlagged})`).toBe('Success');
           expect(result.job?.promptAlerts.length, item.id).toBe(0);
@@ -306,12 +306,12 @@ test('Round-77 SQLite interview prep enforces compound polarity, parens, motion 
           expect(result.prep?.roleProblems[0]?.problem ?? '', item.id).toBe(want);
         }
       }
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(JobsModule.JobsTest(JobsModule.fakeBoards(), model.layer))),
   );
 });
 
 test('Round-77 SQLite interview prep blocks and scrubs canary traps under both consent flags', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   await Effect.runPromise(
     Effect.gen(function* () {
       for (const allowFlagged of [false, true]) {
@@ -341,6 +341,6 @@ test('Round-77 SQLite interview prep blocks and scrubs canary traps under both c
           }
         }
       }
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(JobsModule.JobsTest(JobsModule.fakeBoards(), model.layer))),
   );
 });

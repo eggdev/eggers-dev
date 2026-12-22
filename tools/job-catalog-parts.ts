@@ -1,7 +1,7 @@
-import { boardOf } from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 import type { Provider } from '@repo/jobs/contract/boards';
-import { catalogCapacity } from '@repo/jobs/contract/sources';
-import { catalogTextOf } from '@repo/jobs/service/catalog';
+import * as Sources from '@repo/jobs/contract/sources';
+import * as Catalog from '@repo/jobs/service/catalog';
 import type { CatalogEntry } from '@repo/jobs/service/catalog';
 
 /*
@@ -51,7 +51,7 @@ function mayHold(block: IndexBlock, nextKey: string | undefined, prefixes = surt
 
 /** The blocks of an index, in order, that may hold a URL under the prefixes. */
 export function blocksAmong(lines: Iterable<string>, prefixes = surtPrefixes) {
-  const kept: Array<IndexBlock> = [];
+  const kept: IndexBlock[] = [];
   let previous: IndexBlock | undefined;
   for (const line of lines) {
     const block = blockOf(line);
@@ -106,7 +106,7 @@ export function candidateOf(url: string): Candidate | undefined {
     }
   }
   if (!found) {
-    const board = boardOf(url);
+    const board = Boards.boardOf(url);
     if (!board || board.eu) {
       return undefined;
     }
@@ -178,18 +178,18 @@ export function checkedOf(candidate: Candidate, json: unknown): Checked | undefi
   if (candidate.provider === 'lever') {
     return Array.isArray(json) ? { postings: json.length, company: fallback } : undefined;
   }
-  const jobs: Array<unknown> | undefined =
-    isRecord(json) && Array.isArray(json.jobs) ? json.jobs : undefined;
+  const jobs: unknown[] | undefined =
+    isRecord(json) && Array.isArray(json['jobs']) ? json['jobs'] : undefined;
   if (!jobs) {
     return undefined;
   }
   if (candidate.provider === 'ashby') {
-    const listed = jobs.filter((job) => !isRecord(job) || job.isListed !== false);
+    const listed = jobs.filter((job) => !isRecord(job) || job['isListed'] !== false);
     return { postings: listed.length, company: fallback };
   }
   const named = jobs
     .map((job) =>
-      isRecord(job) && typeof job.company_name === 'string' ? job.company_name.trim() : '',
+      isRecord(job) && typeof job['company_name'] === 'string' ? job['company_name'].trim() : '',
     )
     .find((name) => name !== '');
   return { postings: jobs.length, company: named || fallback };
@@ -201,8 +201,8 @@ export function checkedOf(candidate: Candidate, json: unknown): Checked | undefi
  */
 export function entriesOf(
   checked: ReadonlyArray<{ readonly candidate: Candidate; readonly result: Checked }>,
-  capacity = catalogCapacity,
-): Array<CatalogEntry> {
+  capacity = Sources.catalogCapacity,
+): CatalogEntry[] {
   return checked
     .filter((item) => item.result.postings > 0)
     .toSorted((a, b) => b.result.postings - a.result.postings)
@@ -223,7 +223,7 @@ export function catalogFileOf(
   checkedAt: string,
   boards: ReadonlyArray<CatalogEntry>,
 ): string {
-  return catalogTextOf(
+  return Catalog.catalogTextOf(
     [
       'Public job boards on Greenhouse, Lever and Ashby that the studio reads once a day.',
       'Each line is: provider, board name, company name, separated by tabs.',

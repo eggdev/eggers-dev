@@ -4,58 +4,58 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { editFactServer } from '@repo/bank/commands/edit-fact.server';
-import { bankTree } from '@repo/bank/contract/tree';
+import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { saveResumeSnapshotServer } from '@repo/jobs/commands/save-resume-snapshot.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
-import { noPreferences } from '@repo/jobs/contract/preferences';
-import { resumeText } from '@repo/jobs/contract/resume-document';
-import { snapshotDocumentOf } from '@repo/jobs/contract/resume-snapshots';
-import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
+import * as Preferences from '@repo/jobs/contract/preferences';
+import * as ResumeDocument from '@repo/jobs/contract/resume-document';
+import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
+import * as RateJob from '@repo/jobs/jobs/rate-job';
+import * as WriteResume from '@repo/jobs/jobs/write-resume';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
-import { findFit } from '@repo/jobs/repo/fits';
-import { findResume } from '@repo/jobs/repo/resumes';
-import { bankPromptOf, checkedFit } from '@repo/jobs/service/fit';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Fit from '@repo/jobs/service/fit';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
-import { emptyProfile } from '@repo/profile/contract/profile';
+import * as Profile from '@repo/profile/contract/profile';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `round2-career:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [rateJobs, rateNewJobs, checkModel, writeResumes];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel, WriteResume.writeResumes];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 const slot = (slotId: string, part: string, text: string) => ({ slotId, part, text });
 
 test('companyHiringContextOf strips multiline Lever EU injections split across newlines in title or department', async () => {
   const now = Date.UTC(2026, 11, 18, 12, 0, 0);
   const context = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* saveBoardSnapshot(db, {
+      const db = yield* Database2.Database;
+      yield* BoardOpenings.saveBoardSnapshot(db, {
         organizationId: org,
         board: { provider: 'lever', name: 'eu-clean', eu: true, postingId: '' },
         boardUrl: 'https://jobs.eu.lever.co/eu-clean',
@@ -107,14 +107,14 @@ test('companyHiringContextOf strips multiline Lever EU injections split across n
         },
         now,
       );
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), Model.fakeModel().layer))),
   );
   expect(context).toBe('1 active opening (1 software) across Storage Core (1)');
   expect(context.toLowerCase()).not.toContain('ignore previous instructions');
 });
 
 test('saveResumeSnapshotServer refuses while writing without moving updatedAt, Applied snapshots stay immutable after bank/profile edits, and summary receives hiringContext', async () => {
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     {
       json: {
@@ -144,8 +144,8 @@ test('saveResumeSnapshotServer refuses while writing without moving updatedAt, A
 
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
-      yield* saveBoardSnapshot(db, {
+      const db = yield* Database2.Database;
+      yield* BoardOpenings.saveBoardSnapshot(db, {
         organizationId: org,
         board: { provider: 'greenhouse', name: 'harbor', eu: false, postingId: '' },
         boardUrl: 'https://boards.greenhouse.io/harbor',
@@ -203,13 +203,13 @@ test('saveResumeSnapshotServer refuses while writing without moving updatedAt, A
 
       // Trigger rewrite so resume is in `writing` state with retained lines.
       yield* act(writeResumeServer, { id: 'j-hc', at: nextAt() });
-      const beforeRefusal = yield* findResume(db, org, 'j-hc');
+      const beforeRefusal = yield* Resumes.findResume(db, org, 'j-hc');
       nowMs += 60_000;
       const refusedWhileWriting = yield* act(saveResumeSnapshotServer, {
         id: 'j-hc',
         at: nextAt(),
       }).pipe(Effect.result);
-      const afterRefusal = yield* findResume(db, org, 'j-hc');
+      const afterRefusal = yield* Resumes.findResume(db, org, 'j-hc');
 
       // Mutate bank fact & profile AFTER Applied snapshot was taken.
       yield* act(editFactServer, {
@@ -226,14 +226,14 @@ test('saveResumeSnapshotServer refuses while writing without moving updatedAt, A
       const updatedBank = yield* bankRecordsOf(db, org);
       const appliedSnap = afterRefusal?.snapshots.find((s) => s.reason === 'applied');
       const liveText = appliedSnap
-        ? resumeText(
-            snapshotDocumentOf(
+        ? ResumeDocument.resumeText(
+            ResumeSnapshots.snapshotDocumentOf(
               appliedSnap,
               {
-                tree: bankTree(updatedBank.roles, updatedBank.projects, updatedBank.facts),
+                tree: Tree.bankTree(updatedBank.roles, updatedBank.projects, updatedBank.facts),
                 technologies: updatedBank.technologies,
                 profile: {
-                  ...emptyProfile(nextAt()),
+                  ...Profile.emptyProfile(nextAt()),
                   name: 'Grace Hopper',
                   email: 'grace@example.com',
                 },
@@ -249,7 +249,7 @@ test('saveResumeSnapshotServer refuses while writing without moving updatedAt, A
 
       return { beforeRefusal, refusedWhileWriting, afterRefusal, liveText };
     }).pipe(
-      Effect.provide(JobsTest(fakeBoards(), model.layer)),
+      Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer)),
       Effect.provideService(Clock.Clock, manualClock),
     ),
   );
@@ -271,11 +271,11 @@ test('saveResumeSnapshotServer refuses while writing without moving updatedAt, A
 });
 
 test('checkedFit rejects ungrounded roleProblem inventions with or without numbers on a clean posting', () => {
-  const prompt = bankPromptOf(
+  const prompt = Fit.bankPromptOf(
     { roles: [], projects: [], facts: [], technologies: [] },
-    noPreferences,
+    Preferences.noPreferences,
   );
-  const withNumbers = checkedFit(
+  const withNumbers = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -289,7 +289,7 @@ test('checkedFit rejects ungrounded roleProblem inventions with or without numbe
   );
   expect(withNumbers.roleProblem).toBe('');
 
-  const withoutNumbers = checkedFit(
+  const withoutNumbers = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -305,11 +305,11 @@ test('checkedFit rejects ungrounded roleProblem inventions with or without numbe
 });
 
 test('checkedFit and persisted deep rateJob reject direction-contradictory roleProblem statements', async () => {
-  const prompt = bankPromptOf(
+  const prompt = Fit.bankPromptOf(
     { roles: [], projects: [], facts: [], technologies: [] },
-    noPreferences,
+    Preferences.noPreferences,
   );
-  const direct = checkedFit(
+  const direct = Fit.checkedFit(
     {
       score: 7,
       recommendation: 'Maybe',
@@ -323,7 +323,7 @@ test('checkedFit and persisted deep rateJob reject direction-contradictory roleP
   );
   expect(direct.roleProblem).toBe('');
 
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer({
     json: {
       score: 7,
@@ -362,8 +362,8 @@ test('checkedFit and persisted deep rateJob reject direction-contradictory roleP
       });
       yield* act(rateJobServer, { id: 'j-dir', depth: 'deep', at: nextAt() });
       yield* runJobs;
-      return yield* findFit(yield* Database, org, 'j-dir');
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+      return yield* Fits.findFit(yield* Database2.Database, org, 'j-dir');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
   );
   expect(model.requests).toHaveLength(1);
   expect(stored?.state).toBe('rated');

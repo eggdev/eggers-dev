@@ -1,12 +1,12 @@
-import { deleteJob } from '@repo/jobs/contract/jobs';
-import { generalResumeId } from '@repo/jobs/contract/resume';
-import { contactRemoval, deleteContactsOfJob } from '@repo/jobs/repo/contacts';
-import { dismissPosting } from '@repo/jobs/repo/dismissed';
-import { deleteFitRow, fitRemoval } from '@repo/jobs/repo/fits';
-import { deleteInterviewPrep, interviewPrepRemoval } from '@repo/jobs/repo/interview-prep';
-import { deleteJobRow, jobRemoval } from '@repo/jobs/repo/jobs';
-import { deleteResume, resumeRemoval } from '@repo/jobs/repo/resumes';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as Contacts from '@repo/jobs/repo/contacts';
+import * as Dismissed from '@repo/jobs/repo/dismissed';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as JobsModule from '@repo/jobs/repo/jobs';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -15,30 +15,30 @@ import { Clock, Effect } from 'effect';
  * contacts go with it. A job that
  * is gone already stays gone.
  */
-export const deleteJobServer = serverChange(deleteJob, {
+export const deleteJobServer = Publication.serverChange(Jobs.deleteJob, {
   run: (input, { db, actor }) =>
     Effect.gen(function* () {
-      if (input.id === generalResumeId) {
+      if (input.id === Resume.generalResumeId) {
         return [];
       }
       const { organizationId } = actor;
-      const rows = yield* deleteJobRow(db, organizationId, input.id);
+      const rows = yield* JobsModule.deleteJobRow(db, organizationId, input.id);
       const now = new Date(yield* Clock.currentTimeMillis);
       for (const row of rows) {
         if (row.postingKey !== '') {
-          yield* dismissPosting(db, organizationId, row.postingKey, now);
+          yield* Dismissed.dismissPosting(db, organizationId, row.postingKey, now);
         }
       }
-      const fits = yield* deleteFitRow(db, organizationId, input.id);
-      const resumes = yield* deleteResume(db, organizationId, input.id);
-      const preps = yield* deleteInterviewPrep(db, organizationId, input.id);
-      const contacts = yield* deleteContactsOfJob(db, organizationId, input.id);
+      const fits = yield* Fits.deleteFitRow(db, organizationId, input.id);
+      const resumes = yield* Resumes.deleteResume(db, organizationId, input.id);
+      const preps = yield* InterviewPrep.deleteInterviewPrep(db, organizationId, input.id);
+      const contacts = yield* Contacts.deleteContactsOfJob(db, organizationId, input.id);
       return [
-        ...rows.map(jobRemoval),
-        ...fits.map(fitRemoval),
-        ...resumes.map(resumeRemoval),
-        ...preps.map(interviewPrepRemoval),
-        ...contacts.map(contactRemoval),
+        ...rows.map(JobsModule.jobRemoval),
+        ...fits.map(Fits.fitRemoval),
+        ...resumes.map(Resumes.resumeRemoval),
+        ...preps.map(InterviewPrep.interviewPrepRemoval),
+        ...contacts.map(Contacts.contactRemoval),
       ];
     }),
 });

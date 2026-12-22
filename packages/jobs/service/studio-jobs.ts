@@ -1,29 +1,17 @@
-import { buildMailtoHref, effectiveApplyGuide } from '@repo/jobs/contract/apply-guide';
-import { companyKeyOf } from '@repo/jobs/contract/company-rules';
-import { generalResumeId } from '@repo/jobs/contract/resume';
-import { blankSource, sourceIds } from '@repo/jobs/contract/sources';
+import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
+import * as CompanyRules from '@repo/jobs/contract/company-rules';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as Sources from '@repo/jobs/contract/sources';
 import type { Source } from '@repo/jobs/contract/sources';
-import { applyGuideToRecord, findApplyGuide, readApplyGuides } from '@repo/jobs/repo/apply-guides';
-import { readContacts } from '@repo/jobs/repo/contacts';
-import { findFit, fitToRecord, readFits } from '@repo/jobs/repo/fits';
-import {
-  findInterviewPrep,
-  interviewPrepToRecord,
-  readInterviewPreps,
-} from '@repo/jobs/repo/interview-prep';
-import {
-  companiesOf,
-  companyToRecord,
-  findJob,
-  findPreferences,
-  jobToRecord,
-  preferencesToRecord,
-  readJobs,
-} from '@repo/jobs/repo/jobs';
-import { copyToRecord, findLinkedIn } from '@repo/jobs/repo/linkedin';
-import { findResume, readResumes, resumeToRecord } from '@repo/jobs/repo/resumes';
-import { readSources } from '@repo/jobs/repo/sources';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
+import * as ApplyGuides from '@repo/jobs/repo/apply-guides';
+import * as Contacts from '@repo/jobs/repo/contacts';
+import * as Fits from '@repo/jobs/repo/fits';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Linkedin from '@repo/jobs/repo/linkedin';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as SourcesModule from '@repo/jobs/repo/sources';
+import type { SqlDatabase } from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /**
@@ -32,46 +20,48 @@ import { Effect } from 'effect';
  * package.
  */
 
-export function readStudioPreferences(db: DrizzleDatabase, organizationId: string) {
-  return findPreferences(db, organizationId).pipe(
-    Effect.map((row) => (row ? preferencesToRecord(row) : null)),
+export function readStudioPreferences(db: SqlDatabase, organizationId: string) {
+  return Jobs.findPreferences(db, organizationId).pipe(
+    Effect.map((row) => (row ? Jobs.preferencesToRecord(row) : null)),
   );
 }
 
-export function readStudioLinkedIn(db: DrizzleDatabase, organizationId: string) {
-  return findLinkedIn(db, organizationId).pipe(
-    Effect.map((row) => (row ? copyToRecord(row) : null)),
+export function readStudioLinkedIn(db: SqlDatabase, organizationId: string) {
+  return Linkedin.findLinkedIn(db, organizationId).pipe(
+    Effect.map((row) => (row ? Linkedin.copyToRecord(row) : null)),
   );
 }
 
-export function readStudioCompanies(db: DrizzleDatabase, organizationId: string) {
+export function readStudioCompanies(db: SqlDatabase, organizationId: string) {
   return Effect.all({
-    rows: companiesOf(db, organizationId),
-    guides: readApplyGuides(db, organizationId),
+    rows: Jobs.companiesOf(db, organizationId),
+    guides: ApplyGuides.readApplyGuides(db, organizationId),
   }).pipe(
     Effect.map(({ rows, guides }) => {
-      const byKey = new Map(guides.map((guide) => [guide.id, applyGuideToRecord(guide)]));
+      const byKey = new Map(
+        guides.map((guide) => [guide.id, ApplyGuides.applyGuideToRecord(guide)]),
+      );
       return rows.map((row) => {
-        const company = companyToRecord(row);
-        const applyGuide = byKey.get(companyKeyOf(company.name)) ?? null;
+        const company = Jobs.companyToRecord(row);
+        const applyGuide = byKey.get(CompanyRules.companyKeyOf(company.name)) ?? null;
         return { ...company, applyGuide };
       });
     }),
   );
 }
 
-function readStudioSources(db: DrizzleDatabase, organizationId: string) {
-  return readSources(db, organizationId).pipe(
-    Effect.map((rows): Array<Source> => {
+function readStudioSources(db: SqlDatabase, organizationId: string) {
+  return SourcesModule.readSources(db, organizationId).pipe(
+    Effect.map((rows): Source[] => {
       const byId = new Map(rows.map((row) => [row.id, row]));
-      return sourceIds.map((id) => byId.get(id) ?? blankSource(id));
+      return Sources.sourceIds.map((id) => byId.get(id) ?? Sources.blankSource(id));
     }),
   );
 }
 
-export function readStudioResume(db: DrizzleDatabase, organizationId: string, id: string) {
-  return findResume(db, organizationId, id).pipe(
-    Effect.map((row) => (row ? resumeToRecord(row) : null)),
+export function readStudioResume(db: SqlDatabase, organizationId: string, id: string) {
+  return Resumes.findResume(db, organizationId, id).pipe(
+    Effect.map((row) => (row ? Resumes.resumeToRecord(row) : null)),
   );
 }
 
@@ -83,24 +73,26 @@ export type StudioJobsFilter = {
 };
 
 export function readStudioJobs(
-  db: DrizzleDatabase,
+  db: SqlDatabase,
   organizationId: string,
   filter: StudioJobsFilter = {},
 ) {
   return Effect.all({
-    data: readJobs(db, organizationId),
-    fits: readFits(db, organizationId),
-    contacts: readContacts(db, organizationId),
-    resumes: readResumes(db, organizationId),
-    preps: readInterviewPreps(db, organizationId),
+    data: Jobs.readJobs(db, organizationId),
+    fits: Fits.readFits(db, organizationId),
+    contacts: Contacts.readContacts(db, organizationId),
+    resumes: Resumes.readResumes(db, organizationId),
+    preps: InterviewPrep.readInterviewPreps(db, organizationId),
     sources: readStudioSources(db, organizationId),
-    guides: readApplyGuides(db, organizationId),
+    guides: ApplyGuides.readApplyGuides(db, organizationId),
   }).pipe(
     Effect.map(({ data, fits, contacts, resumes, preps, sources, guides }) => {
       const fitById = new Map(fits.map((fit) => [fit.id, fit]));
       const resumeById = new Map(resumes.map((resume) => [resume.id, resume]));
       const prepById = new Map(preps.map((prep) => [prep.id, prep]));
-      const guideByKey = new Map(guides.map((guide) => [guide.id, applyGuideToRecord(guide)]));
+      const guideByKey = new Map(
+        guides.map((guide) => [guide.id, ApplyGuides.applyGuideToRecord(guide)]),
+      );
       const contactsByJob = new Map<string, number>();
       for (const contact of contacts) {
         contactsByJob.set(contact.jobId, (contactsByJob.get(contact.jobId) ?? 0) + 1);
@@ -127,11 +119,11 @@ export function readStudioJobs(
         const fit = fitById.get(job.id);
         const resume = resumeById.get(job.id);
         const prep = prepById.get(job.id);
-        const applyGuide = effectiveApplyGuide(
+        const applyGuide = ApplyGuide.effectiveApplyGuide(
           job.company,
           job.posting,
           job.url,
-          guideByKey.get(companyKeyOf(job.company)),
+          guideByKey.get(CompanyRules.companyKeyOf(job.company)),
         );
         return {
           id: job.id,
@@ -169,7 +161,7 @@ export function readStudioJobs(
           applyEmail: applyGuide.email,
         };
       });
-      const general = resumeById.get(generalResumeId);
+      const general = resumeById.get(Resume.generalResumeId);
       return {
         total: filtered.length,
         returned: jobs.length,
@@ -190,34 +182,38 @@ export function readStudioJobs(
   );
 }
 
-export function readStudioJob(db: DrizzleDatabase, organizationId: string, jobId: string) {
+export function readStudioJob(db: SqlDatabase, organizationId: string, jobId: string) {
   return Effect.all({
-    job: findJob(db, organizationId, jobId),
-    fit: findFit(db, organizationId, jobId),
-    contacts: readContacts(db, organizationId),
-    resume: findResume(db, organizationId, jobId),
-    prep: findInterviewPrep(db, organizationId, jobId),
+    job: Jobs.findJob(db, organizationId, jobId),
+    fit: Fits.findFit(db, organizationId, jobId),
+    contacts: Contacts.contactsForJobs(db, organizationId, [jobId]),
+    resume: Resumes.findResume(db, organizationId, jobId),
+    prep: InterviewPrep.findInterviewPrep(db, organizationId, jobId),
   }).pipe(
     Effect.flatMap(({ job, fit, contacts, resume, prep }) => {
       if (!job) {
         return Effect.succeed(null);
       }
-      return findApplyGuide(db, organizationId, job.company).pipe(
-        Effect.map((guideRow) => {
-          const companyApplyGuide = guideRow ? applyGuideToRecord(guideRow) : null;
-          const applyGuide = effectiveApplyGuide(
+      return Effect.all({
+        guideRow: ApplyGuides.findApplyGuide(db, organizationId, job.company),
+        companyContacts: Contacts.contactsForJobCompany(db, organizationId, job),
+      }).pipe(
+        Effect.map(({ guideRow, companyContacts }) => {
+          const companyApplyGuide = guideRow ? ApplyGuides.applyGuideToRecord(guideRow) : null;
+          const applyGuide = ApplyGuide.effectiveApplyGuide(
             job.company,
             job.posting,
             job.url,
             companyApplyGuide,
           );
-          const mailtoHref = buildMailtoHref(applyGuide, job.title);
+          const mailtoHref = ApplyGuide.buildMailtoHref(applyGuide, job.title);
           return {
-            job: jobToRecord(job),
-            fit: fit ? fitToRecord(fit) : null,
-            contacts: contacts.filter((contact) => contact.jobId === jobId),
-            resume: resume ? resumeToRecord(resume) : null,
-            interviewPrep: prep ? interviewPrepToRecord(prep) : null,
+            job: Jobs.jobToRecord(job),
+            fit: fit ? Fits.fitToRecord(fit) : null,
+            contacts,
+            companyContacts,
+            resume: resume ? Resumes.resumeToRecord(resume) : null,
+            interviewPrep: prep ? InterviewPrep.interviewPrepToRecord(prep) : null,
             applyGuide: {
               ...applyGuide,
               ...(mailtoHref ? { mailtoHref } : {}),

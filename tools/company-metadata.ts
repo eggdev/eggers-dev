@@ -1,19 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { companiesOf } from '@repo/jobs/contract/companies';
+import * as Companies from '@repo/jobs/contract/companies';
 import type { Company } from '@repo/jobs/contract/companies';
-import { companyMetadataTextOf, sizeBandOf } from '@repo/jobs/contract/company-metadata';
+import * as CompanyMetadata2 from '@repo/jobs/contract/company-metadata';
 import type { CompanyMetadata } from '@repo/jobs/contract/company-metadata';
-import {
-  cleanLabel,
-  enrichFromSecEdgar,
-  hostOf,
-  mergeCandidate,
-  resolveHeadcount,
-  sameOrgDomain,
-  sleep,
-} from '@tools/company-metadata-sec';
+import * as CompanyMetadataSec from '@tools/company-metadata-sec';
 import type { PartialMeta } from '@tools/company-metadata-sec';
 
 /*
@@ -31,7 +23,7 @@ function sparqlString(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"@en`;
 }
 
-function candidateUrls(domain: string): Array<string> {
+function candidateUrls(domain: string): string[] {
   return [
     `<https://${domain}>`,
     `<https://${domain}/>`,
@@ -69,12 +61,12 @@ function parsedWikidataMeta(row: Record<string, unknown>): PartialMeta {
   const preferred = bindingValue(row, 'empRank').endsWith('PreferredRank');
   return {
     observations: employees ? [{ employees, year, preferred, source: 'wikidata' }] : [],
-    headquarters: cleanLabel(bindingValue(row, 'hqLabel')),
-    sector: cleanLabel(bindingValue(row, 'sectorLabel')),
+    headquarters: CompanyMetadataSec.cleanLabel(bindingValue(row, 'hqLabel')),
+    sector: CompanyMetadataSec.cleanLabel(bindingValue(row, 'sectorLabel')),
   };
 }
 
-async function runSparql(query: string): Promise<Array<Record<string, unknown>>> {
+async function runSparql(query: string): Promise<Record<string, unknown>[]> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const body = new URLSearchParams({ query, format: 'json' });
     const response = await fetch(wikidataEndpoint, {
@@ -87,7 +79,7 @@ async function runSparql(query: string): Promise<Array<Record<string, unknown>>>
       body: body.toString(),
     });
     if (response.status === 429 || response.status >= 500) {
-      await sleep(1500 * (attempt + 1));
+      await CompanyMetadataSec.sleep(1500 * (attempt + 1));
       continue;
     }
     if (!response.ok) {
@@ -133,12 +125,12 @@ async function enrichFromWikidataUrls(
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en" . }
 }`;
     for (const row of await runSparql(query)) {
-      const domain = hostOf(bindingValue(row, 'site'));
+      const domain = CompanyMetadataSec.hostOf(bindingValue(row, 'site'));
       if (chunk.includes(domain)) {
-        mergeCandidate(store, domain, parsedWikidataMeta(row));
+        CompanyMetadataSec.mergeCandidate(store, domain, parsedWikidataMeta(row));
       }
     }
-    await sleep(300);
+    await CompanyMetadataSec.sleep(300);
   }
 }
 
@@ -148,7 +140,10 @@ async function enrichFromWikidataLabels(
 ) {
   const remaining = companies.filter((c) => {
     const existing = c.domain ? store.get(c.domain.toLowerCase()) : undefined;
-    return c.domain && (!existing || resolveHeadcount(existing.observations).employees === null);
+    return (
+      c.domain &&
+      (!existing || CompanyMetadataSec.resolveHeadcount(existing.observations).employees === null)
+    );
   });
   for (let i = 0; i < remaining.length; i += 35) {
     const chunk = remaining.slice(i, i + 35);
@@ -175,35 +170,35 @@ async function enrichFromWikidataLabels(
 }`;
     for (const row of await runSparql(query)) {
       const targetDomain = byName.get(bindingValue(row, 'name').trim().toLowerCase());
-      const siteHost = hostOf(bindingValue(row, 'site'));
-      if (targetDomain && sameOrgDomain(siteHost, targetDomain)) {
-        mergeCandidate(store, targetDomain, parsedWikidataMeta(row));
+      const siteHost = CompanyMetadataSec.hostOf(bindingValue(row, 'site'));
+      if (targetDomain && CompanyMetadataSec.sameOrgDomain(siteHost, targetDomain)) {
+        CompanyMetadataSec.mergeCandidate(store, targetDomain, parsedWikidataMeta(row));
       }
     }
-    await sleep(300);
+    await CompanyMetadataSec.sleep(300);
   }
 }
 
 async function main() {
   const root = process.cwd();
-  const companies = companiesOf(readFileSync(path.join(root, companiesPath), 'utf-8'));
+  const companies = Companies.companiesOf(readFileSync(path.join(root, companiesPath), 'utf-8'));
   const store = new Map<string, PartialMeta>();
   console.log(`Enriching ${companies.length} companies from Wikidata (URLs)...`);
   await enrichFromWikidataUrls(companies, store);
   console.log(
-    `Wikidata URL pass: ${[...store.values()].filter((v) => resolveHeadcount(v.observations).employees !== null).length} with headcount.`,
+    `Wikidata URL pass: ${[...store.values()].filter((v) => CompanyMetadataSec.resolveHeadcount(v.observations).employees !== null).length} with headcount.`,
   );
   await enrichFromWikidataLabels(companies, store);
   console.log(
-    `Wikidata label+domain pass: ${[...store.values()].filter((v) => resolveHeadcount(v.observations).employees !== null).length} with headcount.`,
+    `Wikidata label+domain pass: ${[...store.values()].filter((v) => CompanyMetadataSec.resolveHeadcount(v.observations).employees !== null).length} with headcount.`,
   );
-  await enrichFromSecEdgar(companies, store);
-  const rows: Array<CompanyMetadata> = [...store.entries()]
+  await CompanyMetadataSec.enrichFromSecEdgar(companies, store);
+  const rows: CompanyMetadata[] = [...store.entries()]
     .map(([domain, meta]) => {
-      const headcount = resolveHeadcount(meta.observations);
+      const headcount = CompanyMetadataSec.resolveHeadcount(meta.observations);
       return {
         domain,
-        sizeBand: sizeBandOf(headcount.employees),
+        sizeBand: CompanyMetadata2.sizeBandOf(headcount.employees),
         employees: headcount.employees,
         headquarters: meta.headquarters,
         sector: meta.sector,
@@ -216,7 +211,7 @@ async function main() {
 
   const withEmp = rows.filter((r) => r.employees !== null).length;
   console.log(`Final enriched domains: ${rows.length} (${withEmp} with verified headcount).`);
-  const text = companyMetadataTextOf(
+  const text = CompanyMetadata2.companyMetadataTextOf(
     [
       'Verified public employer metadata keyed by lowercase website domain.',
       'Columns: domain, sizeBand, employees, headquarters, sector, source, year (tab-separated).',

@@ -1,18 +1,13 @@
-import { chatContract } from '@repo/chat/contract/chat';
+import * as Chat from '@repo/chat/contract/chat';
 import { migrations } from '@repo/chat/repo/migrations';
-import {
-  askPublicRoute,
-  askStudioRoute,
-  readModelSpendRoute,
-  readPublicChatRoute,
-} from '@repo/chat/runtime/routes.server';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { migratePackage } from '@repo/sync/service/migrations';
-import { serverPackage } from '@repo/sync/service/server-package.server';
+import * as RoutesServer from '@repo/chat/runtime/routes.server';
+import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Migrations from '@repo/sync/service/migrations';
+import * as ServerPackageServer from '@repo/sync/service/server-package.server';
 
-/** Runs the migrations of the chat table. drizzle-kit writes them. */
-export function migrateChat(db: DrizzleDatabase) {
-  return migratePackage(db, 'chat', migrations);
+/** Runs the migrations of the chat tables. */
+export function migrateChat(db: SqlDatabase) {
+  return Migrations.migratePackage(db, 'chat', migrations);
 }
 
 /**
@@ -21,8 +16,13 @@ export function migrateChat(db: DrizzleDatabase) {
  * a chat answer changes nothing in the information. The server app lists it
  * in `packages`.
  */
-export const chatServer = serverPackage(chatContract, {
+export const chatServer = ServerPackageServer.serverPackage(Chat.chatContract, {
   changes: [],
-  routes: [askPublicRoute, readPublicChatRoute, askStudioRoute, readModelSpendRoute],
+  routes: [
+    RoutesServer.askPublicRoute,
+    RoutesServer.readPublicChatRoute,
+    RoutesServer.askStudioRoute,
+    RoutesServer.readModelSpendRoute,
+  ],
   migrate: migrateChat,
 });

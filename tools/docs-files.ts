@@ -1,18 +1,43 @@
 import path from 'node:path';
 
+import { Option } from 'effect';
+
+const docPatterns = [
+  '**/AGENTS.md',
+  'KICKOFF.md',
+  'README.md',
+  'apps/*/README.md',
+  'features/*/README.md',
+  'packages/*/README.md',
+  'docs/**/*.md',
+  '.agents/skills/**/*.md',
+].map((pattern) => new Bun.Glob(pattern));
+
 /** Contributor docs, as docs/contributing/documentation.md lists them. Paths are repo-relative. */
-export async function listDocs(root: string): Promise<Array<string>> {
+export async function listDocs(root: string): Promise<string[]> {
+  const listing = Bun.spawnSync(
+    ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    {
+      cwd: root,
+      stderr: 'ignore',
+    },
+  );
+  if (listing.exitCode === 0) {
+    const files = new Set<string>();
+    for (const file of listing.stdout.toString().split('\0')) {
+      if (
+        !file.split('/').includes('node_modules') &&
+        docPatterns.some((pattern) => pattern.match(file)) &&
+        (await Bun.file(path.join(root, file)).exists())
+      ) {
+        files.add(file);
+      }
+    }
+    return [...files].toSorted();
+  }
   const files = new Set<string>();
-  for (const pattern of [
-    '**/AGENTS.md',
-    'README.md',
-    'apps/*/README.md',
-    'features/*/README.md',
-    'packages/*/README.md',
-    'docs/**/*.md',
-    '.agents/skills/**/*.md',
-  ]) {
-    for await (const file of new Bun.Glob(pattern).scan({ cwd: root, dot: true })) {
+  for (const pattern of docPatterns) {
+    for await (const file of pattern.scan({ cwd: root, dot: true })) {
       if (!file.split('/').includes('node_modules')) {
         files.add(file);
       }
@@ -36,22 +61,35 @@ export function blankFences(content: string): string {
       if (open) {
         if (
           fence &&
-          fence[1][0] === open.character &&
-          fence[1].length >= open.length &&
-          !fence[2].trim()
+          Option.getOrThrow(Option.fromUndefinedOr(fence[1]))[0] === open.character &&
+          Option.getOrThrow(Option.fromUndefinedOr(fence[1])).length >= open.length &&
+          !Option.getOrThrow(Option.fromUndefinedOr(fence[2])).trim()
         ) {
           open = null;
         }
         return '';
       }
-      if (fence && !(fence[1][0] === '`' && fence[2].includes('`'))) {
-        open = { character: fence[1][0], length: fence[1].length };
+      if (
+        fence &&
+        !(
+          Option.getOrThrow(Option.fromUndefinedOr(fence[1]))[0] === '`' &&
+          Option.getOrThrow(Option.fromUndefinedOr(fence[2])).includes('`')
+        )
+      ) {
+        open = {
+          character: Option.getOrThrow(Option.fromUndefinedOr(fence[1])).charAt(0),
+          length: Option.getOrThrow(Option.fromUndefinedOr(fence[1])).length,
+        };
         return '';
       }
       return line;
     })
     .join('\n');
 }
+
+/** Replaces each inline code span with spaces, so columns stay the same. */
+export const maskInlineCode = (line: string) =>
+  line.replaceAll(/(`+)(?:(?!\1)[\s\S])*?\1/gu, (span) => ' '.repeat(span.length));
 
 export type Unit = { line: number; text: string };
 
@@ -64,8 +102,8 @@ function blankMeta(content: string): string {
 }
 
 /** The prose units of a page: each paragraph, list item and table cell, with its first line. */
-export function unitsOf(content: string): Array<Unit> {
-  const units: Array<Unit> = [];
+export function unitsOf(content: string): Unit[] {
+  const units: Unit[] = [];
   let current: Unit | null = null;
   const close = () => {
     if (current) {

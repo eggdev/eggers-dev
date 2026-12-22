@@ -5,12 +5,23 @@
  * them without a browser. See docs/contributing/end-to-end-testing.md#data-journeys.
  */
 
-import type { OutcomeExpected, ServerHead, Step, Target } from '@repo/journeys/types/steps';
+import type {
+  MotionAxis,
+  OutcomeExpected,
+  ServerHead,
+  Step,
+  Target,
+} from '@repo/journeys/types/steps';
 import type { RecordDeclaration, RecordFields } from '@repo/sync/contract/record';
 
 /** A button, by its accessible name. */
 export function button(name: string): Target {
   return { kind: 'button', name };
+}
+
+/** A link, by its accessible name. On native, where a link is a pressable, it matches by text like a button. */
+export function link(name: string): Target {
+  return { kind: 'link', name };
 }
 
 /** A heading, by its accessible name and its level when the page has more than one. */
@@ -84,6 +95,11 @@ export function advance(ms: number): Step {
   return { do: 'advance', ms };
 }
 
+/** Waits for a visible main landmark that has finished loading its content. */
+export function mainReady(): Step {
+  return { do: 'main-ready', only: 'web', why: 'The main landmark belongs to the web page.' };
+}
+
 /** Waits until the device has no command without an answer from the server. */
 export function settled(): Step {
   return { do: 'settled' };
@@ -101,24 +117,7 @@ export function holds<Name extends string, F extends RecordFields>(
   return { do: 'holds', model: record.name, field: fieldName, values };
 }
 
-/** Takes a screenshot under a name. `style` hides page parts that change. */
-export function shot(name: string, options: { style?: string } = {}): Step {
-  return options.style === undefined
-    ? { do: 'shot', name }
-    : { do: 'shot', name, style: options.style };
-}
-
-/** Runs axe on the page, and fails on a violation. */
-export function accessible(name: string): Step {
-  return { do: 'accessible', name };
-}
-
-/**
- * Reads the HTML that the server sends for `path`, with the cookies of the
- * device and no script, and expects its head to match. A search engine and a
- * link preview read this HTML. A device app has no server HTML, so the step
- * runs on web only.
- */
+/** Reads the HTML that the server sends for `path`, with no script, and expects its head to match. */
 export function serverHead(
   path: string,
   head: ServerHead,
@@ -126,15 +125,7 @@ export function serverHead(
   return { do: 'server-head', path, head, only: 'web', why: 'a device app has no server HTML' };
 }
 
-/**
- * Reads the body that the server sends for `path`, with no script, and
- * expects it to hold each text of `holds` and none of `lacks`. A path on the
- * web app reads its HTML with the cookies of the device, which holds the
- * data of its loader too. With `api: true`, it reads the path on the API as
- * the organization of the run, such as a public read. A write reaches the
- * server a moment after the device shows it, so the step reads again until
- * the body matches. A device app has no server HTML, so it runs on web only.
- */
+/** Reads the body that the server sends for `path`, with no script, and checks `holds` and `lacks`. */
 export function serverText(
   path: string,
   expected: {
@@ -154,9 +145,30 @@ export function serverText(
   };
 }
 
+/** Takes a screenshot under a name. `style` hides page parts that change. */
+export function shot(name: string, options: { style?: string } = {}): Step {
+  return options.style === undefined
+    ? { do: 'shot', name }
+    : { do: 'shot', name, style: options.style };
+}
+
+/** Runs axe on the page, and fails on a violation. */
+export function accessible(name: string): Step {
+  return { do: 'accessible', name };
+}
+
 /** Asserts an outcome of the journey, with the stable name of the catalog. */
 export function outcome(name: string, expected: OutcomeExpected): Step {
   return { do: 'outcome', name, expected };
+}
+
+/**
+ * Proves the press feedback of `target` on `axis`: it lands where it ends with
+ * no motion, moves one way, and jumps with reduced motion. Web only: a device
+ * has no frame sampler. See docs/contributing/end-to-end-testing.md#motion.
+ */
+export function motion(name: string, target: Target, axis: MotionAxis): Step {
+  return { do: 'motion', name, target, axis, only: 'web', why: 'a device has no frame sampler' };
 }
 
 /** The step, run on the second device. */
@@ -174,4 +186,22 @@ export function webOnly<S extends Step>(
   why: string,
 ): S & { readonly only: 'web'; readonly why: string } {
   return { ...step, only: 'web', why };
+}
+
+/** Fills the run's unique email address. Repeated calls reuse it. Web only. */
+export function email(target: Target, domain = 'example.test'): Step {
+  if (!/^[a-z0-9.-]+$/iu.test(domain)) {
+    throw new Error('Email needs a valid inbox domain.');
+  }
+  return { do: 'email', target, domain, only: 'web', why: 'The inbox driver supports web only' };
+}
+
+/** Fills the code from the latest email to this run's address. Web only. */
+export function inboxCode(target: Target): Step {
+  return { do: 'inbox-code', target, only: 'web', why: 'The inbox driver supports web only' };
+}
+
+/** Opens the link from the latest email to this run's address. Web only. */
+export function inboxLink(): Step {
+  return { do: 'inbox-link', only: 'web', why: 'The inbox driver supports web only' };
 }

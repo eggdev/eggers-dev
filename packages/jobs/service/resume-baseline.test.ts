@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import type { FitPoint } from '@repo/jobs/contract/fit-checks';
-import { basisOf, groundingOf } from '@repo/jobs/contract/resume-grounding';
-import { baselineLinesOf, factKeyOf } from '@repo/jobs/service/resume-baseline';
-import { planResume } from '@repo/jobs/service/resume-plan';
+import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as ResumeBaseline from '@repo/jobs/service/resume-baseline';
+import * as ResumePlan from '@repo/jobs/service/resume-plan';
 import type { PlanBank } from '@repo/jobs/service/resume-plan';
 
 const at = '2026-12-09T12:00:00.000Z';
@@ -35,7 +35,7 @@ const fact = (id: string, projectId: string, text: string, fields: Partial<Fact>
   ...stamps,
   ...fields,
 });
-const found = (text: string, factIds: Array<string>): FitPoint => ({
+const found = (text: string, factIds: string[]): FitPoint => ({
   kind: 'required',
   text,
   status: 'found',
@@ -59,12 +59,12 @@ test('baselineFactKeys breaks anchor ties toward the general resume, and walk av
     ],
     technologies: [],
   };
-  const pinned = planResume(
+  const pinned = ResumePlan.planResume(
     bank,
     {},
     [],
     '2026-12',
-    new Set([factKeyOf(['fc']), factKeyOf(['fb'])]),
+    new Set([ResumeBaseline.factKeyOf(['fc']), ResumeBaseline.factKeyOf(['fb'])]),
   );
   const pinnedAnchors = pinned.slots
     .filter((slot) => slot.reason === 'anchor')
@@ -84,7 +84,12 @@ test('baselineFactKeys breaks anchor ties toward the general resume, and walk av
     ],
     technologies: [],
   };
-  const walked = planResume(bankWalk, {}, [found('Ledger sync', ['fa2', 'fc'])], '2026-12');
+  const walked = ResumePlan.planResume(
+    bankWalk,
+    {},
+    [found('Ledger sync', ['fa2', 'fc'])],
+    '2026-12',
+  );
   expect(
     walked.slots.filter((slot) => slot.reason === 'anchor').flatMap((slot) => slot.factIds),
   ).toEqual(['fa', 'fb']);
@@ -94,14 +99,16 @@ test('baselineFactKeys breaks anchor ties toward the general resume, and walk av
 test('baselineLinesOf skips non-ready resumes, summaries, refused, checking, stale, and trap-term lines', () => {
   const f1 = fact('f1', 'p1', 'Built billing queues for 100K users.');
   const f2 = fact('f2', 'p1', 'Maintained nightly batch exports.');
-  const grounding = groundingOf({
+  const grounding = ResumeGrounding.groundingOf({
     roles: [role('r1', '2024-01')],
     projects: [project('p1', 'r1')],
     facts: [f1, f2],
     technologies: [],
     profile: { headline: '', pitch: '' },
   });
-  const goodBasis = basisOf(grounding.sourcesOf({ part: 'Action', factIds: ['f1'] }) ?? []);
+  const goodBasis = ResumeGrounding.basisOf(
+    grounding.sourcesOf({ part: 'Action', factIds: ['f1'] }) ?? [],
+  );
   const lines = [
     { part: 'Summary' as const, text: 'Summary line.', factIds: [], basis: 'sum' },
     { part: 'Action' as const, text: f1.text, factIds: ['f1'], basis: goodBasis },
@@ -112,12 +119,16 @@ test('baselineLinesOf skips non-ready resumes, summaries, refused, checking, sta
       basis: 'stale-basis',
     },
   ];
-  expect(baselineLinesOf({ state: 'writing', lines }, grounding).size).toBe(0);
-  expect([...baselineLinesOf({ state: 'ready', lines }, grounding).keys()]).toEqual(['f1']);
+  expect(ResumeBaseline.baselineLinesOf({ state: 'writing', lines }, grounding).size).toBe(0);
+  expect([...ResumeBaseline.baselineLinesOf({ state: 'ready', lines }, grounding).keys()]).toEqual([
+    'f1',
+  ]);
   // "100K" is grounded in the source fact, so avoidTermProblem permits it.
-  expect(baselineLinesOf({ state: 'ready', lines }, grounding, ['100K']).size).toBe(1);
+  expect(ResumeBaseline.baselineLinesOf({ state: 'ready', lines }, grounding, ['100K']).size).toBe(
+    1,
+  );
   expect(
-    baselineLinesOf(
+    ResumeBaseline.baselineLinesOf(
       {
         state: 'ready',
         lines: [
@@ -134,7 +145,7 @@ test('baselineLinesOf skips non-ready resumes, summaries, refused, checking, sta
     ).size,
   ).toBe(0);
   expect(
-    baselineLinesOf(
+    ResumeBaseline.baselineLinesOf(
       {
         state: 'ready',
         lines: [

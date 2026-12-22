@@ -1,44 +1,38 @@
 import { expect, test } from 'bun:test';
 
-import {
-  boardLinkProblem,
-  boardOf,
-  boardUrlOf,
-  isWebAddress,
-  postingKeyOf,
-  postingUrlOf,
-  problemSentences,
-} from '@repo/jobs/contract/boards';
+import * as Boards from '@repo/jobs/contract/boards';
 
 test('a link names its board on each supported provider, with or without https and a posting', () => {
-  expect(boardOf('https://boards.greenhouse.io/fernwick')).toEqual({
+  expect(Boards.boardOf('https://boards.greenhouse.io/fernwick')).toEqual({
     provider: 'greenhouse',
     name: 'fernwick',
     eu: false,
     postingId: '',
   });
-  expect(boardOf('job-boards.greenhouse.io/fernwick/jobs/4012345')).toMatchObject({
+  expect(Boards.boardOf('job-boards.greenhouse.io/fernwick/jobs/4012345')).toMatchObject({
     provider: 'greenhouse',
     name: 'fernwick',
     postingId: '4012345',
   });
-  expect(boardOf('https://boards.greenhouse.io/embed/job_board?for=fernwick')).toMatchObject({
-    provider: 'greenhouse',
-    name: 'fernwick',
-  });
+  expect(Boards.boardOf('https://boards.greenhouse.io/embed/job_board?for=fernwick')).toMatchObject(
+    {
+      provider: 'greenhouse',
+      name: 'fernwick',
+    },
+  );
   expect(
-    boardOf('https://jobs.lever.co/ottermile/9f1c2a7e-0d3b-4c55-8e21-1a2b3c4d5e6f/apply'),
+    Boards.boardOf('https://jobs.lever.co/ottermile/9f1c2a7e-0d3b-4c55-8e21-1a2b3c4d5e6f/apply'),
   ).toMatchObject({
     provider: 'lever',
     name: 'ottermile',
     postingId: '9f1c2a7e-0d3b-4c55-8e21-1a2b3c4d5e6f',
   });
-  expect(boardOf('https://jobs.eu.lever.co/ottermile')).toMatchObject({
+  expect(Boards.boardOf('https://jobs.eu.lever.co/ottermile')).toMatchObject({
     provider: 'lever',
     eu: true,
   });
-  expect(boardOf('https://jobs.ashbyhq.com/Brindle%20Labs')).toBeUndefined();
-  expect(boardOf('https://www.jobs.ashbyhq.com/brindle-labs/')).toMatchObject({
+  expect(Boards.boardOf('https://jobs.ashbyhq.com/Brindle%20Labs')).toBeUndefined();
+  expect(Boards.boardOf('https://www.jobs.ashbyhq.com/brindle-labs/')).toMatchObject({
     provider: 'ashby',
     name: 'brindle-labs',
     postingId: '',
@@ -56,24 +50,24 @@ test('a link to another site, to a provider page that is not a board, or to no b
     'https://boards.greenhouse.io.evil.example/fernwick',
     'https://jobs.ashbyhq.com/a b',
   ]) {
-    expect(boardOf(link)).toBeUndefined();
+    expect(Boards.boardOf(link)).toBeUndefined();
   }
 });
 
 test('the stored link of a board is the board page over https, and the key names the posting', () => {
-  const board = boardOf('boards.greenhouse.io/Fernwick/jobs/77');
-  expect(board && boardUrlOf(board)).toBe('https://job-boards.greenhouse.io/Fernwick');
-  expect(board && postingKeyOf(board, '77')).toBe('greenhouse:fernwick:77');
-  const eu = boardOf('jobs.eu.lever.co/ottermile');
-  expect(eu && boardUrlOf(eu)).toBe('https://jobs.eu.lever.co/ottermile');
+  const board = Boards.boardOf('boards.greenhouse.io/Fernwick/jobs/77');
+  expect(board && Boards.boardUrlOf(board)).toBe('https://job-boards.greenhouse.io/Fernwick');
+  expect(board && Boards.postingKeyOf(board, '77')).toBe('greenhouse:fernwick:77');
+  const eu = Boards.boardOf('jobs.eu.lever.co/ottermile');
+  expect(eu && Boards.boardUrlOf(eu)).toBe('https://jobs.eu.lever.co/ottermile');
 });
 
 test('an unsupported link says which boards the studio reads', () => {
-  expect(boardLinkProblem('https://example.com/jobs')).toBe(
+  expect(Boards.boardLinkProblem('https://example.com/jobs')).toBe(
     'This is not a job board the studio can read. Paste a link to a Greenhouse, Lever or Ashby job board.',
   );
-  expect(boardLinkProblem('')).toBe('Paste the link to the job board.');
-  expect(boardLinkProblem('jobs.lever.co/ottermile')).toBeUndefined();
+  expect(Boards.boardLinkProblem('')).toBe('Paste the link to the job board.');
+  expect(Boards.boardLinkProblem('jobs.lever.co/ottermile')).toBeUndefined();
 });
 
 test('an opening gives Jobs a readable posting on the same board and regional host', () => {
@@ -83,18 +77,18 @@ test('an opening gives Jobs a readable posting on the same board and regional ho
     ['https://jobs.eu.lever.co/fernwick', '_abc', '/_abc'],
     ['https://jobs.ashbyhq.com/Fernwick', '-abc', '/-abc'],
   ] as const) {
-    const board = boardOf(url);
+    const board = Boards.boardOf(url);
     if (!board) {
       throw new Error(`Unrecognized test board: ${url}`);
     }
-    expect(postingUrlOf(board, id)).toBe(url + suffix);
-    expect(boardOf(url + suffix)).toEqual({ ...board, postingId: id });
+    expect(Boards.postingUrlOf(board, id)).toBe(url + suffix);
+    expect(Boards.boardOf(url + suffix)).toEqual({ ...board, postingId: id });
   }
-  expect(boardOf('https://jobs.ashbyhq.com/Fernwick/..')).toBeUndefined();
+  expect(Boards.boardOf('https://jobs.ashbyhq.com/Fernwick/..')).toBeUndefined();
 });
 
 test('each read problem has its plain sentence', () => {
-  expect(problemSentences).toEqual({
+  expect(Boards.problemSentences).toEqual({
     'no-answer': 'The job board did not answer.',
     gone: 'The job board link no longer exists.',
     unreadable: 'The job board sent something this studio cannot read.',
@@ -102,7 +96,7 @@ test('each read problem has its plain sentence', () => {
 });
 
 test('a job link must be a web address', () => {
-  expect(isWebAddress('https://careers.fernwick.example/jobs/12')).toBe(true);
-  expect(isWebAddress(['javascript', 'alert(1)'].join(':'))).toBe(false);
-  expect(isWebAddress('fernwick.example/jobs')).toBe(false);
+  expect(Boards.isWebAddress('https://careers.fernwick.example/jobs/12')).toBe(true);
+  expect(Boards.isWebAddress(['javascript', 'alert(1)'].join(':'))).toBe(false);
+  expect(Boards.isWebAddress('fernwick.example/jobs')).toBe(false);
 });

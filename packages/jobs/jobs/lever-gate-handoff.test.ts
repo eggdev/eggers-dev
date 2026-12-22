@@ -1,18 +1,18 @@
 import { expect, test } from 'bun:test';
 
-import { ActorsTest } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
-import { pullBoards } from '@repo/jobs/jobs/pull-boards';
-import { readCatalog } from '@repo/jobs/jobs/read-catalog';
-import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
-import { catalogOf } from '@repo/jobs/service/catalog';
-import { JobBoards } from '@repo/jobs/service/job-boards';
-import { nextAt, runOnce } from '@repo/jobs/testing/discovery';
-import { leverJson } from '@repo/jobs/testing/fixtures';
-import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
-import { EventLog } from '@repo/sync/service/event-log';
-import { Outbox } from '@repo/sync/service/jobs';
+import * as PullBoards from '@repo/jobs/jobs/pull-boards';
+import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
+import * as RoutesServer from '@repo/jobs/runtime/routes.server';
+import * as Catalog from '@repo/jobs/service/catalog';
+import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Fixtures from '@repo/jobs/testing/fixtures';
+import * as Jobs from '@repo/jobs/testing/jobs';
+import * as EventLog2 from '@repo/sync/service/event-log';
+import * as Jobs2 from '@repo/sync/service/jobs';
 import { Clock, Duration, Effect, Fiber, Layer } from 'effect';
 import { HttpServerRequest } from 'effect/http';
 
@@ -27,7 +27,7 @@ const posting = (id: string) => ({
 
 function makeFrozenClocksVirtualTimers(startMs = 0) {
   let virtualMs = startMs;
-  const timers: Array<{ at: number; wake: () => void; cancelled: boolean }> = [];
+  const timers: { at: number; wake: () => void; cancelled: boolean }[] = [];
   const frozenNs = () => BigInt(startMs) * 1_000_000n;
   const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => startMs,
@@ -113,21 +113,21 @@ function forkTimed<A, E, R>(
 
 const openBoard = (url: string) => {
   const req = new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`);
-  return readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
+  return RoutesServer.readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
 };
 
 function makeHandoffLayer(
-  boards: ReturnType<typeof fakeBoards>,
+  boards: ReturnType<typeof Jobs.fakeBoards>,
   vc: ReturnType<typeof makeFrozenClocksVirtualTimers>,
   delaysMs: ReadonlyMap<string, number>,
   catalogLines: ReadonlyArray<string> = [],
 ) {
-  const enqueued: Array<{ id: string; name: string; at: number }> = [];
+  const enqueued: { id: string; name: string; at: number }[] = [];
   const layer = Layer.provideMerge(
     Layer.merge(
       Layer.effect(
-        JobBoards,
-        JobBoards.pipe(
+        JobBoards2.JobBoards,
+        JobBoards2.JobBoards.pipe(
           Effect.map((inner) => ({
             ...inner,
             readBoard: (board, keep) => {
@@ -142,8 +142,8 @@ function makeHandoffLayer(
         ),
       ),
       Layer.effect(
-        Outbox,
-        Outbox.pipe(
+        Jobs2.Outbox,
+        Jobs2.Outbox.pipe(
           Effect.map((inner) => ({
             ...inner,
             enqueue: (db, job, payload, options) => {
@@ -155,17 +155,23 @@ function makeHandoffLayer(
       ),
     ),
     Layer.merge(
-      ActorsTest(),
-      JobsTest(boards, undefined, { ...noSources(), catalog: catalogOf(catalogLines.join('\n')) }),
+      Actor.ActorsTest(),
+      Jobs.JobsTest(boards, undefined, {
+        ...Jobs.noSources(),
+        catalog: Catalog.catalogOf(catalogLines.join('\n')),
+      }),
     ),
   );
   return { layer, enqueued };
 }
 
 test('pullBoards and readCatalog bound multi-org waits across successful gate handoffs when both clocks freeze', async () => {
-  const pullBoardsFake = fakeBoards();
+  const pullBoardsFake = Jobs.fakeBoards();
   for (const name of ['levhold1', 'levhold2', 'levwatch-a', 'levwatch-b', 'levafter']) {
-    pullBoardsFake.answer(`https://jobs.lever.co/${name}`, leverJson(name, [posting(name)]));
+    pullBoardsFake.answer(
+      `https://jobs.lever.co/${name}`,
+      Fixtures.leverJson(name, [posting(name)]),
+    );
   }
   const vcPull = makeFrozenClocksVirtualTimers(0);
   const pullHarness = makeHandoffLayer(
@@ -179,14 +185,14 @@ test('pullBoards and readCatalog bound multi-org waits across successful gate ha
 
   const pullRes = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const [orgId, id, slug] of [
         ['org-a', 'ca', 'levwatch-a'],
         ['org-b', 'cb', 'levwatch-b'],
       ] as const) {
         yield* log.commit(orgId, `watch:${orgId}`, (tx) =>
           addCompanyServer.run(
-            { id, name: slug, boardUrl: `https://jobs.lever.co/${slug}`, at: nextAt() },
+            { id, name: slug, boardUrl: `https://jobs.lever.co/${slug}`, at: Discovery.nextAt() },
             { db: tx, actor: { userId: `u-${orgId}`, organizationId: orgId } },
           ),
         );
@@ -195,7 +201,7 @@ test('pullBoards and readCatalog bound multi-org waits across successful gate ha
       yield* flushMacro();
       const pullTask = yield* forkTimed(
         vcPull,
-        pullBoards.execute(
+        PullBoards.pullBoards.execute(
           { companyId: '' },
           {
             jobId: 'pull-handoff',
@@ -237,9 +243,12 @@ test('pullBoards and readCatalog bound multi-org waits across successful gate ha
     ),
   ).toBe(true);
 
-  const catBoardsFake = fakeBoards();
+  const catBoardsFake = Jobs.fakeBoards();
   for (const name of ['levhold1', 'levhold2', 'levcat', 'levafter']) {
-    catBoardsFake.answer(`https://jobs.lever.co/${name}`, leverJson(name, [posting(name)]));
+    catBoardsFake.answer(
+      `https://jobs.lever.co/${name}`,
+      Fixtures.leverJson(name, [posting(name)]),
+    );
   }
   const vcCat = makeFrozenClocksVirtualTimers(0);
   const catHarness = makeHandoffLayer(
@@ -254,18 +263,21 @@ test('pullBoards and readCatalog bound multi-org waits across successful gate ha
 
   const catRes = await Effect.runPromise(
     Effect.gen(function* () {
-      const log = yield* EventLog;
+      const log = yield* EventLog2.EventLog;
       for (const orgId of ['org-a', 'org-b'] as const) {
         yield* log.commit(orgId, `pref:${orgId}`, (tx) =>
           editPreferencesServer.run(
-            { titleWords: ['software engineer'], at: nextAt() },
+            { titleWords: ['software engineer'], at: Discovery.nextAt() },
             { db: tx, actor: { userId: `u-${orgId}`, organizationId: orgId } },
           ),
         );
       }
       const hold1Task = yield* forkTimed(vcCat, openBoard('https://jobs.lever.co/levhold1'));
       yield* flushMacro();
-      const catTask = yield* forkTimed(vcCat, runOnce(readCatalog, 'cat-handoff'));
+      const catTask = yield* forkTimed(
+        vcCat,
+        Discovery.runOnce(ReadCatalog.readCatalog, 'cat-handoff'),
+      );
       yield* flushMacro();
       const hold2Task = yield* forkTimed(vcCat, openBoard('https://jobs.lever.co/levhold2'));
       yield* driveVirtual(

@@ -1,22 +1,16 @@
-import { technologyIdOf } from '@repo/bank/contract/bank';
-import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
+import * as Bank from '@repo/bank/contract/bank';
+import * as Technologies from '@repo/bank/contract/technologies';
 import type { TechnologyMatch } from '@repo/bank/contract/technologies';
-import { findTechnologiesJob } from '@repo/bank/contract/technology-commands';
-import { factsOfProject, findProject } from '@repo/bank/repo/bank';
-import type { FactRow, ProjectRow, TechnologyRow } from '@repo/bank/repo/schema';
-import {
-  deleteTechnologyRow,
-  saveTechnology,
-  technologiesOfProject,
-  technologyChange,
-  technologyRemoval,
-} from '@repo/bank/repo/technologies';
-import { Model } from '@repo/model/service/model';
-import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { Outbox, defineJob } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
-import { Clock, Effect, Schema } from 'effect';
+import * as TechnologyCommands from '@repo/bank/contract/technology-commands';
+import * as BankRepo from '@repo/bank/repo/bank';
+import type { FactRow, ProjectRow } from '@repo/bank/repo/bank';
+import type { TechnologyRow } from '@repo/bank/repo/technologies';
+import * as TechnologyRepo from '@repo/bank/repo/technologies';
+import * as Models from '@repo/model/service/model';
+import * as SyncDb from '@repo/sync/service/database';
+import * as Jobs from '@repo/sync/service/jobs';
+import * as SystemWrite from '@repo/sync/service/system-write';
+import { Clock, Effect, Schema, Result } from 'effect';
 
 /**
  * How long the server waits after a change to a project's text before it
@@ -72,7 +66,7 @@ const decodeTechnologyAnswer = Schema.decodeUnknownOption(
  */
 function modelMatches(texts: ReadonlyArray<string>) {
   return Effect.gen(function* () {
-    const model = yield* Model;
+    const model = yield* Models.Model;
     if (!model.connected) {
       return [];
     }
@@ -87,9 +81,9 @@ function modelMatches(texts: ReadonlyArray<string>) {
         effort: 'low',
       })
       .pipe(Effect.result);
-    return answer._tag === 'Failure'
+    return Result.isFailure(answer)
       ? []
-      : checkedNames(answer.success.output.technologies.slice(0, mostNames), texts);
+      : Technologies.checkedNames(answer.success.output.technologies.slice(0, mostNames), texts);
   });
 }
 
@@ -101,18 +95,18 @@ function modelMatches(texts: ReadonlyArray<string>) {
  * one. A project deleted meanwhile gets nothing.
  */
 function writeFound(
-  db: DrizzleDatabase,
+  db: SyncDb.SqlDatabase,
   organizationId: string,
   projectId: string,
   found: ReadonlyArray<TechnologyMatch>,
   at: Date,
 ) {
   return Effect.gen(function* () {
-    if (!(yield* findProject(db, organizationId, projectId))) {
+    if (!(yield* BankRepo.findProject(db, organizationId, projectId))) {
       return [];
     }
     const stored = new Map<string, TechnologyRow>();
-    for (const row of yield* technologiesOfProject(db, organizationId, projectId)) {
+    for (const row of yield* TechnologyRepo.technologiesOfProject(db, organizationId, projectId)) {
       stored.set(row.key, row);
     }
     const changes = [];
@@ -120,7 +114,7 @@ function writeFound(
       const current = stored.get(match.key);
       if (!current) {
         const row: TechnologyRow = {
-          id: technologyIdOf(projectId, match.key),
+          id: Bank.technologyIdOf(projectId, match.key),
           organizationId,
           projectId,
           key: match.key,
@@ -131,17 +125,21 @@ function writeFound(
           createdAt: at,
           updatedAt: at,
         };
-        changes.push(technologyChange(yield* saveTechnology(db, row)));
+        changes.push(
+          TechnologyRepo.technologyChange(yield* TechnologyRepo.saveTechnology(db, row)),
+        );
       } else if (current.status === 'suggested' && current.evidence !== match.evidence) {
         const row = { ...current, evidence: match.evidence, updatedAt: at };
-        changes.push(technologyChange(yield* saveTechnology(db, row)));
+        changes.push(
+          TechnologyRepo.technologyChange(yield* TechnologyRepo.saveTechnology(db, row)),
+        );
       }
     }
     const keys = new Set(found.map((match) => match.key));
     for (const row of stored.values()) {
       if (row.status === 'suggested' && row.source === 'found' && !keys.has(row.key)) {
-        const removed = yield* deleteTechnologyRow(db, organizationId, row.id);
-        changes.push(...removed.map(technologyRemoval));
+        const removed = yield* TechnologyRepo.deleteTechnologyRow(db, organizationId, row.id);
+        changes.push(...removed.map(TechnologyRepo.technologyRemoval));
       }
     }
     return changes;
@@ -153,26 +151,33 @@ function writeFound(
  * and facts, then the model when it is connected. Each commit is keyed by
  * the job, so a job that runs again commits once.
  */
-export const findTechnologiesOf = defineJob(findTechnologiesJob, ({ projectId }, context) =>
-  Effect.gen(function* () {
-    const { organizationId } = context;
-    if (organizationId === null) {
-      return;
-    }
-    const db = yield* Database;
-    const project = yield* findProject(db, organizationId, projectId);
-    if (!project) {
-      return;
-    }
-    const texts = projectTexts(project, yield* factsOfProject(db, organizationId, projectId));
-    const catalogFound = findTechnologies(texts);
-    const known = new Set(catalogFound.map((match) => match.key));
-    const modelFound = (yield* modelMatches(texts)).filter((match) => !known.has(match.key));
-    const at = new Date(yield* Clock.currentTimeMillis);
-    yield* commitAsSystem(organizationId, `bank/technologies:${context.jobId}`, (tx) =>
-      writeFound(tx, organizationId, projectId, [...catalogFound, ...modelFound], at),
-    );
-  }),
+export const findTechnologiesOf = Jobs.defineJob(
+  TechnologyCommands.findTechnologiesJob,
+  ({ projectId }, context) =>
+    Effect.gen(function* () {
+      const { organizationId } = context;
+      if (organizationId === null) {
+        return;
+      }
+      const db = yield* SyncDb.Database;
+      const project = yield* BankRepo.findProject(db, organizationId, projectId);
+      if (!project) {
+        return;
+      }
+      const texts = projectTexts(
+        project,
+        yield* BankRepo.factsOfProject(db, organizationId, projectId),
+      );
+      const catalogFound = Technologies.findTechnologies(texts);
+      const known = new Set(catalogFound.map((match) => match.key));
+      const modelFound = (yield* modelMatches(texts)).filter((match) => !known.has(match.key));
+      const at = new Date(yield* Clock.currentTimeMillis);
+      yield* SystemWrite.commitAsSystem(
+        organizationId,
+        `bank/technologies:${context.jobId}`,
+        (tx) => writeFound(tx, organizationId, projectId, [...catalogFound, ...modelFound], at),
+      );
+    }),
 );
 
 /**
@@ -180,9 +185,13 @@ export const findTechnologiesOf = defineJob(findTechnologiesJob, ({ projectId },
  * A server change that edits the text or the facts of a project calls it in
  * its own transaction, so the job exists only if the edit commits.
  */
-export function queueTechnologies(db: DrizzleDatabase, organizationId: string, projectId: string) {
+export function queueTechnologies(
+  db: SyncDb.SqlDatabase,
+  organizationId: string,
+  projectId: string,
+) {
   return Effect.gen(function* () {
-    const outbox = yield* Outbox;
+    const outbox = yield* Jobs.Outbox;
     const slot = Math.floor((yield* Clock.currentTimeMillis) / technologyPause);
     yield* outbox.enqueue(
       db,

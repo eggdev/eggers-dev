@@ -7,6 +7,8 @@ The owner's profile: one record, edited in the studio and read by the public pag
 - `runtime/routes.server.ts` answers `GET /public/profile` with the public fields only.
 - `service/profile-records.ts` gives the whole profile to server code of another package, such as the public chat, which reads the voice.
 
+- `ui/` exposes the live profile query and the edit command.
+
 See [the owner edits the profile](../../docs/contributing/architecture/owner-edits-profile.md).
 
 This package has these sections: `contract/`, `commands/`, `repo/`, `service/`, `runtime/`, `ui/`, `testing/`. See

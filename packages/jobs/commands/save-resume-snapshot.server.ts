@@ -1,15 +1,15 @@
-import { saveResumeSnapshot } from '@repo/jobs/contract/resume';
-import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
+import * as Resume from '@repo/jobs/contract/resume';
+import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
 import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
-import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
-import { serverChange } from '@repo/sync/commands/server-change.server';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
 
 /** Saves an immutable snapshot of the job's current resume lines immediately. */
-export const saveResumeSnapshotServer = serverChange(saveResumeSnapshot, {
+export const saveResumeSnapshotServer = Publication.serverChange(Resume.saveResumeSnapshot, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const current = yield* findResume(db, actor.organizationId, input.id);
+      const current = yield* Resumes.findResume(db, actor.organizationId, input.id);
       if (!current || current.state === 'writing' || current.lines.length === 0) {
         return yield* refuse(
           'invalid-value',
@@ -25,7 +25,7 @@ export const saveResumeSnapshotServer = serverChange(saveResumeSnapshot, {
         input.id,
         current.lines,
       );
-      const snapshots = appendResumeSnapshot(current.snapshots, {
+      const snapshots = ResumeSnapshots.appendResumeSnapshot(current.snapshots, {
         lines: current.lines,
         bankVersion: current.bankVersion,
         reason: 'manual',
@@ -36,8 +36,8 @@ export const saveResumeSnapshotServer = serverChange(saveResumeSnapshot, {
         return [];
       }
       return [
-        resumeChange(
-          yield* saveResume(db, {
+        Resumes.resumeChange(
+          yield* Resumes.saveResume(db, {
             ...current,
             snapshots,
             updatedAt: now,

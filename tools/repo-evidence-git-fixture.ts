@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const temps: Array<string> = [];
+const temps: string[] = [];
 
 export function makeTempDir(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'repo-evidence-git-'));

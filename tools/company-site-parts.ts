@@ -1,7 +1,7 @@
 import type { OtherAts } from '@repo/jobs/contract/companies';
-import { domainLabelOf, relates, textOf } from '@tools/company-list-parts';
+import * as CompanyListParts from '@tools/company-list-parts';
 import type { Subject } from '@tools/company-list-parts';
-import { candidateKey, candidateOf } from '@tools/job-catalog-parts';
+import * as JobCatalogParts from '@tools/job-catalog-parts';
 import type { Candidate } from '@tools/job-catalog-parts';
 
 /*
@@ -64,7 +64,7 @@ const notOtherBoards = new Set(['/api', '/static', '/assets', '/embed', '/js', '
 
 /** The board that one URL names, or undefined. */
 export function foundBoardOf(url: string): FoundBoard | undefined {
-  const candidate = candidateOf(url);
+  const candidate = JobCatalogParts.candidateOf(url);
   if (candidate) {
     return { kind: 'board', candidate };
   }
@@ -83,7 +83,7 @@ export function foundBoardOf(url: string): FoundBoard | undefined {
 }
 
 /** The URLs that a page holds, in its attributes, its scripts and its JSON, with escaped slashes undone. */
-function urlsOf(html: string, base: string): Array<string> {
+function urlsOf(html: string, base: string): string[] {
   const text = html
     .replaceAll(String.raw`\/`, '/')
     .replaceAll(String.raw`\u002F`, '/')
@@ -103,14 +103,17 @@ function urlsOf(html: string, base: string): Array<string> {
 }
 
 /** The boards that a page links to, each once, readable boards first, in order of how often the page names them. */
-export function boardsOnPage(html: string, base: string): Array<FoundBoard> {
+export function boardsOnPage(html: string, base: string): FoundBoard[] {
   const counts = new Map<string, { board: FoundBoard; count: number }>();
   for (const url of urlsOf(html, base)) {
     const board = foundBoardOf(url);
     if (!board) {
       continue;
     }
-    const key = board.kind === 'board' ? candidateKey(board.candidate) : board.url.toLowerCase();
+    const key =
+      board.kind === 'board'
+        ? JobCatalogParts.candidateKey(board.candidate)
+        : board.url.toLowerCase();
     const known = counts.get(key);
     counts.set(key, { board, count: (known?.count ?? 0) + 1 });
   }
@@ -142,13 +145,13 @@ export function siteBoardsOf(
     board.kind === 'other-ats' ? [{ provider: board.provider, url: board.url }] : [],
   );
   const otherAts =
-    others.find((board) => relates(subject, board.url)) ??
+    others.find((board) => CompanyListParts.relates(subject, board.url)) ??
     (others.length === 1 ? others[0] : undefined);
   return {
     readable: readable
       .map((candidate) => ({
         candidate,
-        trusted: readable.length === 1 || relates(subject, candidate.name),
+        trusted: readable.length === 1 || CompanyListParts.relates(subject, candidate.name),
       }))
       .toSorted((a, b) => Number(b.trusted) - Number(a.trusted)),
     ...(otherAts ? { otherAts } : {}),
@@ -196,7 +199,7 @@ export function careersLinksOf(
   base: string,
   domain: string,
   names: ReadonlySet<string> = new Set(),
-): Array<string> {
+): string[] {
   const scored = new Map<string, number>();
   for (const match of html.matchAll(
     /<a\b[^>]*\bhref\s*=\s*["']([^"'#]+)[^"']*["'][^>]*>(.*?)<\/a>/gisu,
@@ -211,11 +214,11 @@ export function careersLinksOf(
     const own =
       host === domain ||
       host.endsWith(`.${domain}`) ||
-      (/^(?:careers?|jobs)\./u.test(host) && names.has(domainLabelOf(host)));
+      (/^(?:careers?|jobs)\./u.test(host) && names.has(CompanyListParts.domainLabelOf(host)));
     if (!/^https?:$/u.test(url.protocol) || !own) {
       continue;
     }
-    const score = careersScoreOf(url, host, domain, textOf(match[2] ?? ''));
+    const score = careersScoreOf(url, host, domain, CompanyListParts.textOf(match[2] ?? ''));
     if (score > 0) {
       const href = `${url.origin}${url.pathname}`;
       scored.set(href, Math.max(score, scored.get(href) ?? 0));
@@ -237,7 +240,7 @@ export function looksLikeCareers(page: Page): boolean {
   if (/^(?:careers?|jobs)\./u.test(hostname)) {
     return true;
   }
-  const title = textOf(/<title[^>]*>(.*?)<\/title>/isu.exec(page.html)?.[1] ?? '');
+  const title = CompanyListParts.textOf(/<title[^>]*>(.*?)<\/title>/isu.exec(page.html)?.[1] ?? '');
   return (
     path !== '/' && /careers?|jobs|join|hiring|open roles|positions/iu.test(`${title} ${path}`)
   );

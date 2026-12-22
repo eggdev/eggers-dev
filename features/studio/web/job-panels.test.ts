@@ -1,0 +1,226 @@
+import { expect, test } from 'bun:test';
+
+import * as Screen from '@features/studio/model/job-screen';
+import * as Panels from '@features/studio/web/job-panels';
+import type { Update } from '@repo/application/ui/update';
+import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
+import * as Interview from '@repo/jobs/contract/interview-prep';
+import * as Grounding from '@repo/jobs/contract/interview-prep-grounding';
+import type * as Query from '@repo/jobs/types/studio-query';
+import { Effect, Schema } from 'effect';
+import { Component } from 'effect/ui';
+import { Html, HtmlServer } from 'effect/ui/html';
+
+const nowIso = '2026-12-22T00:00:00.000Z';
+const nowMs = Date.parse(nowIso);
+
+const bank = {
+  roles: [
+    {
+      id: 'role-1',
+      employer: 'Acme',
+      title: 'Staff Engineer',
+      start: '2022-01',
+      end: '',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ],
+  projects: [
+    {
+      id: 'proj-1',
+      roleId: 'role-1',
+      name: 'Search',
+      context: 'Slow queries',
+      action: 'Added FTS5',
+      result: 'Cut latency by 90%',
+      learning: '',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ],
+  facts: [
+    {
+      id: 'fact-1',
+      projectId: 'proj-1',
+      text: 'Reduced search p99 latency by 90% using SQLite FTS5.',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ],
+  technologies: [
+    {
+      id: 'proj-1:sqlite',
+      projectId: 'proj-1',
+      key: 'sqlite',
+      name: 'SQLite',
+      status: 'confirmed' as const,
+      source: 'owner' as const,
+      evidence: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ],
+};
+
+function makeDetail(
+  state: 'writing' | 'failed',
+  updatedAt: string,
+  problem: '' | 'unreadable' = '',
+): typeof Query.jobDetail.Type {
+  const groundBank = Grounding.prepGroundBankOf(bank);
+  const basis = Grounding.evidenceBasisOf(['fact-1'], groundBank);
+  return {
+    job: {
+      id: 'job-1',
+      company: 'Beta',
+      title: 'Principal Engineer',
+      place: 'Remote',
+      posting: 'Build fast search systems.',
+      url: 'https://beta.example/jobs/1',
+      source: 'typed',
+      postingKey: '',
+      companyId: '',
+      stage: 'Interviewing',
+      listed: true,
+      readState: 'done',
+      readProblem: '',
+      foundAt: nowIso,
+      updatedAt: nowIso,
+    },
+    fit: null,
+    resume: null,
+    interviewPrep: {
+      id: 'job-1',
+      state,
+      problem,
+      roleProblems: [
+        {
+          problem: 'Build fast search systems.',
+          evidence: 'Build fast search systems.',
+        },
+        {
+          problem: 'Reduce payment latency by 50%',
+          evidence: 'Reduce payment latency by 50%',
+        },
+      ],
+      questions: [
+        {
+          question: 'How did you speed up search?',
+          answer: 'Reduced search p99 latency by 90% using SQLite FTS5.',
+          factIds: ['fact-1'],
+          basis,
+          gap: '',
+        },
+        {
+          question: 'How did you migrate deleted system?',
+          answer: 'Should be suppressed because fact is missing.',
+          factIds: ['deleted-fact'],
+          basis: 'old',
+          gap: '',
+        },
+      ],
+      hiringManagerNote: '',
+      hiringManagerFactIds: [],
+      bankVersion: '1',
+      updatedAt,
+    },
+    contacts: [],
+    companyContacts: [],
+    companyApplyGuide: null,
+    applyGuide: {
+      companyKey: 'beta',
+      channel: ApplyGuide.applyChannels[0],
+      email: '',
+      subjectHint: '',
+      externalUrl: '',
+      artifacts: [],
+      snippet: '',
+      sourceUrl: '',
+      source: 'none',
+      overridesAts: false,
+      lastCheckedAt: '',
+      lastProblem: '',
+    },
+  };
+}
+
+const fixtureDef = Component.define({
+  name: 'PrepPanelFixture',
+  model: Schema.Null,
+  message: Screen.Message,
+});
+
+const keep = (state: Update<typeof fixtureDef>) => state;
+
+const noopUpdate = {
+  Received: keep,
+  WatchRead: keep,
+  BankRead: keep,
+  TechRead: keep,
+  ConnectionRead: keep,
+  ClockRead: keep,
+  Retried: keep,
+  Action: keep,
+  Saved: keep,
+  CopyNoteRequested: keep,
+  NoteCopied: keep,
+  EditContact: keep,
+  ContactTyped: keep,
+  ContactKind: keep,
+  ContactCanceled: keep,
+  ConfirmDelete: keep,
+};
+
+function renderPrep(detail: typeof Query.jobDetail.Type, connected: boolean | null, now: number) {
+  const Fixture = Html.component({
+    name: 'PrepPanelFixture',
+    model: Schema.Null,
+    message: Screen.Message,
+  }).make({
+    init: () => null,
+    update: noopUpdate,
+    view: (h) => Panels.prepPanel(h, detail, bank, connected, now, '', false),
+  });
+  return Effect.runPromise(HtmlServer.renderToHtml(Fixture, {}));
+}
+
+test('prepPanel preserves grounded prior prep during writing, failed, and stalled runs and gates disconnected generation', async () => {
+  const writing = await renderPrep(makeDetail('writing', nowIso), true, nowMs);
+  expect(writing.html).toContain('The previous notes stay below until ready.');
+  expect(writing.html).toContain('Build fast search systems.');
+  expect(writing.html).not.toContain('Reduce payment latency by 50%');
+  expect(writing.html).toContain(
+    'Posting changed. Regenerate interview prep to refresh role problems.',
+  );
+  expect(writing.html).toContain('Reduced search p99 latency by 90% using SQLite FTS5.');
+  expect(writing.html).toContain('Cited bank evidence was removed.');
+  expect(writing.html).not.toContain('Should be suppressed because fact is missing.');
+
+  const failed = await renderPrep(makeDetail('failed', nowIso, 'unreadable'), true, nowMs);
+  expect(failed.html).toContain('role="alert"');
+  expect(failed.html).toContain('Build fast search systems.');
+  expect(failed.html).not.toContain('Reduce payment latency by 50%');
+  expect(failed.html).toContain('Reduced search p99 latency by 90% using SQLite FTS5.');
+
+  const stalled = await renderPrep(
+    makeDetail(
+      'writing',
+      new Date(nowMs - Interview.interviewPrepLimits.stoppedAfterMs).toISOString(),
+    ),
+    true,
+    nowMs,
+  );
+  expect(stalled.html).toContain('role="alert"');
+  expect(stalled.html).toContain('stalled after 5 minutes');
+  expect(stalled.html).toContain('Build fast search systems.');
+  expect(stalled.html).not.toContain('Reduce payment latency by 50%');
+  expect(stalled.html).toContain('Reduced search p99 latency by 90% using SQLite FTS5.');
+
+  const disconnected = await renderPrep(makeDetail('failed', nowIso), false, nowMs);
+  expect(disconnected.html).toContain('which is not connected.');
+  expect(disconnected.html).not.toContain('<button');
+});

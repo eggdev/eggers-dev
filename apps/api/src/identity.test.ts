@@ -10,7 +10,7 @@ import { identity } from '@/identity';
  * failed start. Access settings that a test names need no network: with no
  * token, the check fails before it reads the team's keys.
  */
-async function startUnder(env: Record<string, string>) {
+async function startUnder(env: globalThis.Record<string, string>) {
   const exit = await Effect.runPromiseExit(
     Effect.gen(function* () {
       return yield* (yield* Actors).fromHeaders({});

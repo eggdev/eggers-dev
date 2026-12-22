@@ -1,5 +1,5 @@
 import type { Contract } from '@repo/sync/contract/define';
-import { manifestOf } from '@repo/sync/contract/manifest';
+import * as Manifest from '@repo/sync/contract/manifest';
 import type { Route } from '@repo/sync/service/routes';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerResponse } from 'effect/http';
@@ -13,7 +13,9 @@ import { HttpRouter, HttpServerResponse } from 'effect/http';
  */
 export function HttpRoutes<R>(routes: ReadonlyArray<Route<R>>, contracts: ReadonlyArray<Contract>) {
   const listed = new Set(routes.map((route) => route.name));
-  const unserved = manifestOf(contracts).routes.filter((declared) => !listed.has(declared.name));
+  const unserved = Manifest.manifestOf(contracts).routes.filter(
+    (declared) => !listed.has(declared.name),
+  );
   return Layer.effectDiscard(
     Effect.gen(function* () {
       // A declared route with no code would answer 404. The layer stops at its

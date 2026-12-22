@@ -5,21 +5,14 @@ import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { editFactServer } from '@repo/bank/commands/edit-fact.server';
 import { editRoleServer } from '@repo/bank/commands/edit-role.server';
-import {
-  addFact,
-  addProject,
-  addRole,
-  editFact,
-  editRole,
-  factRecord,
-  roleRecord,
-} from '@repo/bank/contract/bank';
-import { readBank } from '@repo/bank/repo/bank';
+import * as Bank from '@repo/bank/contract/bank';
+import * as BankRepo from '@repo/bank/repo/bank';
 import { bankClient } from '@repo/bank/runtime/client';
-import { BankTest } from '@repo/bank/testing/bank';
-import { testActor } from '@repo/identity/testing/actor';
-import { createPool } from '@repo/sync/runtime/pool';
-import { Database } from '@repo/sync/service/database';
+import * as BankTesting from '@repo/bank/testing/bank';
+import { runWithInput } from '@repo/bank/testing/client';
+import * as ActorTesting from '@repo/identity/testing/actor';
+import * as Pool from '@repo/sync/runtime/pool';
+import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
 /*
@@ -32,8 +25,8 @@ const at = '2026-12-10T12:00:00.000Z';
 test('a role keeps its resume mark and a fact its tier, through an add and an edit, and an edit of another field keeps them', async () => {
   const marks = await Effect.runPromise(
     Effect.gen(function* () {
-      const ctx = { db: yield* Database, actor: testActor };
-      const read = readBank(ctx.db, testActor.organizationId).pipe(
+      const ctx = { db: yield* SyncDb.Database, actor: ActorTesting.testActor };
+      const read = BankRepo.readBank(ctx.db, ActorTesting.testActor.organizationId).pipe(
         Effect.map((bank) => [bank.roles[0]?.resumeRole, bank.facts[0]?.tier]),
       );
       yield* addRoleServer.run({ id: 'r1', employer: 'OpenSlate', at }, ctx);
@@ -46,7 +39,7 @@ test('a role keeps its resume mark and a fact its tier, through an add and an ed
       yield* editRoleServer.run({ id: 'r1', title: 'Engineer', at }, ctx);
       yield* editFactServer.run({ id: 'f1', text: 'One again.', at }, ctx);
       return [added, edited, yield* read];
-    }).pipe(Effect.provide(BankTest())),
+    }).pipe(Effect.provide(BankTesting.BankTest())),
   );
   expect(marks).toEqual([
     ['', ''],
@@ -56,23 +49,26 @@ test('a role keeps its resume mark and a fact its tier, through an add and an ed
 });
 
 test('the local change shows the resume mark and the tier at once, and an edit of another field keeps them', () => {
-  const pool = createPool(bankClient.localChanges, bankClient.contract);
-  const roleId = pool.runStamped(addRole, { employer: 'Synapse', resumeRole: 'early', at }).input
-    ?.id;
-  const role = () => pool.get(roleRecord, String(roleId))?.resumeRole;
+  const pool = Pool.createPool(bankClient.localChanges, bankClient.contract);
+  const roleId = runWithInput(pool, Bank.addRole, { employer: 'Synapse', resumeRole: 'early', at })
+    .input?.id;
+  const role = () => pool.get(Bank.roleRecord, String(roleId))?.resumeRole;
   expect(role()).toBe('early');
-  pool.run(editRole, { id: String(roleId), title: 'Engineer', at });
+  pool.run(Bank.editRole, { id: String(roleId), title: 'Engineer', at });
   expect(role()).toBe('early');
-  pool.run(editRole, { id: String(roleId), resumeRole: 'omit', at });
+  pool.run(Bank.editRole, { id: String(roleId), resumeRole: 'omit', at });
   expect(role()).toBe('omit');
-  const projectId = pool.runStamped(addProject, { roleId: String(roleId), name: 'Ads', at }).input
-    ?.id;
-  const factId = pool.runStamped(addFact, { projectId: String(projectId), text: 'One.', at }).input
-    ?.id;
-  const tier = () => pool.get(factRecord, String(factId))?.tier;
+  const projectId = runWithInput(pool, Bank.addProject, { roleId: String(roleId), name: 'Ads', at })
+    .input?.id;
+  const factId = runWithInput(pool, Bank.addFact, {
+    projectId: String(projectId),
+    text: 'One.',
+    at,
+  }).input?.id;
+  const tier = () => pool.get(Bank.factRecord, String(factId))?.tier;
   expect(tier()).toBe('');
-  pool.run(editFact, { id: String(factId), text: 'One.', tier: 'ops', at });
+  pool.run(Bank.editFact, { id: String(factId), text: 'One.', tier: 'ops', at });
   expect(tier()).toBe('ops');
-  pool.run(editFact, { id: String(factId), text: 'Two.', at });
+  pool.run(Bank.editFact, { id: String(factId), text: 'Two.', at });
   expect(tier()).toBe('ops');
 });

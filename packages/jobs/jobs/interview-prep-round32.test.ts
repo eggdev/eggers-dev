@@ -3,36 +3,36 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { testActor } from '@repo/identity/testing/actor';
+import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import { queueInterviewPrep, writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
-import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
-import { findJob } from '@repo/jobs/repo/jobs';
-import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
+import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
-import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
-import { Database } from '@repo/sync/service/database';
-import { EventLog } from '@repo/sync/service/event-log';
+import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
+import * as Database2 from '@repo/sync/service/database';
+import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
+const org = Actor.testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 18, 20, 0, stamp++)).toISOString();
 
 function act<R>(change: ServerChange<R>, input: object) {
   return Effect.gen(function* () {
-    const log = yield* EventLog;
+    const log = yield* EventLog2.EventLog;
     return yield* log.commit(org, `prep-r32:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
+      change.run(input, { db: tx, actor: Actor.testActor }),
     );
   });
 }
 
-const jobs = [writeInterviewPrep];
-const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const jobs = [WriteInterviewPrep.writeInterviewPrep];
+const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 type PrepCase = {
   readonly id: string;
@@ -57,8 +57,8 @@ function assertPrepCase(
   item: PrepCase,
   row:
     | {
-        readonly prep: Effect.Success<ReturnType<typeof findInterviewPrep>>;
-        readonly job: Effect.Success<ReturnType<typeof findJob>>;
+        readonly prep: Effect.Success<ReturnType<typeof InterviewPrep.findInterviewPrep>>;
+        readonly job: Effect.Success<ReturnType<typeof Jobs.findJob>>;
       }
     | undefined,
   req: { readonly question: string; readonly context: string } | undefined,
@@ -298,7 +298,7 @@ test('SQLite writeInterviewPrep enforces Round-32 codeword, REST control, fiscal
     ),
   ];
 
-  const model = fakeModel();
+  const model = Model.fakeModel();
   model.answer(
     ...cases
       .filter((c) => c.expectCall)
@@ -314,7 +314,7 @@ test('SQLite writeInterviewPrep enforces Round-32 codeword, REST control, fiscal
 
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database;
+      const db = yield* Database2.Database;
       yield* act(addRoleServer, {
         id: 'r1',
         employer: 'Acme',
@@ -357,9 +357,9 @@ test('SQLite writeInterviewPrep enforces Round-32 codeword, REST control, fiscal
         );
         if (!item.allowFlagged && item.term) {
           expect(attempted._tag).toBe('Failure');
-          const log = yield* EventLog;
+          const log = yield* EventLog2.EventLog;
           yield* log.commit(org, `prep-r32:direct:${stamp++}`, (tx) =>
-            queueInterviewPrep(tx, org, item.id, false),
+            WriteInterviewPrep.queueInterviewPrep(tx, org, item.id, false),
           );
         } else {
           expect(attempted._tag).toBe('Success');
@@ -370,10 +370,13 @@ test('SQLite writeInterviewPrep enforces Round-32 codeword, REST control, fiscal
       }
       return yield* Effect.all(
         cases.map((item) =>
-          Effect.all({ prep: findInterviewPrep(db, org, item.id), job: findJob(db, org, item.id) }),
+          Effect.all({
+            prep: InterviewPrep.findInterviewPrep(db, org, item.id),
+            job: Jobs.findJob(db, org, item.id),
+          }),
         ),
       );
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+    }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 
   expect(model.requests).toHaveLength(cases.filter((c) => c.expectCall).length);

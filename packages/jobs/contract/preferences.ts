@@ -1,13 +1,9 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
-import {
-  cleanPriorities,
-  cleanStages,
-  emptyCareerDirection,
-} from '@repo/jobs/contract/career-direction';
+import * as CareerDirection from '@repo/jobs/contract/career-direction';
 import type { CareerPriority, CompanyStage } from '@repo/jobs/contract/career-direction';
 import type { PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { Preferences } from '@repo/jobs/contract/jobs';
-import { matchesAnyPlace } from '@repo/jobs/contract/places';
+import * as Places from '@repo/jobs/contract/places';
 
 /**
  * Whether a posting suits the preferences. The match is plain text: a word
@@ -49,7 +45,7 @@ export const noPreferences: PreferenceLists = {
   payFloor: 0,
   payCurrency: 'USD',
   workplaces: [],
-  ...emptyCareerDirection,
+  ...CareerDirection.emptyCareerDirection,
 };
 
 /** The preferences of a record or a row, with each hard stop that is not set read as none. */
@@ -87,8 +83,8 @@ export function preferenceListsOf(
     targetProblems: stored.targetProblems ?? '',
     careerDirection: stored.careerDirection ?? '',
     workPace: stored.workPace ?? '',
-    targetStages: cleanStages(stored.targetStages ?? []),
-    priorities: cleanPriorities(stored.priorities ?? []),
+    targetStages: CareerDirection.cleanStages(stored.targetStages ?? []),
+    priorities: CareerDirection.cleanPriorities(stored.priorities ?? []),
   };
 }
 
@@ -150,13 +146,15 @@ export function suits(candidate: Candidate, preferences: PreferenceLists): boole
     return true;
   }
   const remote = candidate.remote || holdsPhrase(candidate.place, 'remote');
-  return (preferences.remote && remote) || matchesAnyPlace(candidate.place, preferences.places);
+  return (
+    (preferences.remote && remote) || Places.matchesAnyPlace(candidate.place, preferences.places)
+  );
 }
 
 /** A list as the owner typed it: each item trimmed, empty and repeated items left out. */
-export function cleanList(items: ReadonlyArray<string>): Array<string> {
+export function cleanList(items: ReadonlyArray<string>): string[] {
   const seen = new Set<string>();
-  const kept: Array<string> = [];
+  const kept: string[] = [];
   for (const item of items) {
     const trimmed = item.trim().replaceAll(/\s+/gu, ' ');
     const key = trimmed.toLowerCase();
@@ -192,7 +190,7 @@ export function editedPreferences(
     targetProblems: pick('targetProblems'),
     careerDirection: pick('careerDirection'),
     workPace: pick('workPace'),
-    targetStages: cleanStages(pick('targetStages')),
-    priorities: cleanPriorities(pick('priorities')),
+    targetStages: CareerDirection.cleanStages(pick('targetStages')),
+    priorities: CareerDirection.cleanPriorities(pick('priorities')),
   };
 }

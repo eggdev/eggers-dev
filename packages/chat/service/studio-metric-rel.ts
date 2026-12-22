@@ -41,7 +41,7 @@ const metricRelRe = new RegExp(
   'iu',
 );
 
-const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
+const canonicalRels: Readonly<globalThis.Record<string, string>> = Object.fromEntries(
   'down_to:to below:under less_than:under lower_than:under fewer_than:under short_of:under <:under above:over more_than:over greater_than:over higher_than:over exceed:over exceeds:over exceeded:over exceeding:over beyond:over >:over up_to:at-most at_most:at-most at_or_below:at-most at_or_under:at-most not_exceeding:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:approx-at-most at_least:at-least at_or_above:at-least at_or_over:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:approx-at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal equal_to:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx approx:approx approximately:approx about:approx roughly:approx around:approx nearly:approx almost:approx circa:approx estimated:approx an_estimated:approx estimated_at:approx an_estimated_at:approx estimated_to_be:approx an_estimated_to_be:approx ±:plus-minus ∓:plus-minus'
     .split(' ')
     .map((pair) => pair.replaceAll('_', ' ').split(':')),
@@ -133,9 +133,9 @@ const baseSentenceSplitRe =
   /(?<!\d)\.(?!\d)|(?<=\p{L}\d{1,12})\.(?!\d)|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])/gu;
 
 /** Splits `text` on sentence boundaries while ignoring `.`, `?`, and `!` inside balanced `(...)` or `[...]`. */
-export function splitChatSentencesKeepingParens(text: string): Array<string> {
+export function splitChatSentencesKeepingParens(text: string): string[] {
   const inParen = new Uint8Array(text.length);
-  const stack: Array<number> = [];
+  const stack: number[] = [];
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
     if (ch === '\n') {
@@ -149,7 +149,7 @@ export function splitChatSentencesKeepingParens(text: string): Array<string> {
       }
     }
   }
-  const out: Array<string> = [];
+  const out: string[] = [];
   let start = 0;
   for (const m of text.matchAll(baseSentenceSplitRe)) {
     if (m[0] === '\n' || inParen[m.index] === 0) {
@@ -166,9 +166,9 @@ export function computeChatClauseInParen(
   seps: ReadonlyArray<string>,
   clauseHasMetric: ReadonlyArray<boolean>,
 ): { readonly inParen: ReadonlyArray<boolean>; readonly parenHasMetric: ReadonlyArray<boolean> } {
-  const inParen = Array.from<boolean>({ length: seps.length }).fill(false);
-  const parenHasMetric = Array.from<boolean>({ length: seps.length }).fill(false);
-  const stack: Array<{ readonly idx: number; hasMetric: boolean }> = [];
+  const inParen = globalThis.Array.from<boolean>({ length: seps.length }).fill(false);
+  const parenHasMetric = globalThis.Array.from<boolean>({ length: seps.length }).fill(false);
+  const stack: { readonly idx: number; hasMetric: boolean }[] = [];
   const closeFrame = (end: number): void => {
     const frame = stack.pop();
     if (!frame) {
@@ -251,7 +251,7 @@ export function getChatExtraPairStats(
   }
   let sharedWithSrcExtra = false;
   let unbacked = false;
-  const knownNotInSrcExtra: Array<string> = [];
+  const knownNotInSrcExtra: string[] = [];
   for (const item of c) {
     if (s.has(item)) {
       sharedWithSrcExtra = true;
@@ -319,7 +319,7 @@ export function rarestChatExtraStems(
   if (hit) {
     return hit;
   }
-  const top: Array<ChatStemRank> = [];
+  const top: ChatStemRank[] = [];
   for (const s of extra) {
     if (!knownStems.has(s)) {
       continue;
@@ -357,16 +357,16 @@ export function scanChatExtra(src: ChatStemOcc, stats: ChatExtraPairStats): Chat
   return { failed: false, shared, unbacked: stats.unbacked };
 }
 type ExtraIdx<T> = {
-  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
-  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
-  readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
+  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, T[]>>;
+  readonly extraSetsByStem: Map<string, ReadonlySet<string>[]>;
+  readonly extraSetsByDigit: Map<string, ReadonlySet<string>[]>;
 };
 /** Visits non-empty chat extraTail buckets matching `(digits, stem)` using the smaller index list. */
 export function forChatExtraBucketMatches<T>(
   index: ExtraIdx<T>,
   digits: string,
   stem: string,
-  visit: (arr: Array<T>) => void,
+  visit: (arr: T[]) => void,
 ): void {
   const byStem = index.extraSetsByStem.get(stem);
   const byDigit = index.extraSetsByDigit.get(digits);

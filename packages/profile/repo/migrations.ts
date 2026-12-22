@@ -1,12 +1,12 @@
-import init from '@repo/profile/repo/migrations/20261201022859_init/migration.sql';
-import howIWork from '@repo/profile/repo/migrations/20261218004831_odd_thunderbolt_ross/migration.sql';
+import migration1 from '@repo/profile/repo/migrations/0001_init.sql';
+import migration2 from '@repo/profile/repo/migrations/0002_odd_thunderbolt_ross.sql';
+import type { BundledMigration } from '@repo/sync/service/migrations';
 
-/**
- * Each migration of the package as text, by the name of its folder. A Worker
- * has no file system, so the bundle carries the SQL. check-db holds that this
- * file imports each folder of `repo/migrations/`.
- */
-export const migrations = {
-  '20261201022859_init': init,
-  '20261218004831_odd_thunderbolt_ross': howIWork,
-};
+export const migrations: ReadonlyArray<BundledMigration> = [
+  { name: '0001_init', legacyName: '20261201022859_init', sql: migration1 },
+  {
+    name: '0002_odd_thunderbolt_ross',
+    legacyName: '20261218004831_odd_thunderbolt_ross',
+    sql: migration2,
+  },
+];

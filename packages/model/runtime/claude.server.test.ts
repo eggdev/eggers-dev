@@ -8,22 +8,13 @@ import {
   InternalServerError,
   RateLimitError,
 } from '@anthropic-ai/sdk';
-import {
-  askWith,
-  bodyOf,
-  chatBodyOf,
-  chatWith,
-  clientOptions,
-  failureOf,
-  readMessage,
-  stopProblem,
-} from '@repo/model/runtime/claude.server';
+import * as ClaudeServer from '@repo/model/runtime/claude.server';
 import type { StartStream } from '@repo/model/runtime/claude.server';
 import { ModelLive } from '@repo/model/runtime/model.server';
-import { Model, claudeModel as modelId } from '@repo/model/service/model';
+import * as Model2 from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest } from '@repo/model/service/model';
-import { ModelSpend, memorySpend } from '@repo/model/service/spend';
-import { ConfigProvider, Effect, Layer, Option, Schema, Stream } from 'effect';
+import * as Spend from '@repo/model/service/spend';
+import { ConfigProvider, Effect, Result, Layer, Option, Schema, Stream } from 'effect';
 
 const answer = Schema.Struct({ score: Schema.Number });
 const request: ModelRequest<{ readonly score: number }> = {
@@ -50,7 +41,7 @@ function message(
     id: 'msg_test',
     type: 'message',
     role: 'assistant',
-    model: modelId,
+    model: Model2.claudeModel,
     container: null,
     stop_reason: stop,
     stop_sequence: null,
@@ -75,7 +66,7 @@ function message(
 }
 
 const read = (value: Anthropic.Message) =>
-  Effect.runPromise(Effect.result(readMessage(value, request.decode)));
+  Effect.runPromise(Effect.result(ClaudeServer.readMessage(value, request.decode)));
 
 test('an answer that ends its turn gives the decoded output and the token counts', async () => {
   const outcome = await read(message('end_turn', '{"score":7}'));
@@ -124,21 +115,27 @@ test('text that is not JSON, or not the shape asked for, is unreadable, and the 
 
 test('each SDK error maps to its problem, the most specific class first', () => {
   const headers = new Headers();
-  expect(failureOf(new AuthenticationError(401, undefined, 'no', headers)).problem).toBe(
-    'key-refused',
+  expect(
+    ClaudeServer.failureOf(new AuthenticationError(401, undefined, 'no', headers)).problem,
+  ).toBe('key-refused');
+  expect(ClaudeServer.failureOf(new RateLimitError(429, undefined, 'slow', headers)).problem).toBe(
+    'busy',
   );
-  expect(failureOf(new RateLimitError(429, undefined, 'slow', headers)).problem).toBe('busy');
-  expect(failureOf(new InternalServerError(529, undefined, 'busy', headers)).problem).toBe('busy');
-  expect(failureOf(new InternalServerError(500, undefined, 'oops', headers)).problem).toBe(
+  expect(
+    ClaudeServer.failureOf(new InternalServerError(529, undefined, 'busy', headers)).problem,
+  ).toBe('busy');
+  expect(
+    ClaudeServer.failureOf(new InternalServerError(500, undefined, 'oops', headers)).problem,
+  ).toBe('no-answer');
+  expect(ClaudeServer.failureOf(new APIConnectionTimeoutError()).detail).toContain('in time');
+  expect(ClaudeServer.failureOf(new APIConnectionError({ message: 'down' })).problem).toBe(
     'no-answer',
   );
-  expect(failureOf(new APIConnectionTimeoutError()).detail).toContain('in time');
-  expect(failureOf(new APIConnectionError({ message: 'down' })).problem).toBe('no-answer');
-  expect(failureOf(new Error('anything')).problem).toBe('no-answer');
+  expect(ClaudeServer.failureOf(new Error('anything')).problem).toBe('no-answer');
 });
 
 test('the body puts the instructions first, the context with a cache breakpoint, the question last, and no sampling parameter', () => {
-  const body = bodyOf(request);
+  const body = ClaudeServer.bodyOf(request);
   expect(body.model).toBe('claude-haiku-5-5');
   expect(body.output_config).toEqual({
     effort: 'low',
@@ -161,7 +158,7 @@ test('the body puts the instructions first, the context with a cache breakpoint,
 test('with no key the live model is not connected, and a call fails without reaching the API', async () => {
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const model = yield* Model;
+      const model = yield* Model2.Model;
       return {
         connected: model.connected,
         asked: yield* Effect.result(model.ask(request)),
@@ -172,7 +169,7 @@ test('with no key the live model is not connected, and a call fails without reac
           Layer.provide(
             ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MODEL_PROVIDER: 'anthropic' } })),
           ),
-          Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
+          Layer.provide(Layer.succeed(Spend.ModelSpend)(Spend.memorySpend())),
         ),
       ),
     ),
@@ -198,7 +195,7 @@ const talk: ModelChatRequest = {
 };
 
 test('a talk keeps the cached prefix of a structured request, then alternates the turns and ends on the newest message', () => {
-  const body = chatBodyOf(talk);
+  const body = ClaudeServer.chatBodyOf(talk);
   expect(body.model).toBe('claude-haiku-5-5');
   expect(body.output_config).toEqual({ effort: 'low' });
   expect(body.system).toBe('Answer as the person.');
@@ -225,7 +222,7 @@ test('a talk keeps the cached prefix of a structured request, then alternates th
 });
 
 test('a talk with no earlier turn sends the context and the newest message in one user message', () => {
-  const body = chatBodyOf({ ...talk, turns: [] });
+  const body = ClaudeServer.chatBodyOf({ ...talk, turns: [] });
   expect(body.messages).toEqual([
     {
       role: 'user',
@@ -244,7 +241,7 @@ test('a talk with no earlier turn sends the context and the newest message in on
 test('with no key a talk fails as not connected and streams nothing', async () => {
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
-      const model = yield* Model;
+      const model = yield* Model2.Model;
       return yield* Effect.result(Stream.runCollect(model.chat(talk)));
     }).pipe(
       Effect.provide(
@@ -252,7 +249,7 @@ test('with no key a talk fails as not connected and streams nothing', async () =
           Layer.provide(
             ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MODEL_PROVIDER: 'anthropic' } })),
           ),
-          Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
+          Layer.provide(Layer.succeed(Spend.ModelSpend)(Spend.memorySpend())),
         ),
       ),
     ),
@@ -264,12 +261,12 @@ test('with no key a talk fails as not connected and streams nothing', async () =
 });
 
 test('the stop reason of a streamed message decides as it does for a whole one', () => {
-  expect(stopProblem(message('end_turn', 'Hello'))).toBeUndefined();
-  expect(stopProblem(message('max_tokens', 'Hel'))?.problem).toBe('too-long');
-  expect(stopProblem(message('pause_turn', ''))?.problem).toBe('unreadable');
+  expect(ClaudeServer.stopProblem(message('end_turn', 'Hello'))).toBeUndefined();
+  expect(ClaudeServer.stopProblem(message('max_tokens', 'Hel'))?.problem).toBe('too-long');
+  expect(ClaudeServer.stopProblem(message('pause_turn', ''))?.problem).toBe('unreadable');
 });
 
-const events: Array<Anthropic.MessageStreamEvent> = [
+const events: Anthropic.MessageStreamEvent[] = [
   {
     type: 'content_block_delta',
     index: 0,
@@ -305,7 +302,7 @@ function streamOf(
 
 /** A charge that keeps each cost, so a test reads what a call charged. */
 function costs() {
-  const recorded: Array<number> = [];
+  const recorded: number[] = [];
   return {
     recorded,
     charge: (usd: number) =>
@@ -325,11 +322,11 @@ const answering = (stop: Anthropic.Message['stop_reason'], text: string) => () =
 test('a structured request charges the cost of its answer, an answer that fails its check too', async () => {
   const { recorded, charge } = costs();
   const whole = await Effect.runPromise(
-    Effect.result(askWith(answering('end_turn', '{"score":3}'), request, charge)),
+    Effect.result(ClaudeServer.askWith(answering('end_turn', '{"score":3}'), request, charge)),
   );
   expect(whole).toMatchObject({ _tag: 'Success', success: { output: { score: 3 } } });
   const cut = await Effect.runPromise(
-    Effect.result(askWith(answering('max_tokens', '{"sco'), request, charge)),
+    Effect.result(ClaudeServer.askWith(answering('max_tokens', '{"sco'), request, charge)),
   );
   expect(cut).toMatchObject({ _tag: 'Failure', failure: { problem: 'too-long' } });
   expect(recorded).toHaveLength(2);
@@ -339,13 +336,13 @@ test('a structured request charges the cost of its answer, an answer that fails 
 test('a live talk streams only the text pieces, and a stop at the limit fails it after the text', async () => {
   const { recorded, charge } = costs();
   const whole = await Effect.runPromise(
-    Effect.result(Stream.runCollect(chatWith(streamOf('end_turn'), talk, charge))),
+    Effect.result(Stream.runCollect(ClaudeServer.chatWith(streamOf('end_turn'), talk, charge))),
   );
   expect(recorded[0]).toBeCloseTo(messageCost, 12);
   expect(whole).toMatchObject({ _tag: 'Success' });
-  expect(whole._tag === 'Success' ? [...whole.success] : []).toEqual(['I led ', 'the move.']);
+  expect(Result.isSuccess(whole) ? [...whole.success] : []).toEqual(['I led ', 'the move.']);
   const cut = await Effect.runPromise(
-    Effect.result(Stream.runCollect(chatWith(streamOf('max_tokens'), talk, charge))),
+    Effect.result(Stream.runCollect(ClaudeServer.chatWith(streamOf('max_tokens'), talk, charge))),
   );
   expect(cut).toMatchObject({
     _tag: 'Failure',
@@ -368,11 +365,11 @@ test('a talk ended after its message started charges nothing, so its hold stays;
     finalMessage: () => new Promise(() => {}),
   });
   const first = await Effect.runPromise(
-    Stream.runCollect(chatWith(open, talk, charge).pipe(Stream.take(1))),
+    Stream.runCollect(ClaudeServer.chatWith(open, talk, charge).pipe(Stream.take(1))),
   );
   expect([...first]).toEqual(['I led ']);
   expect(recorded).toEqual([]);
-  expect(clientOptions.maxRetries).toBe(0);
+  expect(ClaudeServer.clientOptions.maxRetries).toBe(0);
 });
 
 test('a message with no text but blanks is no answer, streamed or whole', async () => {
@@ -381,10 +378,14 @@ test('a message with no text but blanks is no answer, streamed or whole', async 
   ]);
   const { charge } = costs();
   expect(
-    await Effect.runPromise(Effect.result(Stream.runCollect(chatWith(blank, talk, charge)))),
+    await Effect.runPromise(
+      Effect.result(Stream.runCollect(ClaudeServer.chatWith(blank, talk, charge))),
+    ),
   ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
   expect(
-    await Effect.runPromise(Effect.result(askWith(answering('end_turn', '   '), request, charge))),
+    await Effect.runPromise(
+      Effect.result(ClaudeServer.askWith(answering('end_turn', '   '), request, charge)),
+    ),
   ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
 });
 
@@ -392,6 +393,6 @@ test('a message whose usage lacks its output count charges nothing, so its hold 
   const { recorded, charge } = costs();
   const partial = message('end_turn', '{"score":3}');
   const broken = { ...partial, usage: { ...partial.usage, output_tokens: undefined as never } };
-  await Effect.runPromise(askWith(() => Promise.resolve(broken), request, charge));
+  await Effect.runPromise(ClaudeServer.askWith(() => Promise.resolve(broken), request, charge));
   expect(recorded).toEqual([]);
 });

@@ -1,11 +1,11 @@
 import type { Clock } from '@tools/github/github';
-import { realClock } from '@tools/github/github';
-import type { Result, Run } from '@tools/github/run';
+import * as Github from '@tools/github/github';
+import type { Result, Run } from '@tools/github/stack';
 
 /**
  * Retries a `gh` read when GitHub fails for a moment: a 5xx, no server, a
  * timeout or a reset connection. A write is never retried, because a 5xx on a
- * write may have taken effect. command.ts wraps its runner.
+ * write may have taken effect. command.ts wraps the runner that auto-merge uses.
  */
 
 /** The waits before the second and the third try, in milliseconds. */
@@ -30,10 +30,15 @@ const reads = new Set(['pr view', 'pr list', 'repo view', 'run list', 'run view'
  * Whether `gh api` only reads. It writes with a method other than GET, or with
  * a field, since `gh api` then sends a POST whatever the method says.
  */
-function apiReads(args: Array<string>) {
+function apiReads(args: string[]) {
   let method: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+  let takesMethod = false;
+  for (const arg of args) {
+    if (takesMethod) {
+      method = arg;
+      takesMethod = false;
+      continue;
+    }
     if (/^(-[fF]|--(raw-)?field(=|$)|--input(=|$))/u.test(arg)) {
       return false;
     }
@@ -41,14 +46,15 @@ function apiReads(args: Array<string>) {
     if (attached) {
       method = attached[1];
     } else if (arg === '-X' || arg === '--method') {
-      method = args[++i];
+      method = undefined;
+      takesMethod = true;
     }
   }
   return method === undefined || method.toUpperCase() === 'GET';
 }
 
 /** Whether a command only reads GitHub, so that running it again changes nothing. */
-export function isRead(command: Array<string>) {
+export function isRead(command: string[]) {
   if (command[0] !== 'gh') {
     return false;
   }
@@ -64,7 +70,7 @@ export function isRead(command: Array<string>) {
  * so it gets 3 tries at most, and the last failure is the result. A failure
  * that is not transient, or any write, returns at once.
  */
-export function withRetry(run: Run, clock: Clock = realClock, delays = retryDelays): Run {
+export function withRetry(run: Run, clock: Clock = Github.realClock, delays = retryDelays): Run {
   return async (command, options) => {
     let result = await run(command, options);
     if (!isRead(command)) {

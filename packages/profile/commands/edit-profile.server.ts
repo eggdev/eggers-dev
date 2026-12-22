@@ -1,6 +1,6 @@
-import { editProblem } from '@repo/profile/contract/checks';
-import { editProfile, emptyProfile } from '@repo/profile/contract/profile';
-import { findProfile, saveProfile, toChange, toRecord, toRow } from '@repo/profile/repo/profile';
+import * as Checks from '@repo/profile/contract/checks';
+import * as ProfileContract from '@repo/profile/contract/profile';
+import * as ProfileRepo from '@repo/profile/repo/profile';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -15,7 +15,7 @@ function given<V>(value: V | null | undefined): value is V {
  * the checks that the studio runs, so a value that the studio would not send
  * is refused here too.
  */
-export const editProfileServer = serverChange(editProfile, {
+export const editProfileServer = serverChange(ProfileContract.editProfile, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const edit = {
@@ -33,14 +33,14 @@ export const editProfileServer = serverChange(editProfile, {
         ...(given(input.previewImage) ? { previewImage: input.previewImage } : {}),
         ...(given(input.showInSearch) ? { showInSearch: input.showInSearch } : {}),
       };
-      const problem = editProblem(edit);
+      const problem = Checks.editProblem(edit);
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
-      const stored = yield* findProfile(db, actor.organizationId);
-      const current = stored ? toRecord(stored) : emptyProfile(now);
-      const row = toRow({ ...current, ...edit, updatedAt: now }, actor.organizationId);
-      return [toChange(yield* saveProfile(db, row))];
+      const stored = yield* ProfileRepo.findProfile(db, actor.organizationId);
+      const current = stored ? ProfileRepo.toRecord(stored) : ProfileContract.emptyProfile(now);
+      const row = ProfileRepo.toRow({ ...current, ...edit, updatedAt: now }, actor.organizationId);
+      return [ProfileRepo.toChange(yield* ProfileRepo.saveProfile(db, row))];
     }),
 });
