@@ -80,7 +80,7 @@ revert the PR or fix forward.
 #### After a failed production proof
 
 The [Deploy workflow](../../../.github/workflows/deploy.yml) runs the core
-journeys on production after each deploy. `tools/deploy.ts prove` runs them once
+journeys on production after each deploy. The workflow runs them once
 more on a failure. After a second failure,
 the deploy is red, and the session that merged the deployed PR reverts it or
 fixes forward, as above.

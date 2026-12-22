@@ -25,6 +25,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      # nosemgrep: yaml.github-actions.security.workflow-run-target-code-checkout.workflow-run-target-code-checkout -- workflow_run only runs on successful push events on main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -42,10 +43,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun tools/deploy.ts run
+        run: bun tools/cloudflare-deploy.ts
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
       - name: Prove the core journeys on production
         env:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: bun tools/deploy.ts prove "$HEAD_SHA"
+        run: |
+          if ! bun tools/journeys/run.ts --production https://eggers.dev; then
+            echo "::warning title=Production journey flake::First production proof failed for ${HEAD_SHA:0:7}; retrying once."
+            bun tools/journeys/run.ts --production https://eggers.dev
+          fi
