@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Agent } from 'node:https';
 import { homedir } from 'node:os';
@@ -292,6 +292,136 @@ function devPublicMiddleware(devApiUrl: string): Plugin {
   };
 }
 
+function resolveWebImport(fromFile: string, specifier: string): string | null {
+  let base: string | null = null;
+  if (specifier.startsWith('@repo/design-system/')) {
+    base = path.join(
+      repoRoot,
+      'packages/design-system',
+      specifier.slice('@repo/design-system/'.length),
+    );
+  } else if (specifier.startsWith('@features/')) {
+    base = path.join(repoRoot, 'features', specifier.slice('@features/'.length));
+  } else if (specifier.startsWith('@/')) {
+    base = path.join(root, specifier.slice(2));
+  } else if (specifier.startsWith('.')) {
+    base = path.resolve(path.dirname(fromFile), specifier);
+  }
+  if (!base) {
+    return null;
+  }
+  for (const candidate of [base, `${base}.ts`, path.join(base, 'index.ts')]) {
+    if (candidate.endsWith('.ts') && existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function findWebStylexFiles(): string[] {
+  const queue: string[] = [];
+  for (const dir of ['apps/web/src', 'features/studio/web', 'features/public-page/web']) {
+    const absDir = path.join(repoRoot, dir);
+    for (const file of readdirSync(absDir)) {
+      if (file.endsWith('.ts') && !file.includes('.test.') && file !== 'worker.ts') {
+        queue.push(path.join(absDir, file));
+      }
+    }
+  }
+  const seen = new Set<string>();
+  const stylexFiles: string[] = [];
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (!file || seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const source = readFileSync(file, 'utf-8');
+    if (
+      source.includes('stylex.create(') ||
+      source.includes('stylex.defineVars(') ||
+      source.includes('stylex.keyframes(')
+    ) {
+      stylexFiles.push(file);
+    }
+    for (const match of source.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/gu)) {
+      const specifier = match[1];
+      const target = specifier ? resolveWebImport(file, specifier) : null;
+      if (target && !seen.has(target)) {
+        queue.push(target);
+      }
+    }
+  }
+  return stylexFiles;
+}
+
+function extractStylexTransform(
+  plugin: Plugin,
+): ((code: string, id: string) => unknown) | undefined {
+  const { transform } = plugin;
+  if (typeof transform === 'function') {
+    return (code, id) => Reflect.apply(transform, {}, [code, id]);
+  }
+  if (
+    transform &&
+    typeof transform === 'object' &&
+    'handler' in transform &&
+    typeof transform.handler === 'function'
+  ) {
+    const { handler } = transform;
+    return (code, id) => Reflect.apply(handler, {}, [code, id]);
+  }
+  return undefined;
+}
+
+async function warmStylexPlugin(plugin: Plugin) {
+  const runTransform = extractStylexTransform(plugin);
+  if (!runTransform) {
+    return;
+  }
+  for (const file of findWebStylexFiles()) {
+    try {
+      await runTransform(readFileSync(file, 'utf-8'), file);
+    } catch {
+      // Fall back to on-demand transform if a file cannot be pre-transformed.
+    }
+  }
+}
+
+async function waitWarmup(promise: Promise<void>, next: () => void) {
+  try {
+    await promise;
+  } catch {
+    // Fall back to on-demand transform if warmup fails.
+  }
+  return next();
+}
+
+function stylexWarmupPlugin(stylexPlugin: Plugin): Plugin {
+  return {
+    name: 'eggers-dev:stylex-warmup',
+    apply: 'serve',
+    enforce: 'pre',
+    configureServer: (server) => {
+      let warmed: Promise<void> | undefined;
+      const ensureWarmed = () => {
+        warmed ??= warmStylexPlugin(stylexPlugin);
+        return warmed;
+      };
+      server.httpServer?.once('listening', () => {
+        void ensureWarmed();
+      });
+      server.middlewares.use((req, _res, next) => {
+        if (req.url?.startsWith('/virtual:stylex.css')) {
+          void waitWarmup(ensureWarmed(), next);
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, root, 'VITE_'), ...process.env };
   const devApiUrl = env['DEV_API_URL'] || env['API_PROXY_TARGET'] || 'http://127.0.0.1:8787';
@@ -308,6 +438,8 @@ export default defineConfig(({ mode }) => {
       },
     ]),
   );
+
+  const stylexPlugin: Plugin = stylex(stylexOptions);
 
   return {
     resolve: {
@@ -355,7 +487,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       devPublicMiddleware(devApiUrl),
       bootScriptPlugin(),
-      stylex(stylexOptions),
+      stylexWarmupPlugin(stylexPlugin),
+      stylexPlugin,
       tailwindcss(),
       chunkModules(repoRoot),
       publicAssetsPlugin(),
