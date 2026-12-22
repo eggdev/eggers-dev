@@ -44,8 +44,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun tools/cloudflare-deploy.ts
-      - name: Install Chromium
-        run: bunx playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps chromium webkit
       - name: Prove the core journeys on production
         env:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
