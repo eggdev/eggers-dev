@@ -375,7 +375,7 @@ export function prepPanel(
     (prep.roleProblems.length > 0 || prep.questions.length > 0 || prep.hiringManagerNote !== '');
   const showAction = (connected === true || (connected === null && prep !== null)) && hasEvidence;
   const grounding = Evidence.prepGroundingOf(job, fit, bank);
-  return h.section.class(panel).children(
+  return h.section.class(`${panel} min-h-44`).children(
     heading(h, 'Interview prep'),
     ...prepStatus(h, prep, { connected, hasEvidence, hasContent, stalled, writing, flagged }),
     showAction &&

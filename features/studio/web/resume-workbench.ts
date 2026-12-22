@@ -420,9 +420,10 @@ export const ResumeWorkbench = Html.component(Screen.definition)
                 h.div.attr('role', 'alert').children(text(h).children(model.readError)),
                 button(h, { variant: 'ghost', onPress: Message.Retry() }).children('Retry resume'),
               ),
-          !read && !model.readError
-            ? h.div.key('resume-skeleton').children(skeleton(h, { height: 12 }))
-            : writingControls(h, model, state),
+          !model.readError &&
+            (read
+              ? writingControls(h, model, state)
+              : h.div.key('resume-skeleton').children(skeleton(h, { height: 12 }))),
           resume &&
             retained &&
             resumeEditor(
