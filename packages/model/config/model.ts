@@ -3,12 +3,19 @@ import { Config } from 'effect';
 /**
  * Which provider answers each model call: `workers-ai`, the default, through
  * the `AI` binding with no key; `anthropic`, the Claude API with
- * `ANTHROPIC_API_KEY`; or `off`, which `apps/api/dev.ts` sets.
+ * `ANTHROPIC_API_KEY`; `google`, the Gemini OpenAI-compatible API with
+ * `GEMINI_API_KEY` or `GOOGLE_API_KEY`; or `off`, which dev sets.
  */
 export const modelProvider = Config.Literals(
-  ['workers-ai', 'anthropic', 'off'],
+  ['workers-ai', 'anthropic', 'google', 'off'],
   'MODEL_PROVIDER',
 ).pipe(Config.withDefault('workers-ai'));
+
+/** Optional explicit fallback provider: `google` (also auto-enabled when a Gemini key is set) or `off`. */
+export const modelFallbackProvider = Config.Literals(
+  ['google', 'off'],
+  'MODEL_FALLBACK_PROVIDER',
+).pipe(Config.withDefault('google'));
 
 /** `AI_GATEWAY_ID`, optional: the Cloudflare AI Gateway of each Workers AI call. */
 export const workersAiSettings = Config.all({
@@ -25,6 +32,18 @@ export const workersAiSettings = Config.all({
 export const modelSettings = Config.all({
   apiKey: Config.option(Config.Redacted('ANTHROPIC_API_KEY')),
   baseUrl: Config.option(Config.String('ANTHROPIC_BASE_URL')),
+});
+
+/**
+ * The settings of Google Gemini (used either as `MODEL_PROVIDER=google` or as
+ * automatic fallback when a key is present). Accepts `GEMINI_API_KEY` or
+ * `GOOGLE_API_KEY` (both redacted). `GOOGLE_MODEL` optionally overrides the
+ * default model ID.
+ */
+export const googleSettings = Config.all({
+  geminiApiKey: Config.option(Config.Redacted('GEMINI_API_KEY')),
+  googleApiKey: Config.option(Config.Redacted('GOOGLE_API_KEY')),
+  model: Config.option(Config.String('GOOGLE_MODEL')),
 });
 
 /**

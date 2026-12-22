@@ -14,6 +14,7 @@ if (dataElement?.textContent && mountElement) {
     dataElement.textContent,
   );
   if (Option.isSome(decoded) && decoded.value.chat) {
+    mountElement.textContent = '';
     const island = PublicChat.makePublicChatIsland(askPublicChat);
     const main = BrowserHost.mount(island, Effect.succeed({ page: decoded.value }), mountElement);
     Layer.launch(main).pipe(Effect.runFork);

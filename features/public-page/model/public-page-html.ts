@@ -12,6 +12,18 @@ const htmlEntities: globalThis.Record<string, string> = {
 export const escapeHtml = (value: string): string =>
   value.replaceAll(/[&<>"']/gu, (ch) => htmlEntities[ch] ?? ch);
 
+function renderQuietTopLinks(page: PublicPage): string {
+  const items = ContactList.contactItemsOf(page.contact, page.resume);
+  const linkRows = items.map((item) => {
+    const rel = item.rel ? ` rel="${escapeHtml(item.rel)}"` : '';
+    return `<li role="listitem"><a href="${escapeHtml(item.href)}"${rel} class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">${escapeHtml(item.label)}</a></li>`;
+  });
+  linkRows.push(
+    '<li role="listitem"><a href="/llms.txt" class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">/llms.txt</a></li>',
+  );
+  return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-4 gap-y-1">${linkRows.join('')}</ul>`;
+}
+
 function renderContactListHtml(page: PublicPage): string {
   const items = ContactList.contactItemsOf(page.contact, page.resume);
   if (items.length === 0 && !page.contact.place) {
@@ -29,23 +41,27 @@ function renderContactListHtml(page: PublicPage): string {
 
 /**
  * Pure server-side HTML renderer for the public page body.
- * Renders semantic HTML immediately with zero React and zero client JS needed
- * for the profile itself; when `page.chat` is true, `#public-chat-root` hosts
- * the lightweight Effect UI chat island.
+ * Renders the calm Spotlight shell with zero client JS required for identity
+ * or contact links; when `page.chat` is true, `#public-chat-root` mounts the
+ * Effect UI Spotlight chat island.
  */
 export function renderPublicPageBodyHtml(page: PublicPage | null): string {
   if (!page) {
-    return `<div class="min-h-dvh bg-bg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">This page is not set up</h1><p class="font-sans text-body text-fg-muted text-pretty">The owner has not written a profile yet, so there is nothing to show or to ask about. Come back later.</p></div></main></div>`;
+    return `<div class="public-spotlight min-h-dvh bg-bg text-fg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">This page is not set up</h1><p class="font-sans text-body text-fg-muted text-pretty">The owner has not written a profile yet, so there is nothing to show or to ask about. Come back later.</p></div></main></div>`;
   }
-  const chatPlaceholder = page.chat
-    ? `<div id="public-chat-root"><section class="flex flex-col gap-6 border-t border-line pt-10"><div class="flex flex-col gap-1"><h2 class="font-sans text-title font-semibold tracking-tight text-fg">Ask about ${escapeHtml(page.first)}’s work</h2><p class="font-sans text-caption text-fg-muted text-pretty">An AI answers as ${escapeHtml(page.first)}, from what ${escapeHtml(page.first)} has shared. It can be wrong.</p></div></section></div>`
+  if (!page.chat) {
+    const contact = renderContactListHtml(page);
+    const headline = page.headline
+      ? `<p class="font-sans text-body text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
+      : '';
+    const pitch = page.pitch
+      ? `<p class="max-w-lg font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
+      : '';
+    return `<div class="public-spotlight min-h-dvh bg-bg text-fg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-12 px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-5"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">${escapeHtml(page.name)}</h1>${headline}</div>${contact}${pitch}</div></main></div>`;
+  }
+  const topLinks = renderQuietTopLinks(page);
+  const subtitle = page.headline
+    ? `<p class="font-sans text-label text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
     : '';
-  const contact = renderContactListHtml(page);
-  const headline = page.headline
-    ? `<p class="font-sans text-body text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
-    : '';
-  const pitch = page.pitch
-    ? `<p class="max-w-lg font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
-    : '';
-  return `<div class="min-h-dvh bg-bg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-12 px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-5"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">${escapeHtml(page.name)}</h1>${headline}</div>${contact}${pitch}</div>${chatPlaceholder}</main></div>`;
+  return `<div class="public-spotlight flex min-h-dvh flex-col bg-bg text-fg"><header class="mx-auto flex w-full max-w-xl flex-wrap items-baseline justify-between gap-x-6 gap-y-2 px-5 pt-6 pb-4"><h1 class="font-sans text-label font-semibold tracking-tight text-fg">${escapeHtml(page.name)}</h1>${topLinks}</header><main class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pb-6"><div id="public-chat-root" class="flex flex-1 flex-col"><div class="flex flex-1 flex-col items-center justify-center gap-5 py-16 text-center"><div class="flex flex-col gap-1.5"><h2 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">Ask ${escapeHtml(page.first)} anything.</h2>${subtitle}</div></div><p class="text-center font-sans text-caption text-fg-muted">AI answering from public work only</p></div></main></div>`;
 }

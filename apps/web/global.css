@@ -111,3 +111,136 @@
     font-size: max(16px, 1em);
   }
 }
+
+/*
+ * Spotlight public page palette: monochrome warm-neutral stock that follows the
+ * visitor's system light/dark preference without altering Studio's dark palette.
+ */
+.public-spotlight {
+  color-scheme: dark;
+  --bg: #111110;
+  --surface: #181817;
+  --surface-raised: #222220;
+  --press: #1c1c1a;
+  --hover: #242422;
+  --disabled: #1b1b19;
+  --fg: #f3f2ee;
+  --fg-muted: #a6a49d;
+  --disabled-fg: #8c8a83;
+  --line: #2a2a27;
+  --line-strong: #6e6c65;
+  --focus: #f3f2ee;
+  --accent: #f3f2ee;
+  --accent-hover: #dedcd5;
+  --accent-text: #f3f2ee;
+  --on-accent: #111110;
+  --success-fg: #6ee7b7;
+  --warning-fg: #fbbf24;
+  --error-fg: #fca5a5;
+  --field-border-hover: #3f3f3a;
+  --field-border-focus: #8f8d85;
+  --shadow-field: none;
+  --shadow-field-focus: none;
+  --button-primary-hover: #dedcd5;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.dark):has(.public-spotlight) {
+    color-scheme: light;
+    background: #faf9f6;
+  }
+  :root:not(.dark) .public-spotlight {
+    color-scheme: light;
+    --bg: #faf9f6;
+    --surface: #ffffff;
+    --surface-raised: #f2f0ea;
+    --press: #f4f2ec;
+    --hover: #eeece5;
+    --disabled: #f0eee8;
+    --fg: #141413;
+    --fg-muted: #5c5b56;
+    --disabled-fg: #6e6c66;
+    --line: #e4e1d9;
+    --line-strong: #9e9a90;
+    --focus: #141413;
+    --accent: #141413;
+    --accent-hover: #2c2c29;
+    --accent-text: #141413;
+    --on-accent: #faf9f6;
+    --success-fg: #047857;
+    --warning-fg: #b45309;
+    --error-fg: #b91c1c;
+    --field-border-hover: #c9c5bc;
+    --field-border-focus: #7a766d;
+    --shadow-field: none;
+    --shadow-field-focus: none;
+    --button-primary-hover: #2c2c29;
+  }
+}
+
+.public-spotlight-composer textarea {
+  border-width: 0;
+  background-color: transparent;
+  padding: 0;
+  min-height: 2.75rem;
+  resize: none;
+  box-shadow: none;
+}
+
+.public-spotlight-composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.public-spotlight-composer[data-compact='true'] textarea {
+  min-height: 1.5rem;
+}
+
+.public-spotlight-question h2 {
+  font-size: 1.125rem;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.public-spotlight-prose h2 {
+  font-size: 1rem;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+
+.public-spotlight-prose [data-verdict='strong_fit'] p:first-child {
+  color: var(--success-fg);
+}
+
+.public-spotlight-prose [data-verdict='partial_fit'] p:first-child {
+  color: var(--warning-fg);
+}
+
+.public-spotlight-prose [data-verdict='not_a_fit'] p:first-child {
+  color: var(--error-fg);
+}
+
+.public-spotlight-prose ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  padding-left: 1.125rem;
+  list-style: disc;
+}
+
+.public-spotlight-prose li {
+  display: list-item;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  min-height: 0;
+}
+
+.public-spotlight-prose li p {
+  display: inline;
+}

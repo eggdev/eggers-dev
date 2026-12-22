@@ -4,6 +4,7 @@ import * as PublicPageHtml from '@features/public-page/model/public-page-html';
 import type { PublicPage } from '@features/public-page/model/public-page-source';
 
 import * as Crawl from '@/lib/public-page/crawl';
+import * as Routes from '@/lib/public-page/routes';
 import * as Seo from '@/lib/public-page/seo';
 import { originOf } from '@/lib/public-page/site-origin';
 
@@ -29,6 +30,22 @@ const samplePage: PublicPage = {
   },
 };
 
+const envWith = (profile: unknown, bank: unknown) => ({
+  SITE_ORIGIN: 'https://eggers.dev',
+  API: {
+    fetch: (input: Request | string | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/public/profile') {
+        return Promise.resolve(Response.json({ profile }));
+      }
+      if (url.pathname === '/public/bank') {
+        return Promise.resolve(Response.json({ bank }));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    },
+  },
+});
+
 describe('public page SSR and SEO', () => {
   test('renders not-set-up page with noindex when profile is null', () => {
     const html = PublicPageHtml.renderPublicPageBodyHtml(null);
@@ -40,12 +57,83 @@ describe('public page SSR and SEO', () => {
     expect(head.jsonLd).toBeUndefined();
   });
 
-  test('renders profile, contact links, resume PDF link, and chat mount', () => {
+  test('renders profile, contact links, resume PDF link, llms.txt link, and Spotlight chat mount', () => {
     const html = PublicPageHtml.renderPublicPageBodyHtml(samplePage);
     expect(html).toContain('Ada Lovelace');
     expect(html).toContain('mailto:ada@example.com');
     expect(html).toContain('/resume.pdf');
+    expect(html).toContain('/llms.txt');
+    expect(html).toContain('Ask Ada anything.');
     expect(html).toContain('id="public-chat-root"');
+    expect(html.match(/<h1\b/gu)?.length).toBe(1);
+  });
+
+  test('omits chat heading, mount, and inputs when chat is disabled', () => {
+    const html = PublicPageHtml.renderPublicPageBodyHtml({ ...samplePage, chat: false });
+    expect(html).toContain('<h1');
+    expect(html).toContain('Ada Lovelace');
+    expect(html).not.toContain('public-chat-root');
+    expect(html).not.toContain('Ask Ada anything.');
+    expect(html).not.toContain('<textarea');
+    expect(html).not.toContain('<input');
+  });
+
+  test('serves /llms.txt for GET and HEAD and fails cleanly when missing or unavailable', async () => {
+    const assets = { scripts: [], styles: [], preloads: [] };
+    const emptyBank = {
+      roles: [],
+      projects: [],
+      education: [],
+      certifications: [],
+      technologies: [],
+    };
+    const publicProfile = {
+      name: 'Ada Lovelace',
+      headline: 'Mathematician',
+      pitch: 'Building analytical engines.',
+      email: 'ada@example.com',
+      phone: '',
+      place: 'London',
+      links: [{ label: 'GitHub', url: 'https://github.com/ada' }],
+      searchTitle: '',
+      searchDescription: '',
+      previewImage: '',
+      showInSearch: true,
+      updatedAt: samplePage.updatedAt,
+    };
+
+    const getRes = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/llms.txt'),
+      envWith(publicProfile, emptyBank),
+      assets,
+    );
+    expect(getRes?.status).toBe(200);
+    expect(getRes?.headers.get('content-type')).toContain('text/plain');
+    const body = await getRes?.text();
+    expect(body).toContain('# Ada Lovelace');
+    expect(body).toContain('Mathematician');
+
+    const headRes = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/llms.txt', { method: 'HEAD' }),
+      envWith(publicProfile, emptyBank),
+      assets,
+    );
+    expect(headRes?.status).toBe(200);
+    expect(await headRes?.text()).toBe('');
+
+    const missingRes = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/llms.txt'),
+      envWith(null, emptyBank),
+      assets,
+    );
+    expect(missingRes?.status).toBe(404);
+
+    const unavailableRes = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/llms.txt'),
+      {},
+      assets,
+    );
+    expect(unavailableRes?.status).toBe(503);
   });
 
   test('escapes XSS sequences in profile text and JSON-LD', () => {

@@ -34,6 +34,19 @@ export const claudePrices = {
   perMillionOutput: 2.5,
 } as const;
 
+/** The default model of the Google Gemini fallback provider. */
+export const googleModel = 'gemini-3.8-flash';
+
+/**
+ * The standard prices of `googleModel`, in US dollars per million tokens.
+ * Uses the standard rate (effective Jan 2027) so the monthly budget errs high.
+ */
+export const googlePrices = {
+  perMillionInput: 1.5,
+  perMillionCachedInput: 0.15,
+  perMillionOutput: 7.5,
+} as const;
+
 /**
  * How much the model thinks before it answers. Claude reads it as its
  * effort, and Workers AI as `reasoning_effort`. Thinking counts in

@@ -241,6 +241,30 @@ export function claudeCostOf(usage: ClaudeCounts): number | undefined {
   );
 }
 
+/** The usage of one Google Gemini OpenAI-compatible call. */
+export type GoogleCounts = {
+  readonly prompt?: number;
+  readonly completion?: number;
+  readonly cached?: number | null;
+};
+
+/**
+ * The cost of one Google Gemini call at standard prices when prompt and
+ * completion are whole counts and cached does not exceed prompt.
+ */
+export function googleCostOf(counts: GoogleCounts): number | undefined {
+  const { prompt, completion } = counts;
+  const cached = counts.cached ?? 0;
+  if (!isCount(prompt) || !isCount(completion) || !isCount(cached) || cached > prompt) {
+    return undefined;
+  }
+  return (
+    perMillion(prompt - cached, ModelService.googlePrices.perMillionInput) +
+    perMillion(cached, ModelService.googlePrices.perMillionCachedInput) +
+    perMillion(completion, ModelService.googlePrices.perMillionOutput)
+  );
+}
+
 /** The prices that a provider's hold uses: its dearest input price, and its output price. */
 export type HoldPrices = { readonly perMillionInput: number; readonly perMillionOutput: number };
 
@@ -254,6 +278,12 @@ export const workersAiHold: HoldPrices = {
 export const claudeHold: HoldPrices = {
   perMillionInput: ModelService.claudePrices.perMillionCacheWrite,
   perMillionOutput: ModelService.claudePrices.perMillionOutput,
+};
+
+/** The hold prices of Google Gemini: an uncached input token, and an output token. */
+export const googleHold: HoldPrices = {
+  perMillionInput: ModelService.googlePrices.perMillionInput,
+  perMillionOutput: ModelService.googlePrices.perMillionOutput,
 };
 
 /**
