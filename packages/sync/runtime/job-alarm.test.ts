@@ -140,6 +140,30 @@ test('nextAt is now for a schedule not asked for in this life, then the start of
   expect(runs).toEqual(['h']);
 });
 
+test('a freshly created jobAlarm seeds already-run schedules from sync_jobs instead of waking immediately', async () => {
+  const start = 10 * hour + 30 * minute;
+  const services = Layer.mergeAll(
+    EventLog.eventLog([contract], { rereadEvery: 'never' }),
+    Jobs2.OutboxLive,
+  ).pipe(Layer.provideMerge(Database3.DatabaseTest()));
+  const alarmLayer = JobRunnerServer.jobAlarm([tick], [hourly], [contract]);
+
+  const nextAfterRestart = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(start);
+      yield* Effect.gen(function* () {
+        const { run: runAlarm } = yield* alarm;
+        yield* runAlarm;
+      }).pipe(Effect.provide(alarmLayer));
+      return yield* Effect.gen(function* () {
+        const { nextAt } = yield* alarm;
+        return yield* nextAt;
+      }).pipe(Effect.provide(alarmLayer));
+    }).pipe(Effect.provide(services), Effect.provide(TestClock.layer())),
+  );
+  expect(nextAfterRestart).toBe(11 * hour);
+});
+
 test('run asks for the job of the interval once, and runs every due job', async () => {
   const result = await run(
     Effect.gen(function* () {

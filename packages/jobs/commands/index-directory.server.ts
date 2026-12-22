@@ -24,7 +24,8 @@ export const indexDirectoryServer = Publication.serverChange(BoardIndex.indexDir
       if (activeRun) {
         return [];
       }
-      const totalBoards = current?.totalBoards || DirectoryBoards.bundledDirectoryBoards.length;
+      const totalBoards =
+        current?.totalBoards || DirectoryBoards.getBundledDirectoryBoards().length;
       const base = current ?? BoardOpenings.blankBoardIndexRow(organizationId, totalBoards, at);
       const counts = yield* BoardOpenings.boardIndexCounts(db, organizationId, now);
       const startingFresh = base.cycleStartedAt === null || base.cursor === doneCursor;

@@ -13,6 +13,7 @@ import deepAttempts from '@repo/jobs/repo/migrations/0012_deep_attempts.sql';
 import careerFitPrep from '@repo/jobs/repo/migrations/0013_career_fit_prep.sql';
 import companyApplyGuides from '@repo/jobs/repo/migrations/0014_company_apply_guides.sql';
 import scalableIndexes from '@repo/jobs/repo/migrations/0015_scalable_indexes.sql';
+import perfIndexes from '@repo/jobs/repo/migrations/0016_perf_indexes.sql';
 import type { BundledMigration } from '@repo/sync/service/migrations';
 
 export const migrations: ReadonlyArray<BundledMigration> = [
@@ -63,4 +64,5 @@ export const migrations: ReadonlyArray<BundledMigration> = [
     sql: companyApplyGuides,
   },
   { name: '0015_scalable_indexes', sql: scalableIndexes },
+  { name: '0016_perf_indexes', sql: perfIndexes },
 ];

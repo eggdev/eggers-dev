@@ -56,11 +56,16 @@ type BoardReadResult = {
   readonly deferred: boolean;
 };
 
-const directoryBoardUrls = new Set(
-  DirectoryBoards.bundledDirectoryBoards.map((entry) =>
-    Boards.boardUrlOf(entry.board).toLowerCase(),
-  ),
-);
+let cachedDirectoryBoardUrls: ReadonlySet<string> | undefined;
+
+function getDirectoryBoardUrls(): ReadonlySet<string> {
+  cachedDirectoryBoardUrls ??= new Set(
+    DirectoryBoards.getBundledDirectoryBoards().map((entry) =>
+      Boards.boardUrlOf(entry.board).toLowerCase(),
+    ),
+  );
+  return cachedDirectoryBoardUrls;
+}
 
 /** The cursor of a day's read that has read each board. */
 export const doneCursor = '~done';
@@ -150,7 +155,7 @@ function readBoard(
       onBudgetExceeded: 'defer',
     });
     const prefix = Boards.postingKeyOf(item.board, '');
-    const recordSummary = directoryBoardUrls.has(url.toLowerCase());
+    const recordSummary = getDirectoryBoardUrls().has(url.toLowerCase());
     const kept = found.filter(
       (entry) =>
         !screening.rejectedKeys.has(entry.postingKey) &&

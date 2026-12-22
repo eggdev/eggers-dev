@@ -1,5 +1,16 @@
+async function registerWorker() {
+  try {
+    const registration = await navigator.serviceWorker.register('/sw.js', {
+      updateViaCache: 'none',
+    });
+    await registration.update();
+  } catch {
+    // Registration can fail in restricted browser contexts.
+  }
+}
+
 function register() {
-  void navigator.serviceWorker.register('/sw.js');
+  void registerWorker();
 }
 
 /**

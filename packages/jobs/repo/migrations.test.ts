@@ -83,9 +83,11 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
     }).pipe(Effect.provide(Database3.DatabaseTest())),
   );
 
-  expect(data.applied).toHaveLength(16);
+  expect(data.applied).toHaveLength(18);
   expect(data.applied.map((row) => row.name)).toContain('20261221200155_nervous_shooting_star');
+  expect(data.applied.map((row) => row.name)).toContain('0016_perf_indexes');
   expect(data.applied.map((row) => row.name)).toContain('0016_backfill_prompt_alerts');
+  expect(data.applied.map((row) => row.name)).toContain('0017_server_side_sync_groups');
   expect(data.job).toEqual([{ job_id: 'job' }]);
   expect(data.board).toEqual([{ posting_id: 'posting' }]);
   expect(data.contact).toEqual([{ company_id: 'watch' }]);

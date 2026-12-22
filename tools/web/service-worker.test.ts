@@ -103,6 +103,8 @@ test('assets-only mode excludes HTML pages and sends all navigations to the netw
   expect(urls).toEqual(['/assets/entry-a.js', '/fonts/inter.woff2']);
   const worker = ServiceWorker.serviceWorkerSource(urls, 'v2', { navigations: 'network' });
   expect(worker).toContain("if (event.request.mode === 'navigate') return;");
+  expect(worker).toContain('self.skipWaiting()');
+  expect(worker).toContain('self.clients.claim()');
   expect(worker).not.toContain('pageFor');
   expect(worker).not.toContain('/index.html');
   expect(worker).not.toContain('"/"');

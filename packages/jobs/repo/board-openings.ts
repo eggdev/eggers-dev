@@ -144,9 +144,13 @@ export function boardIndexCounts(db: SyncDb.SqlDatabase, organizationId: string,
       [organizationId],
     ),
     openings: db.unsafe<{ total: number; swe: number }>(
-      `SELECT count(*) AS total, coalesce(sum(is_software), 0) AS swe FROM jobs_board_openings
-       WHERE ${activeOpeningCondition}`,
-      [organizationId, now],
+      `SELECT a.total + b.total AS total, a.swe + b.swe AS swe
+       FROM
+         (SELECT count(*) AS total, coalesce(sum(is_software), 0) AS swe FROM jobs_board_openings
+          WHERE organization_id = ? AND closes_at IS NULL) a,
+         (SELECT count(*) AS total, coalesce(sum(is_software), 0) AS swe FROM jobs_board_openings
+          WHERE organization_id = ? AND closes_at > ?) b`,
+      [organizationId, organizationId, now],
     ),
   }).pipe(
     Effect.map(({ summaries, openings }) => ({

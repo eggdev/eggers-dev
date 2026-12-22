@@ -170,10 +170,10 @@ test('queryCompanies preserves Lever region, distinct URLs, Unicode names, summa
         : null;
 
       const reference = Companies.studioCompanies(
-        Directory.companyDirectory,
+        Directory.getCompanyDirectory(),
         [JobsRepo.companyToRecord(watchUmlaut)],
         jobs.map(JobsRepo.jobToRecord),
-        Directory.companyMetadata,
+        Directory.getCompanyMetadata(),
         summaryRow ? [SummariesRepo.boardSummaryToRecord(summaryRow)] : [],
         [],
       );
@@ -260,10 +260,10 @@ test('companyJobAggregates preserves readJobs ordering so mixed board/name group
       const all = yield* CompanyQuery.queryCompanies(db, org, { limit: 100 });
       const { jobs: orderedJobs } = yield* JobsRepo.readJobs(db, org);
       const ref = Companies.studioCompanies(
-        Directory.companyDirectory,
+        Directory.getCompanyDirectory(),
         [],
         orderedJobs,
-        Directory.companyMetadata,
+        Directory.getCompanyMetadata(),
         [],
         [],
       );
@@ -408,10 +408,10 @@ test('interleaved boardless, substring, and unresolved suffix URLs keep chronolo
       });
       const { jobs: orderedJobs } = yield* JobsRepo.readJobs(db, org);
       const ref = Companies.studioCompanies(
-        Directory.companyDirectory,
+        Directory.getCompanyDirectory(),
         [],
         orderedJobs,
-        Directory.companyMetadata,
+        Directory.getCompanyMetadata(),
         [],
         fits.map(FitsRepo.fitToRecord),
       );
@@ -463,10 +463,10 @@ test('interleaved boardless, substring, and unresolved suffix URLs keep chronolo
         const all = yield* CompanyQuery.queryCompanies(db, org, { limit: 100 });
         const { jobs: orderedJobs } = yield* JobsRepo.readJobs(db, org);
         const ref = Companies.studioCompanies(
-          Directory.companyDirectory,
+          Directory.getCompanyDirectory(),
           [],
           orderedJobs,
-          Directory.companyMetadata,
+          Directory.getCompanyMetadata(),
           [],
           [],
         );

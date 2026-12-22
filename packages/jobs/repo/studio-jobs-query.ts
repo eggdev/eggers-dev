@@ -183,10 +183,10 @@ export function readPage(
     );
 }
 
-function readCounts(db: SyncDb.SqlDatabase, scope: Scope) {
+function readCounts(db: SyncDb.SqlDatabase, scope: Scope, joinFits = true) {
   return db.unsafe<{ stage: string; total: number; alerts: number }>(
     `SELECT j.stage, count(*) AS total, coalesce(sum(${alertLength} > 0), 0) AS alerts
-     ${jobJoin} WHERE ${scope.sql} GROUP BY j.stage`,
+     ${joinFits ? jobJoin : 'FROM jobs_jobs j'} WHERE ${scope.sql} GROUP BY j.stage`,
     scope.params,
   );
 }
@@ -221,7 +221,7 @@ export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query:
   }
   const pageScope = { sql: clauses.join(' AND '), params };
   return Effect.all({
-    counts: readCounts(db, countsScope),
+    counts: readCounts(db, countsScope, Boolean(query.recommendation)),
     page: readPage(db, pageScope, query),
   }).pipe(
     Effect.map(({ counts, page }): Query.JobsPage => {
@@ -284,7 +284,7 @@ export function queryApplications(
         { ...query, sort: query.sort ?? 'updated' },
         true,
       ),
-      readCounts(db, scope(applicationScopes.all)),
+      readCounts(db, scope(applicationScopes.all), false),
     ]);
     const totals = new Map(byStage.map((row) => [row.stage, row.total]));
     const applied = totals.get('Applied') ?? 0;

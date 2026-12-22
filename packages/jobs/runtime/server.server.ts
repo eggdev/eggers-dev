@@ -45,6 +45,7 @@ import * as ServerPackage from '@repo/sync/service/server-package.server';
 import { Clock, Effect } from 'effect';
 
 const alertBackfillName = '0016_backfill_prompt_alerts';
+const serverSyncGroupsName = '0017_server_side_sync_groups';
 
 type AlertScanRow = {
   readonly rowid: number;
@@ -144,17 +145,36 @@ function backfillPromptAlerts(db: SqlDatabase) {
   });
 }
 
-/** Runs the bundled migrations of the jobs tables, backfills prompt alerts once, and moves heavy sync records server-side. */
+function moveServerSyncGroups(db: SqlDatabase) {
+  return Effect.gen(function* () {
+    const applied = yield* db.unsafe('SELECT 1 FROM "__migrations_jobs" WHERE name = ? LIMIT 1', [
+      serverSyncGroupsName,
+    ]);
+    if (applied.length > 0) {
+      return;
+    }
+    yield* db.withTransaction(
+      Effect.gen(function* () {
+        yield* db.unsafe(
+          `UPDATE sync_records SET groups = '["jobs-server:' || organization_id || '"]'
+           WHERE model IN ('Job', 'Fit', 'Resume', 'InterviewPrep', 'Contact', 'JobContact', 'BoardSummary', 'CompanyApplyGuide')
+             AND groups != '["jobs-server:' || organization_id || '"]'`,
+        );
+        const now = yield* Clock.currentTimeMillis;
+        yield* db.unsafe(
+          'INSERT INTO "__migrations_jobs" (hash, created_at, name, applied_at) VALUES (?, ?, ?, ?)',
+          [serverSyncGroupsName, now, serverSyncGroupsName, new Date(now).toISOString()],
+        );
+      }),
+    );
+  });
+}
+
+/** Runs the bundled migrations of the jobs tables, backfills prompt alerts once, and moves heavy sync records server-side once. */
 export function migrateJobs(db: SqlDatabase) {
   return Migrations.migratePackage(db, 'jobs', migrations).pipe(
     Effect.andThen(backfillPromptAlerts(db)),
-    Effect.andThen(
-      db.unsafe(
-        `UPDATE sync_records SET groups = '["jobs-server:' || organization_id || '"]'
-         WHERE model IN ('Job', 'Fit', 'Resume', 'InterviewPrep', 'Contact', 'JobContact', 'BoardSummary', 'CompanyApplyGuide')
-           AND groups != '["jobs-server:' || organization_id || '"]'`,
-      ),
-    ),
+    Effect.andThen(moveServerSyncGroups(db)),
   );
 }
 

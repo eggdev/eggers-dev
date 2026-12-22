@@ -114,6 +114,20 @@ export function jobKeysOf(db: SyncDb.SqlDatabase, organizationId: string) {
   );
 }
 
+function prefixUpperBound(prefix: string): string | undefined {
+  const codePoints = [...prefix];
+  while (codePoints.length > 0) {
+    const last = codePoints.pop() ?? '';
+    const code = last.codePointAt(0);
+    if (code !== undefined && code < 0x10_ff_ff) {
+      // Skip UTF-16 surrogate code points so bounds stay valid UTF-8/UTF-16.
+      const next = code === 0xd7_ff ? 0xe0_00 : code + 1;
+      return `${codePoints.join('')}${String.fromCodePoint(next)}`;
+    }
+  }
+  return undefined;
+}
+
 /** The jobs of one source whose posting key starts with `prefix`, such as the jobs of one catalog board. */
 export function jobsWithKeyPrefix(
   db: SyncDb.SqlDatabase,
@@ -121,13 +135,25 @@ export function jobsWithKeyPrefix(
   source: SourceId,
   prefix: string,
 ) {
-  return Sql.rows(
-    db,
-    Rows.decodeJobRow,
-    'SELECT * FROM jobs_jobs WHERE organization_id = ? AND source = ? AND posting_key LIKE ?',
-    [organizationId, source, `${prefix}%`],
-  ).pipe(
-    // `_` in a board name matches any character in LIKE.
+  if (prefix === '') {
+    return Sql.rows(
+      db,
+      Rows.decodeJobRow,
+      'SELECT * FROM jobs_jobs WHERE organization_id = ? AND source = ?',
+      [organizationId, source],
+    );
+  }
+  const upper = prefixUpperBound(prefix);
+  const query = upper
+    ? {
+        sql: 'SELECT * FROM jobs_jobs WHERE organization_id = ? AND source = ? AND posting_key >= ? AND posting_key < ?',
+        params: [organizationId, source, prefix, upper] as const,
+      }
+    : {
+        sql: 'SELECT * FROM jobs_jobs WHERE organization_id = ? AND source = ? AND posting_key >= ?',
+        params: [organizationId, source, prefix] as const,
+      };
+  return Sql.rows(db, Rows.decodeJobRow, query.sql, query.params).pipe(
     Effect.map((rows) => rows.filter((row) => row.postingKey.startsWith(prefix))),
   );
 }

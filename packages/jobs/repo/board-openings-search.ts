@@ -37,8 +37,11 @@ function resolveOpeningUniqueness(
     const pageUrls = [...new Set(rows.map((row) => row.url).filter(Boolean))];
     const activeBoards = yield* db.unsafe<{ boardId: string; companyName: string }>(
       `SELECT DISTINCT board_id AS boardId, company_name AS companyName
-       FROM jobs_board_openings WHERE ${BoardOpenings.activeOpeningCondition}`,
-      [organizationId, now],
+       FROM jobs_board_openings WHERE organization_id = ? AND closes_at IS NULL
+       UNION
+       SELECT DISTINCT board_id AS boardId, company_name AS companyName
+       FROM jobs_board_openings WHERE organization_id = ? AND closes_at > ?`,
+      [organizationId, organizationId, now],
     );
     const relevantBoardIds = activeBoards
       .filter(
@@ -48,13 +51,34 @@ function resolveOpeningUniqueness(
       )
       .map((entry) => entry.boardId);
 
-    const candidates = yield* db.unsafe<{ companyName: string; title: string; url: string }>(
-      `SELECT company_name AS companyName, title, url
-       FROM jobs_board_openings WHERE ${BoardOpenings.activeOpeningCondition} AND (
-         board_id IN (SELECT value FROM json_each(?)) OR url IN (SELECT value FROM json_each(?))
-       )`,
-      [organizationId, now, SyncDb.jsonListParam(relevantBoardIds), SyncDb.jsonListParam(pageUrls)],
-    );
+    const branches: string[] = [];
+    const params: (string | number)[] = [];
+    if (relevantBoardIds.length > 0) {
+      branches.push(
+        `SELECT board_id, posting_id, company_name AS companyName, title, url
+         FROM jobs_board_openings WHERE ${BoardOpenings.activeOpeningCondition}
+           AND board_id IN (SELECT value FROM json_each(?))`,
+      );
+      params.push(organizationId, now, SyncDb.jsonListParam(relevantBoardIds));
+    }
+    if (pageUrls.length > 0) {
+      branches.push(
+        `SELECT board_id, posting_id, company_name AS companyName, title, url
+         FROM jobs_board_openings WHERE ${BoardOpenings.activeOpeningCondition}
+           AND url IN (SELECT value FROM json_each(?))`,
+      );
+      params.push(organizationId, now, SyncDb.jsonListParam(pageUrls));
+    }
+    const candidates =
+      branches.length === 0
+        ? []
+        : yield* db.unsafe<{
+            board_id: string;
+            posting_id: string;
+            companyName: string;
+            title: string;
+            url: string;
+          }>(branches.join(' UNION '), params);
 
     for (const item of candidates) {
       const nameKey = Dedupe.nameKeyOf(item.companyName, item.title);
@@ -203,25 +227,22 @@ export function queryBoardCompanyMatches(
   const where = BoardOpeningsQuery.buildOpeningWhere(organizationId, query, directoryBoards, now);
 
   return Effect.gen(function* () {
-    const [indexTotals, summaryRows, boardRowsWithOpenings] = yield* Effect.all([
+    const [indexTotals, summaryRows] = yield* Effect.all([
       BoardOpenings.boardIndexCounts(db, organizationId, now),
-      db.unsafe<{ id: string; totalOpenings: number }>(
-        'SELECT id, total_openings AS totalOpenings FROM jobs_board_summaries WHERE organization_id = ?',
-        [organizationId],
-      ),
-      db.unsafe<{ boardId: string }>(
-        'SELECT DISTINCT board_id AS boardId FROM jobs_board_openings WHERE organization_id = ?',
+      db.unsafe<{ id: string; totalOpenings: number; hasOpenings: number }>(
+        `SELECT s.id, s.total_openings AS totalOpenings,
+           EXISTS (SELECT 1 FROM jobs_board_openings o WHERE o.organization_id = s.organization_id AND o.board_id = s.id) AS hasOpenings
+         FROM jobs_board_summaries s WHERE s.organization_id = ?`,
         [organizationId],
       ),
     ]);
 
-    const presentSet = new Set(boardRowsWithOpenings.map((row) => row.boardId));
     // Pre-migration summaries with totalOpenings > 0 lack `jobs_board_openings` rows; keep them out until re-indexed.
     const indexedBoardIds = summaryRows
-      .filter((row) => row.totalOpenings === 0 || presentSet.has(row.id))
+      .filter((row) => row.totalOpenings === 0 || Number(row.hasOpenings) > 0)
       .map((row) => row.id);
 
-    if (!where || presentSet.size === 0) {
+    if (!where) {
       return {
         indexedBoards: indexTotals.indexedBoards,
         indexedOpenings: indexTotals.totalOpenings,

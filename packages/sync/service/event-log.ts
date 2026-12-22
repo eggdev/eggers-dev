@@ -144,6 +144,10 @@ export function eventLog(
       model.groups.some((ref) => ref.prefix === 'org'),
     ]),
   );
+  const allDeclaredModels = [...declared.keys()];
+  const orgDeclaredModels = records
+    .filter((model) => allowsOrgGroup.get(model.name))
+    .map((model) => model.name);
 
   return Layer.effect(EventLog)(
     Effect.gen(function* () {
@@ -226,7 +230,15 @@ export function eventLog(
           Stream.paginate<RecordCursor | undefined, SnapshotPage, unknown, never>(
             undefined,
             (cursor) =>
-              liveRecords(db, organizationId, group, skip, cursor, pageSize).pipe(
+              liveRecords(
+                db,
+                organizationId,
+                group,
+                skip,
+                cursor,
+                pageSize,
+                group.startsWith('org:') ? orgDeclaredModels : allDeclaredModels,
+              ).pipe(
                 Effect.map((page) => {
                   const deltas = page.deltas.flatMap(
                     (delta) => declaredPart(declared, allowsOrgGroup, delta) ?? [],
