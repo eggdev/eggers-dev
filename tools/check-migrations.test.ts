@@ -95,3 +95,52 @@ test("against the template's starter, a migration may go away but not change", a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('dropping drizzle.config.ts allows byte-identical same-package migration renames only', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'migrations-'));
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'config', 'user.email', 'test@example.com');
+    git(root, 'config', 'user.name', 'Test');
+    await write(root, 'packages/a/drizzle.config.ts', 'export default { dialect: "sqlite" };\n');
+    await write(
+      root,
+      'packages/a/repo/migrations/20261201_init/migration.sql',
+      'create table a;\n',
+    );
+    await write(
+      root,
+      'packages/a/repo/migrations/20261202_two/migration.sql',
+      'create table a2 (\n  id integer primary key,\n  name text not null,\n  created_at integer not null\n);\n',
+    );
+    await write(root, 'packages/b/drizzle.config.ts', 'export default { dialect: "sqlite" };\n');
+    await write(
+      root,
+      'packages/b/repo/migrations/20261201_init/migration.sql',
+      'create table b;\n',
+    );
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+    git(root, 'rm', '-q', 'packages/a/drizzle.config.ts');
+    git(root, 'rm', '-q', 'packages/a/repo/migrations/20261201_init/migration.sql');
+    await write(root, 'packages/a/repo/migrations/0001_init.sql', 'create table a;\n');
+    git(root, 'rm', '-q', 'packages/a/repo/migrations/20261202_two/migration.sql');
+    await write(
+      root,
+      'packages/a/repo/migrations/0002_two.sql',
+      'create table a2 (\n  id integer primary key,\n  name text not null,\n  updated_at integer not null\n);\n',
+    );
+    git(root, 'rm', '-q', 'packages/b/repo/migrations/20261201_init/migration.sql');
+    await write(root, 'packages/b/repo/migrations/0001_init.sql', 'create table b;\n');
+    git(root, 'add', '-A');
+
+    expect(checkMigrations(root, CheckBase.findBase(root))).toEqual([
+      'packages/a/repo/migrations/20261202_two/migration.sql is renamed to packages/a/repo/migrations/0002_two.sql. It reached main, so it never changes.',
+      'packages/b/repo/migrations/20261201_init/migration.sql is renamed to packages/b/repo/migrations/0001_init.sql. It reached main, so it never changes.',
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -31,6 +31,10 @@ function git(root: string, ...args: string[]): string | null {
  * Whether the package switched database dialect or dropped `drizzle.config.ts`
  * (moving from Drizzle to Effect SQL migrations) between `base` and the working tree.
  */
+function packageMigrationsDir(file: string): string | null {
+  return /^(packages\/[^/]+\/repo\/migrations)\//u.exec(file)?.[1] ?? null;
+}
+
 function migrationToolChanged(root: string, base: string, migrationFile: string): boolean {
   const pkgMatch = /^(packages\/[^/]+)\/repo\/migrations\//u.exec(migrationFile);
   if (!pkgMatch?.[1]) {
@@ -78,7 +82,12 @@ export function checkMigrations(root: string, base: string | null, starter = fal
       status.startsWith('A') ||
       (starter && status.startsWith('D')) ||
       !migration.test(before) ||
-      (status.startsWith('D') && migrationToolChanged(root, base, before))
+      ((status.startsWith('D') ||
+        (status === 'R100' &&
+          after !== undefined &&
+          packageMigrationsDir(before) !== null &&
+          packageMigrationsDir(before) === packageMigrationsDir(after))) &&
+        migrationToolChanged(root, base, before))
     ) {
       continue;
     }
