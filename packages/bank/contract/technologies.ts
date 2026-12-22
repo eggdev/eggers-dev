@@ -151,19 +151,36 @@ function termPattern(term: string, exactCase: boolean): RegExp {
   );
 }
 
-type Matcher = { readonly entry: CatalogEntry; readonly patterns: ReadonlyArray<RegExp> };
+type TermMatcher = {
+  readonly term: string;
+  readonly lower: string;
+  readonly exact: boolean;
+  pattern: RegExp | undefined;
+};
+
+type Matcher = { readonly entry: CatalogEntry; readonly terms: ReadonlyArray<TermMatcher> };
+
+function toTermMatcher(alias: string, context?: RegExp): TermMatcher {
+  const exact = alias.startsWith('=');
+  const term = alias.replace(/^=/u, '');
+  return {
+    term,
+    lower: term.toLowerCase(),
+    exact,
+    pattern: exact && context ? context : undefined,
+  };
+}
 
 let matchers: ReadonlyArray<Matcher> | undefined;
 
-/** The patterns of each entry: an exact term keeps its case, and stands in its context if it has one. */
+/** The lazy matchers of each entry: an exact term keeps its case, and stands in its context if it has one. */
 function catalogMatchers(): ReadonlyArray<Matcher> {
   matchers ??= Catalog.catalog.map((entry) => {
     const name = entry.nameMatch === 'none' ? [] : [(entry.nameMatch ? '=' : '') + entry.name];
-    const patterns = [...name, ...Catalog.matchAliasesOf(entry)].map((alias) => {
-      const exact = alias.startsWith('=');
-      return exact && entry.context ? entry.context : termPattern(alias.replace(/^=/u, ''), exact);
-    });
-    return { entry, patterns };
+    const termMatchers = [...name, ...Catalog.matchAliasesOf(entry)].map((alias) =>
+      toTermMatcher(alias, entry.context),
+    );
+    return { entry, terms: termMatchers };
   });
   return matchers;
 }
@@ -206,12 +223,25 @@ type Hit = {
   readonly end: number;
 };
 
-/** Each place where any of the patterns matches in the texts. */
-function hitsOf(key: string, texts: ReadonlyArray<string>, patterns: ReadonlyArray<RegExp>) {
-  const hits: (Hit & { readonly found: string })[] = [];
-  for (const [text, value] of texts.entries()) {
-    for (const pattern of patterns) {
-      for (const found of value.matchAll(pattern)) {
+type HitWithMatch = Hit & { readonly found: string };
+
+/** Each place where any of the terms matches in the texts, skipping terms absent as substrings. */
+function hitsOfTerms(
+  key: string,
+  texts: ReadonlyArray<string>,
+  lowers: ReadonlyArray<string>,
+  termMatchers: ReadonlyArray<TermMatcher>,
+): HitWithMatch[] {
+  const hits: HitWithMatch[] = [];
+  for (let text = 0; text < texts.length; text += 1) {
+    const value = texts[text] ?? '';
+    const lower = lowers[text] ?? '';
+    for (const spec of termMatchers) {
+      if (spec.exact ? !value.includes(spec.term) : !lower.includes(spec.lower)) {
+        continue;
+      }
+      spec.pattern ??= termPattern(spec.term, spec.exact);
+      for (const found of value.matchAll(spec.pattern)) {
         hits.push({
           key,
           text,
@@ -231,35 +261,55 @@ function hitsOf(key: string, texts: ReadonlyArray<string>, patterns: ReadonlyArr
  * name at the start of a longer one still counts, as "AWS" does in "AWS
  * Lambda".
  */
-const insideAnother = (hit: Hit, others: ReadonlyArray<Hit>) =>
-  others.some(
-    (other) =>
-      other.key !== hit.key &&
-      other.text === hit.text &&
-      other.start < hit.start &&
-      hit.end <= other.end,
+const insideAnother = (hit: Hit, byText: ReadonlyMap<number, ReadonlyArray<Hit>>) =>
+  (byText.get(hit.text) ?? []).some(
+    (other) => other.key !== hit.key && other.start < hit.start && hit.end <= other.end,
   );
 
+type CatalogHits = {
+  readonly lowers: ReadonlyArray<string>;
+  readonly byKey: ReadonlyMap<string, ReadonlyArray<HitWithMatch>>;
+  readonly byText: ReadonlyMap<number, ReadonlyArray<Hit>>;
+};
+
 let catalogHitsMemo:
-  | { readonly texts: ReadonlyArray<string>; readonly hits: ReadonlyArray<Hit> }
+  | { readonly texts: ReadonlyArray<string>; readonly result: CatalogHits }
   | undefined;
 
 /** The hits of every catalog technology in the texts, kept for the last texts read. */
-function catalogHits(texts: ReadonlyArray<string>): ReadonlyArray<Hit> {
+function catalogHits(texts: ReadonlyArray<string>): CatalogHits {
   if (catalogHitsMemo?.texts !== texts) {
-    catalogHitsMemo = {
-      texts,
-      hits: catalogMatchers().flatMap(({ entry, patterns }) => hitsOf(entry.key, texts, patterns)),
-    };
+    const lowers = texts.map((text) => text.toLowerCase());
+    const byKey = new Map<string, HitWithMatch[]>();
+    const byText = new Map<number, Hit[]>();
+    for (const { entry, terms: termMatchers } of catalogMatchers()) {
+      const hits = hitsOfTerms(entry.key, texts, lowers, termMatchers);
+      if (hits.length === 0) {
+        continue;
+      }
+      byKey.set(entry.key, hits);
+      for (const hit of hits) {
+        const list = byText.get(hit.text);
+        if (list) {
+          list.push(hit);
+        } else {
+          byText.set(hit.text, [hit]);
+        }
+      }
+    }
+    catalogHitsMemo = { texts, result: { lowers, byKey, byText } };
   }
-  return catalogHitsMemo.hits;
+  return catalogHitsMemo.result;
 }
 
-/** The first hit of these patterns that stands on its own, with its passage. */
-function firstPassage(key: string, texts: ReadonlyArray<string>, patterns: ReadonlyArray<RegExp>) {
-  const others = catalogHits(texts);
-  const first = hitsOf(key, texts, patterns)
-    .filter((hit) => !insideAnother(hit, others))
+/** The first hit of these matches that stands on its own, with its passage. */
+function firstPassageFromHits(
+  texts: ReadonlyArray<string>,
+  hits: ReadonlyArray<HitWithMatch>,
+  byText: ReadonlyMap<number, ReadonlyArray<Hit>>,
+) {
+  const first = hits
+    .filter((hit) => !insideAnother(hit, byText))
     .toSorted((a, b) => a.text - b.text || a.start - b.start)[0];
   if (!first) {
     return null;
@@ -275,9 +325,14 @@ function firstPassage(key: string, texts: ReadonlyArray<string>, patterns: Reado
  * runs from one part into the next.
  */
 export function findTechnologies(texts: ReadonlyArray<string>): ReadonlyArray<TechnologyMatch> {
+  const { byKey, byText } = catalogHits(texts);
   const found: (TechnologyMatch & { readonly at: number })[] = [];
-  for (const { entry, patterns } of catalogMatchers()) {
-    const first = firstPassage(entry.key, texts, patterns);
+  for (const { entry } of catalogMatchers()) {
+    const hits = byKey.get(entry.key);
+    if (!hits) {
+      continue;
+    }
+    const first = firstPassageFromHits(texts, hits, byText);
     if (first) {
       found.push({
         key: entry.key,
@@ -304,6 +359,7 @@ export function checkedNames(
   names: ReadonlyArray<string>,
   texts: ReadonlyArray<string>,
 ): ReadonlyArray<TechnologyMatch> {
+  const { lowers, byText } = catalogHits(texts);
   const kept = new Map<string, TechnologyMatch>();
   for (const said of names) {
     const name = said.trim();
@@ -313,10 +369,14 @@ export function checkedNames(
     const entry = catalogEntryOf(name);
     if (entry) {
       const named = entry.nameMatch === 'none' ? [] : [(entry.nameMatch ? '=' : '') + entry.name];
-      const patterns = [...named, ...Catalog.matchAliasesOf(entry)].map((alias) =>
-        termPattern(alias.replace(/^=/u, ''), alias.startsWith('=')),
+      const termMatchers = [...named, ...Catalog.matchAliasesOf(entry)].map((alias) =>
+        toTermMatcher(alias),
       );
-      const first = firstPassage(entry.key, texts, patterns);
+      const first = firstPassageFromHits(
+        texts,
+        hitsOfTerms(entry.key, texts, lowers, termMatchers),
+        byText,
+      );
       if (first && !kept.has(entry.key)) {
         const match = { key: entry.key, name: entry.name, kind: entry.kind };
         kept.set(entry.key, { ...match, evidence: first.passage });
@@ -324,7 +384,10 @@ export function checkedNames(
       continue;
     }
     const key = technologyKeyOf(name);
-    const first = firstPassage(key, texts, [termPattern(name, false)]);
+    const hits = hitsOfTerms(key, texts, lowers, [
+      { term: name, lower: name.toLowerCase(), exact: false, pattern: undefined },
+    ]);
+    const first = firstPassageFromHits(texts, hits, byText);
     if (first && key !== '' && !kept.has(key)) {
       kept.set(key, { key, name: first.found, kind: null, evidence: first.passage });
     }
