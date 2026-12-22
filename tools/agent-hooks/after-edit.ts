@@ -8,6 +8,7 @@ const lintable = /\.[cm]?[jt]sx?$/u;
 const styles = /\.css$/u;
 const formattable = /\.(?:[cm]?[jt]sx?|jsonc?|md|ya?ml|css)$/u;
 const workflowFile = /^\.github\/workflows\/.+\.ya?ml$/u;
+const presentationFile = /^packages\/[^/]+\/contract\/presentation\.ts$/u;
 
 /** Whether an edited file feeds `tools/design-tokens.ts`. */
 const isTokenSource = (file: string) =>
@@ -15,6 +16,19 @@ const isTokenSource = (file: string) =>
   (file.startsWith('packages/design-system/ui/styles/') &&
     file.endsWith('.ts') &&
     !file.endsWith('.test.ts'));
+
+/** Files validated by `tools/check-design-context.ts` on edit. */
+function designContextFiles(files: ReadonlyArray<string>): string[] {
+  return files.filter(
+    (file) =>
+      file === 'docs/design/genome.md' ||
+      file === 'docs/design/archetypes.md' ||
+      file.startsWith('docs/design/taste/') ||
+      file.startsWith('docs/design/specimens/') ||
+      file === 'packages/design-system/ui/motion.ts' ||
+      presentationFile.test(file),
+  );
+}
 
 /**
  * The edited files that the design-system validator reads: metadata, the
@@ -33,6 +47,13 @@ function designFiles(files: ReadonlyArray<string>, root: string) {
       file.startsWith('docs/design/') ||
       packageRoots.some((dir) => file.startsWith(`${dir}/`)),
   );
+}
+
+function runStep(runner: Run, command: string[], root: string, problems: string[]) {
+  const result = runner(command, root);
+  if (result.exitCode !== 0) {
+    problems.push(result.output);
+  }
 }
 
 /**
@@ -66,51 +87,35 @@ export function afterEdit(
     }
   }
   if (files.some(isTokenSource)) {
-    const result = runner(['bun', 'tools/design-tokens.ts', '--check'], root);
-    if (result.exitCode !== 0) {
-      problems.push(result.output);
-    }
+    runStep(runner, ['bun', 'tools/design-tokens.ts', '--check'], root, problems);
   }
   const design = designFiles(files, root);
   if (design.length) {
-    const result = runner(['bun', 'tools/check-design-system.ts', '--hook', ...design], root);
-    if (result.exitCode !== 0) {
-      problems.push(result.output);
-    }
+    runStep(runner, ['bun', 'tools/check-design-system.ts', '--hook', ...design], root, problems);
+  }
+  if (designContextFiles(files).length) {
+    runStep(runner, ['bun', 'tools/check-design-context.ts'], root, problems);
   }
   const code = files.filter((file) => lintable.test(file));
   if (code.length) {
-    const result = runner([path.join(root, 'node_modules/.bin/oxlint'), ...code], root);
-    if (result.exitCode !== 0) {
-      problems.push(result.output);
-    }
+    runStep(runner, [path.join(root, 'node_modules/.bin/oxlint'), ...code], root, problems);
   }
   const css = files.filter((file) => styles.test(file));
   if (css.length) {
-    const result = runner([path.join(root, 'node_modules/.bin/stylelint'), ...css], root);
-    if (result.exitCode !== 0) {
-      problems.push(result.output);
-    }
+    runStep(runner, [path.join(root, 'node_modules/.bin/stylelint'), ...css], root, problems);
   }
-  const fileChecks = runner(['bun', 'tools/agent-hooks/check-files.ts', ...files], root);
-  if (fileChecks.exitCode !== 0) {
-    problems.push(fileChecks.output);
-  }
+  runStep(runner, ['bun', 'tools/agent-hooks/check-files.ts', ...files], root, problems);
   const workflows = files.filter((file) => workflowFile.test(file));
   if (workflows.length) {
-    const result = runner(['actionlint', ...workflows], root);
-    if (result.exitCode !== 0) {
-      problems.push(result.output);
-    }
+    runStep(runner, ['actionlint', ...workflows], root, problems);
   }
   for (const file of files) {
-    const secretScan = runner(
+    runStep(
+      runner,
       ['gitleaks', 'dir', '--redact', '--no-banner', '--config', '.gitleaks.toml', file],
       root,
+      problems,
     );
-    if (secretScan.exitCode !== 0) {
-      problems.push(secretScan.output);
-    }
   }
   if (!problems.length) {
     return { exitCode: 0 };

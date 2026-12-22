@@ -1,18 +1,25 @@
 # Design a screen around the work
 
-Start with the [person and task](./docs/design/ux.md#screens). Sketch the
-first useful content, the decision it helps someone make and where they
-land afterward. For example, in an inbox the first unread message earns
-the space. Its subject opens the conversation. Archive acts on that message,
-bulk actions appear after selection, and Back returns to the same row.
+Eggers.dev separates the template's **ergonomics kernel** (honest states,
+contrast, 44 by 44 pixel targets, return paths, and token checks) from its
+**product genome** in [genome.md](./docs/design/genome.md).
+
+Start with the [person and task](./docs/design/ux.md#screens), the
+[product genome](./docs/design/genome.md), the matching
+[spatial archetype](./docs/design/archetypes.md), the
+[taste ledger](./docs/design/taste/README.md), and any co-located
+`packages/*/contract/presentation.ts` contract.
 
 For a working list, start with the [workspace composition](./docs/design/workspace.md).
 It carries the chosen Relay Study 06 reference through reading, editing
-and returning on both platforms. Check the rendered task after replacing
-the starter with your own data.
+and returning. Check the rendered task after replacing the starter with your
+own data.
 
 ## Load-bearing rules
 
+- **Start from the domain object.** Pick a
+  [spatial archetype](./docs/design/archetypes.md) before shopping for controls.
+  Run a subtraction pass and delete chrome that hides the decision.
 - **Show the work first.** Give the list, map, document or comparison the
   most space and contrast. Align related facts on shared edges. Group with
   spacing first. A border should separate things that can change independently.
@@ -25,10 +32,12 @@ the starter with your own data.
   and [interaction defaults](./docs/design/interaction-defaults.md). On a
   phone, give the work the full width and open detail over it. Back should
   restore the query, selection, reading position and focus.
-- **Use the system.** Clutch starts with near-black surfaces, quiet
+- **Use the system.** Eggers.dev uses near-black layered surfaces, quiet
   hairlines, Inter and Geist Mono. Reserve lavender-blue for brand, focus,
-  active navigation and at most one primary action. Pick [color roles](./docs/design/tokens.md)
-  and [type, spacing and motion](./docs/design/type-space-motion.md) by purpose.
+  active navigation and at most one primary action. Pick
+  [color roles](./docs/design/tokens.md) and
+  [type, spacing and motion](./docs/design/type-space-motion.md) by purpose,
+  and keep feel specs in [specimens](./docs/design/specimens/README.md).
   Raw values and custom component skins break theme changes.
 
 ## Common UI mistakes

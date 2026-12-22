@@ -75,6 +75,7 @@
         "testing/pool.ts",
         "testing/tools.ts",
         "testing/screen.ts",
+        "testing/filmstrip.ts",
       ],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },

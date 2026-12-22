@@ -309,6 +309,13 @@
         },
         "cache": false
       },
+      "check-design-context": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-design-context.ts"
+        },
+        "cache": false
+      },
       "check-effect-copies": {
         "executor": "nx:run-commands",
         "options": {
@@ -359,6 +366,7 @@
           "check-journeys",
           "check-design-tokens",
           "check-design-system",
+          "check-design-context",
           "check-effect-copies",
           "check-destructive-automation",
           "check-native-fingerprint"
@@ -385,6 +393,7 @@
           "check-journeys",
           "check-design-tokens",
           "check-design-system",
+          "check-design-context",
           "check-effect-copies",
           "check-destructive-automation",
           "check-native-fingerprint"

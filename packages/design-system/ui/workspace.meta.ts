@@ -12,6 +12,12 @@ export const workspaceMeta = {
   aliases: ['navigation rail', 'floating tabs', 'workspace shell'],
   example:
     "workspace(h, { name: 'Harbor', destinations: [{ label: 'Crossings', active: true, onPress: Message.OpenedCrossings() }], content: crossings(h) })",
+  platformIdioms: {
+    intent: 'Move across top-level destinations while keeping list context and search ready.',
+    web: 'Fixed desktop navigation rail beside a bounded reading column and inline search bar.',
+    native: 'Floating bottom tab dock with a dedicated search button and safe-area clearance.',
+    diverges: true,
+  },
 } satisfies ComponentMeta;
 
 export const collectionMeta = {

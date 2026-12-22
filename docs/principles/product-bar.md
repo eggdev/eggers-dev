@@ -21,6 +21,14 @@ after acting. Start from the user's goal and the guarantees in
 
 - The [UX thesis](../design/ux.md) owns screen jobs, states, behavior, copy
   and the [visible-change checklist](../design/ux.md#done-for-a-visible-change).
+- [Product genome](../design/genome.md) owns visual thesis, materials,
+  typography, signature moments, and platform idioms.
+- [Spatial archetypes](../design/archetypes.md) own chrome budgets and
+  subtraction passes. Co-located `contract/presentation.ts` files bind each
+  record to its archetype.
+- [Taste ledger](../design/taste/README.md) keeps active craft decisions.
+  [Feel specimens](../design/specimens/README.md) specify springs, haptics, and
+  gesture invariants.
 - [DESIGN.md](../../DESIGN.md) owns visual rules. The theme file explains
   each [token](./design-tokens.md).
 - [Review](../contributing/review.md#product-craft) sets the severity of findings.

@@ -24,7 +24,9 @@ const metaKeys = new Set([
   'example',
   'allowedClasses',
   'allowedStyles',
+  'platformIdioms',
 ]);
+const platformIdiomKeys = new Set(['intent', 'web', 'native', 'diverges']);
 const limitKeys = new Set(['maxLabelChars', 'maxPerView']);
 
 const isText = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
@@ -73,6 +75,31 @@ function limitProblems(limits: unknown): string[] {
   return problems;
 }
 
+/** The problems with the optional `platformIdioms` of one meta. */
+function platformIdiomProblems(value: unknown): string[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    return ['needs `platformIdioms` as an object.'];
+  }
+  const problems = Object.keys(value)
+    .filter((key) => !platformIdiomKeys.has(key))
+    .map((key) => `has \`platformIdioms.${key}\`, which \`ComponentMeta\` does not define.`);
+  if (!isText(value['intent'])) {
+    problems.push('needs `platformIdioms.intent` as a non-empty sentence.');
+  }
+  for (const key of ['web', 'native']) {
+    if (value[key] !== undefined && !isText(value[key])) {
+      problems.push(`needs \`platformIdioms.${key}\` as a non-empty sentence.`);
+    }
+  }
+  if (value['diverges'] !== undefined && typeof value['diverges'] !== 'boolean') {
+    problems.push('needs `platformIdioms.diverges` as true or false.');
+  }
+  return problems;
+}
+
 /** The problems with the shape of one meta, as sentences. */
 export function metaShapeProblems(meta: unknown, components: ReadonlySet<string>): string[] {
   if (!isRecord(meta)) {
@@ -106,7 +133,7 @@ export function metaShapeProblems(meta: unknown, components: ReadonlySet<string>
       problems.push(`needs \`${key}\` as a list of words.`);
     }
   }
-  problems.push(...limitProblems(meta['limits']));
+  problems.push(...limitProblems(meta['limits']), ...platformIdiomProblems(meta['platformIdioms']));
   return problems;
 }
 

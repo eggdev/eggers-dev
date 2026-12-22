@@ -124,3 +124,28 @@ test('the motion step presses its target, on web only', () => {
     why: 'a device has no frame sampler',
   });
 });
+
+test('motionProblems accepts bounded spring overshoot and duration envelopes', () => {
+  expect(
+    TestingMotion.motionProblems(report({ reversalPx: 2, durationMs: 280 }), {
+      maxOvershootPx: 2.5,
+      minDurationMs: 120,
+      maxDurationMs: 360,
+    }),
+  ).toEqual([]);
+  expect(
+    TestingMotion.motionProblems(report({ reversalPx: 4, durationMs: 420 }), {
+      maxOvershootPx: 2.5,
+      minDurationMs: 120,
+      maxDurationMs: 360,
+    }),
+  ).toEqual([
+    'the sheet moves back 4px on x: overshoot exceeds 2.5px.',
+    'the sheet finishes in 420ms, slower than 360ms.',
+  ]);
+  expect(
+    TestingMotion.motionProblems(report({ durationMs: 60 }), {
+      minDurationMs: 120,
+    }),
+  ).toEqual(['the sheet finishes in 60ms, faster than 120ms.']);
+});

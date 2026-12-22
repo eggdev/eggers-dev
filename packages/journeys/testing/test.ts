@@ -1,6 +1,7 @@
 import { test as base } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { accessible } from '@repo/journeys/testing/a11y';
+import * as Filmstrip from '@repo/journeys/testing/filmstrip';
 import * as TestingMeasure from '@repo/journeys/testing/measure';
 import type { Measure, ScreenFindings } from '@repo/journeys/testing/measure';
 import * as Screen from '@repo/journeys/testing/screen';
@@ -13,6 +14,7 @@ import * as Screen from '@repo/journeys/testing/screen';
 async function findingsOf(page: Page, measure: Measure): Promise<ScreenFindings> {
   const before = measure.shifts.length;
   const asShown = await Screen.screenProblems(page);
+  const optical = await Filmstrip.auditOptics(page);
   const largestText = await Screen.atLargestText(page, () => Screen.screenProblems(page));
   // The page sends each shift a moment after it happens, so two frames pass first.
   await page.evaluate(
@@ -23,7 +25,14 @@ async function findingsOf(page: Page, measure: Measure): Promise<ScreenFindings>
   );
   await TestingMeasure.flush(page);
   measure.shifts.splice(before);
-  return { asShown, largestText };
+  return {
+    asShown,
+    largestText,
+    optics: {
+      metrics: optical.metrics,
+      findings: optical.findings.map((finding) => finding.message),
+    },
+  };
 }
 
 /**

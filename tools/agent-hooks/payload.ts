@@ -17,6 +17,7 @@ export type Payload = {
   tool_name?: string;
   tool_input?: Record<string, unknown>;
   cwd?: string;
+  session_id?: string;
   stop_hook_active?: boolean;
 };
 

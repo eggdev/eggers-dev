@@ -19,4 +19,10 @@ export const swipeRowMeta = {
   ],
   example:
     "swipeRow(h, { key: row.id, leadingPrimary: { label: 'Done', icon: Check, tone: 'success', onTrigger: Msg.Done() }, children: content })",
+  platformIdioms: {
+    intent: 'Commit frequent row status transitions with reversible undo and zero extra screens.',
+    web: 'Visible row actions, context menu, and keyboard shortcuts without drag requirements.',
+    native: 'Dual-threshold leading swipe and trailing undo paired with threshold haptic cues.',
+    diverges: true,
+  },
 } satisfies ComponentMeta;

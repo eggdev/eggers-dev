@@ -258,6 +258,10 @@
   --radius-pill: 9999px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-sheet: cubic-bezier(0.2, 0.95, 0.28, 1);
+  --ease-spring-detent: cubic-bezier(0.24, 1.04, 0.36, 1);
+  --ease-spring-settled: cubic-bezier(0.25, 0.96, 0.35, 1);
   --animate-status-ping: status-ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
   --animate-spin: spin 1s linear infinite;
   --animate-skeleton: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;

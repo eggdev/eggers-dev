@@ -158,3 +158,45 @@ test('inventoryFindings holds the inventory to every web module and the block co
   ).toEqual([]);
   expect(await withRepository(modules, Inventory.inventoryFindings)).toEqual([]);
 });
+
+test('metaShapeProblems validates optional platformIdioms fields', () => {
+  const components = new Set(['Sheet']);
+  const base = {
+    component: 'Sheet',
+    whenNotToUse: [],
+    example: "sheet(h, { key: 'filters' })",
+  };
+  expect(
+    Checks.metaShapeProblems(
+      {
+        ...base,
+        platformIdioms: {
+          intent: 'Inspect one record without losing list context.',
+          web: 'Anchored side pane.',
+          native: 'Detent form sheet with velocity dismissal.',
+          diverges: true,
+        },
+      },
+      components,
+    ),
+  ).toEqual([]);
+  expect(
+    Checks.metaShapeProblems(
+      {
+        ...base,
+        platformIdioms: {
+          intent: '',
+          web: '',
+          diverges: 'yes',
+          ios: 'custom',
+        },
+      },
+      components,
+    ),
+  ).toEqual([
+    'has `platformIdioms.ios`, which `ComponentMeta` does not define.',
+    'needs `platformIdioms.intent` as a non-empty sentence.',
+    'needs `platformIdioms.web` as a non-empty sentence.',
+    'needs `platformIdioms.diverges` as true or false.',
+  ]);
+});

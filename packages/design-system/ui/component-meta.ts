@@ -54,4 +54,14 @@ export type ComponentMeta = {
   readonly allowedClasses?: ReadonlyArray<string>;
   /** Style keys a caller may set beyond layout, such as `height`. */
   readonly allowedStyles?: ReadonlyArray<string>;
+  /**
+   * Shared user intent and deliberate platform-idiom divergence so native
+   * controls adopt platform craft instead of copying web layouts literally.
+   */
+  readonly platformIdioms?: {
+    readonly intent: string;
+    readonly web?: string;
+    readonly native?: string;
+    readonly diverges?: boolean;
+  };
 };

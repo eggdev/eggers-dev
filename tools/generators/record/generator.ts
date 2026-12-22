@@ -179,6 +179,54 @@ export function addTable(
 }
 
 /**
+ * Writes or appends a co-located presentation declaration in
+ * `packages/<pkg>/contract/presentation.ts` without altering `contract.json`.
+ */
+function addPresentation(tree: Tree, packageName: string, record: string) {
+  const name = names(record);
+  const title = name.fileName.replaceAll('-', ' ');
+  const presentationFile = `packages/${packageName}/contract/presentation.ts`;
+  const property = `${name.propertyName}Presentation`;
+  const declaration = [
+    `/** Presentation contract for ${title} records. Refine archetype, lead fields, and deleted chrome for this domain. */`,
+    `export const ${property} = Presentation.presentation(Contract.${name.propertyName}Record, {`,
+    "  archetype: 'triage-stream',",
+    "  lead: ['id'],",
+    "  secondary: ['updatedAt'],",
+    '  directEdits: [],',
+    "  chromeDeleted: ['row card borders', 'inline delete buttons'],",
+    '  detailOpensAs: {',
+    "    web: 'side detail pane',",
+    "    native: 'detent form sheet',",
+    '  },',
+    "  specimen: 'sheet-dismissal',",
+    '  chromeBudget: {',
+    '    desktopMaxRatio: 0.25,',
+    '    mobileMaxRatio: 0.2,',
+    '  },',
+    '});',
+  ].join('\n');
+  if (!tree.exists(presentationFile)) {
+    tree.write(
+      presentationFile,
+      [
+        `import * as Contract from '@repo/${packageName}/contract/${packageName}';`,
+        "import * as Presentation from '@repo/sync/contract/presentation';",
+        '',
+        declaration,
+        '',
+      ].join('\n'),
+    );
+    return;
+  }
+  const source = tree.read(presentationFile, 'utf-8') ?? '';
+  if (RegistryTs.declaresConstant(source, property)) {
+    return;
+  }
+  tree.write(presentationFile, `${source.trimEnd()}\n\n${declaration}\n`);
+}
+
+/**
  * Declares a record in the package contract, `packages/<pkg>/contract/<pkg>.ts`:
  * the record and its type, then the record in the contract's `records`. A
  * package with `repo/` also gets the table and the row mapping. The contract
@@ -214,6 +262,7 @@ export function addRecord(tree: Tree, options: RecordOptions): GroupChoice {
   next = RegistryTs.addImport(next, values.groupImportLine);
   next = RegistryTs.addToArray(next, { property: 'records' }, property);
   tree.write(contractFile, next);
+  addPresentation(tree, options.package, options.name);
   WorkspaceTs.addDependencies(tree, directory, { '@repo/sync': 'workspace:*' }, ['../sync']);
   if (tree.exists(`${directory}/repo/migrations/.gitkeep`)) {
     addTable(tree, options.package, options.name, group);

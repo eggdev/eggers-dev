@@ -338,7 +338,9 @@ test('each selected device needs a successful execution record', async () => {
             ]),
           );
     await inRepo(files, (root) => {
-      const result = Run.collect(root, [signInJourney], path.join(root, 'runs'));
+      const result = Run.collect(root, [signInJourney], path.join(root, 'runs'), {
+        JOURNEY_ALL_DEVICES: '1',
+      });
       expect(
         result.failed.filter((message) => message.includes('no successful execution record')),
       ).toHaveLength(status === 'passed' ? 0 : 3);
@@ -356,10 +358,40 @@ test('one successful device cannot stand in for the other selected devices', asy
       }),
     },
     (root) => {
-      const result = Run.collect(root, [signInJourney], path.join(root, 'runs'));
+      const result = Run.collect(root, [signInJourney], path.join(root, 'runs'), {
+        JOURNEY_ALL_DEVICES: '1',
+      });
       expect(result.failed).toHaveLength(2);
       expect(result.failed.join('\n')).toContain('Tablet');
       expect(result.failed.join('\n')).toContain('Desktop');
+      // Default Phone-only selection passes with just Phone.
+      expect(Run.collect(root, [signInJourney], path.join(root, 'runs'), {}).failed).toEqual([]);
+    },
+  );
+});
+
+test('--all omits Production: only journeys and warns when nothing else exists', async () => {
+  const only = [
+    '/**',
+    ' * live-only: Checks deployed gate.',
+    ' * Production: only',
+    ' */',
+    'export {};',
+    '',
+  ].join('\n');
+  await inRepo(
+    {
+      'package.json': JSON.stringify({ name: 'shop' }),
+      'apps/web/package.json': app,
+      'features/access/journeys/live-only.pw.ts': only,
+    },
+    async (root) => {
+      const { sink, lines } = capture({});
+      expect(await Run.main(root, '--all', sink)).toBe(0);
+      expect(lines[0]).toBe('No web journey exists yet. Nothing ran.');
+      const missingUrl = capture({});
+      expect(await Run.main(root, 'live-only', missingUrl.sink)).toBe(1);
+      expect(missingUrl.lines.join('\n')).toContain('names no deploy.url');
     },
   );
 });

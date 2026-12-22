@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import * as CheckJourneys from '@tools/check-journeys';
@@ -13,9 +13,10 @@ import type { Journey } from '@tools/journeys/journeys';
 import * as Measures from '@tools/journeys/measures';
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
-import { productionJourneys } from '@tools/journeys/production-proof';
+import * as ProductionProof from '@tools/journeys/production-proof';
 import { webAppOf } from '@tools/journeys/web-app';
 import type { Platform } from '@tools/native/device-host';
+import { parse } from 'yaml';
 
 /**
  * Runs one journey: `mise exec -- bun run journey <id>`. `--all` runs every
@@ -157,8 +158,11 @@ async function runPlaywright(
   baseUrl: string,
   budgetSeconds: number,
   env: Record<string, string>,
-  // Each journey runs once on each device.
-  { args = [] as ReadonlyArray<string>, tries = Journeys.webDevices.length as number } = {},
+  // Each journey runs once on each active device.
+  {
+    args = [] as ReadonlyArray<string>,
+    tries = Journeys.activeWebDevices(env).length as number,
+  } = {},
 ) {
   const run = Bun.spawn(
     [
@@ -198,7 +202,12 @@ async function runPlaywright(
  * journey, and a line for each device run that failed, which names a measured
  * budget that failed.
  */
-export function collect(root: string, selected: ReadonlyArray<Journey>, dir: string) {
+export function collect(
+  root: string,
+  selected: ReadonlyArray<Journey>,
+  dir: string,
+  env: Sink['env'] = process.env,
+) {
   const runs = new Map<string, DeviceRun[]>();
   const failed: string[] = [];
   for (const journey of selected) {
@@ -206,7 +215,7 @@ export function collect(root: string, selected: ReadonlyArray<Journey>, dir: str
     runs.set(journey.id, list);
     const where = Measures.writeMeasures(root, journey, list);
     failed.push(...Measures.failedRuns(journey, list, where));
-    for (const device of Journeys.webDevices) {
+    for (const device of Journeys.activeWebDevices(env)) {
       if (
         !list.some(
           (run) =>
@@ -224,10 +233,19 @@ export function collect(root: string, selected: ReadonlyArray<Journey>, dir: str
   return { runsOf: (journey: Journey) => runs.get(journey.id) ?? [], failed };
 }
 
-/** The journeys that `id` selects: one by its ID, or each web journey for `--all` and `--hunt`. */
-function select(all: ReadonlyArray<Journey>, id: string | undefined): Journey[] | string {
-  if (id === '--production' || id === '--hunt' || id === '--all') {
+/** The journeys that `id` selects: one by its ID, or each non-`only` web journey for `--all` and `--hunt`. */
+function select(
+  root: string,
+  all: ReadonlyArray<Journey>,
+  id: string | undefined,
+): Journey[] | string {
+  if (id === '--production') {
     return all.filter((item) => item.platform === 'web');
+  }
+  if (id === '--hunt' || id === '--all') {
+    return all.filter(
+      (item) => item.platform === 'web' && ProductionProof.productionField(root, item) !== 'only',
+    );
   }
   const journey = all.find((item) => item.id === id);
   if (journey === undefined) {
@@ -246,12 +264,22 @@ const budgetSum = (root: string, selected: ReadonlyArray<Journey>) =>
 
 type Budgets = Exclude<ReturnType<typeof Measures.budgetsOf>, string>;
 
+function deployUrlOf(root: string): string | undefined {
+  const file = path.join(root, 'clutch.yaml');
+  if (!existsSync(file)) {
+    return undefined;
+  }
+  const config = parse(readFileSync(file, 'utf-8')) as { deploy?: { url?: unknown } } | null;
+  return typeof config?.deploy?.url === 'string' ? config.deploy.url : undefined;
+}
+
 async function runJourneys(
   root: string,
   selected: ReadonlyArray<Journey>,
   url: string,
   budgets: Budgets,
   sink: Sink,
+  apiUrl?: string,
 ) {
   const budget = budgetSum(root, selected);
   const dir = runsDir(root);
@@ -262,12 +290,13 @@ async function runJourneys(
     budget,
     {
       ...HostGate.journeyWorkerEnv(sink.env),
+      ...(apiUrl ? { JOURNEY_API_URL: apiUrl } : {}),
       JOURNEY_MEASURES_DIR: dir,
       JOURNEY_BUDGETS: JSON.stringify(budgets),
       JOURNEY_INBOX: JSON.stringify(Journeys.inboxCommandOf(root) ?? []),
     },
   );
-  const { runsOf, failed } = collect(root, selected, dir);
+  const { runsOf, failed } = collect(root, selected, dir, sink.env);
   for (const line of failed) {
     sink.error(line);
   }
@@ -291,12 +320,74 @@ async function runProduction(root: string, found: ReadonlyArray<Journey>, url: s
     sink.error(budgets);
     return 1;
   }
-  const selected = await productionJourneys(root, found, sink.env, url);
+  const selected = await ProductionProof.productionJourneys(root, found, sink.env, url);
   if (typeof selected === 'string') {
     sink.error(selected);
     return 1;
   }
   return runJourneys(root, selected, url, budgets, sink);
+}
+
+function runDeployOnly(
+  root: string,
+  found: ReadonlyArray<Journey>,
+  id: string | undefined,
+  sink: Sink,
+): Promise<number> {
+  const deployedUrl = deployUrlOf(root);
+  if (!deployedUrl) {
+    sink.error(`Journey \`${id}\` is Production: only, and clutch.yaml names no deploy.url.`);
+    return Promise.resolve(1);
+  }
+  const budgets = Measures.budgetsOf(root);
+  if (typeof budgets === 'string') {
+    sink.error(budgets);
+    return Promise.resolve(1);
+  }
+  return runJourneys(root, found, deployedUrl, budgets, sink);
+}
+
+async function runWithServers(
+  root: string,
+  selected: ReadonlyArray<Journey>,
+  id: string | undefined,
+  budgets: Budgets,
+  sink: Sink,
+  repeat: number | undefined,
+): Promise<number> {
+  const web = webAppOf(root);
+  if (typeof web === 'string') {
+    sink.error(web);
+    return 1;
+  }
+  const apps = Dev.devApps(root).filter((app) => app.name === web.name || app.health === '/health');
+  const urls = new Map(apps.map((app) => [app.name, Dev.urlOf(root, app.name)]));
+  const started = (await allUp(apps, urls)) ? null : await startServers(root, apps, urls);
+  try {
+    const url = urls.get(web.name) ?? '';
+    const api = apps.find((app) => app.folder === 'apps/api');
+    const apiUrl = api ? urls.get(api.name) : undefined;
+    return id === '--hunt'
+      ? await Hunt.hunt(root, selected, repeat ?? 0, sink, (env, args, tries) =>
+          runPlaywright(
+            root,
+            selected.map((journey) => journey.file),
+            url,
+            budgetSum(root, selected),
+            {
+              ...env,
+              ...(apiUrl ? { JOURNEY_API_URL: apiUrl } : {}),
+              JOURNEY_BUDGETS: JSON.stringify(budgets),
+            },
+            { args, tries },
+          ),
+        )
+      : await runJourneys(root, selected, url, budgets, sink, apiUrl);
+  } finally {
+    if (started) {
+      await stopServers(started);
+    }
+  }
 }
 
 /** Runs the selected journeys. Returns the exit code. Exported for the runner's tests. */
@@ -307,7 +398,7 @@ export async function main(
   productionUrl?: string,
   repeat?: number,
 ): Promise<number> {
-  const found = select(Journeys.journeys(root), id);
+  const found = select(root, Journeys.journeys(root), id);
   if (typeof found === 'string') {
     sink.error(found);
     return 1;
@@ -323,7 +414,9 @@ export async function main(
   if (productionUrl) {
     return runProduction(root, found, productionUrl, sink);
   }
-  const selected = found;
+  if (ProductionProof.deployOnly(root, found, id)) {
+    return runDeployOnly(root, found, id, sink);
+  }
   const budgets = Measures.budgetsOf(root);
   if (typeof budgets === 'string') {
     sink.error(budgets);
@@ -336,37 +429,11 @@ export async function main(
       return 1;
     }
   }
-  if (selected.length === 0) {
+  if (found.length === 0) {
     noJourneyNotice(sink);
     return 0;
   }
-  const web = webAppOf(root);
-  if (typeof web === 'string') {
-    sink.error(web);
-    return 1;
-  }
-  const apps = Dev.devApps(root).filter((app) => app.name === web.name || app.health === '/health');
-  const urls = new Map(apps.map((app) => [app.name, Dev.urlOf(root, app.name)]));
-  const started = (await allUp(apps, urls)) ? null : await startServers(root, apps, urls);
-  try {
-    const url = urls.get(web.name) ?? '';
-    return id === '--hunt'
-      ? await Hunt.hunt(root, selected, repeat ?? 0, sink, (env, args, tries) =>
-          runPlaywright(
-            root,
-            selected.map((journey) => journey.file),
-            url,
-            budgetSum(root, selected),
-            { ...env, JOURNEY_BUDGETS: JSON.stringify(budgets) },
-            { args, tries },
-          ),
-        )
-      : await runJourneys(root, selected, url, budgets, sink);
-  } finally {
-    if (started) {
-      await stopServers(started);
-    }
-  }
+  return await runWithServers(root, found, id, budgets, sink, repeat);
 }
 
 if (import.meta.main) {

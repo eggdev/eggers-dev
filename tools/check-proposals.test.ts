@@ -242,3 +242,42 @@ test('a current or historical record keeps whatever body it shipped with', () =>
   );
   expect(CheckProposals.checkProposals(files.root)).toEqual([]);
 });
+
+test('tasteEntry must resolve in docs/design/taste/ and optional Craft critique table is validated', () => {
+  using files = fixture();
+  files.write(prototype, 'export {};\n');
+  files.write('docs/design/taste/001-queue.md', '---\nid: T-001\n---\n');
+  const withCritique = [
+    validBody,
+    '## Craft critique',
+    '',
+    '| Direction | Observation | Adjustment | Lens |',
+    '| --------- | ----------- | ---------- | ---- |',
+    '| A | Borders crowd phone rows | Drop card borders | subtraction |',
+    '',
+  ].join('\n');
+  files.write(`${CheckProposals.folder}/good.md`, record({ tasteEntry: 'T-001' }, withCritique));
+  files.write(
+    `${CheckProposals.folder}/missing-taste.md`,
+    record({ tasteEntry: 'T-999' }, validBody),
+  );
+  files.write(
+    `${CheckProposals.folder}/bad-critique.md`,
+    record(
+      {},
+      [
+        validBody,
+        '## Craft critique',
+        '',
+        '| Direction | Observation | Adjustment | Lens |',
+        '| --------- | ----------- | ---------- | ---- |',
+        '| Z | Too loud | Quiet down | |',
+        '',
+      ].join('\n'),
+    ),
+  );
+  expect(CheckProposals.checkProposals(files.root)).toEqual([
+    `${CheckProposals.folder}/bad-critique.md: the craft critique for "Z" names a direction that \`directions\` does not list.`,
+    `${CheckProposals.folder}/missing-taste.md: \`tasteEntry\` "T-999" matches no entry in docs/design/taste/. Add the entry or fix the ID.`,
+  ]);
+});

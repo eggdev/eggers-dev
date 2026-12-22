@@ -197,6 +197,12 @@ type MotionCase = {
   undo: () => Promise<void>;
   /** The motion jumps even with full motion. */
   instant?: boolean;
+  /** Maximum reversal in pixels before reporting overshoot. Defaults to 0.5px. */
+  maxOvershootPx?: number;
+  /** Minimum settled duration in milliseconds. */
+  minDurationMs?: number;
+  /** Maximum settled duration in milliseconds. */
+  maxDurationMs?: number;
 };
 
 /**
@@ -205,13 +211,37 @@ type MotionCase = {
  */
 const isInstant = (run: MotionRun) => run.transitions === 0 && run.steps <= 2;
 
+/** Optional spring envelope rules for `motionProblems`. */
+export type MotionExpectation = {
+  readonly instant?: boolean;
+  readonly maxOvershootPx?: number;
+  readonly minDurationMs?: number;
+  readonly maxDurationMs?: number;
+};
+
 /** Each rule of `expectMotion` that `motion` breaks, as a sentence. */
-export function motionProblems({ name, axis, run, reduced }: Motion, instant = false) {
+export function motionProblems(
+  { name, axis, run, reduced }: Motion,
+  instantOrOptions: boolean | MotionExpectation = false,
+) {
+  const options: MotionExpectation =
+    typeof instantOrOptions === 'boolean' ? { instant: instantOrOptions } : instantOrOptions;
+  const instant = options.instant ?? false;
+  const maxOvershootPx = options.maxOvershootPx ?? tolerancePx;
   return [
     run.offTargetPx > tolerancePx &&
       `${name} ends ${run.offTargetPx}px from the box it ends on with no motion.`,
-    run.reversalPx > tolerancePx &&
-      `${name} moves back ${run.reversalPx}px on ${axis}: an overshoot or a bounce.`,
+    run.reversalPx > maxOvershootPx &&
+      (options.maxOvershootPx === undefined
+        ? `${name} moves back ${run.reversalPx}px on ${axis}: an overshoot or a bounce.`
+        : `${name} moves back ${run.reversalPx}px on ${axis}: overshoot exceeds ${maxOvershootPx}px.`),
+    options.minDurationMs !== undefined &&
+      !instant &&
+      run.durationMs < options.minDurationMs &&
+      `${name} finishes in ${run.durationMs}ms, faster than ${options.minDurationMs}ms.`,
+    options.maxDurationMs !== undefined &&
+      run.durationMs > options.maxDurationMs &&
+      `${name} finishes in ${run.durationMs}ms, slower than ${options.maxDurationMs}ms.`,
     !instant &&
       isInstant(run) &&
       `${name} jumps from ${run.from} to ${run.to} on ${axis} with no animation.`,
@@ -238,7 +268,12 @@ export async function expectMotion(page: Page, motion: MotionCase): Promise<Moti
         transitions: reduced.transitions,
       },
     };
-    const problems = motionProblems(report, motion.instant);
+    const problems = motionProblems(report, {
+      ...(motion.instant === undefined ? {} : { instant: motion.instant }),
+      ...(motion.maxOvershootPx === undefined ? {} : { maxOvershootPx: motion.maxOvershootPx }),
+      ...(motion.minDurationMs === undefined ? {} : { minDurationMs: motion.minDurationMs }),
+      ...(motion.maxDurationMs === undefined ? {} : { maxDurationMs: motion.maxDurationMs }),
+    });
     if (problems.length > 0) {
       throw new Error(`${problems.join(' ')} Numbers: ${JSON.stringify(report)}`);
     }

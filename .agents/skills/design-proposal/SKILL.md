@@ -62,14 +62,19 @@ while it waits.
 
 ## Create
 
-1. **Read the screen.** Read the feature, its screen and the data it shows.
-   Name the first useful content, next decision, deferred actions and
-   return path. A reading view may need no primary button.
+1. **Read the screen and design context.** Read `docs/design/genome.md`,
+   `docs/design/archetypes.md`, matching entries in `docs/design/taste/` and
+   `docs/design/specimens/`, the feature, its screen, its
+   `contract/presentation.ts`, and the data it shows. Name the first useful
+   content, next decision, deferred actions, and return path. A reading view may
+   need no primary button.
 2. **Build today.** Render the real screen with sample data, when its
    component takes plain props. Otherwise copy its layout from the same
    components. Today is the baseline, so do not improve it.
 3. **Build 2 or 3 directions that differ in kind**: what comes first, how the
-   choice is framed, how much the screen holds. A color, radius or spacing
+   choice is framed, how much the screen holds. Declare each direction's
+   spatial archetype from `docs/design/archetypes.md` and record a subtraction
+   pass naming what chrome each direction deletes. A color, radius or spacing
    swap of one layout is the same direction. Name each in 2 to 4 words. Give
    each three lines: the **thesis** (the bet, in one sentence), what it
    **optimizes**, and what it **gives up**. A direction that gives up nothing
@@ -174,10 +179,12 @@ the owner as a new direction.
 
 ## Retire
 
-- **The build shipped.** In the PR that finishes the last build issue, set
-  `status: current`, and delete the prototype file and the renders folder.
-  No automated check enforces this rule yet; review catches a current record
-  that still has its prototype.
+- **The build shipped.** In the PR that finishes the last build issue, distill
+  the winning decision into a new active entry in `docs/design/taste/` and
+  record its ID in `tasteEntry`. Set `status: current`, and delete the
+  prototype file and the renders folder. `tools/check-proposals.ts` verifies
+  removed prototypes and `tasteEntry` links when run directly (no check target
+  runs it in `validate` yet).
 - **Replaced or dropped.** Set `status: historical` and say why in `retired`,
   such as "replaced by checkout-v2.md". Delete the prototype file and the
   renders folder.

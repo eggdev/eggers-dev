@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import { chromium } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
+import * as Filmstrip from '@repo/journeys/testing/filmstrip';
 import * as Screen from '@repo/journeys/testing/screen';
 
 /**
@@ -89,4 +90,22 @@ test('atLargestText puts the old font size back when the run throws', async () =
   expect(result).toBe(failure);
   expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe('');
   await close();
+});
+
+test('auditOptics passes a clean page and reports small targets and horizontal overflow', async () => {
+  const clean = await pageWith(
+    '<main><button style="width: 120px; height: 48px">Continue</button></main>',
+  );
+  const cleanResult = await Filmstrip.auditOptics(clean.page);
+  expect(cleanResult.findings).toEqual([]);
+  await clean.close();
+
+  const crowded = await pageWith(
+    '<main style="width: 600px"><button style="width: 24px; height: 24px">Go</button></main>',
+  );
+  const crowdedResult = await Filmstrip.auditOptics(crowded.page);
+  const kinds = new Set(crowdedResult.findings.map((item) => item.kind));
+  expect(kinds).toContain('touch-target');
+  expect(kinds).toContain('horizontal-overflow');
+  await crowded.close();
 });

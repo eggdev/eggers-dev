@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
 
 import * as Journeys from '@tools/journeys/journeys';
-import { productionJourneys } from '@tools/journeys/production-proof';
+import * as ProductionProof from '@tools/journeys/production-proof';
 import { inRepo } from '@tools/testing/in-repo';
 
 /**
@@ -56,7 +56,7 @@ function selected(
 ) {
   return inRepo(files, async (root) => {
     const web = Journeys.journeys(root).filter((item) => item.platform === 'web');
-    const result = await productionJourneys(root, web, env, url);
+    const result = await ProductionProof.productionJourneys(root, web, env, url);
     return typeof result === 'string' ? result : result.map((item) => item.id);
   });
 }
@@ -150,7 +150,12 @@ test('several visitor journeys each import in compile mode', async () => {
     const web = Journeys.journeys(root)
       .filter((item) => item.platform === 'web')
       .toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-    const result = await productionJourneys(root, web, publicMode, publicDeployment.url.href);
+    const result = await ProductionProof.productionJourneys(
+      root,
+      web,
+      publicMode,
+      publicDeployment.url.href,
+    );
     return typeof result === 'string' ? result : result.map((item) => item.id);
   });
   expect(ids).toEqual(['faq', 'about', 'terms']);
@@ -185,4 +190,22 @@ test('public mode fails unless the deployment reports public mode at /health', a
     ),
   };
   expect(await selected(core, {}, 'http://127.0.0.1:1')).toEqual(['sign-in']);
+});
+
+test('Production: yes and Production: only journeys are selected outside public mode', async () => {
+  const files = {
+    'features/public-page/journeys/live.pw.ts': journey(
+      ['live: Public page responds.', 'Production: yes'],
+      home,
+    ),
+    'features/studio/journeys/access.pw.ts': journey(
+      ['access: Stranger is refused.', 'Production: only'],
+      home,
+    ),
+    'features/studio/journeys/local-only.journey.ts': journey(
+      ['local-only: Local studio flow.'],
+      home,
+    ),
+  };
+  expect(await selected(files, {}, 'http://127.0.0.1:1')).toEqual(['access', 'live']);
 });

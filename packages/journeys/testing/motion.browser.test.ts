@@ -44,7 +44,11 @@ const twoFrames = (tab: Page) =>
  * sheet's box at rest moves 0.25px on `x` and the page draws it before the
  * open, as a layout that settles late does.
  */
-async function sheet(html: string, drift = false) {
+async function sheet(
+  html: string,
+  drift = false,
+  envelope?: Pick<Motion.MotionExpectation, 'maxOvershootPx' | 'minDurationMs' | 'maxDurationMs'>,
+) {
   const context = await browser.newContext();
   const tab: Page = await context.newPage();
   try {
@@ -53,6 +57,7 @@ async function sheet(html: string, drift = false) {
       name: 'the sheet',
       element: tab.locator('#sheet'),
       axis: 'x',
+      ...envelope,
       interaction: async () => {
         if (drift) {
           await tab.evaluate(() => {
@@ -75,9 +80,13 @@ async function sheet(html: string, drift = false) {
 }
 
 /** The message that proving the sheet's motion fails with, or an empty string when it holds. */
-async function failure(html: string, drift = false): Promise<string> {
+async function failure(
+  html: string,
+  drift = false,
+  envelope?: Pick<Motion.MotionExpectation, 'maxOvershootPx' | 'minDurationMs' | 'maxDurationMs'>,
+): Promise<string> {
   try {
-    await sheet(html, drift);
+    await sheet(html, drift, envelope);
     return '';
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
@@ -98,6 +107,15 @@ test('an eased slide lands on its box, moves one way, and jumps with reduced mot
 test('a spring that passes its end fails as a bounce, with its numbers', async () => {
   expect(await failure(page('cubic-bezier(0.3, 1.8, 0.6, 1)', '0s'))).toMatch(
     /the sheet moves back [\d.]+px on x: an overshoot or a bounce\. Numbers: /u,
+  );
+}, 30_000);
+
+// Regression for reverted PR #584: expectMotion keeps the default bounce message and supports explicit spring envelopes.
+test('a bounded spring envelope accepts overshoot within limit and reports overshoot above it', async () => {
+  const bouncy = page('cubic-bezier(0.3, 1.8, 0.6, 1)', '0s');
+  expect(await failure(bouncy, false, { maxOvershootPx: 45 })).toBe('');
+  expect(await failure(bouncy, false, { maxOvershootPx: 10 })).toMatch(
+    /the sheet moves back [\d.]+px on x: overshoot exceeds 10px\. Numbers: /u,
   );
 }, 30_000);
 

@@ -118,6 +118,25 @@ async function notPublic(url: string): Promise<string | undefined> {
   }
 }
 
+/** The `Production:` line of a journey's header: `yes`, `only`, or undefined. */
+export function productionField(root: string, journey: Journey) {
+  return Journeys.fieldOf(
+    Journeys.headerOf(readFileSync(path.join(root, journey.file), 'utf-8')),
+    'Production',
+  );
+}
+
+/** The journey that `id` names, when it says `Production: only`. */
+export function deployOnly(root: string, found: ReadonlyArray<Journey>, id: string | undefined) {
+  const [journey] = found;
+  return found.length === 1 &&
+    journey !== undefined &&
+    journey.id === id &&
+    productionField(root, journey) === 'only'
+    ? journey
+    : undefined;
+}
+
 /**
  * The journeys that prove the deployment at `url`, or why none can. `env` is
  * the environment of the run. In public mode, the deployment must report
@@ -131,9 +150,12 @@ export async function productionJourneys(
   url: string,
 ): Promise<Journey[] | string> {
   if (env['APP_ACCESS'] !== 'public') {
-    const core = found.filter((journey) => CoreProof.isCore(root, journey));
-    return core.length > 0
-      ? core
+    const chosen = found.filter((journey) => {
+      const field = productionField(root, journey);
+      return CoreProof.isCore(root, journey) || field === 'yes' || field === 'only';
+    });
+    return chosen.length > 0
+      ? chosen
       : 'No core journey exists, so production has no proof. Add a journey with a `Core:` line.';
   }
   const visitors = found.filter((journey) => isVisitor(root, journey));

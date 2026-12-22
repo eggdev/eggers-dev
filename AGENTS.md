@@ -2,7 +2,7 @@
 
 Eggers.dev holds one body of information about its owner: a public page for visitors, and a studio where the owner adds to it.
 
-Start with the product: [project intent](./docs/contributing/project-intent.md), [UX thesis](./docs/design/ux.md), [DESIGN.md](./DESIGN.md), and the [product bar](./docs/principles/product-bar.md).
+Start with the product: [project intent](./docs/contributing/project-intent.md), [UX thesis](./docs/design/ux.md), [product genome](./docs/design/genome.md), [DESIGN.md](./DESIGN.md), and the [product bar](./docs/principles/product-bar.md).
 
 `mise exec -- bun run validate` runs every check. Run it before you say a change is done.
 

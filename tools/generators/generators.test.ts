@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import * as CheckContract from '@tools/check-contract';
 import * as CheckDb from '@tools/check-db';
+import * as CheckDesignContext from '@tools/check-design-context';
 import * as CheckJourneys from '@tools/check-journeys';
 import { checkStructure } from '@tools/check-structure';
 import * as GeneratorTs from '@tools/generators/command/generator.ts';
@@ -45,6 +46,9 @@ test('a package, a command and a feature pass lint, the structure check and the 
   expect(contract).toContain('records: [invoiceRecord],');
   expect(contract).toContain('commands: [archiveInvoice, openInvoice],');
   expect(contract).toContain("import * as CommandContract from '@repo/sync/contract/command';");
+  expect(tree.read('packages/billing/contract/presentation.ts', 'utf-8')).toContain(
+    'export const invoicePresentation = Presentation.presentation(Contract.invoiceRecord,',
+  );
   expect(tree.exists('packages/billing/commands/archive-invoice.server.ts')).toBe(true);
   expect(tree.exists('packages/billing/commands/archive-invoice.ts')).toBe(false);
   expect(tree.exists('packages/billing/commands/open-invoice.ts')).toBe(true);
@@ -143,6 +147,7 @@ test('a package, a command and a feature pass lint, the structure check and the 
     expect(Workspace.lintFolder(folder)).toEqual([]);
     expect(checkStructure(folder)).toEqual([]);
     expect(CheckJourneys.checkJourneys(folder)).toEqual([]);
+    expect(CheckDesignContext.checkDesignContext(folder)).toEqual([]);
   });
   expect(await Workspace.typeErrorsOf(tree, 'billing')).toEqual([]);
   expect(await Workspace.typeErrorsOf(tree, 'billing', 'features')).toEqual([]);

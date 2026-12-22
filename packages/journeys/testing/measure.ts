@@ -3,6 +3,7 @@ import path from 'node:path';
 import { stripVTControlCharacters as plain } from 'node:util';
 
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
+import type { OpticalMetrics } from '@repo/journeys/testing/filmstrip';
 import * as MeasurePage from '@repo/journeys/testing/measure-page';
 import type { Motion } from '@repo/journeys/testing/motion';
 import * as Budget from '@repo/journeys/types/budget';
@@ -103,8 +104,15 @@ export type Measure = {
   motion?: Motion[];
 };
 
-/** The layout problems of the last page, one sentence each: as the person sees it, and at the largest text size. */
-export type ScreenFindings = { asShown: string[]; largestText: string[] };
+/** The layout problems of the last page, one sentence each: as the person sees it, at the largest text size, and optical hygiene. */
+export type ScreenFindings = {
+  asShown: string[];
+  largestText: string[];
+  optics?: {
+    metrics: OpticalMetrics;
+    findings: string[];
+  };
+};
 
 /** What a run writes: its measures, its result and its layout shift. */
 export type Attempt = Omit<Measure, 'startedAt'> & {

@@ -47,4 +47,4 @@ Direct, calm, factual, sentence case. Label every action with a verb and its res
 
 ## Done
 
-A visible change is done when it uses design-system components and tokens on both 390×844 phone and 1440×900 desktop viewports, keeps every state honest (loading skeleton, empty reason, error retry, pending write), preserves keyboard and screen-reader access, passes its journey without horizontal overflow or layout shift above budget, and ships with inspected screenshots.
+A visible change is done when it matches the [product genome](./genome.md) and [spatial archetypes](./archetypes.md), uses design-system components and tokens on both 390×844 phone and 1440×900 desktop viewports, keeps every state honest (loading skeleton, empty reason, error retry, pending write), preserves keyboard and screen-reader access, passes its journey without horizontal overflow, optical findings, or layout shift above budget, and ships with inspected screenshots or filmstrips.

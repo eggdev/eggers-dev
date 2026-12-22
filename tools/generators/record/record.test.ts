@@ -92,6 +92,10 @@ test('a kind group adds its record to the contract, its field, and its table and
   );
   expect(contract).toContain('export type Account = RowOf<typeof accountRecord>;');
   expect(contract).toContain('records: [entryRecord, accountRecord],');
+  const presentation = tree.read('packages/ledger/contract/presentation.ts', 'utf-8') ?? '';
+  expect(presentation).toContain('export const entryPresentation = Presentation.presentation(');
+  expect(presentation).toContain('export const accountPresentation = Presentation.presentation(');
+  expect(presentation.split("from '@repo/sync/contract/presentation'")).toHaveLength(2);
   expect(tree.read('packages/ledger/repo/schema.ts', 'utf-8')).toContain(
     'space_id: Schema.String,',
   );

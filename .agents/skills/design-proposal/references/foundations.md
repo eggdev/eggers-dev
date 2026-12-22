@@ -1,25 +1,43 @@
-# Design-foundations review
+# Design-foundations and art-director review
 
-A fresh reviewer runs this review on every direction before the owner sees the
-proposal. The owner judges the direction, never the craft, so each direction
-reaches the owner already clean. The reviewer reads the prototype code and the
-renders at both widths, and returns findings. The proposal applies every fix,
-then records each finding in the record's Foundations review table.
+A fresh reviewer runs this two-stage review on every direction before the owner
+sees the proposal. The owner judges the direction, never unfinished craft, so
+each direction reaches the owner clean and intentional. The reviewer reads the
+prototype code, `docs/design/genome.md`, `docs/design/archetypes.md`, matching
+entries in `docs/design/taste/` and `docs/design/specimens/`, and the renders
+at both widths, then returns findings. The proposal applies every fix, then
+records findings in the record's Foundations review and Craft critique tables.
 
 ## Run it
 
 Spawn one reviewer with no context beyond the repository. Give it the record,
-the prototype file, the render paths and this file, and nothing else. When the
-user-level skills `emil-design-foundations` and `emil-ui-review` are installed,
-tell the reviewer to load them too. This rubric stands alone: another provider
-or machine lacks those skills, and the review must still hold.
+the prototype file, the render paths, the relevant design-context docs, and
+this file. When the user-level skills `emil-design-foundations` and
+`emil-ui-review` are installed, tell the reviewer to load them too. This rubric
+stands alone: another provider or machine lacks those skills, and the review
+must still hold.
 
-Ask for findings in this form, one row per finding, with the direction letter:
+Run both stages:
+
+1. **Stage 1: Floor review.** Zero-tolerance correctness across hierarchy, copy,
+   tokens, states, accessibility, motion hygiene, and IA. Record rows under
+   `## Foundations review`:
 
 ```md
 | Direction | Before | After | Why |
 | --------- | ------ | ----- | --- |
 | B | Two `primary` buttons: "Add note" and "Share" | "Share" is `ghost` | One primary per view: two ask the user which job the screen is for |
+```
+
+2. **Stage 2: Art-director critique.** Evaluate subtraction against the
+   archetype chrome budget, visual thesis alignment with `docs/design/genome.md`,
+   and feel/spring consistency with `docs/design/specimens/`. Record rows under
+   `## Craft critique`:
+
+```md
+| Direction | Observation | Adjustment | Lens |
+| --------- | ----------- | ---------- | ---- |
+| A | Borders crowd phone rows | Drop card borders and group by spacing | subtraction |
 ```
 
 "Before" quotes what is there. "After" is the exact change. "Why" names the

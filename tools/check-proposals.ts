@@ -43,6 +43,7 @@ export type Proposal = {
   directions?: string[];
   adopted?: string;
   decided?: string;
+  tasteEntry?: string;
   retired?: string;
   /** The Markdown after the frontmatter. */
   body?: string;
@@ -76,6 +77,7 @@ export function parseProposal(file: string, source: string): Proposal | string {
   const gallery = text(data['gallery']);
   const adopted = text(data['adopted']);
   const decided = day(data['decided']);
+  const tasteEntry = text(data['tasteEntry']);
   const retired = text(data['retired']);
   return {
     file,
@@ -89,6 +91,7 @@ export function parseProposal(file: string, source: string): Proposal | string {
     ...(gallery === undefined ? {} : { gallery }),
     ...(adopted === undefined ? {} : { adopted }),
     ...(decided === undefined ? {} : { decided }),
+    ...(tasteEntry === undefined ? {} : { tasteEntry }),
     ...(retired === undefined ? {} : { retired }),
     ...(directions === undefined ? {} : { directions }),
   };
@@ -135,6 +138,23 @@ function checkPrototype(root: string, p: Proposal): string[] {
   return errors;
 }
 
+function tasteEntryExists(root: string, ref: string): boolean {
+  const tasteDir = path.join(root, 'docs/design/taste');
+  if (ref.startsWith('docs/design/taste/')) {
+    return existsSync(path.join(root, ref));
+  }
+  if (!/^T-\d{3}$/u.test(ref) || !existsSync(tasteDir)) {
+    return false;
+  }
+  return readdirSync(tasteDir)
+    .filter((file) => file.endsWith('.md') && file !== 'README.md')
+    .some((file) =>
+      new RegExp(String.raw`^id:\s*${ref}\s*$`, 'mu').test(
+        readFileSync(path.join(tasteDir, file), 'utf-8'),
+      ),
+    );
+}
+
 /** The owner choice, the shipped screen and the reason for retirement. */
 function checkDecision(root: string, p: Proposal): string[] {
   const errors: string[] = [];
@@ -145,6 +165,11 @@ function checkDecision(root: string, p: Proposal): string[] {
     if (!isDay(p.decided)) {
       errors.push('add the `decided` date of the owner choice, as YYYY-MM-DD.');
     }
+  }
+  if (p.tasteEntry && !tasteEntryExists(root, p.tasteEntry)) {
+    errors.push(
+      `\`tasteEntry\` "${p.tasteEntry}" matches no entry in docs/design/taste/. Add the entry or fix the ID.`,
+    );
   }
   if (p.status === 'current' && p.screen && !existsSync(path.join(root, p.screen))) {
     errors.push(`the proposal is current, but its screen ${p.screen} does not exist.`);
@@ -275,13 +300,43 @@ function checkFoundations(p: Proposal, letters: ReadonlyArray<string>): string[]
   return errors;
 }
 
+/** Optional Craft critique: when present, checks the table columns, directions, and cells. */
+function checkCraftCritique(p: Proposal, letters: ReadonlyArray<string>): string[] {
+  const critique = section(p.body ?? '', 'Craft critique');
+  if (critique === undefined) {
+    return [];
+  }
+  const rows = table(critique, ['Direction', 'Observation', 'Adjustment', 'Lens']);
+  if (rows === undefined) {
+    return [
+      'add the craft critique table, with the columns Direction, Observation, Adjustment and Lens.',
+    ];
+  }
+  const errors: string[] = [];
+  for (const [direction = '', ...rest] of rows) {
+    const named = direction.split(/,\s*/u);
+    if (named.some((name) => name !== 'Today' && !letters.includes(name))) {
+      errors.push(
+        `the craft critique for "${direction}" names a direction that \`directions\` does not list.`,
+      );
+    } else if (rest.some((cell) => cell === '')) {
+      errors.push(`the craft critique for "${direction}" fills Observation, Adjustment and Lens.`);
+    }
+  }
+  return errors;
+}
+
 /** The body that the owner reads and the build is checked against, while the record is live. */
 function checkBody(p: Proposal): string[] {
   if ((p.status !== 'proposed' && p.status !== 'adopted') || !directionsValid(p)) {
     return [];
   }
   const letters = directionsOf(p).map((id) => id.toUpperCase());
-  return [...checkChoose(p, letters), ...checkFoundations(p, letters)];
+  return [
+    ...checkChoose(p, letters),
+    ...checkFoundations(p, letters),
+    ...checkCraftCritique(p, letters),
+  ];
 }
 
 function checkProposal(root: string, p: Proposal): string[] {

@@ -74,4 +74,17 @@ Every duration is a `--speed-*` token, written as `duration-(--speed-quick)`.
 - Never animate a highlight that arrow keys or the pointer move. Because: motion there makes the interface feel slow.
 - Reduced motion sets every `--speed-*` token to zero in `theme.css`, so a token duration respects it for free.
 
+### Springs and haptics
+
+Shared physics and tactile cues live in [motion.ts](../../packages/design-system/ui/motion.ts).
+Pick one named spring preset instead of ad-hoc curves: `snappy`, `sheet`,
+`detent`, `settled`, or `gestureReturn`. Web CSS reads `--ease-spring-*`
+tokens from `theme.css`.
+
+Map tactile feedback to `hapticCadence`: `selection`, `threshold`, `commit`,
+`destructiveWarning`, or `refusal`. Pair interactive gestures with a permanent
+specimen in [specimens/](./specimens/README.md). Verify temporal feel with
+`captureFilmstrip` and `auditOptics` in
+[filmstrip.ts](../../packages/journeys/testing/filmstrip.ts).
+
 `repo-classes/speed-tokens-only` and `repo-classes/no-transition-all` enforce the duration and `transition-all` rules in classes.

@@ -92,3 +92,36 @@ test('the report says that no device ran, for each native app of the repository'
   expect(report.exitCode).toBe(0);
   expect(Verify.reportOf([], 0).text).not.toContain('Native:');
 });
+
+test('optical findings print cleanly and count toward screen findings without failing the journey', () => {
+  const cleanOptics: MeasuredRun = {
+    device: 'Phone',
+    result: 'passed',
+    attempts: [{ retry: 0, outcomes: [], screen: { ...clean, optics: { findings: [] } } }],
+  };
+  expect(Verify.reportOf([{ journey: 'notes-sync', runs: [cleanOptics] }], 0).text).toContain(
+    '    Optics: none',
+  );
+  const withOptics: MeasuredRun = {
+    device: 'Phone',
+    result: 'passed',
+    attempts: [
+      {
+        retry: 0,
+        outcomes: [],
+        screen: {
+          ...clean,
+          optics: { findings: ['Control "Go" is 24x24px, below 44x44px.'] },
+        },
+      },
+    ],
+  };
+  const report = Verify.reportOf([{ journey: 'notes-sync', runs: [withOptics] }], 0);
+  expect(report.exitCode).toBe(0);
+  expect(report.text).toContain(
+    '    Optics: 1 finding\n      - Control "Go" is 24x24px, below 44x44px.',
+  );
+  expect(report.text.split('\n').at(-1)).toBe(
+    'Done: 0 of 1 journey failed, with 1 screen finding.',
+  );
+});

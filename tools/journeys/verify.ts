@@ -15,8 +15,12 @@ import * as Run from '@tools/journeys/run';
  * docs/contributing/setup/verification.md#verify-report.
  */
 
-/** The screen findings of one try: the layout problems as shown, and at the largest text size. */
-export type Screen = { asShown: string[]; largestText: string[] };
+/** The screen findings of one try: the layout problems as shown, at the largest text size, and optical hygiene. */
+export type Screen = {
+  asShown: string[];
+  largestText: string[];
+  optics?: { findings: string[] };
+};
 
 /** One try of a device run, as the measures file keeps it. */
 export type MeasuredTry = {
@@ -69,6 +73,7 @@ function runLines(run: MeasuredRun): string[] {
     lines.push(
       ...findingLines('As shown', last.screen.asShown),
       ...findingLines('At the largest text size', last.screen.largestText),
+      ...(last.screen.optics ? findingLines('Optics', last.screen.optics.findings) : []),
     );
   } else {
     lines.push('    Screen: not recorded');
@@ -81,7 +86,9 @@ function findingsOf(journey: MeasuredJourney): number {
   let count = 0;
   for (const run of journey.runs) {
     const screen = run.attempts.at(-1)?.screen;
-    count += screen ? screen.asShown.length + screen.largestText.length : 0;
+    count += screen
+      ? screen.asShown.length + screen.largestText.length + (screen.optics?.findings.length ?? 0)
+      : 0;
   }
   return count;
 }
