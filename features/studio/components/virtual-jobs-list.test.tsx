@@ -44,51 +44,49 @@ const router: StudioRouter = {
   PlaceScreen: ({ children }) => children,
 };
 
-test('computeWindow handles empty, top, middle, bottom, and variable heights', () => {
-  expect(
-    computeWindow({ ids: [], heights: new Map(), estimate: 48, scrollTop: 0, viewportHeight: 800 }),
-  ).toEqual({ start: 0, end: 0, paddingTop: 0, paddingBottom: 0, totalHeight: 0 });
+test('computeWindow handles empty, top, middle, bottom, and batch snapping', () => {
+  expect(computeWindow({ count: 0, estimate: 48, scrollTop: 0, viewportHeight: 800 })).toEqual({
+    start: 0,
+    end: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    totalHeight: 0,
+  });
 
-  const ids = Array.from({ length: 500 }, (_, i) => `job-${i}`);
   const top = computeWindow({
-    ids,
-    heights: new Map(),
+    count: 500,
     estimate: 50,
     scrollTop: 0,
     viewportHeight: 500,
     overscan: 4,
+    batch: 5,
   });
   expect(top.start).toBe(0);
-  expect(top.end).toBe(14);
+  expect(top.end).toBe(15);
   expect(top.paddingTop).toBe(0);
-  expect(top.paddingBottom).toBe((500 - 14) * 50);
+  expect(top.paddingBottom).toBe((500 - 15) * 50);
   expect(top.totalHeight).toBe(25_000);
 
-  const heights = new Map([
-    ['job-10', 100],
-    ['job-11', 100],
-  ]);
   const mid = computeWindow({
-    ids,
-    heights,
+    count: 500,
     estimate: 50,
     scrollTop: 1000,
     viewportHeight: 400,
     overscan: 2,
+    batch: 5,
   });
-  expect(mid.start).toBeGreaterThan(10);
-  expect(mid.end).toBeLessThan(35);
-  expect(mid.totalHeight).toBe(25_100);
-  expect(mid.paddingTop).toBeGreaterThan(0);
-  expect(mid.paddingBottom).toBeGreaterThan(0);
+  expect(mid.start).toBe(15);
+  expect(mid.end).toBe(30);
+  expect(mid.paddingTop).toBe(750);
+  expect(mid.paddingBottom).toBe(23_500);
 
   const bottom = computeWindow({
-    ids,
-    heights: new Map(),
+    count: 500,
     estimate: 50,
     scrollTop: 24_800,
     viewportHeight: 500,
     overscan: 4,
+    batch: 5,
   });
   expect(bottom.end).toBe(500);
   expect(bottom.paddingBottom).toBe(0);

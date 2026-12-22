@@ -7,6 +7,7 @@ import {
 import type { CareerPriority, CompanyStage } from '@repo/jobs/contract/career-direction';
 import type { PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { Preferences } from '@repo/jobs/contract/jobs';
+import { matchesAnyPlace } from '@repo/jobs/contract/places';
 
 /**
  * Whether a posting suits the preferences. The match is plain text: a word
@@ -149,7 +150,7 @@ export function suits(candidate: Candidate, preferences: PreferenceLists): boole
     return true;
   }
   const remote = candidate.remote || holdsPhrase(candidate.place, 'remote');
-  return (preferences.remote && remote) || holdsAny(candidate.place, preferences.places);
+  return (preferences.remote && remote) || matchesAnyPlace(candidate.place, preferences.places);
 }
 
 /** A list as the owner typed it: each item trimmed, empty and repeated items left out. */

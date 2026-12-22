@@ -1,7 +1,7 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
 import { payCurrencies } from '@repo/jobs/contract/hard-stops';
 import type { FitStop, PayCurrency } from '@repo/jobs/contract/hard-stops';
-import { holdsPhrase } from '@repo/jobs/contract/preferences';
+import { matchesAnyPlace } from '@repo/jobs/contract/places';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import type { JobRow } from '@repo/jobs/repo/schema';
 import { countriesIn, covers, escape, ownedCountries } from '@repo/jobs/service/countries';
@@ -253,7 +253,7 @@ function placeStop(
         }
       : undefined;
   }
-  return place !== '' && places.length > 0 && !places.some((item) => holdsPhrase(place, item))
+  return place !== '' && places.length > 0 && !matchesAnyPlace(place, places)
     ? {
         kind: 'place',
         text: `This job is ${workplaceWords[workplace]} in ${place}, which is not one of your places.`,
