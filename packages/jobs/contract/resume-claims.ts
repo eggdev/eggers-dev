@@ -130,12 +130,24 @@ const sameThings: ReadonlyArray<ReadonlyArray<string>> = [
   ['SaaS', 'software as a service'],
 ];
 
-/** Whether a term stands in a text on word boundaries, in any case. */
-function standsIn(text: string, term: string) {
-  const escaped = term.toLowerCase().replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`);
-  return new RegExp(String.raw`(?<![\p{L}\p{N}])${escaped}(?:'?s)?(?![\p{L}\p{N}])`, 'u').test(
-    text.toLowerCase(),
-  );
+const standsInPatterns = new Map<string, RegExp>();
+const maxStandsInPatterns = 4096;
+
+/** Whether a term stands in a lower-cased text on word boundaries. */
+function standsInLower(lowerText: string, term: string) {
+  const lowerTerm = term.toLowerCase();
+  if (!lowerText.includes(lowerTerm)) {
+    return false;
+  }
+  let pattern = standsInPatterns.get(lowerTerm);
+  if (!pattern) {
+    const escaped = lowerTerm.replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`);
+    pattern = new RegExp(String.raw`(?<![\p{L}\p{N}])${escaped}(?:'?s)?(?![\p{L}\p{N}])`, 'u');
+    if (standsInPatterns.size < maxStandsInPatterns) {
+      standsInPatterns.set(lowerTerm, pattern);
+    }
+  }
+  return pattern.test(lowerText);
 }
 
 /** Words that state a title or a rank, which must stand in the sources even in lower case. */
@@ -212,8 +224,8 @@ const plain = (term: string) => term.replace(/^=/u, '');
  * never lets a line say EKS, or Kubernetes.
  */
 function technologyProblem(
-  line: string,
-  source: string,
+  lowerLine: string,
+  lowerSource: string,
   said: ReturnType<typeof Technologies.findTechnologies>,
   known: ReturnType<typeof Technologies.findTechnologies>,
 ): string | null {
@@ -229,12 +241,12 @@ function technologyProblem(
     const spellings = [entry.name, ...entry.aliases].map(plain);
     const related = entry.related
       .map(plain)
-      .find((term) => standsIn(line, term) && !standsIn(source, term));
+      .find((term) => standsInLower(lowerLine, term) && !standsInLower(lowerSource, term));
     if (related) {
       return related;
     }
-    const spelled = spellings.find((term) => standsIn(line, term));
-    if (spelled && !spellings.some((term) => standsIn(source, term))) {
+    const spelled = spellings.find((term) => standsInLower(lowerLine, term));
+    if (spelled && !spellings.some((term) => standsInLower(lowerSource, term))) {
       return spelled;
     }
   }
@@ -250,8 +262,8 @@ const awardProblem = (line: string, source: string) =>
     : null;
 
 const coveredWordsOf = (
-  line: string,
-  source: string,
+  lowerLine: string,
+  lowerSource: string,
   said: ReturnType<typeof Technologies.findTechnologies>,
 ) => {
   const covered = new Set<string>();
@@ -263,14 +275,14 @@ const coveredWordsOf = (
   for (const match of said) {
     const entry = Technologies.catalogEntryOf(match.name);
     for (const term of [match.name, ...(entry?.aliases ?? []), ...(entry?.related ?? [])]) {
-      if (standsIn(line, term.replace(/^=/u, ''))) {
+      if (standsInLower(lowerLine, term.replace(/^=/u, ''))) {
         cover(term.replace(/^=/u, ''));
       }
     }
   }
   for (const group of sameThings) {
-    const terms = group.filter((term) => standsIn(line, term));
-    if (terms.length > 0 && group.some((term) => standsIn(source, term))) {
+    const terms = group.filter((term) => standsInLower(lowerLine, term));
+    if (terms.length > 0 && group.some((term) => standsInLower(lowerSource, term))) {
       for (const term of terms) {
         cover(term);
       }
@@ -293,21 +305,30 @@ export function claimProblem(text: string, sources: ReadonlyArray<string>): stri
   if (quickProblem) {
     return quickProblem;
   }
+  const lowerLine = line.toLowerCase();
+  const lowerSource = source.toLowerCase();
   const said = Technologies.findTechnologies([line]);
-  const unsaid = technologyProblem(line, source, said, Technologies.findTechnologies(sources));
+  const unsaid =
+    said.length === 0
+      ? null
+      : technologyProblem(lowerLine, lowerSource, said, Technologies.findTechnologies(sources));
   if (unsaid) {
     return `“${unsaid}” is not in the facts behind this line.`;
   }
-  const covered = coveredWordsOf(line, source, said);
-  const held = (word: string) =>
-    covered.has(word.toLowerCase()) ||
-    monthNames
-      .find((names) => names.some((name) => name === word.toLowerCase()))
-      ?.some((name) => standsIn(source, name)) ||
-    standsIn(source, word) ||
-    (word.endsWith('s') && standsIn(source, word.slice(0, -1)));
+  const covered = coveredWordsOf(lowerLine, lowerSource, said);
+  const held = (word: string) => {
+    const lowerWord = word.toLowerCase();
+    return (
+      covered.has(lowerWord) ||
+      monthNames
+        .find((names) => names.some((name) => name === lowerWord))
+        ?.some((name) => standsInLower(lowerSource, name)) ||
+      standsInLower(lowerSource, word) ||
+      (word.endsWith('s') && standsInLower(lowerSource, word.slice(0, -1)))
+    );
+  };
   for (const { word, at } of words(line)) {
-    if (amountWords.test(word.toLowerCase()) && !standsIn(source, word)) {
+    if (amountWords.test(word.toLowerCase()) && !standsInLower(lowerSource, word)) {
       return `“${word}” is not in the facts behind this line.`;
     }
     if (held(word) || usesTitleAsVerb(word, line, at)) {
