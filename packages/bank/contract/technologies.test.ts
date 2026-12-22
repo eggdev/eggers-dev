@@ -244,4 +244,11 @@ describe('the check of model names', () => {
   test('keeps each key once', () => {
     expect(checkedNames(['Postgres', 'PostgreSQL', 'postgres'], texts)).toHaveLength(1);
   });
+
+  test('matches Effect only in software-engineering context or explicit Effect-TS wording', () => {
+    expect(checkedNames(['Effect'], ['Minimized side effect risk in production.'])).toEqual([]);
+    expect(checkedNames(['Effect'], ['Built Effect APIs and Effect-TS services.'])[0]?.key).toBe(
+      'effect',
+    );
+  });
 });

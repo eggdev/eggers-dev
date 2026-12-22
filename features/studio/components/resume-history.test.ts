@@ -294,3 +294,34 @@ test('skills keep confirmed technologies named in Experience bullets ahead of 24
   expect(curated).toHaveLength(skillLimit);
   expect(curated[0]?.key).toBe('azure');
 });
+
+test('skills named in Summary rank ahead of more-used skills named only in Experience bullets', () => {
+  const effectFact = fact('f-effect', 'p-queue', 'Builds reliable services with Effect APIs.');
+  const reactFact = fact('f-react', 'p-queue', 'Built web views in React.');
+  const summaryLines = [
+    { part: 'Summary' as const, text: effectFact.text, factIds: ['f-effect'] },
+    { part: 'Action' as const, text: reactFact.text, factIds: ['f-react'] },
+    { part: 'Action' as const, text: 'Moved tile rendering to a queue.', factIds: ['f-tiles'] },
+  ];
+  const techSources: ResumeSources = {
+    ...sources,
+    tree: bankTree(
+      sources.tree.roles.map((node) => node.role),
+      sources.tree.roles.flatMap((node) => node.projects.map((item) => item.project)),
+      [
+        ...sources.tree.roles.flatMap((node) => node.projects.flatMap((item) => item.facts)),
+        effectFact,
+        reactFact,
+      ],
+    ),
+    technologies: [
+      chip('p-queue', 'react', 'React'),
+      chip('p-maps', 'react', 'React'),
+      chip('p-queue', 'effect', 'Effect'),
+    ],
+  };
+  const sections = resumeSections(summaryLines, techSources);
+  const curated = skillsOf(sections, techSources, []);
+  expect(curated.map((skill) => skill.key)).toEqual(['effect', 'react']);
+  expect(skillGroupsOf(curated).map(skillLine)).toEqual(['Frameworks & Libraries: Effect, React']);
+});
