@@ -245,7 +245,7 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
   expect(summaryQuestion).toContain('B1: Owned billing services at Quillfeather Systems.');
 });
 
-test('narrowing preserves shared numeric claims, verifies exact kept citations, blocks short-stem leaks, and splits 2-sentence single summaries', async () => {
+test('narrowing preserves shared numeric claims, verifies exact kept citations, blocks short-stem leaks, and keeps 2-sentence summaries on one line', async () => {
   const model = Model.fakeModel();
   model.answer(
     {
@@ -288,7 +288,7 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
         ],
       },
     },
-    // Single summary entry with 2 sentences splits cleanly into 2 single-sentence entries.
+    // Single summary entry with 2 sentences stays on one continuous line with no line breaks.
     {
       json: {
         summary: [
@@ -301,10 +301,7 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
     },
     {
       json: {
-        checks: [
-          { line: 1, verdict: 'supported', phrase: '' },
-          { line: 2, verdict: 'supported', phrase: '' },
-        ],
+        checks: [{ line: 1, verdict: 'supported', phrase: '' }],
       },
     },
   );
@@ -366,8 +363,7 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
 
   const summaryTexts = resume?.lines.filter((line) => line.part === 'Summary').map((l) => l.text);
   expect(summaryTexts).toEqual([
-    'Platform Engineer at Quillfeather Systems.',
-    'Built billing dashboards for 500 customers.',
+    'Platform Engineer at Quillfeather Systems. Built billing dashboards for 500 customers.',
   ]);
   const bullets = resume?.lines.filter((line) => line.part !== 'Summary') ?? [];
   // S1 retains a 500-customer source (f-2-cust-a) alongside f-1-dispute so it stays grounded (not hidden by client).

@@ -11,8 +11,8 @@ import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
  * length limits, and capping the whole summary at 45 words.
  */
 
-/** The length of a summary sentence, and of the whole summary. */
-const summaryLength = { words: 30, characters: 220 } as const;
+/** The length of the single-line summary (which may hold multiple sentences). */
+const summaryLength = { words: 45, characters: 360 } as const;
 const summaryWords = 45;
 
 /** Words too common to prove that a reworded bullet expresses a second fact. */
@@ -156,24 +156,18 @@ export function judge(
   }
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');
-  const multiSentence =
-    narrowed.part === 'Summary' && Resume.summarySentencesOf(narrowed.text).length > 1
-      ? 'Each summary entry holds one sentence.'
-      : null;
   const long = checkLength
-    ? (multiSentence ??
-      Resume.lengthProblem(
+    ? (Resume.lengthProblem(
         narrowed.text,
         narrowed.part === 'Summary' ? summaryLength : undefined,
-      ) ??
-      over)
+      ) ?? over)
     : null;
   return long ? { draft: narrowed, kind: 'refused', reason: long } : verdict;
 }
 
 export const wordCount = (text: string) => text.split(/\s+/u).filter(Boolean).length;
 
-/** Why each summary sentence runs past the 45 words of the whole summary, counting `before` words already kept. */
+/** Why the summary runs past the 45 words allowed, counting `before` words already kept. */
 export function pastSummary(
   drafts: ReadonlyArray<Draft>,
   before = 0,
@@ -182,21 +176,17 @@ export function pastSummary(
   return drafts.map((draft) => {
     words += wordCount(draft.text);
     return words > summaryWords
-      ? `The summary runs to ${String(words)} words, past the ${String(summaryWords)} of both sentences.`
+      ? `The summary runs to ${String(words)} words, past the ${String(summaryWords)} allowed for the summary.`
       : null;
   });
 }
 
-/** Keeps summary lines within per-sentence and 45-word aggregate caps, including profile fallbacks. */
+/** Keeps at most one summary line within the 45-word cap, including profile fallbacks. */
 export function capSummaryWords(lines: ReadonlyArray<ResumeLine>): ReadonlyArray<ResumeLine> {
   const kept: ResumeLine[] = [];
   let words = 0;
   for (const line of lines) {
-    if (
-      kept.length >= 2 ||
-      Resume.summarySentencesOf(line.text).length > 1 ||
-      Resume.lengthProblem(line.text, summaryLength) !== null
-    ) {
+    if (kept.length >= 1 || Resume.lengthProblem(line.text, summaryLength) !== null) {
       continue;
     }
     const count = wordCount(line.text);

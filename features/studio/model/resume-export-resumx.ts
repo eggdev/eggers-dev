@@ -159,10 +159,9 @@ export function resumeResumx(document: ResumeDocument): string {
     blocks.push(header);
   }
 
-  if (document.summary.length > 0) {
-    blocks.push(
-      `## ${ResumeFormat.resumeHeadings.summary}\n\n${document.summary.map(escapeMd).join(' ')}`,
-    );
+  const summaryLine = document.summary.map(escapeMd).filter(Boolean).join(' ');
+  if (summaryLine) {
+    blocks.push(`## ${ResumeFormat.resumeHeadings.summary}\n\n${summaryLine}`);
   }
   if (document.experience.length > 0) {
     blocks.push(

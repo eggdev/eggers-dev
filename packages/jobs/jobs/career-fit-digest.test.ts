@@ -230,16 +230,24 @@ test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/m
   );
 
   expect(result.fit?.roleProblem).toBe('Scale background queue throughput 3x.');
-  expect(result.afterV1?.lines.map((l) => l.text)).toContain(howIWork);
+  const summaryLines = result.afterV1?.lines.filter((l) => l.part === 'Summary') ?? [];
+  expect(summaryLines).toHaveLength(1);
+  expect(summaryLines[0]?.text).toContain(howIWork);
+  expect(summaryLines[0]?.text).not.toContain('\n');
   expect(result.afterManual?.snapshots.map((s) => s.reason)).toEqual(['manual']);
   expect(result.afterRewrite?.snapshots.map((s) => s.reason)).toEqual([
     'manual',
     'applied',
     'rewrite',
   ]);
-  expect(result.afterRewrite?.lines.some((l) => l.text === 'Systems reliability specialist.')).toBe(
-    true,
-  );
+  expect(
+    result.afterRewrite?.lines.some(
+      (l) =>
+        l.part === 'Summary' &&
+        l.text.startsWith('Systems reliability specialist.') &&
+        l.text.includes(howIWork),
+    ),
+  ).toBe(true);
   expect(model.requests[2]?.question).toContain('Scale background queue throughput 3x.');
 
   let capped = ResumeSnapshots.appendResumeSnapshot([], {

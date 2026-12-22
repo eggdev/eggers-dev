@@ -144,12 +144,14 @@ facts, and when every call fails the run fails.
 `writtenSummary` writes the summary last, in one small call that reads the
 kept bullets, the jobs the resume keeps with their dates, the earliest start
 month, the headline and pitch, the schools and certifications, and the
-rating: at most two sentences and 45 words that argue for the target role.
-Each sentence cites the bullets it draws on; an unknown bullet ID triggers
-the rewrite rather than dropping the line. A refused sentence gets one
-rewrite, then falls back to an unused profile sentence within the 45-word
-cap, or goes; it never becomes a project bullet. Summary quotes obey the
-same length limits.
+rating: one continuous line (1 or 2 sentences with no line breaks) and at most
+45 words that argue for the target role. It cites the bullets it draws on; an
+unknown bullet ID triggers the rewrite rather than dropping the summary. A
+refused summary gets one rewrite, then falls back to an unused profile sentence
+within the 45-word cap, or goes; it never becomes a project bullet. Summary
+quotes obey the same length limits, and any `howIWork` statement is appended
+inline onto that same single summary line. Every export joins the summary into
+one continuous paragraph with no line breaks.
 
 ### Every point of the posting
 

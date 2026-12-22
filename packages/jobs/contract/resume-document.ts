@@ -292,6 +292,15 @@ function certificationsOf(
 
 const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) => line.text);
 
+/** Joins summary lines into one continuous line with no line breaks. */
+function singleLineSummary(lines: ReadonlyArray<string>): ReadonlyArray<string> {
+  const joined = lines
+    .map((line) => line.replaceAll(/\s+/gu, ' ').trim())
+    .filter(Boolean)
+    .join(' ');
+  return joined ? [joined] : [];
+}
+
 /** The resume as the exports write it, from the sections that the screen shows. */
 export function resumeDocumentOf(
   profile: Parameters<typeof ResumeRoles.headerOf>[0],
@@ -302,7 +311,7 @@ export function resumeDocumentOf(
   const certificationItems = certificationItemsOf(credentials.certifications);
   return {
     ...ResumeRoles.headerOf(profile),
-    summary: bullets(sections.summary),
+    summary: singleLineSummary(bullets(sections.summary)),
     experience: sections.roles.map(({ role, entries }) => ({
       title: ResumeRoles.roleTitle(role),
       employer: ResumeRoles.employerOf(role),
@@ -335,7 +344,7 @@ export function resumeText(document: ResumeDocument): string {
       blocks.push([heading.toUpperCase(), ...lines].join('\n'));
     }
   };
-  section(ResumeFormat.resumeHeadings.summary, document.summary);
+  section(ResumeFormat.resumeHeadings.summary, singleLineSummary(document.summary));
   section(
     ResumeFormat.resumeHeadings.experience,
     document.experience.flatMap((role, at) => [

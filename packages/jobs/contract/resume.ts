@@ -30,12 +30,13 @@ export type ResumeSnapshotReason = (typeof resumeSnapshotReasons)[number];
 /**
  * The longest resume line, the most bullets and summary lines one resume
  * holds, and how long a run may stay `writing` before it counts as stopped
- * and may start again.
+ * and may start again. A resume holds at most one Summary line (which may
+ * contain multiple sentences, with no line breaks).
  */
 export const resumeLimits = {
   line: 1000,
   lines: 24,
-  summary: 3,
+  summary: 1,
   reason: 300,
   basis: 16,
   snapshots: 8,
