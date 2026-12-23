@@ -176,12 +176,13 @@ test('prose checks are observed and absent from the blocking root checks', async
   }
 });
 
-test('copy and proposal checks have root targets and report as observed checks', async () => {
+test('copy and proposal checks are blocking root checks', async () => {
   const manifest = await Bun.file(path.join(import.meta.dir, '../package.json')).json();
   for (const target of ['check-copy', 'check-proposals']) {
-    expect(Validate.observedTargets).toContain(target);
+    expect(Validate.observedTargets).not.toContain(target);
     expect(manifest.nx.targets[target].options.command).toBe(`bun tools/${target}.ts`);
-    expect(manifest.nx.targets.checks.dependsOn).not.toContain(target);
+    expect(manifest.nx.targets.checks.dependsOn).toContain(target);
+    expect(manifest.nx.targets['checks-fast'].dependsOn).toContain(target);
   }
 });
 
