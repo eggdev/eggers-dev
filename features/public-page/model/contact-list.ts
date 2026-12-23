@@ -10,7 +10,7 @@ export type ContactItem = {
 };
 
 export const contactLinkClass =
-  'rounded-control font-sans text-label text-fg underline decoration-line-strong underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:decoration-fg active:text-fg-muted pointer-coarse:py-3 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2';
+  'inline-flex items-center rounded-control font-sans text-label text-fg underline decoration-line-strong underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:decoration-fg active:text-fg-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2';
 
 function webHref(url: string): ContactHref | undefined {
   if (url.startsWith('https://')) {
@@ -44,7 +44,7 @@ export function contactList<M>(
   const items = contactItemsOf(options.contact, options.resume ?? false);
   return h.div
     .attrs({ role: 'list', 'aria-label': 'Contact details' })
-    .class('flex flex-wrap gap-x-5 gap-y-1 pointer-coarse:gap-y-0')
+    .class('flex flex-wrap items-center gap-x-5 gap-y-1 pointer-coarse:gap-y-0')
     .children(
       items.map((item) =>
         h.div
@@ -63,7 +63,9 @@ export function contactList<M>(
             .attrs({ role: 'listitem' })
             .children(
               h.span
-                .class('font-sans text-label font-normal text-fg-muted pointer-coarse:py-3')
+                .class(
+                  'inline-flex items-center font-sans text-label font-normal text-fg-muted pointer-coarse:min-h-11',
+                )
                 .children(options.contact.place),
             )
         : undefined,
