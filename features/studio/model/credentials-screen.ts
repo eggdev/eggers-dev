@@ -74,9 +74,12 @@ export class EditCredential extends Command.Service<EditCredential>()(
 }
 
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   Loaded: { credentials: Shared.credentialsSnapshot },
   Changed: { change: Change },
   ChangedPrivacy: { kind: credentialKind, id: Schema.String, value: Schema.Boolean },
+  ToggledAllEducation: {},
+  ToggledAllCertifications: {},
   Saved: { error: Schema.NullOr(Schema.String) },
 });
 export const definition = {
@@ -84,7 +87,10 @@ export const definition = {
   name: 'CredentialsScreen',
   props: Schema.Struct({ pulseVersion: Schema.Int }),
   model: Schema.Struct({
+    hydrated: Schema.Boolean,
     credentials: Schema.NullOr(Shared.credentialsSnapshot),
+    showAllEducation: Schema.Boolean,
+    showAllCertifications: Schema.Boolean,
     edited: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     fieldErrors: Schema.Record(Schema.String, Schema.String),
@@ -95,10 +101,24 @@ const Screen = Component.define(definition);
 export { Change };
 
 export const logic = {
-  init: Screen.init(() => ({ credentials: null, edited: false, error: null, fieldErrors: {} })),
+  init: Screen.init(() => ({
+    hydrated: false,
+    credentials: null,
+    showAllEducation: false,
+    showAllCertifications: false,
+    edited: false,
+    error: null,
+    fieldErrors: {},
+  })),
   update: {
+    Hydrated: ($: Update<typeof Screen>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
     Loaded: ($: Update<typeof Screen>, { credentials }: typeof Message.cases.Loaded.Type) =>
       $.evolve({ credentials }),
+    ToggledAllEducation: ($: Update<typeof Screen>) =>
+      $.evolve({ showAllEducation: (open) => !open }),
+    ToggledAllCertifications: ($: Update<typeof Screen>) =>
+      $.evolve({ showAllCertifications: (open) => !open }),
     Changed: ($: Update<typeof Screen>, { change }: typeof Message.cases.Changed.Type) => {
       const fieldErrors = { ...$.model.fieldErrors };
       let normalized = change;
@@ -113,7 +133,19 @@ export const logic = {
         fieldErrors[key] = '';
         normalized = { ...change, value };
       }
-      return $.evolve({ edited: true, error: null, fieldErrors }).run(
+      return $.evolve({
+        edited: true,
+        error: null,
+        fieldErrors,
+        showAllEducation:
+          Change.is('Added')(change) && change.kind === 'education'
+            ? true
+            : $.model.showAllEducation,
+        showAllCertifications:
+          Change.is('Added')(change) && change.kind === 'certification'
+            ? true
+            : $.model.showAllCertifications,
+      }).run(
         EditCredential.make({ change: normalized }).pipe(
           Command.map((error) => Message.Saved({ error })),
         ),
@@ -132,6 +164,10 @@ export const logic = {
       error ? $.evolve({ error }) : $,
   },
   subscriptions: () => [
+    Subscription.make(
+      'bank-credentials-hydrated',
+      Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make(
       'bank-credential-list',
       Stream.map(BankUi.credentials, (credentials) => Message.Loaded({ credentials })),

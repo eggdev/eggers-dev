@@ -41,7 +41,7 @@ export async function workspace(): Promise<Tree> {
           '',
           'function titleFor(route: typeof Routes.WebRoute.Type): string {',
           '  return Routes.WebRoute.match(route, {',
-          `    NotFound: () => \`Page not found · \${appName}\`,`,
+          `    NotFound: () => \`Page not found - \${appName}\`,`,
           '  });',
           '}',
           '',

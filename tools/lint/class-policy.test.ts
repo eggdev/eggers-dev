@@ -9,10 +9,12 @@ import * as ClassPolicyMjs from '@tools/lint/class-policy.mjs';
 const root = path.resolve(import.meta.dir, '../..');
 
 /** Lints one TSX file and lists `rule token` for each class diagnostic. */
-async function lint(source: string): Promise<string[]> {
+async function lint(source: string, file = 'screen.tsx'): Promise<string[]> {
   const directory = await mkdtemp(path.join(tmpdir(), 'class-rule-'));
   try {
-    await writeFile(path.join(directory, 'screen.tsx'), source);
+    await mkdir(path.dirname(path.join(directory, file)), { recursive: true });
+    await writeFile(path.join(directory, file), source);
+    await writeFile(path.join(directory, 'package.json'), '{"workspaces":[]}');
     const run = Bun.spawnSync([
       path.resolve(root, 'node_modules/.bin/oxlint'),
       '-c',
@@ -111,6 +113,42 @@ test('class lint ignores strings that are not classes', async () => {
       }
     `),
   ).toEqual([]);
+});
+
+const productFindings = (findings: string[]) =>
+  findings.filter((finding) => finding.startsWith('product-utilities '));
+
+test('product classes protect contrast, focus, and motion without restricting design system internals', async () => {
+  const source = [
+    "h.div.class('text-accent text-accent-text bg-status-success hover:disabled:opacity-50 outline-none');",
+    "h.div.class('outline-none focus-visible:outline-none');",
+    "h.div.class('outline-none focus-visible:ring-2');",
+    `h.div.class(\`outline-none \${layout} focus-visible:ring-2\`);`,
+    "h.div.class('border-l-2 border-s-accent bg-gradient-to-r bg-linear-to-r bg-radial');",
+    '<div className="animate-pulse animate-ping" />;',
+    '<Skeleton className="animate-pulse" />;',
+  ].join('\n');
+  expect(productFindings(await lint(source, 'features/notes/web/view.tsx'))).toEqual(
+    [
+      'animate-ping',
+      'animate-pulse',
+      'bg-gradient-to-r',
+      'bg-linear-to-r',
+      'bg-radial',
+      'bg-status-success',
+      'border-l-2',
+      'border-s-accent',
+      'focus-visible:outline-none',
+      'hover:disabled:opacity-50',
+      'outline-none',
+      'outline-none',
+      'text-accent',
+    ].map((token) => `product-utilities ${token}`),
+  );
+  expect(productFindings(await lint(source, 'packages/design-system/ui/web/table.tsx'))).toEqual(
+    [],
+  );
+  expect(productFindings(await lint(source, 'features/notes/web/view.test.tsx'))).toEqual([]);
 });
 
 test('class lint reads Effect UI builder .class(...) calls', async () => {

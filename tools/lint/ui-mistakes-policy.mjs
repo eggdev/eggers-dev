@@ -10,17 +10,17 @@
  * - `icon-button-name`: an `IconButton` with no accessible name of its own.
  * - `control-label`: a `Switch` or `Checkbox` named only by `aria-label` in a
  *   row that shows a title.
- * - `vague-action-label`: a button labelled "OK", "Submit" or "Yes".
+ * - `vague-action-label`: a button with a label that omits the result of the action.
  *
  * The design system, its gallery demos and tests are exempt. Old findings wait
  * in `.clutch/design-baseline.json`, by file, rule and text, as the design
  * lint's do, and tools/check-design-system.ts lowers their counts.
- * `repositoryOf` and the baseline reader copy the ones in
- * `component-policy.mjs`: a plugin imports no other file of this repository.
  * See docs/contributing/setup/lint-rules.md#common-ui-mistakes.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+
+import { classVisitors, isTestFile, splitClass, unwrap } from './effect-ui-ast.mjs';
 
 /**
  * A loading state in words: "Loading", "Fetching", "Please wait", or an `-ing`
@@ -30,7 +30,20 @@ import path from 'node:path';
 const loadingText =
   /^(?!.*\b(?:fail|error|could ?n[o']t|cannot))\s*(?:(?:loading|fetching|please wait)\b|(?!(?:some|no|any|every)thing\b)\p{L}+ing\b.*(?:…|\.\.\.)\s*$)/iu;
 /** Labels that say nothing about the result of the action. */
-const vagueLabels = new Set(['ok', 'okay', 'submit', 'yes']);
+const vagueLabels = new Set([
+  'ok',
+  'okay',
+  'submit',
+  'yes',
+  'done',
+  'check',
+  'add',
+  'delete',
+  'copy',
+  'refresh',
+  'expand',
+  'collapse',
+]);
 /** The attributes that name an element with text that no one sees, on the web and on native. */
 const hiddenNames = new Set(['aria-label', 'accessibilityLabel']);
 /** The attributes that point at a visible label. */
@@ -82,7 +95,7 @@ function componentOf(call) {
 }
 
 /** The options object of a component call: its second argument, `Button(h, { ... })`. */
-const optionsOf = (call) => call.arguments[1];
+const optionsOf = (call) => unwrap(call.arguments[1]);
 
 /**
  * The calls chained on `node`, outward: `.attr(...)` then `.children(...)`
@@ -121,6 +134,7 @@ function innerCalls(node) {
   while (
     methodOf(current) !== null &&
     !/^[A-Z]/u.test(methodOf(current)) &&
+    !(current.callee.object.name === 'h' && methodOf(current) === 'button') &&
     !(
       current.callee.object.type === 'Identifier' &&
       current.callee.object.name !== 'h' &&
@@ -231,8 +245,7 @@ export function isExempt(file) {
   return (
     file.startsWith('packages/design-system/') ||
     /^apps\/[^/]+\/src\/gallery(?:-[^/]+)?\.[cm]?[jt]sx?$/u.test(file) ||
-    /(?:^|\/)(?:test|testing)\//u.test(file) ||
-    /\.(?:test|spec|pw|journey)\.[cm]?[jt]sx?$/u.test(file)
+    isTestFile(file)
   );
 }
 
@@ -493,28 +506,188 @@ const controlLabel = productRule(
   }),
 );
 
+const isButton = (name) => name === 'button' || name?.endsWith('Button');
+
 const vagueActionLabel = productRule(
   'vague-action-label',
   {
     vague:
       'The button label "{{label}}" says nothing about what happens. Use a verb that names the result, such as "Save note" or "Invite member", because a person decides from the label alone. See docs/design/ux.md#voice-and-copy.',
   },
-  (context) => ({
-    CallExpression(node) {
-      const component = componentOf(node);
-      const isButton =
-        component === 'button' ||
-        component === 'Button' ||
-        (Boolean(component?.endsWith('Button')) &&
-          component !== 'iconButton' &&
-          component !== 'IconButton');
-      if (!isButton) {
+  ({ report }) => {
+    const check = (node) => {
+      const label = staticText(unwrap(node))?.trim();
+      if (label && vagueLabels.has(label.replace(/[.!?]+$/u, '').toLowerCase())) {
+        report({ node, messageId: 'vague', data: { label } });
+      }
+    };
+    return {
+      CallExpression(node) {
+        if (isButton(componentOf(node))) {
+          check(propertyValue(optionsOf(node), 'label'));
+        }
+        if (methodOf(node) === 'children') {
+          const { root } = innerCalls(node);
+          if (isButton(componentOf(root) ?? root?.property?.name)) {
+            for (const child of node.arguments) {
+              check(child);
+            }
+          }
+        }
+      },
+    };
+  },
+);
+
+const separators = / [·|•] /u;
+const htmlTitle = /<title\b[^>]*>[^]*?<\/title\s*>/giu;
+const splitMethods = new Set(['split', 'replace', 'replaceAll', 'match', 'matchAll', 'search']);
+const titleMethods = new Set(['title', 'titleTemplate']);
+const syntaxWithoutCopy = new Set([
+  'TSLiteralType',
+  'ImportDeclaration',
+  'ExportAllDeclaration',
+  'ImportExpression',
+]);
+
+function isTitleAssignment(node, value) {
+  return (
+    node.type === 'AssignmentExpression' &&
+    node.right === value &&
+    node.left.type === 'MemberExpression' &&
+    node.left.object.name === 'document' &&
+    (node.left.computed ? staticText(node.left.property) : node.left.property.name) === 'title'
+  );
+}
+
+function isTitleCall(call, method) {
+  if (titleMethods.has(method) && call.callee.object.name === 'Head') {
+    return true;
+  }
+  const tag = method === 'children' ? innerCalls(call).root : null;
+  return tag?.object?.name === 'h' && tag.property?.name === 'title';
+}
+
+/** Ignore page titles and strings that serve as a delimiter, pattern, or module specifier. */
+function isNonDisplayText(node) {
+  for (let current = node; current.parent; current = current.parent) {
+    const { parent } = current;
+    if (
+      syntaxWithoutCopy.has(parent.type) ||
+      (parent.type === 'ExportNamedDeclaration' && parent.source === current) ||
+      (parent.type === 'JSXElement' && parent.openingElement.name.name === 'title') ||
+      isTitleAssignment(parent, current)
+    ) {
+      return true;
+    }
+    if (parent.type === 'CallExpression') {
+      const method = methodOf(parent);
+      if (
+        isTitleCall(parent, method) ||
+        (parent.arguments[0] === current && splitMethods.has(method))
+      ) {
+        return true;
+      }
+    }
+    if (
+      (parent.type === 'CallExpression' || parent.type === 'NewExpression') &&
+      parent.callee.name === 'RegExp'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const noSeparatorJoin = productRule(
+  'no-separator-join',
+  {
+    separator:
+      'This copy uses a separator glyph between values. Use separate elements with spacing or labels, so each value can wrap and be read on its own.',
+  },
+  ({ report, file }) => {
+    if (/(?:^|\/)resume-export-[^/]+\.ts$/u.test(file)) {
+      return {};
+    }
+    const check = (node, text) => {
+      if (separators.test(text.replaceAll(htmlTitle, '')) && !isNonDisplayText(node)) {
+        report({ node, messageId: 'separator' });
+      }
+    };
+    return {
+      Literal(node) {
+        if (typeof node.value === 'string') {
+          check(node, node.value);
+        }
+      },
+      TemplateLiteral(node) {
+        check(node, node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join('{}'));
+      },
+      JSXText(node) {
+        check(node, node.value);
+      },
+    };
+  },
+);
+
+const noUppercaseText = productRule(
+  'no-uppercase-text',
+  {
+    uppercase:
+      'This style forces uppercase text. Use sentence case, because the original letter shapes make labels easier to scan.',
+  },
+  ({ report }) => {
+    const flag = (node) => report({ node, messageId: 'uppercase' });
+    const classes = classVisitors(({ node, text }) => {
+      if (text.split(/\s+/u).some((token) => splitClass(token).utility === 'uppercase')) {
+        flag(node);
+      }
+    });
+    return {
+      ...classes,
+      Property(node) {
+        classes.Property(node);
+        if (keyOf(node) === 'textTransform' && staticText(node.value) === 'uppercase') {
+          flag(node);
+        }
+      },
+    };
+  },
+);
+
+const noSparklesIcon = productRule(
+  'no-sparkles-icon',
+  {
+    icon: 'This import brings in a sparkles icon. Use an icon that depicts the action, so the symbol conveys what the control does.',
+  },
+  ({ report }) => ({
+    ImportDeclaration(node) {
+      if (node.importKind === 'type') {
         return;
       }
-      const value = propertyValue(optionsOf(node), 'label');
-      const label = staticText(value);
-      if (label !== null && vagueLabels.has(label.trim().replace(/[.!]$/u, '').toLowerCase())) {
-        context.report({ node: value, messageId: 'vague', data: { label: label.trim() } });
+      for (const specifier of node.specifiers) {
+        const name = specifier.imported?.name ?? specifier.imported?.value ?? specifier.local.name;
+        if (specifier.importKind !== 'type' && /^(?:Icon)?Sparkles$/u.test(name)) {
+          report({ node: specifier, messageId: 'icon' });
+        }
+      }
+    },
+  }),
+);
+
+const noInputSublabel = productRule(
+  'no-input-sublabel',
+  {
+    description:
+      'This field places a description under the label. Use `tooltip` for secondary help and `error` for a validation message, so people see the guidance where they need it.',
+  },
+  ({ report }) => ({
+    CallExpression(node) {
+      if (/^[fF]ield$/u.test(componentOf(node))) {
+        const description = propertyValue(optionsOf(node), 'description');
+        if (description) {
+          report({ node: description, messageId: 'description' });
+        }
       }
     },
   }),
@@ -573,6 +746,10 @@ export default {
     'icon-button-name': iconButtonName,
     'control-label': controlLabel,
     'vague-action-label': vagueActionLabel,
+    'no-separator-join': noSeparatorJoin,
+    'no-uppercase-text': noUppercaseText,
+    'no-sparkles-icon': noSparklesIcon,
+    'no-input-sublabel': noInputSublabel,
     'no-keyboard-hints-on-native': noKeyboardHintsOnNative,
   },
 };

@@ -118,16 +118,16 @@ export function blockIssueTracker<M>(h: Html.H<M>, options: BlockIssueTrackerOpt
       .key(`skeleton-${i}`)
       .children(
         WebTable.tableCell(h, { className: css(web.keyCell) }).children(
-          skeleton(h, { className: css(web.skeletonKey) }),
+          skeleton(h, { height: 3, width: 12 }),
         ),
         WebTable.tableCell(h, { className: css(web.titleCell) }).children(
-          skeleton(h, { className: css(web.skeletonTitle) }),
+          skeleton(h, { height: 3, width: '100%' }),
         ),
         WebTable.tableCell(h, { className: css(web.statusCell) }).children(
-          skeleton(h, { className: css(web.skeletonKey) }),
+          skeleton(h, { height: 3, width: 12 }),
         ),
         WebTable.tableCell(h, { className: css(web.avatarCell) }).children(
-          skeleton(h, { round: true, className: css(web.avatarRoot) }),
+          skeleton(h, { height: 6, width: 6, round: true }),
         ),
       );
 

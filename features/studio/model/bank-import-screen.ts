@@ -133,7 +133,7 @@ const miningLayer = MineRepository.toLayer(
               return Mined.Finished({
                 text: result.text,
                 revision,
-                note: `Mined ${result.repo} · ${counts} from ${files}.`,
+                note: `Mined ${result.repo}: ${counts} from ${files}.`,
               });
             },
           }),
@@ -155,6 +155,7 @@ const RememberDraft = Command.make(
 
 const statsSchema = Schema.NullOr(Schema.declare(AgentStats.agentStatsRecord.is));
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   LoadedBank: { tree: Shared.bankTree },
   LoadedCredentials: { credentials: Shared.credentialsSnapshot },
   LoadedStats: { stats: statsSchema },
@@ -175,6 +176,7 @@ export const definition = {
   name: 'BankImportScreen',
   props: Schema.Struct({ roleId: Schema.optionalKey(Schema.String), pulseVersion: Schema.Int }),
   model: Schema.Struct({
+    hydrated: Schema.Boolean,
     tree: Schema.NullOr(Shared.bankTree),
     credentials: Schema.NullOr(Shared.credentialsSnapshot),
     stats: statsSchema,
@@ -213,6 +215,7 @@ export function checkBlock(text: string, current: Snapshot) {
 
 export const logic = {
   init: Screen.init(() => ({
+    hydrated: false,
     tree: null,
     credentials: null,
     stats: null,
@@ -228,6 +231,8 @@ export const logic = {
     miningNote: null,
   })),
   update: {
+    Hydrated: ($: Update<typeof Screen>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
     LoadedBank: ($: Update<typeof Screen>, { tree }: typeof Message.cases.LoadedBank.Type) =>
       $.evolve({ tree }),
     LoadedCredentials: (
@@ -309,7 +314,7 @@ export const logic = {
           const { tree, credentials } = $.model;
           if ($.model.revision !== revision) {
             return $.evolve({
-              miningNote: `${note} You edited the block while it ran. Press Mine again to replace it.`,
+              miningNote: `${note} You edited the pasted data while it ran. Run Mine repository again to replace it.`,
             });
           }
           const key = $.props.roleId ?? '';
@@ -329,6 +334,10 @@ export const logic = {
     HtmlSubscription.shortcuts([
       { key: 'Enter', mod: true, whileTyping: true, message: Message.Checked() },
     ]),
+    Subscription.make(
+      'import-hydrated',
+      Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make(
       'import-bank',
       Stream.map(BankUi.bank, (tree) => Message.LoadedBank({ tree })),

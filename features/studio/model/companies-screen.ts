@@ -1,6 +1,4 @@
 import * as Expand from '@features/studio/model/companies-expand';
-import * as Filters from '@features/studio/model/companies-filters';
-import * as Work from '@features/studio/model/jobs-screen';
 import type { Update } from '@repo/application/ui/update';
 import * as BoardIndex from '@repo/jobs/contract/board-index';
 import * as Search from '@repo/jobs/contract/board-search';
@@ -10,7 +8,6 @@ import * as Query from '@repo/jobs/types/studio-query';
 import * as JobsClient from '@repo/jobs/ui/client';
 import * as JobsHttp from '@repo/jobs/ui/http';
 import * as Fields from '@repo/sync/contract/fields';
-import type * as Sync from '@repo/sync/ui/client';
 import * as StudioHttp from '@repo/sync/ui/studio-http';
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
@@ -43,7 +40,7 @@ class ReadCompanyBoard extends Command.Service<ReadCompanyBoard>()('StudioJobs/R
 
 export const Message = UiSchema.TaggedEnum({
   Typed: {
-    field: Schema.Literals(['companyQuery', 'sector', 'keywords', 'place']),
+    field: Schema.Literals(['q', 'sector', 'keywords', 'place']),
     value: Schema.String,
   },
   Filtered: { field: Schema.Literals(['watched', 'hasOpenings']), value: choice },
@@ -59,18 +56,22 @@ export const Message = UiSchema.TaggedEnum({
     checked: Schema.Boolean,
   },
   Reset: { view: searchView },
-  ChangedPage: { forward: Schema.Boolean },
-  ChangedOpeningPage: { page: Schema.Int },
+  ViewSelected: { view: searchView },
+  LoadMoreCompanies: {},
+  LoadMoreAvailableJobs: {},
+  NestedToggled: { companyId: Schema.String },
   Retried: {},
   Expanded: { companyId: Schema.String, boardUrl: Schema.String, provider: Schema.String },
   BoardLoaded: { boardUrl: Schema.String, entry: Expand.boardEntrySchema },
   CompaniesRead: {
     key: Schema.String,
+    cursor: Schema.NullOr(Schema.String),
     page: Schema.NullOr(Query.companiesPage),
     problem: Schema.String,
   },
   OpeningsRead: {
     key: Schema.String,
+    cursor: Schema.NullOr(Schema.String),
     page: Schema.NullOr(openingPageSchema),
     problem: Schema.String,
   },
@@ -85,127 +86,55 @@ export const Message = UiSchema.TaggedEnum({
   Saved: { ...result.fields, action },
 });
 
-const browseFields = {
-  companyQuery: Schema.String,
-  sector: Schema.String,
-  size,
-  sort,
-  dir: Schema.Literals(['asc', 'desc']),
-  watched: choice,
-  hasOpenings: choice,
-  keywords: Schema.String,
-  place: Schema.String,
-  workplace: Schema.String,
-  posted: Schema.String,
-  openingSort: Schema.String,
-  hasPay: Schema.Boolean,
-  softwareOnly: Schema.Boolean,
-};
 const model = Schema.Struct({
-  ...browseFields,
-  history: Work.cursors,
-  openingPage: Schema.Int,
   revision: Schema.Int,
   directory: Schema.NullOr(Query.companiesPage),
   directoryKey: Schema.String,
   directoryProblem: Schema.String,
+  directoryLoad: Schema.NullOr(Expand.cursorLoad),
   openings: Schema.NullOr(openingPageSchema),
   openingsKey: Schema.String,
   openingsProblem: Schema.String,
+  openingsLoad: Schema.NullOr(Expand.cursorLoad),
   matches: Schema.NullOr(Expand.boardCompaniesPayload),
   matchesKey: Schema.String,
   expanded: Schema.Array(Schema.String),
+  nestedMore: Schema.Array(Schema.String),
   expandedSoftwareOnly: Schema.Boolean,
   boards: Schema.Record(Schema.String, Expand.boardEntrySchema),
   knownNames: Schema.Record(Schema.String, Schema.String),
   index: Schema.NullOr(boardIndex),
   pending: Schema.Boolean,
   status: Schema.String,
+  statusTarget: Schema.String,
   tracked: Schema.Record(Schema.String, Schema.String),
 });
 
-const defaultDirectory = {
-  companyQuery: '',
-  sector: '',
-  size: '',
-  sort: 'recent',
-  dir: 'desc',
-  watched: '',
-  hasOpenings: '',
-  history: [],
-} satisfies Pick<
-  typeof model.Type,
-  'companyQuery' | 'sector' | 'size' | 'sort' | 'dir' | 'watched' | 'hasOpenings' | 'history'
->;
-const defaultOpenings = {
-  keywords: '',
-  place: '',
-  workplace: 'all',
-  posted: 'any',
-  openingSort: 'newest:desc',
-  hasPay: false,
-  softwareOnly: false,
-  openingPage: 0,
-};
-
-function bool(value: typeof choice.Type) {
-  return value === '' ? undefined : value === 'yes';
-}
-
-function companyQueryOf(state: typeof model.Type): Query.CompaniesQuery {
-  return {
-    q: state.companyQuery.trim(),
-    sector: state.sector.trim(),
-    size: state.size || undefined,
-    sort: state.sort,
-    dir: state.dir,
-    watched: bool(state.watched),
-    hasOpenings: bool(state.hasOpenings),
-    cursor: state.history.at(-1),
-    limit: Work.pageSize,
-  };
-}
-
-export function openingsQueryOf(
-  input: Pick<
-    typeof model.Type,
-    | 'keywords'
-    | 'place'
-    | 'workplace'
-    | 'posted'
-    | 'openingSort'
-    | 'openingPage'
-    | 'hasPay'
-    | 'softwareOnly'
-  >,
-): Search.BoardSearchQuery {
-  const sortParts = Filters.parseOpeningSortOption(input.openingSort);
-  return {
-    q: [input.keywords.trim(), input.place.trim()].filter(Boolean).join(' '),
-    workplace: input.workplace,
-    posted: input.posted,
-    sort: sortParts.sortBy,
-    dir: sortParts.sortDir,
-    page: input.openingPage,
-    pageSize: Work.pageSize,
-    hasPay: input.hasPay,
-    softwareOnly: input.softwareOnly,
-  };
-}
-
-export const directoryKeyOf = (state: typeof model.Type) => JSON.stringify(companyQueryOf(state));
-export const openingsKeyOf = (state: typeof model.Type) => JSON.stringify(openingsQueryOf(state));
-export const openingKey = (opening: Pick<Search.IndexedOpening, 'boardId' | 'id'>) =>
-  JSON.stringify([opening.boardId, opening.id]);
-
 export const definition = {
   name: 'CompaniesScreen',
-  props: Schema.Struct({ view: Schema.optionalKey(Schema.String), pulseVersion: Schema.Int }),
+  props: Expand.browseProps,
   model,
   message: Message,
 };
 const component = Component.define(definition);
-export const layers = Layer.merge(SaveCompanies.layer, ReadCompanyBoard.layer);
+export const layers = Layer.mergeAll(
+  SaveCompanies.layer,
+  ReadCompanyBoard.layer,
+  Expand.replaceCompanySearchLayer,
+);
+
+const { browseFilters, companyQueryOf, currentReadKey, indexedQuery, openingKey, openingsKeyOf } =
+  Expand;
+
+function navigate($: Update<typeof component>, change: Partial<Expand.BrowseSearch>) {
+  return $.run(
+    Expand.ReplaceCompanySearch.make({ href: Expand.browseHref($.props, change) }).pipe(
+      Command.asNoop,
+    ),
+  );
+}
+
+const idOf = (row: Query.CompanySummary) => row.id;
 
 function save(request: typeof action.Type) {
   return SaveCompanies.make({ action: request }).pipe(
@@ -213,85 +142,113 @@ function save(request: typeof action.Type) {
   );
 }
 
+export function matchKeyOf(filters: Expand.BrowseFilters, pulse: number, revision: number) {
+  return JSON.stringify([openingsKeyOf(filters), pulse, revision]);
+}
+
+function acceptsRead(
+  $: Update<typeof component>,
+  key: string,
+  cursor: string | null,
+  jobs: boolean,
+) {
+  const filters = browseFilters($.props);
+  const load = jobs ? $.model.openingsLoad : $.model.directoryLoad;
+  return (
+    (filters.view === 'jobs') === jobs &&
+    key === currentReadKey(filters, $.props.pulseVersion, $.model.revision, jobs) &&
+    (!cursor || (load?.key === key && load.cursor === cursor))
+  );
+}
+
+function loadMore($: Update<typeof component>, jobs: boolean) {
+  const filters = browseFilters($.props);
+  const key = currentReadKey(filters, $.props.pulseVersion, $.model.revision, jobs);
+  const { openings, directory, openingsKey, directoryKey, openingsLoad, directoryLoad } = $.model;
+  const cursor = (jobs ? openings : directory)?.nextCursor;
+  if (
+    (filters.view === 'jobs') !== jobs ||
+    !cursor ||
+    (jobs ? openingsKey : directoryKey) !== key ||
+    (jobs ? openingsLoad : directoryLoad)?.key === key
+  ) {
+    return $;
+  }
+  return $.evolve(
+    jobs
+      ? { openingsLoad: { key, cursor }, openingsProblem: '' }
+      : { directoryLoad: { key, cursor }, directoryProblem: '' },
+  );
+}
+
 export const logic = {
   init: component.init(() => ({
-    ...defaultDirectory,
-    ...defaultOpenings,
     revision: 0,
     directory: null,
     directoryKey: '',
     directoryProblem: '',
+    directoryLoad: null,
     openings: null,
     openingsKey: '',
     openingsProblem: '',
+    openingsLoad: null,
     matches: null,
     matchesKey: '',
     expanded: [],
+    nestedMore: [],
     expandedSoftwareOnly: false,
     boards: {},
     knownNames: {},
     index: null,
     pending: false,
     status: '',
+    statusTarget: '',
     tracked: {},
   })),
   update: {
     Typed: ($: Update<typeof component>, { field, value }: typeof Message.cases.Typed.Type) =>
-      $.evolve(
-        field === 'companyQuery' || field === 'sector'
-          ? { [field]: value, history: [] }
-          : { [field]: value, openingPage: 0 },
-      ),
+      navigate($, { [field]: value }),
     Filtered: ($: Update<typeof component>, { field, value }: typeof Message.cases.Filtered.Type) =>
-      $.evolve({ [field]: value, history: [] }),
+      navigate($, { [field]: value }),
     Sized: ($: Update<typeof component>, { size: value }: typeof Message.cases.Sized.Type) =>
-      $.evolve({ size: value, history: [] }),
+      navigate($, { size: value }),
     Sorted: ($: Update<typeof component>, { sort: value }: typeof Message.cases.Sorted.Type) =>
-      $.evolve({ sort: value, dir: value === 'name' ? 'asc' : 'desc', history: [] }),
+      navigate($, { sort: value, dir: value === 'name' ? 'asc' : 'desc' }),
     HeaderSorted: (
       $: Update<typeof component>,
       { column }: typeof Message.cases.HeaderSorted.Type,
     ) => {
-      let nextDir: 'asc' | 'desc' = column === 'name' ? 'asc' : 'desc';
-      if ($.model.sort === column) {
-        nextDir = $.model.dir === 'asc' ? 'desc' : 'asc';
-      }
-      return $.evolve({ sort: column, dir: nextDir, history: [] });
+      const { sort: currentSort, dir } = browseFilters($.props);
+      const ascending = currentSort === column ? dir === 'desc' : column === 'name';
+      return navigate($, { sort: column, dir: ascending ? 'asc' : 'desc' });
     },
     OpeningFiltered: (
       $: Update<typeof component>,
       { field, value }: typeof Message.cases.OpeningFiltered.Type,
-    ) => $.evolve({ [field]: value, openingPage: 0 }),
+    ) => navigate($, { [field]: value }),
     Toggled: (
       $: Update<typeof component>,
       { field, checked }: typeof Message.cases.Toggled.Type,
     ) =>
       field === 'expandedSoftwareOnly'
-        ? $.evolve({ expandedSoftwareOnly: checked })
-        : $.evolve({ [field]: checked, openingPage: 0 }),
+        ? $.evolve({ expandedSoftwareOnly: checked, nestedMore: [] })
+        : navigate($, { [field]: checked ? 'true' : '' }),
+    ViewSelected: ($: Update<typeof component>, { view }: typeof Message.cases.ViewSelected.Type) =>
+      navigate($, { view }),
     Reset: ($: Update<typeof component>, { view }: typeof Message.cases.Reset.Type) =>
-      view === 'jobs'
-        ? $.evolve(defaultOpenings)
-        : $.evolve({
-            ...defaultDirectory,
-            expandedSoftwareOnly: false,
-            softwareOnly: false,
-            matches: null,
-            matchesKey: '',
-          }),
-    ChangedPage: (
+      navigate($, view === 'jobs' ? Expand.defaultOpenings : Expand.defaultDirectory),
+    LoadMoreCompanies: ($: Update<typeof component>) => loadMore($, false),
+    LoadMoreAvailableJobs: ($: Update<typeof component>) => loadMore($, true),
+    Retried: ($: Update<typeof component>) => $.evolve({ revision: $.model.revision + 1 }),
+    NestedToggled: (
       $: Update<typeof component>,
-      { forward }: typeof Message.cases.ChangedPage.Type,
+      { companyId }: typeof Message.cases.NestedToggled.Type,
     ) =>
       $.evolve({
-        history: Work.moveCursor($.model.history, $.model.directory?.nextCursor ?? null, forward),
+        nestedMore: $.model.nestedMore.includes(companyId)
+          ? $.model.nestedMore.filter((id) => id !== companyId)
+          : [...$.model.nestedMore, companyId],
       }),
-    ChangedOpeningPage: (
-      $: Update<typeof component>,
-      { page }: typeof Message.cases.ChangedOpeningPage.Type,
-    ) => $.evolve({ openingPage: Math.max(0, page) }),
-    Retried: ($: Update<typeof component>) =>
-      $.evolve({ revision: $.model.revision + 1, directoryProblem: '', openingsProblem: '' }),
     Expanded: (
       $: Update<typeof component>,
       { companyId, boardUrl, provider }: typeof Message.cases.Expanded.Type,
@@ -335,36 +292,59 @@ export const logic = {
     ) => $.evolve({ boards: { ...$.model.boards, [boardUrl]: entry } }),
     CompaniesRead: (
       $: Update<typeof component>,
-      { key, page, problem }: typeof Message.cases.CompaniesRead.Type,
-    ) =>
-      key === directoryKeyOf($.model)
-        ? $.evolve({
-            directory: page,
-            directoryKey: key,
-            directoryProblem: problem,
-            knownNames: page
-              ? Expand.nameMapFromCompanies($.model.knownNames, page.companies)
-              : $.model.knownNames,
-          })
-        : $,
+      { key, cursor, page, problem }: typeof Message.cases.CompaniesRead.Type,
+    ) => {
+      if (!acceptsRead($, key, cursor, false)) {
+        return $;
+      }
+      const previous = cursor ? $.model.directory : null;
+      return $.evolve({
+        directory: page
+          ? {
+              ...page,
+              companies: Expand.appendUnique(previous?.companies ?? [], page.companies, idOf),
+              nextCursor: page.nextCursor === cursor ? null : page.nextCursor,
+            }
+          : previous,
+        directoryKey: key,
+        directoryLoad: null,
+        directoryProblem: problem,
+        knownNames: page
+          ? Expand.nameMapFromCompanies($.model.knownNames, page.companies)
+          : $.model.knownNames,
+      });
+    },
     OpeningsRead: (
       $: Update<typeof component>,
-      { key, page, problem }: typeof Message.cases.OpeningsRead.Type,
-    ) =>
-      key === openingsKeyOf($.model)
-        ? $.evolve({
-            openings: page,
-            openingsKey: key,
-            openingsProblem: problem,
-            knownNames: page
-              ? Expand.nameMapFromOpenings($.model.knownNames, page.openings)
-              : $.model.knownNames,
-          })
-        : $,
+      { key, cursor, page, problem }: typeof Message.cases.OpeningsRead.Type,
+    ) => {
+      if (!acceptsRead($, key, cursor, true)) {
+        return $;
+      }
+      const previous = cursor ? $.model.openings : null;
+      return $.evolve({
+        openings: page
+          ? {
+              ...page,
+              openings: Expand.appendUnique(previous?.openings ?? [], page.openings, openingKey),
+              nextCursor: page.nextCursor === cursor ? null : (page.nextCursor ?? null),
+            }
+          : previous,
+        openingsKey: key,
+        openingsLoad: null,
+        openingsProblem: problem,
+        knownNames: page
+          ? Expand.nameMapFromOpenings($.model.knownNames, page.openings)
+          : $.model.knownNames,
+      });
+    },
     MatchesRead: (
       $: Update<typeof component>,
       { key, result: payload }: typeof Message.cases.MatchesRead.Type,
-    ) => (key === openingsKeyOf($.model) ? $.evolve({ matches: payload, matchesKey: key }) : $),
+    ) =>
+      key === matchKeyOf(browseFilters($.props), $.props.pulseVersion, $.model.revision)
+        ? $.evolve({ matches: payload, matchesKey: key })
+        : $,
     IndexRead: ($: Update<typeof component>, { index }: typeof Message.cases.IndexRead.Type) =>
       $.evolve({ index }),
     WatchChanged: (
@@ -373,7 +353,7 @@ export const logic = {
     ) =>
       $.model.pending
         ? $
-        : $.evolve({ pending: true, status: 'Saving…' }).run(
+        : $.evolve({ pending: true, status: 'Saving…', statusTarget: id }).run(
             save(action.Watch({ id, name, boardUrl, watchId })),
           ),
     TrackRequested: (
@@ -382,13 +362,17 @@ export const logic = {
     ) =>
       $.model.pending
         ? $
-        : $.evolve({ pending: true, status: 'Adding job…' }).run(save(action.Track({ opening }))),
+        : $.evolve({ pending: true, status: 'Adding job…', statusTarget: openingKey(opening) }).run(
+            save(action.Track({ opening })),
+          ),
     IndexRequested: ($: Update<typeof component>) =>
       $.model.pending || $.model.index?.running
         ? $
-        : $.evolve({ pending: true, status: 'Starting the board index…' }).run(
-            save(action.Index()),
-          ),
+        : $.evolve({
+            pending: true,
+            status: 'Starting the board index…',
+            statusTarget: 'index',
+          }).run(save(action.Index())),
     Saved: (
       $: Update<typeof component>,
       { problem, jobId, action: request }: typeof Message.cases.Saved.Type,
@@ -396,94 +380,62 @@ export const logic = {
       $.evolve({
         pending: false,
         status: problem || (request._tag === 'Track' ? 'Job added to Jobs.' : 'All changes saved'),
-        revision: $.model.revision + 1,
+        revision: $.model.revision + Number(!problem && request._tag === 'Watch'),
         tracked:
           !problem && request._tag === 'Track'
             ? { ...$.model.tracked, [openingKey(request.opening)]: jobId }
             : $.model.tracked,
       }),
   },
-  subscriptions: component.subscriptions(
-    ({
-      model: state,
-      props,
-    }): ReadonlyArray<
-      Subscription.Subscription<typeof Message.Type, StudioHttp.StudioHttp | Sync.ClientSync>
-    > => {
-      const index = Subscription.make(
-        'studio-board-index',
-        JobsClient.boardIndex.pipe(
-          Stream.map((current) => Message.IndexRead({ index: current ?? null })),
-        ),
-      );
-      if (props.view === 'jobs') {
-        const key = openingsKeyOf(state);
-        const query = openingsQueryOf(state);
-        return [
-          index,
-          Subscription.make(
-            'studio-available-jobs',
-            [key, props.pulseVersion, state.revision],
-            () =>
-              Stream.fromEffect(
-                (query.q ? Effect.sleep('200 millis') : Effect.void).pipe(
-                  Effect.andThen(JobsHttp.searchBoardOpenings(query)),
-                  Effect.match({
-                    onSuccess: (page) => Message.OpeningsRead({ key, page, problem: '' }),
-                    onFailure: () =>
-                      Message.OpeningsRead({
-                        key,
-                        page: null,
-                        problem: 'Could not search available jobs.',
-                      }),
-                  }),
-                ),
-              ),
-          ),
-        ];
-      }
-      const key = directoryKeyOf(state);
-      const query = companyQueryOf(state);
-      const baseSubs = [
-        index,
-        Subscription.make('studio-companies-page', [key, props.pulseVersion, state.revision], () =>
-          Stream.fromEffect(
-            (query.q || query.sector ? Effect.sleep('200 millis') : Effect.void).pipe(
-              Effect.andThen(JobsHttp.queryCompanies(query)),
-              Effect.match({
-                onSuccess: (page) => Message.CompaniesRead({ key, page, problem: '' }),
-                onFailure: () =>
-                  Message.CompaniesRead({
-                    key,
-                    page: null,
-                    problem: 'Could not read the company directory.',
-                  }),
-              }),
-            ),
+  subscriptions: component.subscriptions(({ model: state, props }) => {
+    const filters = browseFilters(props);
+    const index = Subscription.make(
+      'studio-board-index',
+      JobsClient.boardIndex.pipe(
+        Stream.map((current) => Message.IndexRead({ index: current ?? null })),
+      ),
+    );
+    const jobs = filters.view === 'jobs';
+    const key = currentReadKey(filters, props.pulseVersion, state.revision, jobs);
+    const load = jobs ? state.openingsLoad : state.directoryLoad;
+    const reads = jobs
+      ? Expand.pageReads(
+          'studio-available-jobs',
+          key,
+          state.openingsKey === key && state.openings !== null,
+          load,
+          (cursor) => JobsHttp.searchBoardOpenings(indexedQuery(filters, cursor)),
+          Message.OpeningsRead,
+          () => 'Could not search available jobs.',
+          Boolean(filters.keywords || filters.place),
+        )
+      : Expand.pageReads(
+          'studio-companies-page',
+          key,
+          state.directoryKey === key && state.directory !== null,
+          load,
+          (cursor) => JobsHttp.queryCompanies({ ...companyQueryOf(filters), cursor }),
+          Message.CompaniesRead,
+          () => 'Could not read the company directory.',
+          Boolean(filters.q || filters.sector),
+        );
+    if (jobs || !Expand.companyMatchesActive(filters)) {
+      return [index, ...reads];
+    }
+    const matchKey = matchKeyOf(filters, props.pulseVersion, state.revision);
+    return [
+      index,
+      ...reads,
+      Subscription.make('studio-company-matches', matchKey, () =>
+        Stream.fromEffect(
+          JobsHttp.queryBoardCompanyMatches(indexedQuery(filters)).pipe(
+            Effect.match({
+              onSuccess: (payload) => Message.MatchesRead({ key: matchKey, result: payload }),
+              onFailure: () => Message.MatchesRead({ key: matchKey, result: null }),
+            }),
           ),
         ),
-      ];
-      if (!Expand.companyMatchesActive(state)) {
-        return baseSubs;
-      }
-      const matchKey = openingsKeyOf(state);
-      const matchQuery = openingsQueryOf(state);
-      return [
-        ...baseSubs,
-        Subscription.make(
-          'studio-company-matches',
-          [matchKey, props.pulseVersion, state.revision],
-          () =>
-            Stream.fromEffect(
-              JobsHttp.queryBoardCompanyMatches(matchQuery).pipe(
-                Effect.match({
-                  onSuccess: (payload) => Message.MatchesRead({ key: matchKey, result: payload }),
-                  onFailure: () => Message.MatchesRead({ key: matchKey, result: null }),
-                }),
-              ),
-            ),
-        ),
-      ];
-    },
-  ),
+      ),
+    ];
+  }),
 };

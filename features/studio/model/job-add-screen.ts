@@ -38,19 +38,6 @@ export function manualJobInput(values: typeof draft.Type) {
   };
 }
 
-export function linkNote(value: string) {
-  const board = Boards.boardOf(value.trim());
-  if (board?.postingId) {
-    return `The studio reads this posting from ${Boards.providerNames[board.provider]}. The fields below are optional; what you type there stays.`;
-  }
-  if (board) {
-    return 'This link opens a whole job board. To watch it, add it on the watching screen. For one job, paste the link to its posting.';
-  }
-  return value.trim()
-    ? `The studio cannot read this link, so it keeps the fields you type and the link. It reads postings on ${Boards.supportedBoards}.`
-    : 'With no link, type at least the title or the company.';
-}
-
 export const newJobId = Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4()).pipe(
   Effect.provide(SecureRandom.layerWebCrypto),
 );

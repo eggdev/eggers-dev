@@ -170,8 +170,6 @@ export const dataTable = stylex.create({
   medium: { fontWeight: weight.medium },
   end: { textAlign: 'right' },
   skeletonRow: {
-    width: '100%',
-    height: space[5],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },

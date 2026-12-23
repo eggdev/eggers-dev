@@ -24,7 +24,11 @@ export function statCard<M>(h: Html.H<M>, options: StatCardOptions<M>) {
   const value = () => {
     if (loading) {
       return h.span.children(
-        skeleton(h, { className: stylex.props(statCardStyles.valueSkeleton).className }),
+        skeleton(h, {
+          height: 8,
+          width: 16,
+          className: stylex.props(statCardStyles.valueSkeleton).className,
+        }),
         h.span.class(stylex.props(a11y.hidden).className).children(labels.loading),
       );
     }

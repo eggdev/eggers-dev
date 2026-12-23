@@ -51,15 +51,6 @@ export function fitProblemText(problem: Exclude<FitProblem, ''>): string {
   return fitProblemSentences[problem];
 }
 
-export function failedPrepMessage(
-  flagged: boolean,
-  problem: Exclude<InterviewPrep['problem'], ''>,
-): string {
-  return flagged && problem === 'refused'
-    ? 'Automatic interview prep is blocked because this listing raised a prompt-injection alert.'
-    : fitProblemText(problem);
-}
-
 /** Extracts flat roles, projects, and facts arrays from a synced `BankTree`. */
 export function bankRecordsFromTree(
   tree: Tree.BankTree,

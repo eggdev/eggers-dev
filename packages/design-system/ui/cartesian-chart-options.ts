@@ -131,9 +131,9 @@ export type BarChartOptions<M> = CartesianChartOptions<M> & {
 export type ChartCurve = 'natural' | 'monotone' | 'linear' | 'step';
 
 export type LineChartOptions<M> = CartesianChartOptions<M> & {
-  /** Default `natural`. */
+  /** Default `linear`. */
   readonly curve?: ChartCurve;
-  /** A mark on each point. */
+  /** Draws a square at every point. Isolated points are always marked. */
   readonly dots?: boolean;
   /** Prints each point's value, or its category, above it, for the first series. */
   readonly pointLabels?: 'none' | 'value' | 'category';
@@ -142,7 +142,7 @@ export type LineChartOptions<M> = CartesianChartOptions<M> & {
 };
 
 export type AreaChartOptions<M> = CartesianChartOptions<M> & {
-  /** Default `natural`. */
+  /** Default `linear`. */
   readonly curve?: ChartCurve;
   /** `stacked` (default) piles the series; `expanded` makes each category's piles fill the height as shares. */
   readonly variant?: 'stacked' | 'expanded';

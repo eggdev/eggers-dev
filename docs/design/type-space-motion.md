@@ -24,9 +24,16 @@ Only these five sizes exist. Tailwind defaults such as `text-xs`, `text-sm`, `te
 - Use at most 2 weights in one view: `font-normal` plus `font-medium` or `font-semibold`. Because: each extra weight is another level the eye must sort.
 - `h1`, `h2` and `sectionHeader` set their own tracking. `tracking-card-title` and `tracking-badge-small` belong to `card` and `badge`, and `tracking-sidebar-label` only to uppercase group labels.
 - Never set visible text below `12px`. Because: smaller text fails on a phone held at arm's length. `badge` `sm` draws `10px` text, so never use it for a count.
-- Cap prose near `65ch` with `max-w-xl`. `max-w-prose` compiles to nothing. Because: long lines tire the eye.
+- Use the shared page container and use the available width before wrapping
+  or truncating. Do not add extra max widths to text inside the container.
+  `max-w-prose` compiles to nothing.
 - Set `tabular-nums` on every count, price, metric and numeric column. Because: proportional digits make a changing number jitter.
 - Write `…`, not `...`. Use sentence case in every title, label and button.
+- No eyebrow labels, zero-padded numbering ("01", "02") or all caps. Never
+  join words with separator characters (`·`, `|`).
+- Monospace only for literal machine text. Dropdown and menu options use
+  the body font.
+- Do not change `font-weight` on hover or selection.
 - Underline only links.
 
 ## Spacing

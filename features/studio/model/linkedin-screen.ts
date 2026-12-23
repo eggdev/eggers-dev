@@ -26,6 +26,7 @@ const draftSchema = Schema.Struct({
 });
 
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   CopyChanged: { copy: Schema.NullOr(copySchema) },
   BankChanged: { bank: Workbench.bankRecordsSchema },
   Write: {},
@@ -99,7 +100,7 @@ export function linkedInStatus(
     return 'Failed';
   }
   if (copy?.state === 'ready') {
-    return stale ? 'Ready — bank changed since this was written' : 'Ready';
+    return stale ? 'Ready, bank changed since this was written' : 'Ready';
   }
   return 'Not written yet';
 }
@@ -174,7 +175,7 @@ export function copyView(copy: LinkedIn.LinkedIn | null, state: ReturnType<typeo
     }),
     ...groups.flatMap(({ title, items }) => {
       const copyable = items.flatMap(({ entry, role, sources }) => {
-        const heading = [role.title, role.employer, datesOf(role)].filter(Boolean).join(' · ');
+        const heading = [role.title, role.employer, datesOf(role)].filter(Boolean).join(', ');
         return entry.text && !Sources.linkedInTextProblem('entry', entry.text, sources)
           ? [[heading, entry.text].filter(Boolean).join('\n')]
           : [];
@@ -186,6 +187,7 @@ export function copyView(copy: LinkedIn.LinkedIn | null, state: ReturnType<typeo
 }
 
 const model = Schema.Struct({
+  hydrated: Schema.Boolean,
   copy: Schema.NullOr(copySchema),
   bank: Schema.NullOr(Workbench.bankRecordsSchema),
   drafts: Schema.Record(Schema.String, draftSchema),
@@ -209,6 +211,7 @@ const component = Component.define(definition);
 
 export const logic = {
   init: component.init(() => ({
+    hydrated: false,
     copy: null,
     bank: null,
     drafts: {},
@@ -220,6 +223,10 @@ export const logic = {
   })),
   head: () => [Head.title('LinkedIn')],
   subscriptions: component.subscriptions(({ model: state }) => [
+    Subscription.make(
+      'linkedin-hydrated',
+      Stream.map(Sync.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make(
       'linkedin-copy',
       JobsClient.linkedin.pipe(Stream.map((copy) => Message.CopyChanged({ copy: copy ?? null }))),
@@ -239,6 +246,9 @@ export const logic = {
     ),
   ]),
   update: {
+    Hydrated: ($: Update<typeof component>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
+
     CopyChanged: ($: Update<typeof component>, { copy }: typeof Message.cases.CopyChanged.Type) =>
       copy?.state === 'writing'
         ? $.evolve({ copy, drafts: {}, edited: false })

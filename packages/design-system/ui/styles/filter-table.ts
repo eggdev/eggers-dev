@@ -139,8 +139,6 @@ export const filterTable = stylex.create({
     textAlign: 'center',
   },
   skeleton: {
-    width: '100%',
-    height: space[4],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },

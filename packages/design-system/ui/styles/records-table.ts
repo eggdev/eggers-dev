@@ -65,8 +65,6 @@ export const recordsTable = stylex.create({
   name: { fontWeight: weight.medium, textAlign: 'left' },
   search: { flexGrow: 1, minWidth: 0 },
   skeleton: {
-    width: '100%',
-    height: space[4],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },

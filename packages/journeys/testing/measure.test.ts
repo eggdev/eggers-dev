@@ -39,6 +39,7 @@ const measure = (
   axe: [],
   failure: null,
   clickBudget: null,
+  emptyFlashes: [],
 });
 
 test('the layout shift is the largest session window, and names its elements, largest share first', () => {
@@ -177,4 +178,48 @@ test('the first failure of a try is the one it keeps', () => {
   const colored = measure(null, []);
   TestingMeasure.markFailure(colored, 'assertion', '\u001B[2mexpect(\u001B[22mBuffer)');
   expect(colored.failure?.message).toBe('expect(Buffer)');
+});
+
+test('screenProblem returns null when clean and collects asShown, largestText, optics, and emptyFlashes', () => {
+  const clean = measure(null, []);
+  clean.screen = {
+    asShown: [],
+    largestText: [],
+    optics: {
+      metrics: {
+        viewport: { width: 1280, height: 720 },
+        horizontalOverflowPx: 0,
+        chromeAreaRatio: 0.1,
+        leadingEdgeVariancePx: 0,
+        smallTargets: [],
+      },
+      findings: [],
+    },
+  };
+  expect(TestingMeasure.screenProblem(clean)).toBeNull();
+
+  const failing = measure(null, []);
+  failing.screen = {
+    asShown: ['The page shows 2 visible primary buttons; at most 1 is allowed.'],
+    largestText: ['<p> "Headline" extends past the right edge of the window.'],
+    optics: {
+      metrics: {
+        viewport: { width: 390, height: 844 },
+        horizontalOverflowPx: 12,
+        chromeAreaRatio: 0.1,
+        leadingEdgeVariancePx: 0,
+        smallTargets: [],
+      },
+      findings: ['Page overflows horizontally by 12px at 390px width.'],
+    },
+  };
+  failing.emptyFlashes.push(
+    'Empty state "No jobs yet" flashed for 120ms on /studio/jobs before real content mounted without user action.',
+  );
+  const message = TestingMeasure.screenProblem(failing);
+  expect(message).toContain('Screen checks failed (4):');
+  expect(message).toContain('2 visible primary buttons');
+  expect(message).toContain('At 200% text size:');
+  expect(message).toContain('Page overflows horizontally by 12px');
+  expect(message).toContain('Empty state "No jobs yet" flashed');
 });

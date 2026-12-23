@@ -2,6 +2,7 @@ import * as Studio from '@features/studio/gate';
 import * as BankFields from '@features/studio/model/bank-fields';
 import * as Blank from '@features/studio/model/blank-records';
 import * as ImportMemory from '@features/studio/model/import-memory';
+import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as Bank from '@repo/bank/contract/bank';
 import * as Credentials from '@repo/bank/contract/credentials';
@@ -67,15 +68,15 @@ export const acknowledged = Effect.fn('Studio.Bank.acknowledged')(function* (
 
 type BankNavigate = { readonly service: 'Studio/Bank/Navigate' };
 export const BankNavigate = Command.Service<BankNavigate>()('Studio/Bank/Navigate', {
-  args: { href: Schema.String },
+  args: { href: Schema.String, replace: Schema.optionalKey(Schema.Boolean) },
   success: Router.Outcome,
 });
 export const bankNavigateLayer = BankNavigate.toLayer(
   Effect.map(
     Router.Router,
     (router) =>
-      ({ href }) =>
-        router.navigate(href),
+      ({ href, replace }) =>
+        router.navigate(href, replace ? { replace: true } : undefined),
   ),
 );
 
@@ -307,6 +308,7 @@ export const reportLogic = {
   ]),
 };
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   LoadedBank: { tree: bankTree },
   LoadedCredentials: { credentials: credentialsSnapshot },
   TypedSearch: { query: Schema.String },
@@ -315,34 +317,43 @@ export const Message = UiSchema.TaggedEnum({
 });
 
 export const definition = {
-  restore: false,
   name: 'BankScreen',
-  props: Schema.Struct({ pulseVersion: Schema.Int }),
+  props: Schema.Struct({
+    pulseVersion: Schema.Int,
+    q: Schema.optionalKey(Schema.String),
+  }),
   model: Schema.Struct({
+    hydrated: Schema.Boolean,
     tree: Schema.NullOr(bankTree),
     credentials: credentialsSnapshot,
-    query: Schema.String,
     failed: Schema.Boolean,
   }),
   message: Message,
-} satisfies globalThis.Record<string, unknown> & { readonly restore: false };
+};
 const screenDef = Component.define(definition);
 export const logic = {
   init: screenDef.init(() => ({
+    hydrated: false,
     tree: null,
     credentials: { education: [], certifications: [] },
-    query: '',
     failed: false,
   })),
   update: {
+    Hydrated: ($: Update<typeof screenDef>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
     LoadedBank: ($: Update<typeof screenDef>, { tree }: typeof Message.cases.LoadedBank.Type) =>
       $.evolve({ tree }),
     LoadedCredentials: (
       $: Update<typeof screenDef>,
       { credentials }: typeof Message.cases.LoadedCredentials.Type,
     ) => $.evolve({ credentials }),
-    TypedSearch: ($: Update<typeof screenDef>, { query }: typeof Message.cases.TypedSearch.Type) =>
-      $.evolve({ query }),
+    TypedSearch: (
+      $: Update<typeof screenDef>,
+      { query }: typeof Message.cases.TypedSearch.Type,
+    ) => {
+      const href = Routes.WebRoute.Bank.href({ search: query.trim() ? { q: query } : {} });
+      return $.run(BankNavigate.make({ href, replace: true }).pipe(Command.asNoop));
+    },
     ClickedAdd: ($: Update<typeof screenDef>, { kind }: typeof Message.cases.ClickedAdd.Type) =>
       $.evolve({ failed: false }).run(
         AddBankRecord.make({ kind, roleId: '' }).pipe(
@@ -353,6 +364,10 @@ export const logic = {
       href ? $.run(BankNavigate.make({ href }).pipe(Command.asNoop)) : $.evolve({ failed: true }),
   },
   subscriptions: screenDef.subscriptions(() => [
+    Subscription.make(
+      'bank-hydrated',
+      Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make(
       'bank-tree',
       Stream.map(BankUi.bank, (tree) => Message.LoadedBank({ tree })),

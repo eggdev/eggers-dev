@@ -46,7 +46,11 @@ export function dataLoading<M>(
     .class(stylex.props(dataState.loading).className)
     .children(
       globalThis.Array.from({ length: options.rows }, (_, index) =>
-        skeleton(h, { className: stylex.props(dataState.bar).className }).key(`row-${index}`),
+        skeleton(h, {
+          height: 10,
+          width: '100%',
+          className: stylex.props(dataState.bar).className,
+        }).key(`row-${index}`),
       ),
     );
 }

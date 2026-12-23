@@ -1,6 +1,7 @@
 import * as Studio from '@features/studio/gate';
 import * as Shared from '@features/studio/model/bank-screen';
 import * as Blank from '@features/studio/model/blank-records';
+import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as AgentStats from '@repo/bank/contract/agent-stats';
 import * as Bank from '@repo/bank/contract/bank';
@@ -131,12 +132,14 @@ export class EditProject extends Command.Service<EditProject>()('Studio/Bank/Edi
 }
 
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   Loaded: { tree: Shared.bankTree, discarded: Schema.Boolean },
   LoadedTechnologies: { technologies },
   LoadedSuggestions: { suggestions },
   LoadedStats: { stats },
   Changed: { change: Change },
   SelectedTab: { tab: Schema.String },
+  ToggledAllFacts: {},
   ChangedPrivacy: {
     record: Schema.Literals(['project', 'fact']),
     id: Schema.String,
@@ -149,40 +152,51 @@ export const Message = UiSchema.TaggedEnum({
 });
 
 export const definition = {
-  restore: false,
   name: 'ProjectScreen',
-  props: Schema.Struct({ projectId: Schema.String, pulseVersion: Schema.Int }),
+  props: Schema.Struct({
+    projectId: Schema.String,
+    pulseVersion: Schema.Int,
+    tab: Schema.optionalKey(Schema.String),
+  }),
   model: Schema.Struct({
+    hydrated: Schema.Boolean,
     tree: Schema.NullOr(Shared.bankTree),
     discarded: Schema.Boolean,
     technologies,
     suggestions,
     stats,
-    tab: Tab,
+    showAllFacts: Schema.Boolean,
     technology: Schema.String,
     suggestionText: Schema.Record(Schema.String, Schema.String),
     error: Schema.NullOr(Schema.String),
     edited: Schema.Boolean,
   }),
   message: Message,
-} satisfies globalThis.Record<string, unknown> & { readonly restore: false };
+};
 const Screen = Component.define(definition);
 const isTab = Schema.is(Tab);
 
+export function tabOf(tab?: string): typeof Tab.Type {
+  return tab && isTab(tab) ? tab : 'facts';
+}
+
 export const logic = {
   init: Screen.init(() => ({
+    hydrated: false,
     tree: null,
     discarded: false,
     technologies: [],
     suggestions: [],
     stats: null,
-    tab: 'facts',
+    showAllFacts: false,
     technology: '',
     suggestionText: {},
     error: null,
     edited: false,
   })),
   update: {
+    Hydrated: ($: Update<typeof Screen>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
     Loaded: ($: Update<typeof Screen>, { tree, discarded }: typeof Message.cases.Loaded.Type) =>
       $.evolve({ tree, discarded }),
     LoadedTechnologies: (
@@ -198,7 +212,18 @@ export const logic = {
       { stats: value }: typeof Message.cases.LoadedStats.Type,
     ) => $.evolve({ stats: value }),
     SelectedTab: ($: Update<typeof Screen>, { tab }: typeof Message.cases.SelectedTab.Type) =>
-      isTab(tab) ? $.evolve({ tab }) : $,
+      isTab(tab)
+        ? $.run(
+            Shared.BankNavigate.make({
+              href: Routes.WebRoute.BankProject.href({
+                params: { id: $.props.projectId },
+                search: { tab },
+              }),
+              replace: true,
+            }).pipe(Command.asNoop),
+          )
+        : $,
+    ToggledAllFacts: ($: Update<typeof Screen>) => $.evolve({ showAllFacts: (open) => !open }),
     TypedTechnology: (
       $: Update<typeof Screen>,
       { value }: typeof Message.cases.TypedTechnology.Type,
@@ -229,6 +254,7 @@ export const logic = {
       return $.evolve({
         edited: true,
         error: null,
+        showAllFacts: Change.is('AddedFact')(change) ? true : $.model.showAllFacts,
         technology: Change.is('AddedTechnology')(change) ? '' : $.model.technology,
       }).run(
         EditProject.make({ id, change, group }).pipe(
@@ -251,6 +277,10 @@ export const logic = {
       error ? $.evolve({ error }) : $,
   },
   subscriptions: Screen.subscriptions(({ props }) => [
+    Subscription.make(
+      'project-hydrated',
+      Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make('project-bank', props.projectId, (id) =>
       Stream.map(BankUi.bank, (tree) =>
         Message.Loaded({ tree, discarded: Blank.wasDiscarded(id) }),

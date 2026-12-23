@@ -129,7 +129,7 @@ export function generalResumeStatus(
     return 'Not written yet';
   }
   if (Publication.publicResumeSectionsOf(resume, sources)) {
-    return 'Ready — downloadable at /resume.pdf';
+    return 'Published on your public page';
   }
   return sources.profile?.name
     ? 'No current public lines to download.'
@@ -171,6 +171,8 @@ export const Message = UiSchema.TaggedEnum({
   ToggledFacts: { index: Schema.Int },
   ToggledVersions: {},
   ToggledVersion: { version: Schema.Int },
+  ToggledAllPoints: {},
+  ToggledAllKeywords: {},
   Export: { format: exportFormat, document: documentSchema, company: Schema.String },
   Exported: { status: Schema.String },
 });
@@ -292,6 +294,8 @@ const modelSchema = Schema.Struct({
   facts: Schema.Array(Schema.Int),
   versions: Schema.Boolean,
   version: Schema.NullOr(Schema.Int),
+  showAllPoints: Schema.Boolean,
+  showAllKeywords: Schema.Boolean,
 });
 export type Model = typeof modelSchema.Type;
 
@@ -321,6 +325,8 @@ export const logic = {
     facts: [],
     versions: false,
     version: null,
+    showAllPoints: false,
+    showAllKeywords: false,
   })),
   subscriptions: component.subscriptions(({ props, model }) => [
     Subscription.make('resume', [props.resumeId, props.pulseVersion, model.refresh], ([id]) =>
@@ -459,6 +465,11 @@ export const logic = {
       $: Update<typeof component>,
       { version }: typeof Message.cases.ToggledVersion.Type,
     ) => $.evolve({ version: (open) => (open === version ? null : version) }),
+
+    ToggledAllPoints: ($: Update<typeof component>) => $.evolve({ showAllPoints: (open) => !open }),
+
+    ToggledAllKeywords: ($: Update<typeof component>) =>
+      $.evolve({ showAllKeywords: (open) => !open }),
 
     Export: ($: Update<typeof component>, args: typeof Message.cases.Export.Type) =>
       $.run(ExportResume.make(args)),

@@ -11,7 +11,7 @@ import type {
 } from '@repo/design-system/ui/workspace-options';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { ChevronLeft, Circle, Search, X } from 'lucide';
+import { ChevronLeft, ChevronRight, Circle, Search, X } from 'lucide';
 
 function destination<M>(h: Html.H<M>, item: WorkspaceDestination<M>) {
   const target = item.href
@@ -121,18 +121,19 @@ function searchField<M>(h: Html.H<M>, search: WorkspaceSearch<M>) {
     );
 }
 
-/** One title, an optional count and action, and the collection that earns the rest of the page. */
+/** A shared header and the collection that earns the rest of the page. */
 export function collection<M, R = never>(
   h: Html.H<M>,
   options: CollectionOptions<M, View.Input<M, R>>,
 ) {
-  const { title, count, action, search, filters, children } = options;
+  const { title, back, count, action, search, filters, children } = options;
   return h.main
     .class('workspace-collection')
     .children(
       h.header
         .class('workspace-header')
         .children(
+          back,
           h.h1.children(title),
           count !== undefined &&
             h.span
@@ -150,20 +151,25 @@ export function collection<M, R = never>(
 
 /** Keep the open target independent of every row action, including on a narrow screen. */
 export function row<M, R = never>(h: Html.H<M>, options: RowOptions<M, View.Input<M, R>>) {
-  const { title, icon: glyph, meta, updated, actions, onOpen } = options;
-  return h.div.class('workspace-row').children(
-    h.button
-      .attr('type', 'button')
-      .class('workspace-open')
-      .on('click', onOpen)
-      .children(
-        glyph && icon(h, { icon: glyph, size: 17, strokeWidth: 1.7 }),
-        h.span.class('workspace-subject').children(title),
-        meta && h.span.class('workspace-meta').children(meta),
-        updated && h.span.class('workspace-updated').children(updated),
-      ),
-    actions && h.div.class('workspace-actions').children(actions),
-  );
+  const { title, icon: glyph, meta, updated, actions, href, onOpen } = options;
+  const target =
+    href === undefined
+      ? h.button.attr('type', 'button').on('click', onOpen)
+      : h.a.attr('href', href);
+  return h.div
+    .class('workspace-row')
+    .children(
+      target
+        .class('workspace-open')
+        .children(
+          glyph && icon(h, { icon: glyph, size: 17, strokeWidth: 1.7 }),
+          h.span.class('workspace-subject').children(title),
+          meta && h.span.class('workspace-meta').children(meta),
+          updated && h.span.class('workspace-updated').children(updated),
+          icon(h, { icon: ChevronRight, size: 16, className: 'workspace-chevron' }),
+        ),
+      actions && h.div.class('workspace-actions').children(actions),
+    );
 }
 
 /** Close requests share one guarded action. The collection stays mounted under the sheet. */

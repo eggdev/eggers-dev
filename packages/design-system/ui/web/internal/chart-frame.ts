@@ -48,7 +48,7 @@ function body<M, R>(
                 .key(String(i))
                 .class(css(styles.bone))
                 .style({ height: `${part * 100}%` })
-                .children(skeleton(h, { className: css(styles.bone) })),
+                .children(skeleton(h, { height: '100%', className: css(styles.bone) })),
             ),
           ),
         ),

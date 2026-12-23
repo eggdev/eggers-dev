@@ -154,5 +154,5 @@ export const chartFrameStyles = stylex.create({
     height: '100%',
     paddingInline: space['2'],
   },
-  bone: { flexGrow: 1, flexBasis: 0, height: '100%' },
+  bone: { flexGrow: 1, flexBasis: 0 },
 });

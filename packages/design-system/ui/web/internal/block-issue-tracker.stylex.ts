@@ -100,6 +100,4 @@ export const blockIssueTrackerWeb = stylex.create({
     fontWeight: weight.semibold,
     color: color.onAccent,
   },
-  skeletonKey: { width: space[12], height: space[3] },
-  skeletonTitle: { width: '100%', height: space[3] },
 });

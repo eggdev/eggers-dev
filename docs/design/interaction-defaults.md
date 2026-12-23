@@ -41,6 +41,8 @@ trigger. Use the system picker when it fits the phone task. Choosing by
 count alone fills a screen with lookalike dropdowns and hides common actions.
 <!-- 2026-12-12 "Too many old looking dropdowns and interactions" -->
 
+Use `Workspace.row` for a full-row clickable row, with a pre-hover cue
+(such as a chevron or affordance shown before hover) that the row opens.
 The title opens the record. Make editable properties work where they appear.
 Give meaningful status, priority or owner controls a name, current value and
 a direct picker. Make the icon itself a target so a person can change a
@@ -98,6 +100,17 @@ For a proposed write, show the target and the exact change inline. Only the
 current proposal can execute. Recheck access and version, prevent duplicate
 submissions and leave an accurate receipt. Offer Undo only when reversible.
 Keep failures in the same turn and follow [recovery rules](./ux.md#honest-states).
+
+## Loading, length and state
+
+- Lead summary-first, then use cursor-based infinite scroll for long lists.
+  Keep an accessible `Show more` fallback, and cap long inline lists with
+  `Show more` instead of rendering them all.
+- Use one layout-matching skeleton for a loading view. Do not chain
+  skeletons, and do not flash an empty state while loading.
+- Keep one filled primary button per view. Never nest modals.
+- Keep tabs and filters in the URL, so views are shareable and survive a
+  refresh.
 
 ## Proof
 

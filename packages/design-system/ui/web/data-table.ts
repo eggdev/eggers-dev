@@ -123,7 +123,11 @@ export function dataTable<M, T extends globalThis.Record<string, DataTableCell>>
             .attr('colspan', String(width))
             .class(styles(dataTableStyles.cell))
             .children(
-              skeleton(h, { className: styles(dataTableStyles.skeletonRow) }),
+              skeleton(h, {
+                height: 5,
+                width: '100%',
+                className: styles(dataTableStyles.skeletonRow),
+              }),
               index === 0 && h.span.class(styles(a11y.hidden)).children(labels.loading),
             ),
         ),

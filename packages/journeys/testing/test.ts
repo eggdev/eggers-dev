@@ -45,8 +45,9 @@ async function findingsOf(page: Page, measure: Measure): Promise<ScreenFindings>
  *   in a `<select>`. `outcome()` fails a core journey over its click budget.
  * - each axe result. `outcome()` runs axe after each outcome holds, and this
  *   runs it once more on the last page.
- * - each layout problem of the last page, as shown and at the largest text
- *   size. A passed try records them, and they never fail it.
+ * - each layout, optical hygiene, and empty-state flash problem on the last
+ *   page (as shown and at 200% text size). Any finding fails the try with
+ *   failure kind `screen`.
  *
  * A journey runs once on each device, with no retry, so a failed budget fails
  * the run. The measures file names the kind of each failure. A journey takes
@@ -89,9 +90,14 @@ export const test = base.extend<{ journeyMeasure: null }>({
           info.error?.message ?? `The try ended as ${info.status}.`,
         );
       }
-      // Reported in the measures, and never a failure of the try.
+      // Checked on the last page and blocking: any layout, optics, or empty-flash issue fails the try.
       if (passed && !page.isClosed()) {
         measure.screen = await findingsOf(page, measure);
+      }
+      const screenIssue = TestingMeasure.screenProblem(measure);
+      if (screenIssue !== null) {
+        TestingMeasure.markFailure(measure, 'screen', screenIssue);
+        thrown ??= passed ? new Error(screenIssue) : null;
       }
       TestingMeasure.writeMeasure(measure, {
         status: passed && thrown === null ? 'passed' : 'failed',

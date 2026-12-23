@@ -7,15 +7,11 @@
         "tools/hooks/paths.mjs",
         "tools/hooks/merge-design-system.ts",
         ".agents/hooks/*.ts",
-        "tools/dev.ts",
         "tools/journeys/playwright.config.ts",
-        "tools/lint/package-graph.ts",
-        "tools/localhost-names.mjs",
         "tools/job-catalog.ts",
         "tools/company-list.ts",
         "tools/company-metadata.ts",
         "tools/mcp-bridge.ts",
-        "tools/cloudflare-deploy.ts",
         "tools/bank-import.ts",
         "tools/agent-stats.ts",
         "tools/repo-evidence.ts",
@@ -26,20 +22,15 @@
       "ignoreBinaries": ["actionlint", "zizmor"],
     },
     "apps/api": {
-      "entry": ["dev.ts", "src/worker.ts", "workerd/caller/worker.ts", "**/*.test.{ts,tsx}"],
+      "entry": ["dev.ts", "workerd/caller/worker.ts", "**/*.test.{ts,tsx}"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       "ignoreDependencies": ["wrangler", "cloudflare"],
     },
     "apps/web": {
-      "entry": [
-        "src/{main,public-main,server,worker}.ts",
-        "lib/packages.ts",
-        "vite.config.ts",
-        "**/*.test.ts",
-      ],
+      "entry": ["src/{main,public-main,server,worker}.ts", "lib/packages.ts", "**/*.test.ts"],
       "project": ["**/*.{ts,mts,cts,js,mjs,cjs,css}"],
       "vite": false,
-      "ignoreDependencies": ["wrangler", "cloudflare", "tailwindcss", "@stylexjs/stylex"],
+      "ignoreDependencies": ["wrangler", "@stylexjs/stylex"],
     },
     "tools/generators": {
       "entry": ["*/generator.ts", "**/*.test.ts"],
@@ -47,6 +38,10 @@
     },
     "features/*": {
       "entry": ["gate.ts", "**/*.test.{ts,tsx}", "journeys/*.pw.ts", "journeys/*.journey.ts"],
+      "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    },
+    "features/public-page": {
+      "entry": ["gate.ts", "journeys/*.pw.ts", "journeys/*.journey.ts"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
     "packages/design-system": {
@@ -73,7 +68,6 @@
         "testing/inbox.ts",
         "testing/organization.ts",
         "testing/pool.ts",
-        "testing/tools.ts",
         "testing/screen.ts",
         "testing/filmstrip.ts",
       ],
@@ -81,6 +75,18 @@
     },
     "packages/*": {
       "entry": ["contract/*.ts", "**/*.test.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    },
+    "packages/application": {
+      "entry": ["**/*.test.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    },
+    "packages/identity": {
+      "entry": ["**/*.test.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    },
+    "packages/runtime": {
+      "entry": ["**/*.test.{ts,tsx}"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
   },

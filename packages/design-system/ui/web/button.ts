@@ -73,6 +73,7 @@ export function button<M>(h: Html.H<M>, options: ButtonOptions<M, Link<M>> = {})
   const { failed } = look;
   const styled = element
     .class(buttonClass(variant, size, look, resting), options.className)
+    .attr('data-variant', variant)
     // A busy region holds its live announcements, so a loading label that speaks for itself
     // goes without aria-busy; a bare loading button keeps it as its only signal.
     .attr('aria-busy', options.loading && options.loadingLabel === undefined ? 'true' : undefined)

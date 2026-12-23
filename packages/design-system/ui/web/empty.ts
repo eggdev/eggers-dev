@@ -6,6 +6,7 @@ import type { Html } from 'effect/ui/html';
 
 export function empty<M, R = never>(h: Html.H<M>, options: EmptyOptions<View.Content<M, R>>) {
   return h.div
+    .attr('data-empty-state', options.tone === 'error' ? undefined : '')
     .class(stylex.props(emptyStyles.root).className, options.className)
     .children(
       options.icon !== undefined &&

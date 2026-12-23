@@ -7,6 +7,7 @@ import * as CartesianScene from '@repo/design-system/ui/cartesian-scene';
 import * as CartesianState from '@repo/design-system/ui/cartesian-state';
 import type { CartesianModel, CartesianProps } from '@repo/design-system/ui/cartesian-state';
 import * as ChartMotion from '@repo/design-system/ui/chart-motion';
+import type { Dot } from '@repo/design-system/ui/chart-traces';
 import {
   area as makeArea,
   curveLinear,
@@ -17,11 +18,7 @@ import {
 } from 'd3-shape';
 
 /** A point mark, drawn with `dotPath` from chart-traces.ts. */
-export type TraceDot = {
-  x: number;
-  y: number;
-  r: number;
-  kind: 'circle' | 'commit';
+export type TraceDot = Dot & {
   token: string;
   active: boolean;
 };
@@ -31,7 +28,7 @@ const curves = {
   monotone: curveMonotoneX,
   linear: curveLinear,
   step: curveStep,
-} as const;
+};
 
 type Box = { left: number; right: number; top: number; bottom: number };
 function frame(props: CartesianProps, measure: (s: string) => number): Box {
@@ -51,15 +48,16 @@ function seriesPoints(props: CartesianProps, x: (i: number) => number, y: (v: nu
     props.rows.map((row, i) => {
       const given = row.values[j] ?? null;
       const value = given ?? 0;
+      const defined = given !== null;
       if (props.kind !== 'area') {
-        return { x: x(i), y: y(value), y0: y(0), defined: given !== null };
+        return { x: x(i), y: y(value), y0: y(0), defined };
       }
       const total = props.expanded
         ? row.values.reduce<number>((sum, v) => sum + (v ?? 0), 0) || 1
         : 1;
       const base = piles[i] ?? 0;
       piles[i] = base + value;
-      return { x: x(i), y: y((base + value) / total), y0: y(base / total), defined: true };
+      return { x: x(i), y: y((base + value) / total), y0: y(base / total), defined };
     }),
   );
 }
@@ -88,7 +86,8 @@ export function traceScene(
   const paths = points.flatMap((series, j) => {
     const token = props.series[j]?.token ?? 'data-1';
     const edge = makeLine<(typeof series)[number]>()
-      .defined((p) => p.defined)
+      // Stacked areas keep their bands continuous through missing values.
+      .defined((p) => props.kind === 'area' || p.defined)
       .x((p) => p.x)
       .y((p) => p.y)
       .curve(curve)(series);
@@ -112,11 +111,12 @@ export function traceScene(
       }
       const token = props.rows[i]?.token ?? props.series[j]?.token ?? 'data-1';
       const marks: TraceDot[] = [];
-      if (props.dots && progress >= 1) {
-        marks.push({ x: p.x, y: p.y, r: 3, kind: 'circle', token, active: false });
+      const isolated = !series[i - 1]?.defined && !series[i + 1]?.defined;
+      if ((isolated || props.dots) && progress >= 1) {
+        marks.push({ x: p.x, y: p.y, r: 3, kind: 'square', token, active: false });
       }
       if (i === hover) {
-        marks.push({ x: p.x, y: p.y, r: 5, kind: 'circle', token, active: true });
+        marks.push({ x: p.x, y: p.y, r: 5, kind: 'square', token, active: true });
       }
       return marks;
     }),
@@ -255,7 +255,7 @@ export function lineChartProps<M>(
     lo,
     hi,
     valueTicks: [0, 1, 2, 3, 4].map((k) => format.value(lo + ((hi - lo) * k) / 4)),
-    curve: options.curve ?? 'natural',
+    curve: options.curve ?? base.curve,
     dots: options.dots === true,
     pointLabels: options.pointLabels ?? 'none',
   };
@@ -280,7 +280,7 @@ export function areaChartProps<M>(
       const at = lo + ((hi - lo) * k) / 4;
       return expanded ? share.format(at) : format.value(at);
     }),
-    curve: options.curve ?? 'natural',
+    curve: options.curve ?? base.curve,
     expanded,
     gradient: options.gradient === true,
   };

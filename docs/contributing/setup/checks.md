@@ -119,9 +119,8 @@ See [decision record 0011](../decisions/0011-fork-from-clutch-with-a-minimal-pro
 
 Add a check as `tools/check-<name>.ts`. Export a `check<Name>(root)` function
 that returns its findings, so a test can call it on a temporary repository. A
-new check starts on the finding type. See [findings](#findings). Add
-a test, a root target in `package.json`, the target in the `dependsOn` list of
-the root `checks` target, and a row here.
+new check starts on the finding type. See [findings](#findings). Add a test,
+a root target in `package.json`, and an entry in `observedTargets`.
 
 A failure message names the file, the problem and the fix. Print the fix hint
 and a link to the page that owns the rule above the list of problems. See
@@ -133,6 +132,17 @@ string, and the run continues. See [CI](#ci) for the other three rules.
 
 [Dependencies](./dependencies.md) explains `check-dependency-overrides` and
 `audit-prod`. `audit-prod` needs network access.
+
+### Observed checks
+
+`validate` runs the targets in `observedTargets` after the blocking checks and
+reports failures as warnings. A later pull request can move a target into
+the blocking list.
+
+| Target            | Reports                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `check-copy`      | Filler, internal jargon, and error copy that gives no next step      |
+| `check-proposals` | Design proposals with invalid metadata or missing lifecycle evidence |
 
 ### Findings
 

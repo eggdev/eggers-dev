@@ -316,9 +316,11 @@ const Control = Html.component(BlockTwoFactorSetupState.blockTwoFactorSetupSpec)
       .class(css(web.col))
       .attr('aria-busy', 'true')
       .children(
-        skeleton(h, { className: css(web.skeletonTitle) }),
-        h.div.class(css(web.scanRow)).children(skeleton(h, { className: css(web.skeletonQr) })),
-        skeleton(h, { className: css(web.skeletonPanel) }),
+        skeleton(h, { height: 7, width: '60%' }),
+        h.div
+          .class(css(web.scanRow))
+          .children(skeleton(h, { height: 40, width: 40, className: css(web.skeletonQr) })),
+        skeleton(h, { height: 24, className: css(web.skeletonPanel) }),
       );
 
     const body = () => {

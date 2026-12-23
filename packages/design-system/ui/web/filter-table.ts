@@ -119,7 +119,11 @@ const Control = Html.component(FilterTableState.filterTableSpec).make({
                           .attr('role', 'cell')
                           .class(cls(filterTableStyles.cell))
                           .children(
-                            skeleton(h, { className: cls(filterTableStyles.skeleton) }),
+                            skeleton(h, {
+                              height: 4,
+                              width: '100%',
+                              className: cls(filterTableStyles.skeleton),
+                            }),
                             index === 0 && h.span.class(cls(a11y.hidden)).children(labels.loading),
                           ),
                       ),

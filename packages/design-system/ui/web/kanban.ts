@@ -47,9 +47,13 @@ const skeletonColumns = <M>(h: Html.H<M>, label: string) =>
           .key(`skeleton-${column}`)
           .class(css(kanbanStyles.column))
           .children(
-            skeleton(h, { className: css(kanbanStyles.skeletonTitle) }),
+            skeleton(h, { height: 5, width: '40%', className: css(kanbanStyles.skeletonTitle) }),
             globalThis.Array.from({ length: cards }, (_, card) =>
-              skeleton(h, { className: css(kanbanStyles.skeletonCard) }).key(`card-${card}`),
+              skeleton(h, {
+                height: 16,
+                width: '100%',
+                className: css(kanbanStyles.skeletonCard),
+              }).key(`card-${card}`),
             ),
           ),
       ),

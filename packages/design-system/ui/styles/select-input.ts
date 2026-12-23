@@ -9,7 +9,7 @@ export const selectInput = stylex.create({
     display: 'flex',
     flexDirection: 'row',
     width: '100%',
-    height: space[9],
+    height: { default: space[9], '@media (pointer: coarse)': 'var(--spacing-control)' },
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space[2],
@@ -27,7 +27,9 @@ export const selectInput = stylex.create({
     outlineStyle: 'none',
     boxShadow: { default: 'var(--shadow-field)', ':focus-visible': 'var(--shadow-field-focus)' },
   },
-  small: { height: space[8] },
+  small: {
+    height: { default: space[8], '@media (pointer: coarse)': 'var(--spacing-control)' },
+  },
   // A disabled option: the disabled label, never opacity. A disabled trigger takes nativeDisabled.
   dim: { color: color.disabledFg, cursor: 'not-allowed' },
   muted: { color: color.fgMuted },
@@ -150,10 +152,10 @@ export const selectInput = stylex.create({
     paddingLeft: space[3],
     paddingBlock: space[2],
     outlineStyle: 'none',
-    height: space[10],
+    height: { default: space[9], '@media (pointer: coarse)': 'var(--spacing-control)' },
     appearance: 'none',
-    borderRadius: 'calc(var(--spacing) * 2.5)',
-    backgroundColor: color.bg,
+    borderRadius: radius.control,
+    backgroundColor: color.press,
     color: color.fg,
     paddingRight: space[9],
     boxShadow: {

@@ -1,11 +1,11 @@
-import { color, font, space, weight } from '@repo/design-system/ui/tokens.stylex';
+import { color, font, radius, space, weight } from '@repo/design-system/ui/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 
 export const textField = stylex.create({
   field: {
     minWidth: 0,
     width: '100%',
-    borderRadius: 'calc(var(--spacing) * 1.6)',
+    borderRadius: radius.control,
     paddingInline: space[3],
     paddingBlock: space[2],
     fontFamily: font.sans,
@@ -41,8 +41,12 @@ export const textField = stylex.create({
     transitionProperty: 'border-color,box-shadow',
     transitionDuration: 'var(--speed-quick)',
   },
-  regular: { height: space[9] },
-  sm: { height: space[8] },
+  regular: {
+    height: { default: space[9], '@media (pointer: coarse)': 'var(--spacing-control)' },
+  },
+  sm: {
+    height: { default: space[8], '@media (pointer: coarse)': 'var(--spacing-control)' },
+  },
   multiline: { minHeight: 'calc(var(--spacing) * 20)' },
   /** Code, such as an .env file or a JSON payload: the mono face, so columns line up. */
   mono: { fontFamily: font.mono },

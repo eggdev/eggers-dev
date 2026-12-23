@@ -1,5 +1,6 @@
 import { heading } from '@repo/design-system/ui/web/heading';
 import * as List from '@repo/design-system/ui/web/list';
+import * as Table from '@repo/design-system/ui/web/table';
 import { text } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import type { View } from 'effect/ui';
@@ -8,19 +9,17 @@ import type { Html } from 'effect/ui/html';
 /**
  * Safe, zero-dependency Markdown renderer for the public chat island.
  * Emits Effect UI design-system nodes only (never raw HTML), so model or
- * visitor text can never inject markup. Supports left-rule JD-fit verdicts,
+ * visitor text can never inject markup. Supports JD-fit verdicts,
  * headings, prose, unordered lists, compact tabular-nums GFM tables, and
  * safe inline formatting.
  */
 
 type VerdictKind = 'strong_fit' | 'partial_fit' | 'not_a_fit';
 
-const verdictMeta: Readonly<
-  globalThis.Record<VerdictKind, { readonly border: string; readonly text: string }>
-> = {
-  strong_fit: { border: 'border-success-fg', text: 'text-success-fg' },
-  partial_fit: { border: 'border-warning-fg', text: 'text-warning-fg' },
-  not_a_fit: { border: 'border-error-fg', text: 'text-error-fg' },
+const verdictTextClass: Readonly<globalThis.Record<VerdictKind, string>> = {
+  strong_fit: 'text-success-fg',
+  partial_fit: 'text-warning-fg',
+  not_a_fit: 'text-error-fg',
 };
 
 function detectVerdict(line: string): VerdictKind | undefined {
@@ -131,40 +130,45 @@ function renderTable<M>(
   }
   const aligns = splitTableRow(sepLine).map((cell) => cell.endsWith(':'));
   const headers = splitTableRow(headerLine);
-  return h.div
-    .key(key)
-    .class('overflow-x-auto')
-    .children(
-      h.table.class('w-full border-collapse font-sans text-caption').children(
-        h.thead.children(
-          h.tr.children(
-            headers.map((cell, col) =>
-              h.th
-                .key(`th-${col}`)
-                .class(
-                  `border-b border-line pb-2 pr-3 font-medium text-fg-muted ${aligns[col] ? 'text-right' : 'text-left'}`,
-                )
-                .children(...renderInline(h, cell)),
-            ),
+  return h.div.key(key).children(
+    Table.table(h).children(
+      Table.tableHeader(h).children(
+        Table.tableRow(h).children(
+          headers.map((cell, col) =>
+            Table.tableHead(h)
+              .key(`th-${col}`)
+              .children(
+                ...(aligns[col]
+                  ? [h.span.class('block text-right').children(...renderInline(h, cell))]
+                  : renderInline(h, cell)),
+              ),
           ),
         ),
-        h.tbody.children(
-          bodyLines.map((rowLine, rowIdx) => {
-            const cells = splitTableRow(rowLine);
-            return h.tr.key(`tr-${rowIdx}`).children(
+      ),
+      Table.tableBody(h).children(
+        bodyLines.map((rowLine, rowIdx) => {
+          const cells = splitTableRow(rowLine);
+          return Table.tableRow(h)
+            .key(`tr-${rowIdx}`)
+            .children(
               cells.map((cell, col) =>
-                h.td
+                Table.tableCell(h)
                   .key(`td-${col}`)
-                  .class(
-                    `border-b border-line py-2 pr-3 align-top text-fg ${aligns[col] ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'}`,
-                  )
-                  .children(...renderInline(h, cell)),
+                  .children(
+                    ...(aligns[col]
+                      ? [
+                          h.span
+                            .class('block text-right whitespace-nowrap')
+                            .children(...renderInline(h, cell)),
+                        ]
+                      : renderInline(h, cell)),
+                  ),
               ),
             );
-          }),
-        ),
+        }),
       ),
-    );
+    ),
+  );
 }
 
 export function renderPublicMarkdown<M>(
@@ -183,15 +187,15 @@ export function renderPublicMarkdown<M>(
   const verdict = detectVerdict(firstLine);
   if (verdict) {
     const labelText = firstLine.replaceAll(/^\*\*|\*\*$/gu, '').trim();
-    const styles = verdictMeta[verdict];
     blocks.push(
       h.div
         .key('verdict')
         .attr('data-verdict', verdict)
-        .class(`flex flex-col gap-0.5 border-l-2 pl-3.5 ${styles.border}`)
+        .class('rounded-surface bg-surface px-4 py-3')
         .children(
-          h.div.class(`font-semibold ${styles.text}`).children(text(h).children(labelText)),
-          Typography.muted(h).children('Derived live from public work & confirmed tech.'),
+          h.div
+            .class(`font-semibold ${verdictTextClass[verdict]}`)
+            .children(text(h).children(labelText)),
         ),
     );
     index += 1;

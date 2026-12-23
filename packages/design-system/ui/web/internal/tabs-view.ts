@@ -88,7 +88,8 @@ export function tabsView<M, R, Parts>(
         list: (o: SurfacePartOptions = {}) => {
           const list = p
             .list(h.div.class(stylex.props(style.list).className, o.className))
-            .attr('aria-orientation', p.orientation);
+            .attr('aria-orientation', p.orientation)
+            .attr('aria-label', o.label);
           return style.slides ? list.onMount(tabsIndicator({ active: p.value })) : list;
         },
         trigger: (value, o = {}) =>

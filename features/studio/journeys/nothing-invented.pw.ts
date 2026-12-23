@@ -65,18 +65,22 @@ const amountsIn = (text: string) => new Set(numbersIn(text));
 
 /** Every point: the summary shows, code left no found point without a line, and each fact under a line is the bank's own. */
 async function expectEveryPoint(page: Page) {
-  const points = page.getByRole('list', { name: 'Points of the posting' });
+  const points = page.getByRole('list', { name: 'Posting requirements' });
   await expect(points).toBeVisible();
   await expect(
     page.getByText(/^(?:Every box checked|\d+ of \d+ points(?:, \d+ adjacent)?)$/u),
   ).toBeVisible();
+  const showAll = page.getByRole('button', { name: /^Show all \d+ requirements$/u });
+  if (await showAll.isVisible()) {
+    await showAll.click();
+  }
   for (const item of await points.getByRole('listitem').all()) {
     const label = (await item.getAttribute('aria-label')) ?? '';
     expect(label.endsWith(': No line yet'), `"${label}" is found and no line answers it`).toBe(
       false,
     );
-    for (const shown of await item.getByText(/^F\d+: /u).allTextContents()) {
-      expect(facts).toContain(normalized(shown.replace(/^F\d+: /u, '')));
+    for (const shown of await item.getByText(/^Fact \d+: /u).allTextContents()) {
+      expect(facts).toContain(normalized(shown.replace(/^Fact \d+: /u, '')));
     }
   }
 }
@@ -128,7 +132,7 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
   await field('Company').fill('Fernwick Maps');
   await field('Posting text').fill(posting);
   await page.getByRole('button', { name: 'Add job' }).filter({ visible: true }).click();
-  await expect(page.getByRole('heading', { name: title, level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
 
   const notConnected = page.getByText("The studio's model is not connected.", { exact: true });
   const strengths = page.getByRole('heading', { name: 'Strengths' });
@@ -157,13 +161,17 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
     description:
       'The model is connected, and each strength, each qualification and each resume line was checked against the bank.',
   });
-  // The list of strengths follows its heading. Each item holds the strength, then each fact under it.
-  const list = strengths.locator('xpath=following-sibling::*[1]');
-  const rows = await list.getByRole('listitem').all();
+  // Expand capped strengths and check each strength sentence and its cited bank fact text.
+  const showMoreStrengths = page.getByRole('button', { name: 'Show more strengths', exact: true });
+  if (await showMoreStrengths.isVisible()) {
+    await showMoreStrengths.click();
+  }
+  const rows = await page.getByRole('list', { name: 'Strengths' }).getByRole('listitem').all();
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
-    const parts = await row.locator(':scope > *').allTextContents();
-    const [strength = '', ...cited] = parts.map((part) => part.trim()).filter(Boolean);
+    const strength = normalized((await row.locator(':scope > *').first().textContent()) ?? '');
+    const rawCited = await row.locator(':scope > div > :first-child').allTextContents();
+    const cited = rawCited.map(normalized).filter(Boolean);
     expect(cited.length).toBeGreaterThan(0);
     for (const fact of cited) {
       expect(facts).toContain(fact);
@@ -174,22 +182,18 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
     }
   }
 
-  // Each qualification marked found cites a fact, and each fact under one is the bank's own.
-  await expect(page.getByRole('heading', { name: 'Qualifications' })).toBeVisible();
-  await expect(page.getByText(/^Grade [A-D]\./u)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Skill evidence' })).toBeVisible();
-  for (const name of ['Required qualifications', 'Preferred qualifications']) {
-    for (const item of await page.getByRole('list', { name }).getByRole('listitem').all()) {
-      const label = (await item.getAttribute('aria-label')) ?? '';
-      const parts = await item.locator(':scope > *').nth(1).locator(':scope > *').allTextContents();
-      const [, ...cited] = parts.map((part) => part.trim()).filter(Boolean);
-      if (label.endsWith(': Found')) {
-        expect(cited.length, `"${label}" is found and cites no fact`).toBeGreaterThan(0);
-      }
-      for (const fact of cited) {
-        expect(facts).toContain(fact);
-      }
-    }
+  // The grade and expanded Fit checks show the posting requirements and their evaluation status.
+  await expect(page.getByText(/^Grade [A-D]$/u)).toBeVisible();
+  const fitChecksButton = page.getByRole('button', { name: 'Fit checks', exact: true });
+  await expect(fitChecksButton).toBeVisible();
+  await fitChecksButton.click();
+  const checks = await page.getByRole('list', { name: 'Fit checks' }).getByRole('listitem').all();
+  expect(checks.length).toBeGreaterThan(0);
+  for (const item of checks) {
+    const rawParts = await item.locator(':scope > div > *').allTextContents();
+    const parts = rawParts.map(normalized);
+    expect(parts[0]?.length ?? 0).toBeGreaterThan(0);
+    expect(parts[1] ?? '').toMatch(/^(?:required|preferred|duty), (?:found|unclear|missing)$/u);
   }
 
   // The resume: write it, then hold each line against the facts shown under it.
@@ -215,7 +219,7 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
     const shown = row
       .getByRole('group', { name: 'Facts behind this line' })
       .locator(':scope > *')
-      .filter({ has: page.getByRole('button', { name: 'Open fact in bank' }) });
+      .filter({ has: page.getByRole('link', { name: 'Open fact in bank' }) });
     const items = await shown.all();
     const cited = await Promise.all(
       items.map(async (item) => {

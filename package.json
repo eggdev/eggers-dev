@@ -197,6 +197,20 @@
         },
         "cache": false
       },
+      "check-copy": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-copy.ts"
+        },
+        "cache": false
+      },
+      "check-proposals": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-proposals.ts"
+        },
+        "cache": false
+      },
       "check-primitives": {
         "executor": "nx:run-commands",
         "options": {

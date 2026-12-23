@@ -4,17 +4,16 @@ import type { SurfacePartOptions } from '@repo/design-system/ui/options';
 export type SkeletonLength = number | `${number}%`;
 
 /**
- * A skeleton takes the shape of the content it stands for: the height of a
- * line or a control, and the width of the text it holds. Left out, the width
- * fills the container and the height is zero.
+ * Set the height to match the line or control that will replace the skeleton.
+ * The width fills the container by default.
  */
 export type SkeletonOptions = SurfacePartOptions & {
-  readonly height?: SkeletonLength | undefined;
+  readonly height: SkeletonLength;
   readonly width?: SkeletonLength | undefined;
   /** A circle, for an avatar. Give it the same height and width. */
   readonly round?: boolean | undefined;
 };
 
 /** A length as CSS: spacing steps become a multiple of `--spacing`. */
-export const skeletonLength = (length: SkeletonLength | undefined) =>
+export const skeletonLength = (length: SkeletonLength) =>
   typeof length === 'number' ? `calc(var(--spacing) * ${length})` : length;

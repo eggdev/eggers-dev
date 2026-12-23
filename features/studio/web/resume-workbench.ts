@@ -2,9 +2,10 @@ import * as StudioGate from '@features/studio/gate';
 import * as Screen from '@features/studio/model/resume-workbench-screen';
 import * as Parts from '@features/studio/web/resume-workbench-parts';
 import * as Tree from '@repo/bank/contract/tree';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
+import { field as dsField } from '@repo/design-system/ui/web/field';
 import { heading } from '@repo/design-system/ui/web/heading';
-import { label as fieldLabel } from '@repo/design-system/ui/web/label';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text } from '@repo/design-system/ui/web/text';
 import { textarea } from '@repo/design-system/ui/web/textarea';
@@ -67,7 +68,9 @@ function resumeEditor(
           const draft = state.drafts[index];
           const current = draft?.original === line.text ? draft : undefined;
           const shown = current?.text ?? line.text;
-          const problem = current && Claims.claimProblem(shown, grounding.sourcesOf(line) ?? []);
+          const problem = current
+            ? Claims.claimProblem(shown, grounding.sourcesOf(line) ?? [])
+            : undefined;
           const open = state.facts.includes(index);
           return h.div
             .key(String(index))
@@ -75,36 +78,28 @@ function resumeEditor(
             .class('grid justify-items-start gap-2')
             .children(
               canEdit
-                ? h.div.class('grid w-full gap-1').children(
-                    fieldLabel(h, { htmlFor: id }).children(
-                      `${line.part} ${numbers.get(index) ?? ''}`,
-                    ),
-                    textarea(h)
-                      .id(id)
-                      .attrs({
-                        maxlength: String(Resume.resumeLimits.line),
-                        'aria-invalid': problem ? 'true' : undefined,
-                        'aria-describedby': problem ? `${id}-problem` : undefined,
-                      })
-                      .value(shown)
-                      .on('input', ({ value }) =>
-                        Message.Edited({ index, text: value, original: line.text }),
-                      )
-                      .on(
-                        'blur',
-                        () =>
-                          current &&
-                          Message.Commit({
-                            index,
-                            original: line.text,
-                            revision: current.revision,
-                          }),
-                      ),
-                    problem &&
-                      h.div
-                        .id(`${id}-problem`)
-                        .class('text-caption text-error-fg')
-                        .children(problem),
+                ? h.div.class('w-full').children(
+                    dsField(h, {
+                      label: `${line.part} ${numbers.get(index) ?? ''}`.trim(),
+                      htmlFor: id,
+                      ...(problem ? { error: problem } : {}),
+                      children: textarea(h)
+                        .attrs({ maxlength: String(Resume.resumeLimits.line) })
+                        .value(shown)
+                        .on('input', ({ value }) =>
+                          Message.Edited({ index, text: value, original: line.text }),
+                        )
+                        .on(
+                          'blur',
+                          () =>
+                            current &&
+                            Message.Commit({
+                              index,
+                              original: line.text,
+                              revision: current.revision,
+                            }),
+                        ),
+                    }),
                   )
                 : text(h).children(line.text),
               line.refused &&
@@ -117,13 +112,13 @@ function resumeEditor(
               open &&
                 h.div
                   .attrs({ role: 'group', 'aria-label': 'Facts behind this line' })
-                  .class('grid gap-2')
+                  .class('grid gap-2 pl-3')
                   .children(
                     line.part === 'Summary' &&
                       Typography.muted(h).children(
                         Array.isReadonlyArrayNonEmpty(line.factIds)
-                          ? 'Your profile headline, pitch, and how-I-work statement, plus cited facts.'
-                          : 'Your profile headline, pitch, and how-I-work statement.',
+                          ? 'Your profile headline, pitch, and Work style summary, plus cited facts.'
+                          : 'Your profile headline, pitch, and Work style summary.',
                       ),
                     line.factIds.flatMap((factId) => {
                       const fact = facts.get(factId);
@@ -131,7 +126,7 @@ function resumeEditor(
                         ? [
                             h.div
                               .key(fact.id)
-                              .class('grid gap-1 border-l-2 border-line pl-3')
+                              .class('grid justify-items-start gap-1 py-1')
                               .children(
                                 text(h).children(fact.text),
                                 button(h, {
@@ -162,11 +157,17 @@ function resumeEditor(
       : '';
   return h.div.class('grid gap-5').children(
     Typography.muted(h).attr('role', 'status').children(hiddenNotice),
-    h.div.children(
-      doc.name && h.div.class('font-semibold').children(doc.name),
-      Array.isReadonlyArrayNonEmpty(doc.contact) &&
-        Typography.muted(h).children(doc.contact.join(' | ')),
-    ),
+    h.div
+      .class('grid gap-1')
+      .children(
+        doc.name && h.div.class('font-semibold').children(doc.name),
+        Array.isReadonlyArrayNonEmpty(doc.contact) &&
+          h.div
+            .class('flex flex-wrap gap-x-3 gap-y-1 text-caption text-fg-muted')
+            .children(
+              doc.contact.map((item, index) => h.span.key(`${index}-${item}`).children(item)),
+            ),
+      ),
     Array.isReadonlyArrayNonEmpty(sections.summary) &&
       h.section
         .class('grid gap-2')
@@ -244,7 +245,17 @@ function resumeEditor(
       ),
     canEdit &&
       job?.fit?.state === 'rated' &&
-      Parts.tailoredChecks(h, resume, job.fit, sources, sections, skills, bankVersion),
+      Parts.tailoredChecks(
+        h,
+        resume,
+        job.fit,
+        sources,
+        sections,
+        skills,
+        bankVersion,
+        state.showAllPoints,
+        state.showAllKeywords,
+      ),
   );
 }
 
@@ -279,7 +290,7 @@ function resumeStatus(
     return '';
   }
   if (flagged && rated && !resume) {
-    return 'Auto-resume is disabled for this flagged listing. Choose “Write resume around it” to draft a factual resume while stripping the prompt trap and blocking requested keywords.';
+    return 'Auto-resume is disabled for this flagged listing. Choose “Write resume around it” to draft a factual resume while ignoring suspicious instructions in the posting.';
   }
   if (!rated && !retained) {
     return flagged
@@ -297,7 +308,7 @@ function problemText(
 ) {
   const detail =
     flagged && problem === 'refused'
-      ? 'Automatic resume generation is blocked because this listing raised a prompt-injection alert.'
+      ? 'Automatic resume generation is blocked because this listing contains suspicious instructions.'
       : Screen.fitProblemText[problem];
   return general
     ? detail
@@ -352,7 +363,7 @@ function actionRow(
     downloadable &&
       h.a
         .attrs({ href: '/resume.pdf', target: '_blank', rel: 'noopener' })
-        .class('text-label underline')
+        .class('text-label underline underline-offset-4')
         .children('Open public PDF'),
   );
 }
@@ -391,17 +402,31 @@ function writingControls(
           statusText && Typography.muted(h).children(statusText),
         ),
       problem &&
-        h.div
-          .attr('role', 'alert')
-          .class('text-caption text-error-fg')
-          .children(problemText(general, problem, retained, flagged)),
+        Alert.alert(h, {
+          variant: 'destructive',
+          size: 'sm',
+          description: problemText(general, problem, retained, flagged),
+        }),
       hasRefused &&
         Typography.muted(h).children(
           'Refused lines stay off the public PDF until you edit or rewrite them.',
         ),
       actionRow(h, general, resume, writable, downloadable, flagged),
       model.actionError &&
-        h.div.attr('role', 'alert').class('text-caption text-error-fg').children(model.actionError),
+        Alert.alert(h, { variant: 'destructive', size: 'sm', description: model.actionError }),
+    );
+}
+
+function resumeSkeleton<M>(h: Html.H<M>) {
+  return h.div
+    .key('resume-skeleton')
+    .attrs({ role: 'status', 'aria-label': 'Loading resume' })
+    .class('grid gap-4')
+    .children(
+      skeleton(h, { height: 9, width: '35%' }),
+      skeleton(h, { height: 20 }),
+      skeleton(h, { height: 20 }),
+      skeleton(h, { height: 20 }),
     );
 }
 
@@ -414,20 +439,21 @@ export const ResumeWorkbench = Html.component(Screen.definition)
       const { general, read, resume, retained, sources, job, company } = state;
       const { roles, projects, facts, technologies } = model.bank;
       return h.section
-        .class('grid min-h-48 gap-4 border-t border-line pt-5')
+        .class(general ? 'grid min-h-48 gap-4' : 'grid min-h-48 gap-4 border-t border-line pt-5')
         .children(
           !general && heading(h, 2).children(h.props.heading ?? 'Resume'),
           model.readError &&
-            h.div
-              .class('grid justify-items-start gap-2')
-              .children(
-                h.div.attr('role', 'alert').children(text(h).children(model.readError)),
-                button(h, { variant: 'ghost', onPress: Message.Retry() }).children('Retry resume'),
+            h.div.class('grid justify-items-start gap-2').children(
+              Alert.alert(h, {
+                variant: 'destructive',
+                size: 'sm',
+                description: model.readError,
+              }),
+              button(h, { variant: 'ghost', size: 'sm', onPress: Message.Retry() }).children(
+                'Retry resume',
               ),
-          !model.readError &&
-            (read
-              ? writingControls(h, model, state)
-              : h.div.key('resume-skeleton').children(skeleton(h, { height: 12 }))),
+            ),
+          !model.readError && (read ? writingControls(h, model, state) : resumeSkeleton(h)),
           resume &&
             retained &&
             resumeEditor(

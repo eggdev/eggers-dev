@@ -10,12 +10,12 @@
       "reason": "One oxlint plugin. Its six design-system rules share the system index, the baseline reader and the call walker, and a plugin cannot import another file of the repository (see layout-policy.mjs)."
     },
     "tools/lint/ui-mistakes-policy.mjs": {
-      "lines": 600,
-      "reason": "One oxlint plugin. Its six UI mistake rules (including no-keyboard-hints-on-native) share the call-chain walker and baseline reader, and a plugin cannot import another file of the repository."
+      "lines": 760,
+      "reason": "The product copy, icon, field, and control rules share the file exemptions, baseline reporter, and Effect UI call-chain walker."
     },
     "tools/lint/class-policy.mjs": {
-      "lines": 1120,
-      "reason": "One oxlint plugin. Its token rules share the theme roles, the private variables, the color and size distance behind each suggestion, the baseline reader, and the touch-target, viewport-variant, and unnamed-transition rules, and tools/style-tokens.ts imports its value rules. A plugin cannot import another file of the repository (see layout-policy.mjs)."
+      "lines": 1190,
+      "reason": "The theme token, touch target, viewport, transition, and product utility rules share class parsing, source ranges, and the baseline reporter. The style token check also imports this plugin's theme value rules."
     }
   }
 }

@@ -10,6 +10,7 @@ export const table = stylex.create({
     fontSize: 'calc(var(--spacing) * 3.5)',
     lineHeight: space[5],
   },
+  fixed: { tableLayout: 'fixed' },
   header: {},
   body: {},
   footer: { backgroundColor: color.accent, color: color.onAccent, fontWeight: weight.medium },
@@ -52,6 +53,7 @@ export const table = stylex.create({
 export const tableNative = {
   wrap: { overflow: null },
   root: { captionSide: null },
+  fixed: { tableLayout: null },
   row: { borderBottomStyle: null, transitionProperty: null, transitionDuration: null },
   cell: { verticalAlign: null, fontVariantNumeric: null },
   head: { verticalAlign: null },

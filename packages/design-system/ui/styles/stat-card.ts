@@ -55,8 +55,6 @@ export const statCard = stylex.create({
   neutral: { backgroundColor: color.press, color: color.fgMuted },
   description: { color: color.fgMuted, fontSize: space[3], lineHeight: space[4] },
   valueSkeleton: {
-    width: space[16],
-    height: space[8],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },

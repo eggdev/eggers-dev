@@ -115,3 +115,47 @@ test('a rejected queued write rolls back through the record stream', async () =>
   );
   expect(titles).toEqual([undefined, 'Draft', undefined]);
 });
+
+test('isHydrated reflects loadedGroups transitions across applyGroups, resetConfirmed, and load', async () => {
+  const pool = makePool();
+  const observed: boolean[] = [];
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const initial = yield* Deferred.make<null>();
+        const hydrated = yield* Deferred.make<null>();
+        const reset = yield* Deferred.make<null>();
+        const fiber = yield* Client.isHydrated.pipe(
+          Stream.runForEach((value) =>
+            Effect.gen(function* () {
+              observed.push(value);
+              const gate = [initial, hydrated, reset][observed.length - 1];
+              if (gate) {
+                yield* Deferred.succeed(gate, null);
+              }
+            }),
+          ),
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(initial);
+        // Optimistic writes alone do not populate loadedGroups.
+        pool.run(put, { id: 'a', title: 'Draft' });
+        pool.applyGroups(['org:owner'], []);
+        yield* Deferred.await(hydrated);
+        pool.resetConfirmed();
+        yield* Deferred.await(reset);
+        yield* Fiber.interrupt(fiber);
+      }),
+    ).pipe(Effect.provide(Client.ClientSync.layer(pool))),
+  );
+  expect(observed).toEqual([false, true, false]);
+
+  const cachedPool = makePool();
+  cachedPool.load(PoolState.poolState({ lastSyncId: 1, tables: {}, groups: ['org:owner'] }));
+  const initialFromCache = await Effect.runPromise(
+    Stream.runCollect(Client.isHydrated.pipe(Stream.take(1))).pipe(
+      Effect.provide(Client.ClientSync.layer(cachedPool)),
+    ),
+  );
+  expect(initialFromCache).toEqual([true]);
+});

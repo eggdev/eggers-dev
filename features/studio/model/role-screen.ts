@@ -74,6 +74,7 @@ export { ChangeRole };
 
 const technologies = Schema.Array(Schema.declare(Bank.technologyRecord.is));
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   Loaded: { tree: Shared.bankTree, discarded: Schema.Boolean },
   TechnologiesLoaded: { technologies },
   Edited: { field: textField, value: Schema.String },
@@ -92,6 +93,7 @@ export const definition = {
   name: 'RoleScreen',
   props: Schema.Struct({ roleId: Schema.String, pulseVersion: Schema.Int }),
   model: Schema.Struct({
+    hydrated: Schema.Boolean,
     tree: Schema.NullOr(Shared.bankTree),
     discarded: Schema.Boolean,
     technologies,
@@ -115,6 +117,7 @@ const isResumeValue = Schema.is(resumeValues);
 
 export const logic = {
   init: Role.init(() => ({
+    hydrated: false,
     tree: null,
     discarded: false,
     technologies: [],
@@ -124,6 +127,8 @@ export const logic = {
     fieldErrors: {},
   })),
   update: {
+    Hydrated: ($: Update<typeof Role>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
     Loaded: ($: Update<typeof Role>, { tree, discarded }: typeof Message.cases.Loaded.Type) =>
       $.evolve({ tree, discarded }),
     TechnologiesLoaded: (
@@ -187,6 +192,10 @@ export const logic = {
       error ? $.evolve({ error }) : $,
   },
   subscriptions: Role.subscriptions(({ props }) => [
+    Subscription.make(
+      'role-hydrated',
+      Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make('role-bank', props.roleId, (id) =>
       Stream.map(BankUi.bank, (tree) =>
         Message.Loaded({ tree, discarded: Blank.wasDiscarded(id) }),

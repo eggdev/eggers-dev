@@ -26,8 +26,7 @@ export const badge = stylex.create({
     height: space[4],
     gap: space[1],
     paddingInline: 'calc(var(--spacing) * 1.5)',
-    fontSize: 'calc(var(--spacing) * 2.5)',
-    textTransform: 'uppercase',
+    fontSize: space[3],
     letterSpacing: tracking.badgeSmall,
   },
   regular: {

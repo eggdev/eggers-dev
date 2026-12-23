@@ -356,6 +356,7 @@ export type ButtonGroupOptions = SurfacePartOptions & {
   readonly attached?: boolean;
 };
 
+export type TableOptions = SurfacePartOptions & { readonly fixed?: boolean | undefined };
 export type TableRowOptions = SurfacePartOptions & { readonly selected?: boolean };
 export type TableCellOptions = SurfacePartOptions & {
   readonly colSpan?: number;

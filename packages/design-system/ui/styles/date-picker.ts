@@ -42,7 +42,7 @@ export const datePicker = stylex.create({
     fontSize: text.label,
     fontWeight: weight.normal,
   },
-  presetOn: { backgroundColor: color.hover, fontWeight: weight.medium },
+  presetOn: { backgroundColor: color.hover },
   rangeFooter: {
     display: 'flex',
     flexDirection: 'row',

@@ -10,6 +10,7 @@ import * as Checks from '@repo/profile/contract/checks';
 import * as Profile from '@repo/profile/contract/profile';
 import { EditProfile } from '@repo/profile/ui/edit-profile';
 import { ProfileQuery } from '@repo/profile/ui/profile-query';
+import * as Client from '@repo/sync/ui/client';
 import { Array, Effect, Option, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Head, Subscription, UiSchema } from 'effect/ui';
@@ -52,6 +53,7 @@ const transaction = Schema.Struct({
 });
 
 export const Message = UiSchema.TaggedEnum({
+  Hydrated: { hydrated: Schema.Boolean },
   ChangedText: { field: fieldSchema, value: Schema.String },
   BlurredText: { field: fieldSchema },
   SaveText: { field: fieldSchema, revision: Schema.Int },
@@ -70,6 +72,9 @@ export const Message = UiSchema.TaggedEnum({
 export type Message = typeof Message.Type;
 
 const modelSchema = Schema.Struct({
+  hydrated: Schema.Boolean,
+  resumeLoaded: Schema.Boolean,
+  edited: Schema.Boolean,
   drafts: Schema.Record(fieldSchema, Schema.optionalKey(textDraft)),
   checked: Schema.Array(fieldSchema),
   linkDraft: Schema.NullOr(linkDraft),
@@ -184,6 +189,9 @@ function saveLinks($: Update<typeof component>, { revision }: typeof Message.cas
 
 export const logic = {
   init: component.init(() => ({
+    hydrated: false,
+    resumeLoaded: false,
+    edited: false,
     drafts: {},
     checked: [],
     linkDraft: null,
@@ -197,6 +205,10 @@ export const logic = {
   })),
   head: () => [Head.title('Profile')],
   subscriptions: component.subscriptions(({ props, model: state }) => [
+    Subscription.make(
+      'profile-hydrated',
+      Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
+    ),
     Subscription.make('profile-general-resume', props.pulseVersion, () =>
       Stream.fromEffect(
         JobsHttp.queryGeneralResume.pipe(
@@ -245,12 +257,16 @@ export const logic = {
     ),
   ]),
   update: {
+    Hydrated: ($: Update<typeof component>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
+      $.evolve({ hydrated }),
+
     ChangedText: (
       $: Update<typeof component>,
       { field, value }: typeof Message.cases.ChangedText.Type,
     ) => {
       const revision = $.model.revision + 1;
       return $.evolve({
+        edited: true,
         revision,
         drafts: (drafts) => ({ ...drafts, [field]: { value, revision, sent: false } }),
       });
@@ -281,6 +297,7 @@ export const logic = {
       }
       const revision = $.model.revision + 1;
       return $.evolve({
+        edited: true,
         revision,
         linkDraft: {
           rows: [...existing, { id: `new-${revision}`, label: '', url: '', checked: false }],
@@ -297,6 +314,7 @@ export const logic = {
       const rows = liveLinks(currentProfile($.queries.profile), $.model.linkDraft);
       const revision = $.model.revision + 1;
       return $.evolve({
+        edited: true,
         revision,
         linkDraft: {
           rows: rows.map((row) => (row.id === id ? { ...row, [part]: value } : row)),
@@ -311,7 +329,11 @@ export const logic = {
       const rows = liveLinks(profile, $.model.linkDraft).filter((row) => row.id !== id);
       const revision = $.model.revision + 1;
       const links = storedLinks(rows);
-      const edited = $.evolve({ revision, linkDraft: { rows, dirty: false, revision } });
+      const edited = $.evolve({
+        edited: true,
+        revision,
+        linkDraft: { rows, dirty: false, revision },
+      });
       return links && JSON.stringify(links) !== JSON.stringify(profile.links)
         ? edited.run(save({ links }, 'links', revision))
         : edited;
@@ -336,7 +358,7 @@ export const logic = {
       { value }: typeof Message.cases.ChangedSearchVisibility.Type,
     ) => {
       const revision = $.model.revision + 1;
-      return $.evolve({ revision, searchVisibility: value, error: '' }).run(
+      return $.evolve({ edited: true, revision, searchVisibility: value, error: '' }).run(
         save({ showInSearch: value }, 'showInSearch', revision),
       );
     },
@@ -373,7 +395,7 @@ export const logic = {
     GeneralResumeChanged: (
       $: Update<typeof component>,
       { resume }: typeof Message.cases.GeneralResumeChanged.Type,
-    ) => $.evolve({ resume }),
+    ) => $.evolve({ resume, resumeLoaded: true }),
 
     LinkedInChanged: (
       $: Update<typeof component>,
@@ -389,10 +411,17 @@ export function profileSaveStatus(model: Model, stored: boolean, running: boolea
   if (model.error) {
     return `Not saved. ${model.error}`;
   }
-  const dirty = Object.entries(model.drafts).some(
+  const drafts = Object.entries(model.drafts).filter(
+    ([key, draft]) => Schema.is(fieldSchema)(key) && draft,
+  );
+  const dirty = drafts.some(
     ([key, draft]) =>
       Schema.is(fieldSchema)(key) && draft && !draft.sent && !Checks.fieldProblem(key, draft.value),
   );
+  const invalidDraft = drafts.some(
+    ([key, draft]) => Schema.is(fieldSchema)(key) && draft && Checks.fieldProblem(key, draft.value),
+  );
+  const invalidLinks = Boolean(model.linkDraft && !storedLinks(model.linkDraft.rows));
   if (
     dirty ||
     (model.linkDraft?.dirty && storedLinks(model.linkDraft.rows)) ||
@@ -401,20 +430,22 @@ export function profileSaveStatus(model: Model, stored: boolean, running: boolea
   ) {
     return 'Saving…';
   }
-  return stored ? 'All changes saved' : 'Changes save as you type.';
+  if (invalidDraft || invalidLinks) {
+    return '';
+  }
+  return model.edited && stored ? 'All changes saved' : '';
 }
 
 export function summaryStatuses(model: Model, profile: Profile.Profile) {
   const sources = model.bank && Publication.publicResumeSourcesOf(model.bank, profile);
   const linkedIn = LinkedInScreen.sourceState(model.bank, profile, model.linkedin ?? undefined);
   return {
-    generalResume: sources
-      ? Workbench.generalResumeStatus(model.resume ?? undefined, sources)
-      : 'Not written yet',
-    linkedin: LinkedInScreen.linkedInStatus(
-      model.linkedin ?? undefined,
-      linkedIn.removed,
-      linkedIn.stale,
-    ),
+    generalResume:
+      model.resumeLoaded && sources
+        ? Workbench.generalResumeStatus(model.resume ?? undefined, sources)
+        : '',
+    linkedin: model.bank
+      ? LinkedInScreen.linkedInStatus(model.linkedin ?? undefined, linkedIn.removed, linkedIn.stale)
+      : '',
   };
 }

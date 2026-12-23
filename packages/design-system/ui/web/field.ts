@@ -1,9 +1,13 @@
 import type { FieldOptions } from '@repo/design-system/ui/field-options';
 import { field as fieldStyles } from '@repo/design-system/ui/styles/field';
+import { icon } from '@repo/design-system/ui/web/icon';
+import { iconButton } from '@repo/design-system/ui/web/icon-button';
 import { fieldWeb } from '@repo/design-system/ui/web/internal/field.stylex';
 import { label as uiLabel } from '@repo/design-system/ui/web/label';
+import * as WebTooltip from '@repo/design-system/ui/web/tooltip';
 import * as stylex from '@stylexjs/stylex';
 import type { Html } from 'effect/ui/html';
+import { Info } from 'lucide';
 
 /** The error, with its icon, or else the description under the control. */
 function fieldNote<M>(h: Html.H<M>, note: string, error?: string, description?: string) {
@@ -49,6 +53,25 @@ function noteRow<M>(
   );
 }
 
+function fieldHelp<M>(h: Html.H<M>, id: string, label: string, help: string) {
+  return WebTooltip.tooltip(h, {
+    key: id,
+    view: (tip) =>
+      h.div.children(
+        tip
+          .trigger(
+            iconButton(h, {
+              size: 'xs',
+              ariaLabel: `Help for ${label}`,
+              className: stylex.props(fieldWeb.help).className,
+            }),
+          )
+          .children(icon(h, { icon: Info, size: 14 })),
+        tip.content().children(help),
+      ),
+  });
+}
+
 type Control<M> = ReturnType<Html.H<M>['input' | 'textarea' | 'select']['attr']>;
 export function field<M>(h: Html.H<M>, options: FieldOptions<Control<M>>) {
   const { label, htmlFor, description, error, required, optional, disabled, count, children } =
@@ -76,6 +99,7 @@ export function field<M>(h: Html.H<M>, options: FieldOptions<Control<M>>) {
                 h.span
                   .class(stylex.props(fieldStyles.optional).className)
                   .children(options.labels?.optional ?? '(optional)'),
+          options.tooltip && fieldHelp(h, id, label, options.tooltip),
         ),
       children.attrs({
         id,

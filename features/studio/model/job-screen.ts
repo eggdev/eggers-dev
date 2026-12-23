@@ -84,6 +84,50 @@ const actions = UiSchema.TaggedEnum({
   CopyNote: { note: Schema.String },
 });
 
+const noStatus = {
+  job: '',
+  fit: '',
+  prep: '',
+  application: '',
+  contacts: '',
+  notes: '',
+  posting: '',
+  delete: '',
+};
+const actionStatus = Schema.Struct({
+  job: Schema.String,
+  fit: Schema.String,
+  prep: Schema.String,
+  application: Schema.String,
+  contacts: Schema.String,
+  notes: Schema.String,
+  posting: Schema.String,
+  delete: Schema.String,
+});
+
+const actionSections = {
+  Stage: 'job',
+  Watch: 'job',
+  Rate: 'fit',
+  Prep: 'prep',
+  Guide: 'application',
+  ApplicationDate: 'application',
+  ApplicationMethod: 'application',
+  FollowUp: 'application',
+  SaveContact: 'contacts',
+  Contacted: 'contacts',
+  RemoveContact: 'contacts',
+  EditJob: 'posting',
+  Delete: 'delete',
+  CopyNote: 'prep',
+} satisfies globalThis.Record<(typeof actions.Type)['_tag'], keyof typeof noStatus>;
+
+function statusSection(action: typeof actions.Type): keyof typeof noStatus {
+  return action._tag === 'ApplicationDate' && action.field === 'notes'
+    ? 'notes'
+    : actionSections[action._tag];
+}
+
 export function applicationDate(raw: string) {
   if (raw === '') {
     return '';
@@ -231,7 +275,7 @@ const model = Schema.Struct({
   contact: Schema.NullOr(contact),
   confirmDelete: Schema.Boolean,
   pending: Schema.Int,
-  status: Schema.String,
+  status: actionStatus,
 });
 export const definition = {
   name: 'JobScreen',
@@ -258,7 +302,7 @@ export const logic = {
     contact: null,
     confirmDelete: false,
     pending: 0,
-    status: '',
+    status: noStatus,
   })),
   update: {
     Received: (
@@ -268,11 +312,13 @@ export const logic = {
       id === $.props.jobId
         ? $.evolve({
             id,
-            data,
+            data:
+              data ??
+              (id === $.model.id && problem === 'Could not read this job.' ? $.model.data : null),
             problem,
             ...(id === $.model.id
               ? {}
-              : { contact: null, confirmDelete: false, status: '', copiedNote: '' }),
+              : { contact: null, confirmDelete: false, status: noStatus, copiedNote: '' }),
           })
         : $,
     WatchRead: ($: Update<typeof component>, { companies }: typeof Message.cases.WatchRead.Type) =>
@@ -301,13 +347,16 @@ export const logic = {
     Retried: ($: Update<typeof component>) =>
       $.evolve({ revision: $.model.revision + 1, problem: '' }),
     Action: ($: Update<typeof component>, { action }: typeof Message.cases.Action.Type) =>
-      $.evolve({ pending: $.model.pending + 1, status: 'Saving…' }).run(
+      $.evolve({
+        pending: $.model.pending + 1,
+        status: { ...$.model.status, [statusSection(action)]: 'Saving…' },
+      }).run(
         SaveJob.make({ action }).pipe(Command.map((problem) => Message.Saved({ problem, action }))),
       ),
     Saved: ($: Update<typeof component>, { problem, action }: typeof Message.cases.Saved.Type) => {
       const updated = $.evolve({
         pending: Math.max(0, $.model.pending - 1),
-        status: problem || 'All changes saved',
+        status: { ...$.model.status, [statusSection(action)]: problem || 'All changes saved' },
         revision: $.model.revision + 1,
         ...(!problem && action._tag === 'SaveContact' ? { contact: null } : {}),
       });

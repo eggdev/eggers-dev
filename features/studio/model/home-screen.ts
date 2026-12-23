@@ -23,7 +23,7 @@ function blockedPaste(message: string) {
     return null;
   }
   return {
-    text: 'Blocked this paste before sending it to the chat model because it contains a prompt-injection or hidden-text pattern. Use “Add a job” in Jobs if you want to save and quarantine it safely.',
+    text: 'Blocked this paste before sending it to the chat model because it contains suspicious instructions or hidden text. Use “Add a job” in Jobs if you want to save and quarantine it safely.',
     points: [
       ...alerts.map(({ reason, quote }) => `${reason} (“${quote}”)`),
       ...(hidden && !alerts.some(({ kind }) => kind === 'hidden-html')

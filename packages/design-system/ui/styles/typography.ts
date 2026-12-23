@@ -8,6 +8,7 @@ export const typography = stylex.create({
     fontWeight: 'var(--font-weight-semibold)',
     scrollMargin: 'calc(var(--spacing) * 20)',
     letterSpacing: 'calc(var(--spacing) * -0.225)',
+    overflowWrap: 'anywhere',
   },
   h2: {
     color: 'var(--fg)',
@@ -17,6 +18,7 @@ export const typography = stylex.create({
     scrollMargin: 'calc(var(--spacing) * 20)',
     letterSpacing: 'calc(var(--spacing) * -0.1875)',
     marginTop: { default: 'calc(var(--spacing) * 10)', ':first-child': 0 },
+    overflowWrap: 'anywhere',
   },
   h3: {
     color: 'var(--fg)',
@@ -25,6 +27,7 @@ export const typography = stylex.create({
     fontWeight: 'var(--font-weight-semibold)',
     scrollMargin: 'calc(var(--spacing) * 20)',
     letterSpacing: 'calc(var(--spacing) * -0.15000000000000002)',
+    overflowWrap: 'anywhere',
   },
   h4: {
     color: 'var(--fg)',
@@ -33,6 +36,7 @@ export const typography = stylex.create({
     fontWeight: 'var(--font-weight-semibold)',
     scrollMargin: 'calc(var(--spacing) * 20)',
     letterSpacing: 'calc(var(--spacing) * -0.125)',
+    overflowWrap: 'anywhere',
   },
   p: {
     color: 'var(--fg)',
@@ -67,7 +71,7 @@ export const typography = stylex.create({
     fontSize: 'calc(var(--spacing) * 3.5)',
     lineHeight: 'calc(var(--spacing) * 5.6875)',
     marginTop: 'calc(var(--spacing) * 6)',
-    borderLeftColor: 'var(--accent)',
+    borderLeftColor: 'var(--line)',
     borderLeftWidth: 2,
     borderLeftStyle: 'solid',
     paddingLeft: 'calc(var(--spacing) * 6)',
@@ -108,10 +112,10 @@ export const typography = stylex.create({
 });
 /** @public */
 export const typographyNative = {
-  h1: { scrollMargin: null },
-  h2: { scrollMargin: null },
-  h3: { scrollMargin: null },
-  h4: { scrollMargin: null },
+  h1: { scrollMargin: null, overflowWrap: null },
+  h2: { scrollMargin: null, overflowWrap: null },
+  h3: { scrollMargin: null, overflowWrap: null },
+  h4: { scrollMargin: null, overflowWrap: null },
   blockquote: { borderLeftStyle: null },
   code: { display: null, overflowX: null },
 } as const;

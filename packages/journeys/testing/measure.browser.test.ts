@@ -144,3 +144,134 @@ test('typing Space or Enter in an editor, or Space on a role=link, counts no act
   expect(await clicks()).toBe(before);
   await context.close();
 });
+
+test('an empty state that flashes and disappears before real content mounts without user action is recorded', async () => {
+  const context = await browser.newContext();
+  const info: MeasureInfo = { file: import.meta.path, project: { name: 'Desktop' }, retry: 0 };
+  const measure = await Measure.startMeasure(context, info);
+  await context.route('https://app.test/flash', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `
+        <main>
+          <div id="content"><div data-empty-state>No jobs yet</div></div>
+        </main>
+        <script>
+          setTimeout(() => {
+            document.getElementById('content').innerHTML =
+              '<div role="list"><div role="listitem">Staff Engineer</div></div>';
+          }, 80);
+        </script>
+      `,
+    }),
+  );
+  const tab = await context.newPage();
+  await tab.goto('https://app.test/flash');
+  await tab.getByText('Staff Engineer').waitFor();
+  await tab.evaluate('new Promise((done) => setTimeout(done, 50))');
+  expect(measure.emptyFlashes).toHaveLength(1);
+  expect(measure.emptyFlashes[0]).toContain('No jobs yet');
+  expect(measure.emptyFlashes[0]).toContain('/flash');
+  await context.close();
+});
+
+test('an empty state replaced after a user click does not record an empty-state flash', async () => {
+  const context = await browser.newContext();
+  const info: MeasureInfo = { file: import.meta.path, project: { name: 'Desktop' }, retry: 0 };
+  const measure = await Measure.startMeasure(context, info);
+  await context.route('https://app.test/user-add', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `
+        <main>
+          <div id="content">
+            <div data-empty-state>Your bank is empty</div>
+            <button id="add" type="button">Add item</button>
+          </div>
+        </main>
+        <script>
+          document.getElementById('add').addEventListener('click', () => {
+            document.getElementById('content').innerHTML =
+              '<div role="list"><div role="listitem">First item</div></div>';
+          });
+        </script>
+      `,
+    }),
+  );
+  const tab = await context.newPage();
+  await tab.goto('https://app.test/user-add');
+  await tab.getByRole('button', { name: 'Add item' }).click();
+  await tab.getByText('First item').waitFor();
+  await tab.evaluate('new Promise((done) => setTimeout(done, 50))');
+  expect(measure.emptyFlashes).toEqual([]);
+  await context.close();
+});
+
+test('a hidden empty state or content mounted in a sibling region does not record an empty-state flash', async () => {
+  const context = await browser.newContext();
+  const info: MeasureInfo = { file: import.meta.path, project: { name: 'Desktop' }, retry: 0 };
+  const measure = await Measure.startMeasure(context, info);
+  await context.route('https://app.test/no-flash', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `
+        <main>
+          <section id="hidden-box">
+            <div data-empty-state style="display: none">Hidden empty</div>
+          </section>
+          <section id="list-a">
+            <div data-empty-state>Empty A</div>
+          </section>
+          <section id="list-b"></section>
+        </main>
+        <script>
+          setTimeout(() => {
+            document.getElementById('hidden-box').innerHTML = '<p>Real A</p>';
+            document.getElementById('list-a').remove();
+            document.getElementById('list-b').innerHTML = '<p>Unrelated B</p>';
+          }, 80);
+        </script>
+      `,
+    }),
+  );
+  const tab = await context.newPage();
+  await tab.goto('https://app.test/no-flash');
+  await tab.getByText('Unrelated B').waitFor();
+  await tab.evaluate('new Promise((done) => setTimeout(done, 50))');
+  expect(measure.emptyFlashes).toEqual([]);
+  await context.close();
+});
+
+test('replacing a removed empty-state container directly on its parent records an empty-state flash', async () => {
+  const context = await browser.newContext();
+  const info: MeasureInfo = { file: import.meta.path, project: { name: 'Desktop' }, retry: 0 };
+  const measure = await Measure.startMeasure(context, info);
+  await context.route('https://app.test/replaced-container', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `
+        <main id="host">
+          <section id="empty-wrap">
+            <div data-empty-state>Nothing yet</div>
+          </section>
+        </main>
+        <script>
+          setTimeout(() => {
+            const host = document.getElementById('host');
+            const next = document.createElement('ul');
+            next.innerHTML = '<li>Loaded item</li>';
+            document.getElementById('empty-wrap').replaceWith(next);
+            void host;
+          }, 80);
+        </script>
+      `,
+    }),
+  );
+  const tab = await context.newPage();
+  await tab.goto('https://app.test/replaced-container');
+  await tab.getByText('Loaded item').waitFor();
+  await tab.evaluate('new Promise((done) => setTimeout(done, 50))');
+  expect(measure.emptyFlashes).toHaveLength(1);
+  expect(measure.emptyFlashes[0]).toContain('Nothing yet');
+  await context.close();
+});

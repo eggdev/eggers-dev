@@ -22,7 +22,7 @@ function startersFor(page: PublicPage): ReadonlyArray<Starter> {
   return [
     {
       label: 'AI in production',
-      prompt: `What AI and MCP systems has ${page.first} shipped to production?`,
+      prompt: `What AI systems and developer tools has ${page.first} shipped to production?`,
     },
     {
       label: 'Career',
@@ -45,24 +45,27 @@ function startersFor(page: PublicPage): ReadonlyArray<Starter> {
 function answerBody(h: Html.H<ChatScreen.ChatMessage>, turn: Turn, page: PublicPage) {
   if (turn.state === 'waiting') {
     return h.div
+      .key('waiting-answer')
       .attrs({ role: 'status', 'aria-label': 'Waiting for answer' })
       .class('flex flex-col gap-2 py-1')
       .children(skeleton(h, { height: 4, width: '75%' }), skeleton(h, { height: 4, width: '50%' }));
   }
   if (turn.state === 'failed') {
     return h.div
+      .key('failed-answer')
       .attr('role', 'alert')
       .class('text-error-fg')
       .children(text(h).children(`No answer came. ${turn.reason}`));
   }
   return h.div
+    .key('streamed-answer')
     .class('flex flex-col gap-3')
     .children(
       renderPublicMarkdown(h, turn.answer, { streaming: turn.state === 'streaming' }),
       turn.state === 'unknown' &&
         hasContact(page) &&
         h.div
-          .class('flex flex-col gap-1.5 border-l-2 border-line pl-3.5')
+          .class('flex flex-col gap-1.5 rounded-surface bg-surface px-4 py-3')
           .children(
             Typography.muted(h).children(`Ask ${page.first} directly:`),
             ContactList.contactList(h, { contact: page.contact }),
@@ -78,12 +81,11 @@ function composer(
     readonly canSend: boolean;
     readonly busy: boolean;
     readonly full: boolean;
-    readonly hint: string;
     readonly compact: boolean;
     readonly inputId: string;
   },
 ) {
-  const { page, draft, canSend, busy, full, hint, compact, inputId } = options;
+  const { page, draft, canSend, busy, full, compact, inputId } = options;
   const askButton = button(h, {
     variant: 'primary',
     size: 'sm',
@@ -115,6 +117,9 @@ function composer(
             id: inputId,
             rows: compact ? '1' : '2',
             maxlength: String(PublicChatContract.publicChatLimits.question),
+            placeholder: compact
+              ? `Ask ${page.first} a follow-up…`
+              : 'Ask a question or paste a job description…',
             autocomplete: 'off',
             enterkeyhint: 'send',
           })
@@ -128,11 +133,7 @@ function composer(
                 : undefined,
             { preventDefault: true },
           ),
-        compact
-          ? askButton
-          : h.div
-              .class('flex items-center justify-between gap-3')
-              .children(Typography.muted(h).children(hint), askButton),
+        compact ? askButton : h.div.class('flex items-center justify-end').children(askButton),
       ),
   );
 }
@@ -175,7 +176,6 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
               canSend,
               busy,
               full,
-              hint: 'Paste a JD for a straight fit/pass · Enter to ask',
               compact: false,
               inputId: 'public-chat-home-input',
             }),
@@ -224,13 +224,7 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
                         turn.state === 'waiting' || turn.state === 'streaming' ? 'true' : undefined,
                     })
                     .class('flex flex-col gap-2')
-                    .children(
-                      answerBody(h, turn, page),
-                      turn.state === 'known' &&
-                        Typography.muted(h).children(
-                          `${page.first}, written by AI from public work`,
-                        ),
-                    ),
+                    .children(answerBody(h, turn, page)),
                 ),
             ),
           ),
@@ -241,7 +235,7 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
           .children(Typography.muted(h).children(liveText)),
         h.div
           .attrs({ role: 'region', 'aria-label': 'Ask a question' })
-          .class('sticky bottom-0 bg-bg pt-2 pb-4')
+          .class('sticky bottom-0 flex flex-col gap-2 bg-bg pt-2 pb-4')
           .children(
             composer(h, {
               page,
@@ -249,10 +243,12 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
               canSend,
               busy,
               full,
-              hint: '',
               compact: true,
               inputId: 'public-chat-thread-input',
             }),
+            h.div
+              .class('flex justify-center')
+              .children(Typography.muted(h).children('AI answering from public work only')),
           ),
       );
     },

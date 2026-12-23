@@ -2309,7 +2309,7 @@
       "module": "packages/design-system/ui/table",
       "host": "web",
       "components": {
-        "table": [],
+        "table": [{ "prop": "fixed", "values": [] }],
         "tableHeader": [],
         "tableBody": [],
         "tableFooter": [],

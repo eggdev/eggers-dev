@@ -61,6 +61,33 @@ rules:
   - phrase: easily
     reason: It promises ease the screen has to prove, and adds a word to read.
     use_instead: Drop the word and state what the person can do.
+  - phrase: bank-import
+    reason: It names an internal format.
+    use_instead: Say "import evidence" or "evidence block".
+  - phrase: mining agent
+    reason: It names an internal automation role.
+    use_instead: Say "the assistant that collects evidence".
+  - phrase: prompt-injection
+    reason: It uses a technical security term.
+    use_instead: Describe the suspicious instructions found in the pasted text.
+  - phrase: scrubbed listing
+    reason: It uses an internal processing term.
+    use_instead: Say "job listing" or name the text removed from the listing.
+  - phrase: /resume.pdf
+    reason: It exposes the URL where the résumé is served.
+    use_instead: Name the link "Download résumé".
+  - phrase: /llms.txt
+    reason: It exposes the URL where the plain-text page is served.
+    use_instead: Name the link "Plain text".
+  - phrase: API list prices
+    reason: It names an internal source for cost estimates.
+    use_instead: Say "estimated cost".
+  - phrase: cached context
+    reason: It names an internal processing detail.
+    use_instead: Describe what was reused if it matters to the person.
+  - phrase: how-I-work
+    reason: It reads like an internal identifier.
+    use_instead: Say "How I work".
 
 error_copy:
   reason: It says what failed but not what to do, so the person has to guess how to recover.

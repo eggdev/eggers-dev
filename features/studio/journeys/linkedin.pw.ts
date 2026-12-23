@@ -33,16 +33,17 @@ test('the owner opens LinkedIn, sees the write result and copies a confirmed ski
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   }
   await page.goto('/studio/profile');
-  const section = page.getByRole('region', { name: 'LinkedIn' });
-  await expect(section.getByRole('status')).toHaveText('Not written yet');
-  await section.getByRole('link', { name: 'Open LinkedIn copy' }).click();
+  const outputs = page.getByRole('region', { name: 'Published outputs' });
+  const linkedinRow = outputs.getByRole('link', { name: /LinkedIn/u });
+  await expect(linkedinRow).toContainText('Not written yet');
+  await linkedinRow.click();
   await expect(page).toHaveURL(/\/studio\/profile\/linkedin$/u);
   await expect(page.getByRole('heading', { name: 'LinkedIn', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Write LinkedIn copy', exact: true }).click();
   await expect(page.getByText('Failed', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText(/not connected|fact/iu);
   await page.getByRole('link', { name: 'Profile', exact: true }).first().click();
-  await expect(section.getByRole('status')).toHaveText('Failed');
+  await expect(linkedinRow).toContainText('Failed');
 
   const field = (label: string) =>
     page.getByLabel(label, { exact: true }).filter({ visible: true });

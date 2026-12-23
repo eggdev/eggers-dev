@@ -17,8 +17,6 @@ export const dataState = stylex.create({
     width: '100%',
   },
   bar: {
-    width: '100%',
-    height: space[10],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },

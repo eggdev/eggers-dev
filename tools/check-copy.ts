@@ -225,6 +225,31 @@ function errorValues(node: ts.Node): ts.Expression[] {
   return [];
 }
 
+const technicalKeys = new Set(['href', 'id', 'key', 'htmlFor', 'for', 'path', 'url', 'src']);
+const htmlUrlAttr = /\b(?:href|src)="[^"]*"/giu;
+
+function isDynamicImport(node: ts.Node) {
+  return ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
+}
+
+function isSubscriptionKey(node: ts.Node): node is ts.CallExpression {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === 'make' &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === 'Subscription'
+  );
+}
+
+function isTechnicalProperty(node: ts.Node) {
+  return (
+    ts.isPropertyAssignment(node) &&
+    (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+    technicalKeys.has(node.name.text)
+  );
+}
+
 /**
  * Each piece of text that can reach a person, with its line. A substitution
  * reads as `{}`. `error` is true for a string under an error key, such as
@@ -235,13 +260,26 @@ export function copyStrings(file: string, content: string) {
   const found: { text: string; line: number; error?: true }[] = [];
   const errors = new Set<ts.Node>();
   const visit = (node: ts.Node) => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) {
+      return;
+    }
+    if (isDynamicImport(node)) {
+      return;
+    }
+    if (isTechnicalProperty(node)) {
+      return;
+    }
+    if (isSubscriptionKey(node)) {
+      for (const arg of node.arguments.slice(1)) {
+        visit(arg);
+      }
       return;
     }
     for (const value of errorValues(node)) {
       errors.add(value);
     }
-    const text = ts.isJsxText(node) ? node.text : textOf(node);
+    const raw = ts.isJsxText(node) ? node.text : textOf(node);
+    const text = raw === null ? null : raw.replaceAll(htmlUrlAttr, '');
     if (text !== null && (!ts.isJsxText(node) || text.trim())) {
       found.push({
         text,

@@ -42,6 +42,8 @@ export const observedTargets: string[] = [
   'check-sentences',
   'check-terms',
   'check-docs-temporal',
+  'check-copy',
+  'check-proposals',
   'check-ticket-ids',
   'test-browser',
   'check-effect-copies',

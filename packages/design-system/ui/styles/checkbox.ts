@@ -6,6 +6,7 @@ export const checks = stylex.create({
     display: 'inline-flex',
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: { default: null, '@media (pointer: coarse)': 'var(--spacing-control)' },
     gap: space[2],
     color: color.fg,
     fontFamily: font.sans,
