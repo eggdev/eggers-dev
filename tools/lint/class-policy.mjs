@@ -739,6 +739,92 @@ const isProduct = (file) =>
   !/\.(?:test|spec|pw|journey)\.[cm]?[jt]sx?$/u.test(file) &&
   !/(?:^|\/)gallery(?:-[^/]+)?\.[cm]?[jt]sx?$/u.test(file);
 
+const focusIndicator =
+  /^(?!.*-(?:0|none|hidden|transparent)$)(?:outline(?:$|-)|ring(?:$|-)|border-)/u;
+const skeletonName = /skeleton/iu;
+
+function insideSkeleton(node, file) {
+  if (skeletonName.test(path.basename(file))) {
+    return true;
+  }
+  for (let current = node; current.parent; current = current.parent) {
+    const { parent } = current;
+    const name =
+      (parent.type === 'CallExpression' && (parent.callee.name ?? parent.callee.property?.name)) ||
+      (parent.type === 'JSXOpeningElement' && (parent.name.name ?? parent.name.property?.name));
+    if (name && skeletonName.test(name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const productUtilities = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      accent:
+        '`{{token}}` uses the accent fill as a foreground color. Use `text-accent-text`, so the foreground has contrast against its surface.',
+      status:
+        '`{{token}}` uses a status color as a fill. Use a status badge or status text, so the status has its intended contrast and label.',
+      disabled:
+        '`{{token}}` dims the whole disabled control. Use the design system disabled state, so its label remains readable.',
+      focus:
+        '`{{token}}` removes the default outline. Use a `focus-visible:` outline, ring or border in the same class string, so keyboard navigation has a visible focus indicator.',
+      border:
+        '`{{token}}` adds an accent border to one side. Use a status label or icon, so the meaning is clear without a decorative stripe.',
+      gradient:
+        '`{{token}}` paints a gradient. Use a solid surface role, so the surface has predictable contrast.',
+      motion:
+        '`{{token}}` adds a looping animation. Use a static indicator or the design system skeleton for loading, so routine content stays still.',
+    },
+  },
+  create(context) {
+    const { file } = locate(context);
+    if (!isProduct(file)) {
+      return {};
+    }
+    const report = baselineReporter(context, 'repo-classes/product-utilities');
+    return classStrings(({ node, text }) => {
+      const classes = text.match(/\S+/gu) ?? [];
+      const classString =
+        node.parent?.type === 'TemplateLiteral'
+          ? node.parent.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(' ')
+          : text;
+      const hasFocus = classString.split(/\s+/u).some((token) => {
+        const { utility, variants } = splitClass(token);
+        return variants.includes('focus-visible') && focusIndicator.test(utility);
+      });
+      let from = 0;
+      for (const token of classes) {
+        const { utility, variants } = splitClass(token);
+        const range = tokenRange(context, node, token, from);
+        from = range[1] - node.range[0];
+        const flag = (message) => report(range, message, { token });
+        if (/^text-accent(?:\/|$)/u.test(utility)) {
+          flag('accent');
+        } else if (utility.startsWith('bg-status-')) {
+          flag('status');
+        } else if (utility.startsWith('opacity-') && variants.includes('disabled')) {
+          flag('disabled');
+        } else if (utility === 'outline-none' && !hasFocus) {
+          flag('focus');
+        } else if (/^border-[ls](?:-|$)/u.test(utility)) {
+          flag('border');
+        } else if (/^bg-(?:gradient|linear|radial)(?:-|$)/u.test(utility)) {
+          flag('gradient');
+        } else if (
+          utility === 'animate-ping' ||
+          (utility === 'animate-pulse' && !insideSkeleton(node, file))
+        ) {
+          flag('motion');
+        }
+      }
+    });
+  },
+};
+
 const rawStyleValues = {
   meta: {
     type: 'problem',
@@ -1086,6 +1172,7 @@ export default {
       '`{{token}}` styles one scheme. Use a role, because its value changes with the scheme and keeps both schemes right. See docs/principles/design-tokens.md.',
     ),
     'known-tokens': knownTokens,
+    'product-utilities': productUtilities,
     'raw-style-values': rawStyleValues,
   },
 };

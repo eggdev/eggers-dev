@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import * as BoardSearch from '@repo/jobs/contract/board-search';
 import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
 import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
@@ -354,6 +355,99 @@ test('queryBoardCompanyMatches enforces single-opening conjunction, caps top-3 s
     'b-2',
   ]);
   expect(outcome.searchA.total).toBe(0);
+  expect(outcome.searchA.nextCursor).toBeNull();
   expect(outcome.indexA).toBeUndefined();
   expect(outcome.indexB?.organizationId).toBe(orgB);
+});
+
+test('queryBoardOpenings paginates via nextCursor and cursor while keeping page fallback', async () => {
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database2.Database;
+      yield* BoardOpenings.replaceBoardOpenings(db, {
+        organizationId: orgA,
+        board: { provider: 'greenhouse', eu: false, name: 'beta', postingId: '' },
+        boardUrl: 'https://job-boards.greenhouse.io/beta',
+        companyName: 'Beta',
+        openings: globalThis.Array.from({ length: 5 }, (_, i) => ({
+          postingId: `p-${i}`,
+          title: `Engineer ${i}`,
+          place: 'Remote',
+          department: 'Engineering',
+          workplace: 'Remote',
+          postedAt: new Date(now - (i + 1) * hourMs).toISOString(),
+          pay: '',
+          url: `https://job-boards.greenhouse.io/beta/jobs/p-${i}`,
+        })),
+        checkedAt: new Date(now),
+        now,
+      });
+
+      const page0 = yield* BoardOpeningsSearch.queryBoardOpenings(
+        db,
+        orgA,
+        { pageSize: 2 },
+        sampleDirectory,
+        now,
+      );
+      const page1 = yield* BoardOpeningsSearch.queryBoardOpenings(
+        db,
+        orgA,
+        { pageSize: 2, cursor: page0.nextCursor ?? undefined },
+        sampleDirectory,
+        now,
+      );
+      const page2 = yield* BoardOpeningsSearch.queryBoardOpenings(
+        db,
+        orgA,
+        { pageSize: 2, cursor: page1.nextCursor ?? undefined },
+        sampleDirectory,
+        now,
+      );
+      const invalidCursor = yield* BoardOpeningsSearch.queryBoardOpenings(
+        db,
+        orgA,
+        { pageSize: 2, cursor: '-1', page: 1 },
+        sampleDirectory,
+        now,
+      );
+      const exactBoundary = yield* BoardOpeningsSearch.queryBoardOpenings(
+        db,
+        orgA,
+        { pageSize: 5 },
+        sampleDirectory,
+        now,
+      );
+      const noSizeMatch = yield* BoardOpeningsSearch.queryBoardOpenings(
+        db,
+        orgA,
+        { size: 'enterprise', pageSize: 2 },
+        sampleDirectory,
+        now,
+      );
+      return { page0, page1, page2, invalidCursor, exactBoundary, noSizeMatch };
+    }).pipe(Effect.provide(Jobs.JobsTest())),
+  );
+
+  expect(outcome.page0.page).toBe(0);
+  expect(outcome.page0.nextCursor).toBe('1');
+  expect(outcome.page0.openings.map((o) => o.id)).toEqual(['p-0', 'p-1']);
+
+  expect(outcome.page1.page).toBe(1);
+  expect(outcome.page1.nextCursor).toBe('2');
+  expect(outcome.page1.openings.map((o) => o.id)).toEqual(['p-2', 'p-3']);
+
+  expect(outcome.page2.page).toBe(2);
+  expect(outcome.page2.nextCursor).toBeNull();
+  expect(outcome.page2.openings.map((o) => o.id)).toEqual(['p-4']);
+
+  expect(outcome.invalidCursor.page).toBe(1);
+  expect(outcome.invalidCursor.openings.map((o) => o.id)).toEqual(['p-2', 'p-3']);
+
+  expect(outcome.exactBoundary.nextCursor).toBeNull();
+  expect(outcome.noSizeMatch.nextCursor).toBeNull();
+  expect(BoardSearch.searchParamsOf({ cursor: ' 2 ', pageSize: 25 }).toString()).toBe(
+    'cursor=2&pageSize=25',
+  );
+  expect(BoardSearch.searchParamsOf({ cursor: '   ', page: 1 }).toString()).toBe('page=1');
 });

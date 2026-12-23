@@ -73,7 +73,7 @@ export const select = stylex.create({
       ':hover': { default: null, '@media (hover: hover)': 'var(--hover)' },
     },
   },
-  selected: { backgroundColor: 'var(--hover)', fontWeight: 'var(--font-weight-medium)' },
+  selected: { backgroundColor: 'var(--hover)' },
   disabled: { color: 'var(--disabled-fg)', backgroundColor: 'transparent', cursor: 'not-allowed' },
   check: {
     fontSize: 'var(--text-caption)',

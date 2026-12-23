@@ -19,7 +19,7 @@ function renderQuietTopLinks(page: PublicPage): string {
     return `<li role="listitem"><a href="${escapeHtml(item.href)}"${rel} class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">${escapeHtml(item.label)}</a></li>`;
   });
   linkRows.push(
-    '<li role="listitem"><a href="/llms.txt" class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">/llms.txt</a></li>',
+    '<li role="listitem"><a href="/llms.txt" class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">Plain text</a></li>',
   );
   return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-4 gap-y-1">${linkRows.join('')}</ul>`;
 }
@@ -55,7 +55,7 @@ export function renderPublicPageBodyHtml(page: PublicPage | null): string {
       ? `<p class="font-sans text-body text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
       : '';
     const pitch = page.pitch
-      ? `<p class="max-w-lg font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
+      ? `<p class="font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
       : '';
     return `<div class="public-spotlight min-h-dvh bg-bg text-fg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-12 px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-5"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">${escapeHtml(page.name)}</h1>${headline}</div>${contact}${pitch}</div></main></div>`;
   }

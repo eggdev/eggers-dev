@@ -17,6 +17,7 @@ export type SyncClient = ReadablePool &
     | 'refusedInputs'
     | 'dismissRefusal'
     | 'loadGroup'
+    | 'loadedGroups'
     | 'onPending'
     | 'onChange'
   >;
@@ -84,6 +85,17 @@ export function recordValue<Row extends RecordRow>(model: Model<Row>, id: string
 
 export const lastRejection = Stream.unwrap(
   ClientSync.pipe(Effect.map((pool) => watchSnapshot(pool.lastRejection, pool.watchRejection))),
+);
+
+export const isHydrated: Stream.Stream<boolean, never, ClientSync> = Stream.unwrap(
+  ClientSync.pipe(
+    Effect.map((pool) =>
+      watchSnapshot(
+        () => pool.loadedGroups().length > 0,
+        (changed) => pool.onChange(changed),
+      ),
+    ),
+  ),
 );
 
 export function pendingTransaction(transactionId: string) {

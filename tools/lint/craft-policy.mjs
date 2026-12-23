@@ -9,6 +9,7 @@ import {
   keyOf,
   splitClass,
   staticText,
+  unwrap,
 } from './effect-ui-ast.mjs';
 
 const scrollMethods = new Set(['scroll', 'scrollBy', 'scrollIntoView', 'scrollTo']);
@@ -373,6 +374,84 @@ const noReachInSelectors = {
   },
 };
 
+const interactionStyle =
+  /:(?:hover|active|focus(?:-visible|-within)?)(?![\w-])|^(?:selected|presetOn)$/u;
+const isProduct = (filename) => /(?:^|\/)(?:apps|features)\//u.test(filename);
+const filenameOf = (context) => (context.filename ?? context.getFilename()).replaceAll('\\', '/');
+
+const noFontWeightShift = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      weight:
+        'Use a stable font weight and change the color or background for this state, so the text keeps its dimensions during interaction.',
+    },
+  },
+  create(context) {
+    const file = filenameOf(context);
+    if (
+      isTestFile(file) ||
+      isGallery(file) ||
+      (!isProduct(file) && !/(?:^|\/)packages\/design-system\/ui\/styles\//u.test(file))
+    ) {
+      return {};
+    }
+    return {
+      Property(node) {
+        if (keyOf(node) !== 'fontWeight') {
+          return;
+        }
+        const value = unwrap(node.value);
+        const conditional =
+          value?.type === 'ObjectExpression' &&
+          value.properties.some((property) => interactionStyle.test(keyOf(property) ?? ''));
+        for (let current = node; current.parent; current = current.parent) {
+          const { parent } = current;
+          if (interactionStyle.test(keyOf(parent) ?? '')) {
+            context.report({ node, messageId: 'weight' });
+            return;
+          }
+        }
+        if (conditional) {
+          context.report({ node, messageId: 'weight' });
+        }
+      },
+    };
+  },
+};
+
+const templateDuplicate =
+  /(?:^|\/)(?:ix-[^/]+|text-area|menu|sonner|gooey-dropdown)(?:\/|\.[cm]?[jt]sx?$|$)/u;
+
+const noTemplateDuplicates = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      duplicate:
+        'Use the corresponding design system component, so product views share the same behavior, states and theme.',
+    },
+  },
+  create(context) {
+    const file = filenameOf(context);
+    if (!isProduct(file) || isTestFile(file) || isGallery(file)) {
+      return {};
+    }
+    const check = (source) => {
+      if (templateDuplicate.test(staticText(source) ?? '')) {
+        context.report({ node: source, messageId: 'duplicate' });
+      }
+    };
+    return {
+      ImportDeclaration: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source),
+      ExportNamedDeclaration: (node) => check(node.source),
+      ExportAllDeclaration: (node) => check(node.source),
+    };
+  },
+};
+
 export default {
   meta: { name: 'repo-craft' },
   rules: {
@@ -384,5 +463,7 @@ export default {
     'no-low-level-font-settings': noLowLevelFontSettings,
     'closed-variants': closedVariants,
     'no-reach-in-selectors': noReachInSelectors,
+    'no-font-weight-shift': noFontWeightShift,
+    'no-template-duplicates': noTemplateDuplicates,
   },
 };

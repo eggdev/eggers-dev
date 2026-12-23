@@ -333,7 +333,7 @@ const SkeletonFixture = Html.component({
     h.div.children(
       skeleton(h, { height: 9, width: '50%' }),
       skeleton(h, { height: 12, width: 12, round: true }),
-      skeleton(h, { className: 'w-full' }),
+      skeleton(h, { height: '100%' }),
     ),
 });
 
@@ -342,12 +342,13 @@ test('web skeleton takes its size from height and width, in spacing steps or a p
     Effect.scoped(
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(SkeletonFixture, {});
-        const [line, avatar, bare] = play.root.container.children?.[0]?.children ?? [];
+        const [line, avatar, fill] = play.root.container.children?.[0]?.children ?? [];
         expect(line?.attrs?.['style']).toMatch(/height:\s*calc\(var\(--spacing\) \* 9\)/u);
         expect(line?.attrs?.['style']).toMatch(/width:\s*50%/u);
         expect(avatar?.attrs?.['style']).toMatch(/width:\s*calc\(var\(--spacing\) \* 12\)/u);
         expect(avatar?.attrs?.['class']).not.toBe(line?.attrs?.['class']);
-        expect(bare?.attrs?.['style']).toBeUndefined();
+        expect(fill?.attrs?.['style']).toMatch(/height:\s*100%/u);
+        expect(fill?.attrs?.['style']).not.toContain('width');
       }),
     ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
   );

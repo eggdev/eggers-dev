@@ -13,37 +13,41 @@ import { HttpServerResponse } from 'effect/http';
 const headers = { 'cache-control': 'private, no-store' };
 const postedOptions = new Set(['24h', '7d', '14d', '30d']);
 
+function positiveIntParam(raw: string | null): number | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const parsed = Math.trunc(Number(raw));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function parseSearchQuery(params: URLSearchParams): BoardSearchQuery {
-  const rawMode = params.get('mode');
   const rawWorkplace = params.get('workplace') ?? '';
   const rawPosted = params.get('posted') ?? '';
   const rawSize = params.get('size') ?? '';
   const rawSort = params.get('sort') ?? '';
   const rawDir = params.get('dir');
-  const rawPage = Math.trunc(Number(params.get('page') ?? '0'));
-  const rawPageSize = params.get('pageSize') ? Math.trunc(Number(params.get('pageSize') ?? '')) : 0;
+  const rawCursor = params.get('cursor')?.trim() ?? '';
 
-  const workplace = Applications.workplaces.find((item) => item === rawWorkplace);
-  const posted = postedOptions.has(rawPosted) ? rawPosted : undefined;
-  const size = CompanyMetadata.sizeBands.find((item) => item === rawSize);
   const sort: OpeningSortColumn | undefined = BoardSearch.openingSortColumns.find(
     (col) => col === rawSort,
   );
   const dir = rawDir === 'asc' || rawDir === 'desc' ? rawDir : undefined;
 
   return {
-    mode: rawMode === 'companies' ? 'companies' : 'openings',
+    mode: params.get('mode') === 'companies' ? 'companies' : 'openings',
     q: params.get('q') ?? '',
     softwareOnly: params.get('softwareOnly') === 'true',
-    workplace,
-    posted,
-    size,
+    workplace: Applications.workplaces.find((item) => item === rawWorkplace),
+    posted: postedOptions.has(rawPosted) ? rawPosted : undefined,
+    size: CompanyMetadata.sizeBands.find((item) => item === rawSize),
     hasPay: params.get('hasPay') === 'true',
     boardId: params.get('boardId') ?? '',
     sort,
     dir,
-    page: Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 0,
-    pageSize: Number.isFinite(rawPageSize) && rawPageSize > 0 ? rawPageSize : undefined,
+    cursor: rawCursor || undefined,
+    page: positiveIntParam(params.get('page')) ?? 0,
+    pageSize: positiveIntParam(params.get('pageSize')),
   };
 }
 

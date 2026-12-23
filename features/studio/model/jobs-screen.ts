@@ -1,5 +1,5 @@
-import * as Studio from '@features/studio/gate';
 import * as JobList from '@features/studio/model/jobs-list';
+import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Jobs from '@repo/jobs/contract/jobs';
@@ -13,18 +13,25 @@ import { Clock, Effect, Option, Schedule, Schema, Stream } from 'effect';
 import { Command, Component, Router, Subscription, UiSchema } from 'effect/ui';
 
 export const pageSize = 25;
-export const cursors = Schema.Array(Schema.String);
 export const stageSchema = Schema.Literals(Applications.stages);
 export const minuteClock = Stream.fromEffectSchedule(
   Clock.currentTimeMillis,
   Schedule.spaced('1 minute'),
 );
 
-export function moveCursor(history: ReadonlyArray<string>, next: string | null, forward: boolean) {
-  if (!forward) {
-    return history.slice(0, -1);
+export function appendRows<Row extends { readonly id: string }>(
+  rows: ReadonlyArray<Row>,
+  more: ReadonlyArray<Row>,
+): ReadonlyArray<Row> {
+  const seen = new Set(rows.map(({ id }) => id));
+  const appended = [...rows];
+  for (const row of more) {
+    if (!seen.has(row.id)) {
+      seen.add(row.id);
+      appended.push(row);
+    }
   }
-  return next ? [...history, next] : history;
+  return appended;
 }
 
 export function runStudioCommand<F extends Fields.Fields>(
@@ -68,8 +75,29 @@ export function withSyncClient<Args, A, R>(
   );
 }
 
+const searchFields = {
+  stage: Schema.optionalKey(Schema.String),
+  order: Schema.optionalKey(Schema.String),
+  q: Schema.optionalKey(Schema.String),
+  pick: Schema.optionalKey(Schema.String),
+};
+const search = Schema.Struct(searchFields);
+
+function jobsHref({ stage, order, q, pick }: typeof search.Type) {
+  return Routes.WebRoute.Jobs.href({
+    search: {
+      ...(stage && stage !== 'all' ? { stage } : {}),
+      ...(order && order !== 'fit' ? { order } : {}),
+      ...(q?.trim() ? { q: q.trim() } : {}),
+      ...(pick ? { pick } : {}),
+    },
+  });
+}
+
 const action = UiSchema.TaggedEnum({
   Navigate: { href: Schema.String },
+  JobFilters: { patch: search },
+  ApplicationFilter: { status: Schema.Literals(Query.applicationFilters) },
   SetStage: { id: Schema.String, stage: stageSchema },
 });
 
@@ -84,6 +112,23 @@ class JobsAction extends Command.Service<JobsAction>()('StudioJobs/Action', {
           ({ action: request }) =>
             action.match(request, {
               Navigate: ({ href }) => router.navigate(href).pipe(Effect.as('')),
+              JobFilters: ({ patch }) =>
+                Effect.suspend(() => {
+                  const route = Routes.WebRoute.parse(router.location().url);
+                  if (Option.isNone(route) || route.value._tag !== 'Jobs') {
+                    return Effect.succeed('');
+                  }
+                  const href = jobsHref({ ...route.value.search, ...patch });
+                  return router.navigate(href, { replace: true }).pipe(Effect.as(''));
+                }),
+              ApplicationFilter: ({ status }) =>
+                router.location().route._tag === 'JobApplications'
+                  ? router
+                      .navigate(Routes.WebRoute.JobApplications.href({ search: { status } }), {
+                        replace: true,
+                      })
+                      .pipe(Effect.as(''))
+                  : Effect.succeed(''),
               SetStage: ({ id, stage }) =>
                 runStudioCommand(Jobs.setStage, { id, stage }).pipe(
                   Effect.provideService(SyncClient.ClientSync, pool),
@@ -98,8 +143,11 @@ export const actionLayer = JobsAction.layer;
 export const navigate = (href: string) =>
   JobsAction.make({ action: action.Navigate({ href }) }).pipe(Command.asNoop);
 
-export const sortSchema = Schema.Literals(Query.jobSorts);
-export const recommendation = Schema.Literals(['', ...Jobs.recommendations]);
+export const filterApplications = (status: Query.ApplicationFilter) =>
+  JobsAction.make({ action: action.ApplicationFilter({ status }) }).pipe(Command.asNoop);
+
+const sortSchema = Schema.Literals(Query.jobSorts);
+const recommendation = Schema.Literals(['', ...Jobs.recommendations]);
 export const stages: ReadonlyArray<JobList.JobFilter> = [
   ...JobList.jobFilters,
   { id: 'offer', label: 'Offer', stage: 'Offer' },
@@ -125,12 +173,12 @@ export function jobQueryOf(
   order: string | undefined,
   q: string,
   pick: '' | Jobs.Recommendation,
-  history: ReadonlyArray<string>,
+  cursor?: string,
 ): Query.JobsQuery {
   const filter = stages.find((item) => item.id === stage?.toLowerCase());
   return {
     limit: pageSize,
-    cursor: history.at(-1),
+    cursor,
     q: q.trim(),
     stage: filter?.stage,
     excludeClosed: isOpenFilter(filter?.id) ? true : undefined,
@@ -141,93 +189,131 @@ export function jobQueryOf(
 }
 
 export const Message = UiSchema.TaggedEnum({
-  Searched: { q: Schema.String },
-  Recommended: { value: recommendation },
-  Sorted: { sort: sortSchema },
-  Navigated: { forward: Schema.Boolean },
+  FiltersChanged: { patch: search },
+  LoadMore: { key: Schema.String, cursor: Schema.String },
   Retried: {},
-  Received: { key: Schema.String, page: Schema.NullOr(Query.jobsPage), problem: Schema.String },
+  Received: {
+    key: Schema.String,
+    cursor: Schema.NullOr(Schema.String),
+    page: Schema.NullOr(Query.jobsPage),
+    problem: Schema.String,
+  },
   Staged: { id: Schema.String, stage: stageSchema },
   Saved: { problem: Schema.String },
   ClockRead: { now: Schema.Number },
 });
 
-const props = Schema.Struct({
-  stage: Schema.optionalKey(Schema.String),
-  order: Schema.optionalKey(Schema.String),
-  pulseVersion: Schema.Int,
-});
-
+const props = Schema.Struct({ ...searchFields, pulseVersion: Schema.Int });
 const model = Schema.Struct({
-  q: Schema.String,
-  pick: recommendation,
-  history: cursors,
-  scope: Schema.String,
+  jobs: Query.jobsPage.fields.jobs,
+  nextCursor: Schema.NullOr(Schema.String),
+  total: Schema.Int,
+  stageCounts: Schema.NullOr(Query.jobsPage.fields.stageCounts),
+  alertCount: Schema.Int,
+  loadingMore: Schema.Boolean,
   key: Schema.String,
-  page: Schema.NullOr(Query.jobsPage),
   problem: Schema.String,
+  moreProblem: Schema.String,
   revision: Schema.Int,
   pending: Schema.Boolean,
+  saveId: Schema.String,
   saveStatus: Schema.String,
   now: Schema.Number,
 });
 
-function scopeOf(p: typeof props.Type) {
-  return JSON.stringify([p.stage ?? '', p.order ?? '']);
+export function filtersOf(p: typeof props.Type) {
+  return {
+    stage: stages.find((item) => item.id === p.stage?.toLowerCase())?.id ?? 'all',
+    sort: sortSchema.literals.find((item) => item === p.order) ?? 'fit',
+    q: p.q ?? '',
+    pick: recommendation.literals.find((item) => item === p.pick) ?? '',
+  };
 }
 
 export function requestOf(p: typeof props.Type, state: typeof model.Type) {
-  const scope = scopeOf(p);
-  const history = state.scope === scope ? state.history : [];
-  const query = jobQueryOf(p.stage, p.order, state.q, state.pick, history);
-  return { history, query, key: JSON.stringify(query), scope };
+  const { stage, sort, q, pick } = filtersOf(p);
+  const query = jobQueryOf(stage, sort, q, pick);
+  return { query, key: JSON.stringify([query, p.pulseVersion, state.revision]) };
 }
 
 export const definition = { name: 'JobsScreen', props, model, message: Message };
 const component = Component.define(definition);
 export const layers = JobsAction.layer;
+
+function readPage(query: Query.JobsQuery, key: string, cursor: string | null) {
+  return Stream.fromEffect(
+    JobsHttp.queryJobs({ ...query, cursor: cursor ?? undefined }).pipe(
+      Effect.match({
+        onSuccess: (page) => Message.Received({ key, cursor, page, problem: '' }),
+        onFailure: () =>
+          Message.Received({ key, cursor, page: null, problem: 'Could not read jobs.' }),
+      }),
+    ),
+  );
+}
+
 export const logic = {
-  init: component.init(({ props: p }) => ({
-    q: '',
-    pick: '',
-    history: [],
-    scope: scopeOf(p),
+  init: component.init((): typeof model.Type => ({
+    jobs: [],
+    nextCursor: null,
+    total: 0,
+    stageCounts: null,
+    alertCount: 0,
+    loadingMore: false,
     key: '',
-    page: null,
     problem: '',
+    moreProblem: '',
     revision: 0,
     pending: false,
+    saveId: '',
     saveStatus: '',
     now: 0,
   })),
   update: {
     ClockRead: ($: Update<typeof component>, { now }: typeof Message.cases.ClockRead.Type) =>
       $.evolve({ now }),
-    Searched: ($: Update<typeof component>, { q }: typeof Message.cases.Searched.Type) =>
-      $.evolve({ q, history: [], scope: scopeOf($.props) }),
-    Recommended: ($: Update<typeof component>, { value }: typeof Message.cases.Recommended.Type) =>
-      $.evolve({ pick: value, history: [], scope: scopeOf($.props) }),
-    Sorted: ($: Update<typeof component>, { sort }: typeof Message.cases.Sorted.Type) =>
-      $.run(navigate(Studio.studioPaths.jobsAt($.props.stage ?? 'all', sort))),
-    Navigated: ($: Update<typeof component>, { forward }: typeof Message.cases.Navigated.Type) => {
-      const { history, key, scope } = requestOf($.props, $.model);
-      return key === $.model.key
-        ? $.evolve({
-            history: moveCursor(history, $.model.page?.nextCursor ?? null, forward),
-            scope,
-          })
-        : $;
-    },
-    Retried: ($: Update<typeof component>) =>
-      $.evolve({ revision: $.model.revision + 1, problem: '' }),
+    FiltersChanged: (
+      $: Update<typeof component>,
+      { patch }: typeof Message.cases.FiltersChanged.Type,
+    ) => $.run(JobsAction.make({ action: action.JobFilters({ patch }) }).pipe(Command.asNoop)),
+    LoadMore: ($: Update<typeof component>, { key, cursor }: typeof Message.cases.LoadMore.Type) =>
+      !$.model.loadingMore &&
+      !$.model.problem &&
+      $.model.nextCursor === cursor &&
+      $.model.key === key &&
+      requestOf($.props, $.model).key === key
+        ? $.evolve({ loadingMore: true, moreProblem: '' })
+        : $,
+    Retried: ($: Update<typeof component>) => $.evolve({ revision: $.model.revision + 1 }),
     Received: (
       $: Update<typeof component>,
-      { key, page, problem }: typeof Message.cases.Received.Type,
-    ) => (key === requestOf($.props, $.model).key ? $.evolve({ key, page, problem }) : $),
+      { key, cursor, page, problem }: typeof Message.cases.Received.Type,
+    ) => {
+      if (key !== requestOf($.props, $.model).key) {
+        return $;
+      }
+      if (cursor !== null) {
+        if (!$.model.loadingMore || $.model.nextCursor !== cursor || $.model.key !== key) {
+          return $;
+        }
+        return $.evolve({
+          loadingMore: false,
+          moreProblem: problem,
+          ...(page
+            ? {
+                ...page,
+                jobs: appendRows($.model.jobs, page.jobs),
+                nextCursor: page.nextCursor === cursor ? null : page.nextCursor,
+              }
+            : {}),
+        });
+      }
+      return $.evolve({ key, problem, loadingMore: false, moreProblem: '', ...page });
+    },
     Staged: ($: Update<typeof component>, { id, stage }: typeof Message.cases.Staged.Type) =>
       $.model.pending
         ? $
-        : $.evolve({ pending: true, saveStatus: 'Saving…' }).run(
+        : $.evolve({ pending: true, saveId: id, saveStatus: 'Saving…' }).run(
             JobsAction.make({ action: action.SetStage({ id, stage }) }).pipe(
               Command.map((problem) => Message.Saved({ problem })),
             ),
@@ -236,29 +322,25 @@ export const logic = {
       $.evolve({
         pending: false,
         revision: $.model.revision + 1,
-        saveStatus: problem || 'All changes saved',
-        history: [],
+        saveStatus: problem || 'Stage saved',
       }),
   },
   subscriptions: component.subscriptions(({ model: state, props: p }) => {
     const { key, query } = requestOf(p, state);
+    const cursor = state.key === key && state.loadingMore ? state.nextCursor : null;
     return [
       Subscription.make(
         'studio-jobs-clock',
         minuteClock.pipe(Stream.map((now) => Message.ClockRead({ now }))),
       ),
-      Subscription.make('studio-jobs-page', [key, p.pulseVersion, state.revision], () =>
-        Stream.fromEffect(
-          (query.q ? Effect.sleep('200 millis') : Effect.void).pipe(
-            Effect.andThen(JobsHttp.queryJobs(query)),
-            Effect.match({
-              onSuccess: (page) => Message.Received({ key, page, problem: '' }),
-              onFailure: () =>
-                Message.Received({ key, page: null, problem: 'Could not read jobs.' }),
-            }),
-          ),
-        ),
-      ),
+      Subscription.make('studio-jobs-page', [key], () => readPage(query, key, null)),
+      ...(cursor === null
+        ? []
+        : [
+            Subscription.make('studio-jobs-more', [key, cursor], () =>
+              readPage(query, key, cursor),
+            ),
+          ]),
     ];
   }),
 };

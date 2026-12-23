@@ -122,7 +122,11 @@ const Control = Html.component(DataGridState.dataGridSpec).make({
                             .attr('colspan', String(columns.length))
                             .class(styles(dataGridStyles.cell))
                             .children(
-                              skeleton(h, { className: styles(dataGridStyles.skeleton) }),
+                              skeleton(h, {
+                                height: 5,
+                                width: '100%',
+                                className: styles(dataGridStyles.skeleton),
+                              }),
                               index === 0 &&
                                 h.span.class(styles(a11y.hidden)).children(labels.loading),
                             ),

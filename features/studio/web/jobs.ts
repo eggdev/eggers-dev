@@ -1,7 +1,9 @@
 import * as Studio from '@features/studio/gate';
 import * as Labels from '@features/studio/model/jobs-list';
 import * as ScreenModel from '@features/studio/model/jobs-screen';
+import * as InfiniteScroll from '@features/studio/web/infinite-scroll';
 import { button } from '@repo/design-system/ui/web/button';
+import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { field } from '@repo/design-system/ui/web/field';
 import { input } from '@repo/design-system/ui/web/input';
 import { label as uiLabel } from '@repo/design-system/ui/web/label';
@@ -9,23 +11,23 @@ import { nativeSelect } from '@repo/design-system/ui/web/native-select';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Sources from '@repo/jobs/contract/sources';
-import * as Query from '@repo/jobs/types/studio-query';
-import { Array } from 'effect';
+import type * as Query from '@repo/jobs/types/studio-query';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-const { Message, recommendation, requestOf, sortOptions, sortSchema, stages } = ScreenModel;
+const { Message, filtersOf, requestOf, sortOptions, stages } = ScreenModel;
 
 export const fieldLayout = 'flex min-w-0 flex-col gap-1.5 text-label';
-export const linkStyle = 'text-accent underline underline-offset-4';
+export const linkStyle =
+  'inline-flex items-center text-accent-text underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
 export function liveStatus<M>(h: Html.H<M>, message: string) {
   return h.div
     .attrs({ role: 'status', 'aria-live': 'polite' })
-    .class('min-h-6')
     .children(message && Typography.muted(h).children(message));
 }
 
@@ -38,26 +40,6 @@ export function listSkeleton<M>(h: Html.H<M>) {
       skeleton(h, { height: 11 }),
       skeleton(h, { height: 11 }),
       skeleton(h, { height: 11 }),
-    );
-}
-
-export function cursorControls<M>(
-  h: Html.H<M>,
-  history: ReadonlyArray<string>,
-  next: string | null,
-  move: (next: boolean) => M,
-) {
-  return h.nav
-    .attr('aria-label', 'Pagination')
-    .class('flex flex-wrap gap-2')
-    .children(
-      button(h, {
-        variant: 'secondary',
-        label: 'Previous',
-        disabled: Array.isReadonlyArrayEmpty(history),
-        onPress: move(false),
-      }),
-      button(h, { variant: 'secondary', label: 'Next', disabled: !next, onPress: move(true) }),
     );
 }
 
@@ -136,7 +118,7 @@ export function stagePicker<M>(
 
 export function hardStops<M>(h: Html.H<M>, stops: NonNullable<Jobs.Fit['stops']>) {
   return h.div.children(
-    Typography.h3(h).children('Skip · a hard stop rules this job out'),
+    Typography.h3(h).children('Skip: a hard stop rules this job out'),
     h.div
       .attrs({ role: 'list' })
       .class('flex flex-col gap-1 pl-5')
@@ -168,251 +150,217 @@ function jobAge(job: Query.JobSummary, now: number) {
   );
 }
 
-function followUpsOnPage<M>(h: Html.H<M>, page: Query.JobsPage | null, now: number) {
-  const due = (page?.jobs ?? []).filter(
-    (job) => job.stage !== 'Closed' && Date.parse(job.followUpAt) <= now,
-  ).length;
-  return due > 0
-    ? h.a
-        .attr('href', Studio.studioPaths.applications)
-        .class(linkStyle)
-        .children(due === 1 ? '1 follow-up due' : `${due} follow-ups due`)
-    : undefined;
+type Msg = typeof Message.Type;
+type State = typeof ScreenModel.definition.model.Type;
+
+function jobMeta(job: Query.JobSummary, now: number) {
+  const fit = job.fit?.state === 'rated' ? job.fit : null;
+  const fitLabel =
+    fit?.stopCount && fit.recommendation === 'Skip' ? 'Skip (hard stop)' : fit?.recommendation;
+  const distinctWorkplace =
+    job.workplace && job.workplace.trim().toLowerCase() !== job.place.trim().toLowerCase()
+      ? job.workplace
+      : '';
+  let followUp = '';
+  if (job.followUpAt) {
+    followUp =
+      Date.parse(job.followUpAt) <= now
+        ? 'Follow-up due'
+        : `Follow up on ${job.followUpAt.slice(0, 10)}`;
+  }
+  return [
+    job.company,
+    job.place,
+    distinctWorkplace,
+    job.pay,
+    fitLabel,
+    fit && !fit.stopCount && `${fit.score}/10`,
+    fit && !fit.stopCount && fit.grade,
+    job.foundBy && Sources.sourceLabels[job.foundBy],
+    job.promptAlertCount > 0 && 'Suspicious instructions found',
+    followUp,
+  ];
 }
 
-function rowStageSelect<M>(
-  h: Html.H<M>,
-  label: string,
-  stage: Applications.Stage,
-  update: (stage: Applications.Stage) => M,
-  disabled: boolean,
-) {
-  return h.div.class('w-40 shrink-0').children(
-    nativeSelect(h, {
-      value: stage,
-      children: stageOptions,
-      disabled,
-      attrs: { 'aria-label': label },
-      onChange: (value) => {
-        const next = Applications.stages.find((candidate) => candidate === value);
-        return next && next !== stage ? update(next) : undefined;
-      },
-    }),
-  );
-}
-
-function jobsPage(
-  h: Html.H<typeof Message.Type>,
-  page: Query.JobsPage,
-  stage: string | undefined,
-  stageLabel: string,
-  busy: boolean,
-  now: number,
-) {
-  const { jobs } = page;
-  const listLabel = `${stageLabel} jobs, ${jobs.length}`;
-  return Array.isReadonlyArrayNonEmpty(jobs)
-    ? h.div
-        .key('jobs-list')
-        .attrs({ role: 'list', 'aria-label': listLabel })
-        .children(
-          jobs.map((job) => {
-            const title = job.title || 'Untitled job';
-            const detail = [
-              job.company,
-              job.place,
-              job.workplace,
-              job.pay,
-              jobAge(job, now),
-              job.foundBy && Sources.sourceLabels[job.foundBy],
-            ]
-              .filter(Boolean)
-              .join(' · ');
-            return h.div
-              .key(job.id)
-              .attrs({ role: 'listitem' })
-              .class(
-                'flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-line py-3',
-              )
-              .children(
-                h.div
-                  .class('min-w-0 flex-1')
-                  .children(
-                    h.a
-                      .attr('href', Studio.studioPaths.job(job.id))
-                      .class(linkStyle)
-                      .children(title),
-                    detail && Typography.muted(h).children(detail),
-                    job.fit?.state === 'rated' &&
-                      Typography.muted(h).children(
-                        job.fit.stopCount > 0 && job.fit.recommendation === 'Skip'
-                          ? 'Skip · hard stop'
-                          : [job.fit.recommendation, `${job.fit.score}/10`, job.fit.grade]
-                              .filter(Boolean)
-                              .join(' · '),
-                      ),
-                    job.promptAlertCount > 0 &&
-                      Typography.muted(h).children(
-                        job.promptAlertCount === 1
-                          ? '1 prompt-injection alert'
-                          : `${job.promptAlertCount} prompt-injection alerts`,
-                      ),
-                    job.followUpAt &&
-                      Typography.muted(h).children(
-                        Date.parse(job.followUpAt) <= now
-                          ? 'Follow-up due'
-                          : `Follow up on ${job.followUpAt.slice(0, 10)}`,
-                      ),
-                  ),
-                rowStageSelect(
-                  h,
-                  `Stage of ${title}`,
-                  job.stage,
-                  (next) => Message.Staged({ id: job.id, stage: next }),
-                  busy,
-                ),
-              );
-          }),
-        )
-    : bodyText(h).children(page.total === 0 && !stage ? 'No jobs yet' : `No jobs at ${stageLabel}`);
-}
-
-function stageTabs(
-  h: Html.H<typeof Message.Type>,
-  page: Query.JobsPage | null,
-  stage: string,
-  sort: (typeof Query.jobSorts)[number],
-  open: number | undefined,
-) {
-  const stageCounts = page?.stageCounts;
-  return h.nav
-    .attr('aria-label', 'Job stages')
-    .class('flex flex-wrap gap-2')
+function jobRow(h: Html.H<Msg>, job: Query.JobSummary, state: State, stale: boolean) {
+  const title = job.title || 'Untitled job';
+  const updated = jobAge(job, state.now);
+  const meta = jobMeta(job, state.now);
+  return h.div
+    .key(job.id)
+    .attr('role', 'listitem')
     .children(
-      stages.map((item) => {
-        const unscopedCount = item.id === 'flagged' ? page?.alertCount : open;
-        const count = item.stage ? stageCounts?.[item.stage] : unscopedCount;
-        return h.a
-          .key(item.id)
-          .attrs({
-            href: Studio.studioPaths.jobsAt(item.id, sort),
-            'aria-current': stage === item.id ? 'page' : undefined,
-          })
-          .class(
-            'inline-flex min-h-11 min-w-32 items-center justify-between gap-2 rounded-control px-3 text-label tabular-nums hover:bg-press',
-            stage === item.id ? 'bg-press text-fg' : 'text-fg-muted',
-          )
-          .children(
-            h.span.children(item.label),
-            h.span
-              .class('min-w-8 text-right text-caption')
-              .children(count === undefined ? '\u00A0' : String(count)),
-          );
+      Workspace.row(h, {
+        title,
+        href: Studio.studioPaths.job(job.id),
+        meta: h.span
+          .class('flex min-w-0 flex-wrap gap-x-2 gap-y-1')
+          .children(meta.map((value, index) => value && h.span.key(String(index)).children(value))),
+        ...(updated ? { updated } : {}),
+        actions: h.div.class('flex max-w-36 flex-col items-end gap-1').children(
+          nativeSelect(h, {
+            value: job.stage,
+            children: stageOptions,
+            disabled: state.pending || stale,
+            attrs: { 'aria-label': `Stage of ${title}` },
+            onChange: (value) => {
+              const stage = Applications.stages.find((candidate) => candidate === value);
+              return stage && stage !== job.stage
+                ? Message.Staged({ id: job.id, stage })
+                : undefined;
+            },
+          }),
+          state.saveId === job.id && liveStatus(h, state.saveStatus),
+        ),
       }),
     );
 }
 
-function jobsCountText(problem: string, total: number | undefined) {
-  if (problem) {
-    return problem;
-  }
-  if (total === undefined) {
-    return '';
-  }
-  return `${total} ${total === 1 ? 'job' : 'jobs'}`;
+function stageTabs(h: Html.H<Msg>, state: State, stage: string, ready: boolean) {
+  const open =
+    state.stageCounts &&
+    Applications.stages.reduce(
+      (sum, item) => sum + (item === 'Closed' ? 0 : (state.stageCounts?.[item] ?? 0)),
+      0,
+    );
+  return h.nav
+    .attr('aria-label', 'Job stages')
+    .class('flex min-w-0 gap-1 overflow-x-auto')
+    .children(
+      stages.map((item) => {
+        const otherCount = item.id === 'flagged' ? state.alertCount : open;
+        const count = item.stage ? state.stageCounts?.[item.stage] : otherCount;
+        return button(h, {
+          variant: stage === item.id ? 'secondary' : 'ghost',
+          label:
+            ready && state.stageCounts && stage !== item.id ? `${item.label} ${count}` : item.label,
+          className: 'shrink-0 tabular-nums',
+          onPress:
+            stage === item.id ? undefined : Message.FiltersChanged({ patch: { stage: item.id } }),
+        })
+          .key(item.id)
+          .attr('aria-pressed', stage === item.id ? 'true' : 'false');
+      }),
+    );
+}
+
+function jobFilters(
+  h: Html.H<Msg>,
+  state: State,
+  ready: boolean,
+  filters: ReturnType<typeof filtersOf>,
+) {
+  return h.div.class('@container flex min-w-0 w-full flex-col gap-2 pb-2').children(
+    stageTabs(h, state, filters.stage, ready),
+    h.div.class('grid grid-cols-2 items-end gap-2 @md:grid-cols-3').children(
+      field(h, {
+        htmlFor: h.id('jobs', 'search'),
+        label: 'Search jobs',
+        className: 'col-span-2 @md:col-span-1',
+        children: input(h)
+          .attrs({ type: 'search', placeholder: 'Company, title or place', autocomplete: 'off' })
+          .value(filters.q)
+          .on('input', ({ value }) => Message.FiltersChanged({ patch: { q: value } })),
+      }),
+      selectField(
+        h,
+        'Recommendation',
+        filters.pick,
+        [
+          { value: '', label: 'Any recommendation' },
+          ...Jobs.recommendations.map((label) => ({ value: label, label })),
+        ],
+        (pick) => Message.FiltersChanged({ patch: { pick } }),
+      ),
+      selectField(h, 'Sort by', filters.sort, sortOptions, (order) =>
+        Message.FiltersChanged({ patch: { order } }),
+      ),
+    ),
+  );
 }
 
 export const JobsScreen = Html.component(ScreenModel.definition)
   .make({
     ...ScreenModel.logic,
     view: (h, state) => {
-      const { key, history } = requestOf(h.props, state);
-      const page = key === state.key ? state.page : null;
-      const problem = key === state.key ? state.problem : '';
-      const filter = stages.find((item) => item.id === h.props.stage?.toLowerCase());
-      const stage = filter?.id ?? 'all';
-      const sort = Query.jobSorts.find((item) => item === h.props.order) ?? 'fit';
-      const open = page
-        ? Applications.stages.reduce(
-            (sum, item) => sum + (item === 'Closed' ? 0 : page.stageCounts[item]),
-            0,
-          )
-        : undefined;
-      const total = page && stage === 'all' ? open : page?.total;
-      return h.main.class('workspace-collection').children(
-        h.header.class('workspace-header').children(Typography.h1(h).children('Jobs')),
-        h.nav
+      const { key } = requestOf(h.props, state);
+      const filters = filtersOf(h.props);
+      const refreshing = key !== state.key;
+      const problem = refreshing ? '' : state.problem;
+      const ready = !refreshing && !problem;
+      const stale = refreshing || Boolean(problem);
+      const more =
+        ready && state.nextCursor !== null
+          ? Message.LoadMore({ key, cursor: state.nextCursor })
+          : null;
+      return Workspace.collection(h, {
+        title: 'Jobs',
+        action: h.nav
           .attr('aria-label', 'Job tools')
-          .class('flex flex-wrap gap-4')
+          .class('ml-auto flex flex-wrap items-center gap-2')
           .children(
-            ...[
-              { label: 'Add a job', href: Studio.studioPaths.addJob },
-              { label: 'Watching', href: Studio.studioPaths.watching },
-              { label: 'Applications', href: Studio.studioPaths.applications },
-            ].map(({ label, href }) =>
-              h.a.key(href).attr('href', href).class(linkStyle).children(label),
-            ),
+            h.a.attr('href', Studio.studioPaths.watching).class(linkStyle).children('Watching'),
+            h.a
+              .attr('href', Studio.studioPaths.applications)
+              .class(linkStyle)
+              .children('Applications'),
+            button(h, {
+              element: h.a.attr('href', Studio.studioPaths.addJob),
+              variant: 'primary',
+              label: 'Add job',
+            }),
           ),
-        stageTabs(h, page, stage, sort, open),
-        h.div.class('flex flex-wrap items-end gap-3').children(
-          field(h, {
-            htmlFor: h.id('jobs', 'search'),
-            label: 'Search jobs',
-            children: input(h)
+        filters: jobFilters(h, state, ready, filters),
+        children: [
+          problem &&
+            emptyState(h, {
+              tone: 'error',
+              title: problem,
+              action: button(h, {
+                variant: 'secondary',
+                label: 'Retry jobs',
+                onPress: Message.Retried(),
+              }),
+            }),
+          state.jobs.length > 0 &&
+            h.div
               .attrs({
-                type: 'search',
-                placeholder: 'Company, title or place',
-                autocomplete: 'off',
+                role: 'list',
+                'aria-label': 'Jobs',
+                'aria-busy': refreshing ? 'true' : undefined,
               })
-              .value(state.q)
-              .on('input', ({ value }) => Message.Searched({ q: value })),
-          }),
-          selectField(
-            h,
-            'Recommendation',
-            state.pick,
-            [
-              { value: '', label: 'Any recommendation' },
-              ...Jobs.recommendations.map((label) => ({ value: label, label })),
-            ],
-            (value) => {
-              const picked = recommendation.literals.find((item) => item === value);
-              return picked === undefined ? undefined : Message.Recommended({ value: picked });
-            },
-          ),
-          selectField(h, 'Order of the jobs', sort, sortOptions, (value) => {
-            const order = sortSchema.literals.find((item) => item === value);
-            return order ? Message.Sorted({ sort: order }) : undefined;
-          }),
-        ),
-        h.div
-          .class('flex min-h-6 flex-wrap items-center gap-3')
-          .children(
-            liveStatus(h, jobsCountText(problem, total)),
-            liveStatus(h, state.saveStatus),
-            followUpsOnPage(h, page, state.now),
-          ),
-        h.div
-          .class('workspace-paged')
-          .children(
-            problem &&
-              button(h, { variant: 'secondary', label: 'Try again', onPress: Message.Retried() }),
-            page &&
-              jobsPage(
-                h,
-                page,
-                stage === 'all' ? undefined : stage,
-                filter?.label ?? 'All',
-                state.pending,
-                state.now,
-              ),
-            !page && !problem && listSkeleton(h),
-            page &&
-              cursorControls(h, history, page.nextCursor, (forward) =>
-                Message.Navigated({ forward }),
-              ),
-          ),
-      );
+              .class(stale && 'opacity-60')
+              .children(state.jobs.map((job) => jobRow(h, job, state, stale))),
+          refreshing && state.jobs.length === 0 && listSkeleton(h),
+          ready &&
+            state.jobs.length === 0 &&
+            emptyState(h, {
+              title: 'No jobs match these filters',
+              action: h.a
+                .attr('href', Studio.studioPaths.watching)
+                .class(linkStyle)
+                .children('Watch a company'),
+            }),
+          ready &&
+            InfiniteScroll.loadMoreFooter(h, {
+              loaded: state.jobs.length,
+              total: state.total,
+              singular: 'job',
+              plural: 'jobs',
+              hasMore: Boolean(more && !state.moreProblem),
+              loading: state.loadingMore,
+              token: JSON.stringify([key, state.nextCursor]),
+              onLoadMore: more ?? Message.Retried(),
+            }),
+          more &&
+            state.moreProblem &&
+            emptyState(h, {
+              tone: 'error',
+              title: state.moreProblem,
+              action: button(h, { variant: 'secondary', label: 'Retry more jobs', onPress: more }),
+            }),
+        ],
+      });
     },
   })
   .pipe(Component.provide(ScreenModel.layers));

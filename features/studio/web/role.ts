@@ -12,12 +12,12 @@ import type * as Tree from '@repo/bank/contract/tree';
 import { badge } from '@repo/design-system/ui/web/badge';
 import { button } from '@repo/design-system/ui/web/button';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
-import { label } from '@repo/design-system/ui/web/label';
-import * as List from '@repo/design-system/ui/web/list';
+import { label as uiLabel } from '@repo/design-system/ui/web/label';
 import { nativeSelect } from '@repo/design-system/ui/web/native-select';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { switchControl } from '@repo/design-system/ui/web/switch';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import { Array } from 'effect';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -38,7 +38,7 @@ function roleFields(h: Html.H<Msg>, role: Bank.Role, model: Model) {
   const side = RoleKind.isSideRole(role);
   const current = role.end === '' && !model.showEnd;
   const website = Checks.roleWebsiteOf(role.website ?? '', RoleKind.roleKindOf(role));
-  const field = (key: RoleText, textLabel: string, max: number, hint?: string) =>
+  const textField = (key: RoleText, textLabel: string, max: number, hint?: string) =>
     Shared.bankField(
       h,
       {
@@ -64,60 +64,101 @@ function roleFields(h: Html.H<Msg>, role: Bank.Role, model: Model) {
       },
       (value) => ScreenModel.Message.Edited({ field: key, value }),
     );
-  return [
+  return h.div.class('flex flex-col gap-4').children(
     switchControl(h, {
       key: 'side',
       label: 'Side project',
       checked: side,
       onCheckedChange: (value) => ScreenModel.Message.ChangedKind({ side: value }),
     }),
-    field('employer', side ? 'Name' : 'Employer', Limits.bankLimits.employer),
-    field(
-      'website',
-      'Website',
-      Limits.bankLimits.website,
-      side
-        ? 'Its public link, such as an app store page or its own site.'
-        : "The employer's site, such as nba.com.",
-    ),
-    website &&
-      h.a
-        .attrs({ href: website, target: '_blank', rel: 'noopener noreferrer' })
-        .class('self-start underline')
-        .children(Checks.websiteLabel(website)),
-    !side && field('legalName', 'Legal name', Limits.bankLimits.employer),
-    field('title', side ? 'Your part' : 'Title', Limits.bankLimits.title),
-    ...(side
-      ? []
-      : [
-          field('standardTitle', 'Standard title', Limits.bankLimits.title),
-          field('location', 'Location', Limits.bankLimits.location),
-          h.div.class('flex flex-col gap-1').children(
-            label(h, { htmlFor: 'role-resume' }).children('On resumes'),
+    h.div
+      .class('@container')
+      .children(
+        h.div
+          .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
+          .children(
+            h.div
+              .class('min-w-0')
+              .children(
+                textField('employer', side ? 'Name' : 'Employer', Limits.bankLimits.employer),
+              ),
+            h.div
+              .class('min-w-0')
+              .children(
+                h.div
+                  .class('flex flex-col gap-1')
+                  .children(
+                    textField(
+                      'website',
+                      'Website',
+                      Limits.bankLimits.website,
+                      side
+                        ? 'Public link, such as an app store page or project site.'
+                        : 'Employer website, such as example.com.',
+                    ),
+                    website &&
+                      h.a
+                        .attrs({ href: website, target: '_blank', rel: 'noopener noreferrer' })
+                        .class('self-start text-caption text-fg-muted underline underline-offset-4')
+                        .children(Checks.websiteLabel(website)),
+                  ),
+              ),
+          ),
+      ),
+    h.div
+      .class('@container')
+      .children(
+        h.div
+          .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
+          .children(
+            h.div
+              .class('min-w-0')
+              .children(textField('title', side ? 'Your part' : 'Title', Limits.bankLimits.title)),
+            !side &&
+              h.div
+                .class('min-w-0')
+                .children(textField('standardTitle', 'Standard title', Limits.bankLimits.title)),
+            !side &&
+              h.div
+                .class('min-w-0')
+                .children(textField('legalName', 'Legal name', Limits.bankLimits.employer)),
+          ),
+      ),
+    !side &&
+      h.div.class('@container').children(
+        h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
+          h.div
+            .class('min-w-0')
+            .children(textField('location', 'Location', Limits.bankLimits.location)),
+          h.div.class('flex min-w-0 flex-col gap-1.5 text-label').children(
+            uiLabel(h, { htmlFor: 'role-resume' }).children('On resumes'),
             nativeSelect(h, {
               value: role.resumeRole ?? '',
-              attrs: { id: 'role-resume' },
+              attrs: { id: 'role-resume', 'aria-label': 'On resumes' },
               onChange: (value) => ScreenModel.Message.ChangedResume({ value }),
               children: resumeOptions,
             }),
           ),
-        ]),
-    month('start', 'Start'),
-    switchControl(h, {
-      key: 'current',
-      label: side ? 'I still work on it' : 'I work here now',
-      checked: current,
-      onCheckedChange: (value) => ScreenModel.Message.ChangedCurrent({ current: value }),
-    }),
-    !current && month('end', 'End'),
+        ),
+      ),
+    h.div.class('flex flex-wrap items-end gap-4').children(
+      month('start', 'Start'),
+      switchControl(h, {
+        key: 'current',
+        label: side ? 'I still work on it' : 'I work here now',
+        checked: current,
+        onCheckedChange: (value) => ScreenModel.Message.ChangedCurrent({ current: value }),
+      }),
+      !current && month('end', 'End'),
+    ),
     Shared.privacySwitch(h, {
       id: role.id,
       checked: role.private,
       pending: h.isRunning(SharedCommand.BankPrivacy, { id: role.id }),
-      hint: `Keeps this ${side ? 'side project' : 'role'}, its projects and their facts off your public page. The studio still uses them.`,
+      hint: `Keeps this ${side ? 'side project' : 'role'}, its projects, and their facts off your public page.`,
       toggle: (value) => ScreenModel.Message.ChangedPrivacy({ value }),
     }),
-  ];
+  );
 }
 
 function projectsSection(h: Html.H<Msg>, { role, projects }: Tree.RoleNode) {
@@ -125,29 +166,24 @@ function projectsSection(h: Html.H<Msg>, { role, projects }: Tree.RoleNode) {
     h,
     'Projects',
     Array.isReadonlyArrayNonEmpty(projects)
-      ? List.list(h).children(
+      ? h.div.attrs({ role: 'list' }).children(
           projects.map(({ project, facts }) =>
-            List.listItem(h)
+            h.div
+              .attrs({ role: 'listitem' })
               .key(project.id)
               .children(
-                h.a
-                  .attr('href', Studio.studioPaths.project(project.id))
-                  .class('flex flex-1 justify-between gap-3 py-3')
-                  .children(
-                    h.span.children(project.name.trim() || 'Untitled project'),
-                    project.private && badge(h).children('Private'),
-                    h.span
-                      .class('text-caption text-fg-muted')
-                      .children(Shared.countLabel(facts.length, 'fact')),
-                  ),
+                Workspace.row(h, {
+                  title: project.name.trim() || 'Untitled project',
+                  href: Studio.studioPaths.project(project.id),
+                  ...(project.private ? { meta: badge(h).children('Private') } : {}),
+                  updated: Shared.countLabel(facts.length, 'fact'),
+                }),
               ),
           ),
         )
-      : Typography.muted(h).children(
-          'No projects yet. A project is a named piece of work, told in four parts.',
-        ),
+      : Typography.muted(h).children('No projects yet.'),
     h.div.class('flex gap-2').children(
-      Shared.bankLink(h, Studio.studioPaths.importToRole(role.id), 'Import'),
+      Shared.bankLink(h, Studio.studioPaths.importToRole(role.id), 'Import career data'),
       button(h, {
         variant: 'secondary',
         size: 'sm',
@@ -159,14 +195,36 @@ function projectsSection(h: Html.H<Msg>, { role, projects }: Tree.RoleNode) {
   );
 }
 
+function roleSkeleton<M>(h: Html.H<M>) {
+  return h.div
+    .attrs({ role: 'status', 'aria-label': 'Loading role' })
+    .class('@container flex flex-col gap-5')
+    .children(
+      h.div
+        .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
+        .children(
+          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+        ),
+      h.div
+        .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
+        .children(
+          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+        ),
+      skeleton(h, { height: 52 }),
+      skeleton(h, { height: 52 }),
+    );
+}
+
 export const RoleScreen = Html.component(ScreenModel.definition)
   .make({
     ...ScreenModel.logic,
     view: (h, model) => {
       const { tree } = model;
       const { roleId } = h.props;
-      if (!tree) {
-        return Shared.bankPage(h, 'Role', skeleton(h), { back: Shared.bankBack });
+      if (!model.hydrated || !tree) {
+        return Shared.bankPage(h, 'Role', roleSkeleton(h), { back: Shared.bankBack });
       }
       const node = tree.roles.find((item) => item.role.id === roleId);
       const report = Shared.BankImportReport(h, { props: { place: roleId, fallback: false } });
@@ -181,9 +239,9 @@ export const RoleScreen = Html.component(ScreenModel.definition)
                 ? 'This role was empty, so it was removed'
                 : 'This role is not in your bank',
               description: model.discarded
-                ? 'You left it before typing anything. Add a role from the knowledge bank when you are ready.'
-                : 'The link may be old, or the role was deleted. Your roles are in the knowledge bank.',
-              action: Shared.bankLink(h, Studio.studioPaths.bank, 'Open the knowledge bank'),
+                ? 'Add a role from the knowledge bank when you are ready.'
+                : 'The link may be old, or the role was deleted.',
+              action: Shared.bankLink(h, Studio.studioPaths.bank, 'Open knowledge bank'),
             }),
           ],
           { back: Shared.bankBack },
@@ -205,11 +263,6 @@ export const RoleScreen = Html.component(ScreenModel.definition)
         h,
         role.employer.trim() || (side ? 'New side project' : 'New role'),
         [
-          Typography.muted(h).children(
-            side
-              ? 'Your own work, apart from any employer, such as an app you built. Your public chat answers from it unless you mark it private.'
-              : 'A time of work at one employer. Your public chat answers from it unless you mark it private.',
-          ),
           Shared.saveStatus(
             h,
             h.isRunning(ScreenModel.ChangeRole) || h.isRunning(SharedCommand.BankPrivacy),
@@ -225,25 +278,31 @@ export const RoleScreen = Html.component(ScreenModel.definition)
                 role,
                 tree.roles.map((item) => item.role),
               ),
-              "This role has a standard title, so a recruiter's parser can match it.",
             ),
           projectsSection(h, node),
-          Shared.bankSection(
-            h,
-            'Technologies',
-            h.div
-              .class('flex flex-wrap gap-2')
-              .children(
-                Array.isReadonlyArrayNonEmpty(uses)
-                  ? uses.map((item) => badge(h).key(item.key).children(item.name))
-                  : 'No technologies yet.',
-              ),
-          ),
+          Array.isReadonlyArrayNonEmpty(uses) &&
+            Shared.bankSection(
+              h,
+              'Technologies',
+              h.div
+                .class('flex flex-wrap gap-2')
+                .children(
+                  uses.map((item) =>
+                    h.span
+                      .key(item.key)
+                      .class(
+                        'rounded-control bg-surface-raised px-2 py-0.5 text-caption text-fg-muted',
+                      )
+                      .children(item.name),
+                  ),
+                ),
+            ),
           Shared.deleteControl(
             h,
             `Delete ${noun}`,
             `Delete this ${noun}${linked}?`,
             ScreenModel.Message.ClickedDelete(),
+            `delete-role-${role.id}`,
           ),
         ],
         { back: Shared.bankBack },

@@ -6,6 +6,8 @@ export type LabelOptions = SurfacePartOptions & {
 };
 export type FieldOptions<Control> = LabelOptions & {
   readonly label?: string | undefined;
+  /** Supplemental help shown beside a visible label. */
+  readonly tooltip?: string | undefined;
   readonly description?: string | undefined;
   readonly error?: string | undefined;
   readonly required?: boolean | undefined;

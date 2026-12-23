@@ -26,7 +26,8 @@ export const tabsIndicator = Mount.make(
         }
         const list = node.getBoundingClientRect();
         const rect = tab.getBoundingClientRect();
-        node.style.setProperty('--tab-x', `${rect.left - list.left - node.clientLeft}px`);
+        const x = rect.left - list.left - node.clientLeft + node.scrollLeft;
+        node.style.setProperty('--tab-x', `${x}px`);
         node.style.setProperty('--tab-w', `${rect.width}px`);
       };
       place();

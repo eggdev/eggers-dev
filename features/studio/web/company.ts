@@ -1,26 +1,32 @@
 import * as Studio from '@features/studio/gate';
 import * as Openings from '@features/studio/model/company-openings-table.model';
 import * as Screen from '@features/studio/model/company-screen';
+import * as Parts from '@features/studio/web/companies-parts';
+import * as Infinite from '@features/studio/web/infinite-scroll';
 import * as Work from '@features/studio/web/jobs';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
+import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { field } from '@repo/design-system/ui/web/field';
 import { heading as designHeading } from '@repo/design-system/ui/web/heading';
+import { icon } from '@repo/design-system/ui/web/icon';
 import { input } from '@repo/design-system/ui/web/input';
+import * as Table from '@repo/design-system/ui/web/table';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as Guide from '@repo/jobs/contract/apply-guide';
 import * as Boards from '@repo/jobs/contract/boards';
 import * as Metadata from '@repo/jobs/contract/company-metadata';
 import type * as Query from '@repo/jobs/types/studio-query';
-import { Array } from 'effect';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import { ChevronLeft } from 'lucide';
 
 const { Message, action } = Screen;
 type Msg = typeof Message.Type;
 type Detail = typeof Query.companyDetail.Type;
 type State = typeof Screen.definition.model.Type;
-const column = 'border-b border-line px-3 py-2 text-start align-top';
 const heading = (h: Html.H<Msg>, title: string) => designHeading(h, 2).children(title);
 
 function companyMetadata(h: Html.H<Msg>, company: Query.CompanySummary) {
@@ -30,18 +36,21 @@ function companyMetadata(h: Html.H<Msg>, company: Query.CompanySummary) {
     .class('flex flex-col gap-1')
     .children(
       metadata &&
-        bodyText(h).children(
-          [metadata.sector, Metadata.sizeBandLabels[metadata.sizeBand], metadata.headquarters]
-            .filter(Boolean)
-            .join(' · '),
-        ),
+        h.div
+          .class('flex flex-wrap gap-x-3')
+          .children(
+            [metadata.sector, Metadata.sizeBandLabels[metadata.sizeBand], metadata.headquarters]
+              .filter(Boolean)
+              .map((value) => h.span.key(value).children(value)),
+          ),
       employeeCount > 0 &&
         Typography.muted(h).children(
           `${employeeCount.toLocaleString('en-US')} employees${metadata?.year ? ` in ${metadata.year}` : ''}`,
         ),
       company.summary &&
         Typography.muted(h).children(
-          `${company.summary.totalOpenings} openings · ${company.summary.sweOpenings} software roles · Checked ${company.summary.checkedAt.slice(0, 10)}`,
+          h.span.children(`${company.summary.totalOpenings} openings`),
+          h.span.class('ms-3').children(`${company.summary.sweOpenings} software roles`),
         ),
     );
 }
@@ -53,7 +62,7 @@ function providerJobsLabel(provider: string) {
   return `${label} jobs`;
 }
 
-function organization(h: Html.H<Msg>, company: Query.CompanySummary, busy: boolean) {
+function organization(h: Html.H<Msg>, company: Query.CompanySummary, state: State) {
   const board = Work.safeLink(company.board?.url ?? '');
   const careers = Work.safeLink(company.careers);
   const companyBoard = Screen.boardUrlOf(company);
@@ -66,19 +75,13 @@ function organization(h: Html.H<Msg>, company: Query.CompanySummary, busy: boole
           .attr('href', Work.safeLink(`https://${company.domain}`))
           .class(Work.linkStyle)
           .children(company.domain),
-      careers &&
-        careers !== board &&
-        h.a.attr('href', careers).class(Work.linkStyle).children('Careers'),
-      board &&
-        h.a
-          .attr('href', board)
-          .class(Work.linkStyle)
-          .children(providerJobsLabel(company.board?.provider ?? '')),
+      careers && careers !== board && Parts.openingLink(h, 'Careers', careers),
+      board && Parts.openingLink(h, providerJobsLabel(company.board?.provider ?? ''), board),
       (company.watch || companyBoard) &&
         button(h, {
           variant: 'secondary',
           label: company.watched ? 'Stop watching' : 'Watch company',
-          disabled: busy,
+          disabled: state.pending,
           onPress: Message.Acted({
             action: action.Watch({
               id: company.id,
@@ -89,7 +92,7 @@ function organization(h: Html.H<Msg>, company: Query.CompanySummary, busy: boole
           }),
         }),
     ),
-    !careers && !board && Typography.muted(h).children('No careers page or job board on file.'),
+    state.statusTarget === 'Watch' && Work.liveStatus(h, state.status),
     companyMetadata(h, company),
   );
 }
@@ -99,80 +102,75 @@ function openingRows(
   rows: ReadonlyArray<Openings.CompanyOpeningRow>,
   companyName: string,
   boardUrl: string,
-  busy: boolean,
+  state: State,
 ) {
-  return h.div
+  return Table.table(h, { label: 'Company openings' })
     .key('opening-rows')
-    .class('overflow-x-auto')
     .children(
-      h.table
-        .attr('aria-label', 'Company openings')
-        .class('w-full border-collapse text-label')
-        .children(
-          h.thead.children(
-            h.tr.children(
-              ['Title', 'Place', 'Department', 'Workplace', 'Listed', 'Pay', 'Actions'].map(
-                (item) => h.th.key(item).attr('scope', 'col').class(column).children(item),
+      Parts.tableHeadings(h, [
+        'Title',
+        'Place',
+        'Department',
+        'Workplace',
+        'Listed',
+        'Pay',
+        'Actions',
+      ]),
+      Table.tableBody(h).children(
+        rows.map((item) =>
+          Table.tableRow(h)
+            .key(item.id)
+            .children(
+              Table.tableCell(h).children(
+                Parts.openingLink(h, item.title, item.url, item.studioJobId),
               ),
-            ),
-          ),
-          h.tbody.children(
-            rows.map((item) => {
-              const href = item.studioJobId
-                ? Studio.studioPaths.job(item.studioJobId)
-                : Work.safeLink(item.url);
-              return h.tr.key(item.id).children(
-                h.td
-                  .class(column)
-                  .children(
-                    href
-                      ? h.a.attr('href', href).class(Work.linkStyle).children(item.title)
-                      : item.title,
-                  ),
-                h.td.class(column).children(item.place),
-                h.td.class(column).children(item.department),
-                h.td.class(column).children(item.workplace),
-                h.td.class(column).children(item.postedAt ? item.postedAt.slice(0, 10) : 'Unknown'),
-                h.td.class(column).children(item.pay),
-                h.td.class(column).children(
-                  item.studioJobId
-                    ? 'In Jobs'
-                    : button(h, {
-                        variant: 'secondary',
-                        label: 'Add to Jobs',
-                        disabled: busy,
-                        onPress: Message.Acted({
-                          action: action.Track({
-                            boardUrl,
-                            openingId: item.id,
-                            company: companyName,
-                            title: item.title,
-                            place: item.place,
-                            url: item.url,
-                          }),
+              Table.tableCell(h).children(item.place),
+              Table.tableCell(h).children(item.department),
+              Table.tableCell(h).children(item.workplace),
+              Table.tableCell(h).children(item.postedAt ? item.postedAt.slice(0, 10) : 'Unknown'),
+              Table.tableCell(h).children(item.pay),
+              Table.tableCell(h).children(
+                item.studioJobId
+                  ? h.span.children('In Jobs')
+                  : button(h, {
+                      variant: 'secondary',
+                      label: 'Add to Jobs',
+                      accessibleName: `Add to Jobs, ${item.title}`,
+                      disabled: state.pending,
+                      onPress: Message.Acted({
+                        action: action.Track({
+                          boardUrl,
+                          openingId: item.id,
+                          company: companyName,
+                          title: item.title,
+                          place: item.place,
+                          url: item.url,
                         }),
                       }),
-                ),
-              );
-            }),
-          ),
+                    }),
+                state.statusTarget === item.id && Work.liveStatus(h, state.status),
+              ),
+            ),
         ),
+      ),
     );
 }
 
 function openingFilters(
   h: Html.H<Msg>,
   rows: ReadonlyArray<Openings.CompanyOpeningRow>,
-  filters: State['filters'],
+  filters: Openings.OpeningFilters,
 ) {
-  const options = (name: 'department' | 'workplace', label: string) =>
-    Work.selectField(
-      h,
-      label,
-      filters[name],
-      [{ value: '', label: 'Any' }, ...Openings.openingChoices(rows, name)],
-      (value) => Message.Filtered({ field: name, value }),
+  const options = (name: 'department' | 'workplace', label: string) => {
+    const choices = Openings.openingChoices(rows, name);
+    const value = filters[name];
+    if (value && !choices.some((item) => item.value === value)) {
+      choices.unshift({ value, label: value });
+    }
+    return Work.selectField(h, label, value, [{ value: '', label: 'Any' }, ...choices], (next) =>
+      Message.Filtered({ field: name, value: next }),
     );
+  };
   return h.div
     .key('opening-filters')
     .class('flex flex-wrap items-end gap-3')
@@ -185,52 +183,25 @@ function openingFilters(
           .value(filters.keyword)
           .on('input', ({ value }) => Message.Filtered({ field: 'keyword', value })),
       }),
-      options('department', 'Department'),
-      options('workplace', 'Workplace'),
-      Work.selectField(h, 'Sort openings', filters.order, Openings.openingOrders, (value) => {
-        const order = Openings.openingOrders.find((item) => item.value === value)?.value;
-        return order ? Message.Sorted({ order }) : undefined;
-      }),
-      Work.selectField(h, 'Listed', filters.listed, Openings.listedPeriods, (value) => {
-        const listed = Openings.listedPeriods.find((item) => item.value === value)?.value;
-        return listed === undefined ? undefined : Message.Listed({ listed });
-      }),
-      button(h, { variant: 'secondary', label: 'Clear filters', onPress: Message.Reset() }),
+      Parts.filterDisclosure(
+        h,
+        'opening-filters',
+        Openings.activeOpeningFilters(filters),
+        Message.Reset(),
+        h.div.class('flex flex-wrap items-end gap-3').children(
+          options('department', 'Department'),
+          options('workplace', 'Workplace'),
+          Work.selectField(h, 'Sort openings', filters.order, Openings.openingOrders, (value) => {
+            const order = Openings.openingOrders.find((item) => item.value === value)?.value;
+            return order ? Message.Sorted({ order }) : undefined;
+          }),
+          Work.selectField(h, 'Listed', filters.listed, Openings.listedPeriods, (value) => {
+            const listed = Openings.listedPeriods.find((item) => item.value === value)?.value;
+            return listed === undefined ? undefined : Message.Listed({ listed });
+          }),
+        ),
+      ),
     );
-}
-
-function livePagination(h: Html.H<Msg>, page: ReturnType<typeof Openings.openingsPage>) {
-  return h.nav
-    .attr('aria-label', 'Openings pagination')
-    .class('flex flex-wrap gap-2')
-    .children(
-      button(h, {
-        variant: 'secondary',
-        label: 'Previous openings',
-        disabled: page.page === 0,
-        onPress: Message.OpeningsPaged({ page: page.page - 1 }),
-      }),
-      button(h, {
-        variant: 'secondary',
-        label: 'Next openings',
-        disabled: page.page + 1 >= page.pageCount,
-        onPress: Message.OpeningsPaged({ page: page.page + 1 }),
-      }),
-    );
-}
-
-function openingsHeading(h: Html.H<Msg>, url: string, failed: boolean, pending: boolean) {
-  return h.div.class('flex flex-wrap items-center justify-between gap-3').children(
-    heading(h, 'Current openings'),
-    url &&
-      button(h, {
-        variant: 'secondary',
-        label: failed ? 'Try again' : 'Refresh',
-        accessibleName: failed ? 'Try again' : 'Refresh openings',
-        disabled: pending,
-        onPress: Message.Refreshed(),
-      }),
-  );
 }
 
 function openingRowsSource(
@@ -257,162 +228,220 @@ function liveOpenings(
   h: Html.H<Msg>,
   detail: Detail,
   state: State,
-  url: string,
   companyId: string,
+  filters: Openings.OpeningFilters,
 ) {
+  const url = Screen.boardUrlOf(detail.company);
   const ready = Screen.boardReadKey(companyId, url, state.boardRevision) === state.boardKey;
-  const failed = ready && state.boardFailed;
   const pending = Boolean(url && !ready);
+  const failed = ready && state.boardFailed;
   const source = openingRowsSource(detail, state.live, url);
-  const hasSource = Array.isReadonlyArrayNonEmpty(source);
-  const boardEmpty = Boolean(state.live && !hasSource && !failed);
-  const rows = Openings.matchingOpenings(source, state.filters, state.now);
-  const page = Openings.openingsPage(rows, state.openingsPage);
+  if (!url && source.length === 0) {
+    return null;
+  }
+  const rows = Openings.matchingOpenings(source, filters, state.now);
+  const key = Screen.visibilityKey(companyId, filters);
+  const visible = state.visibilityKey === key ? state.visibleOpenings : Openings.openingsPageSize;
   return h.section
-    .class('flex min-h-96 flex-col gap-4')
+    .attr('aria-label', 'Current openings')
+    .class('flex flex-col gap-3')
     .children(
-      openingsHeading(h, url, failed, pending),
+      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+        heading(h, 'Current openings'),
+        url &&
+          button(h, {
+            variant: 'secondary',
+            label: failed ? 'Retry openings' : 'Refresh openings',
+            loading: pending,
+            loadingLabel: 'Refreshing openings…',
+            onPress: Message.Refreshed(),
+          }),
+      ),
       failed &&
-        bodyText(h)
-          .attr('role', 'alert')
-          .children('The job board is unavailable. Try again or visit the employer’s jobs page.'),
-      pending && !state.live && Work.listSkeleton(h),
-      !url &&
-        !hasSource &&
-        bodyText(h).children('Studio has no tracked openings for this company.'),
-      boardEmpty && bodyText(h).children('The employer currently lists no openings on this board.'),
-      hasSource && openingFilters(h, source, state.filters),
-      hasSource &&
-        Array.isReadonlyArrayEmpty(rows) &&
-        bodyText(h).children('No openings match these filters.'),
-      Array.isReadonlyArrayNonEmpty(page.rows) &&
-        openingRows(h, page.rows, detail.company.name, url, state.pending),
-      page.pageCount > 1 && livePagination(h, page),
+        Alert.alert(h, {
+          variant: 'destructive',
+          description: 'The job board is unavailable. Try again or visit the employer’s jobs page.',
+        }),
+      source.length > 0 && openingFilters(h, source, filters),
+      rows.length > 0 && openingRows(h, rows.slice(0, visible), detail.company.name, url, state),
+      !pending &&
+        !failed &&
+        rows.length === 0 &&
+        emptyState(h, {
+          title: source.length
+            ? 'No openings match these filters.'
+            : 'The employer currently lists no openings.',
+        }),
+      Infinite.loadMoreFooter(h, {
+        loaded: Math.min(visible, rows.length),
+        total: rows.length,
+        singular: 'opening',
+        plural: 'openings',
+        hasMore: visible < rows.length,
+        loading: false,
+        token: JSON.stringify([key, visible]),
+        onLoadMore: Message.LoadMoreOpenings(),
+      }),
     );
 }
 
-function guideAndContacts(h: Html.H<Msg>, detail: Detail, pending: boolean) {
-  const { company, companyApplyGuide: guide, contacts } = detail;
+function applyGuide(h: Html.H<Msg>, detail: Detail, state: State) {
+  const { company, companyApplyGuide: guide } = detail;
   const form = Work.safeLink(guide?.externalUrl ?? '');
-  return h.div.class('flex flex-col gap-5').children(
-    h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-      heading(h, 'How to apply'),
-      guide?.snippet &&
-        h.div.class('whitespace-pre-wrap').children(bodyText(h).children(guide.snippet)),
-      guide?.email &&
-        h.a
-          .attr('href', `mailto:${encodeURIComponent(guide.email)}`)
-          .class(Work.linkStyle)
-          .children(guide.email),
-      form && h.a.attr('href', form).class(Work.linkStyle).children('Open application form'),
-      guide &&
-        Array.isReadonlyArrayNonEmpty(guide.artifacts) &&
-        bodyText(h).children(
-          guide.artifacts.map((item) => Guide.applyArtifactLabels[item]).join(' · '),
-        ),
-      guide?.lastProblem && Typography.muted(h).children(guide.lastProblem),
-      button(h, {
+  const careersUrl = Work.safeLink(company.careers) ?? Work.safeLink(company.board?.url ?? '');
+  const check = careersUrl
+    ? button(h, {
         variant: 'secondary',
         label: 'Check how to apply',
-        disabled: pending,
+        disabled: state.pending,
         className: 'self-start',
-        onPress: Message.Acted({
-          action: action.Guide({
-            company: company.name,
-            careersUrl: Work.safeLink(company.careers) ?? '',
-          }),
-        }),
-      }),
-    ),
-    h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-      heading(h, 'Company contacts'),
-      Array.isReadonlyArrayEmpty(contacts) && bodyText(h).children('No contacts recorded.'),
-      h.div.attrs({ role: 'list' }).children(
-        contacts.map((contact) =>
-          h.div
-            .key(contact.id)
-            .attrs({ role: 'listitem' })
-            .class('border-b border-line py-3')
-            .children(
-              h.div.class('font-semibold').children(bodyText(h).children(contact.name)),
-              contact.email &&
-                h.a
-                  .attr('href', `mailto:${encodeURIComponent(contact.email)}`)
-                  .class(Work.linkStyle)
-                  .children(contact.email),
-              contact.notes &&
-                h.div.class('whitespace-pre-wrap').children(bodyText(h).children(contact.notes)),
-            ),
+        onPress: Message.Acted({ action: action.Guide({ company: company.name, careersUrl }) }),
+      })
+    : undefined;
+  if (!guide && !check) {
+    return null;
+  }
+  return h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
+    heading(h, 'How to apply'),
+    guide?.snippet &&
+      h.div.class('whitespace-pre-wrap').children(bodyText(h).children(guide.snippet)),
+    guide?.email &&
+      h.a
+        .attr('href', `mailto:${encodeURIComponent(guide.email)}`)
+        .class(Work.linkStyle)
+        .children(guide.email),
+    form && Parts.openingLink(h, 'Open application form', form),
+    guide &&
+      guide.artifacts.length > 0 &&
+      h.div
+        .class('flex flex-wrap gap-x-3')
+        .children(
+          guide.artifacts.map((item) =>
+            bodyText(h).key(item).children(Guide.applyArtifactLabels[item]),
+          ),
         ),
+    guide?.lastProblem &&
+      Alert.alert(h, { variant: 'destructive', description: guide.lastProblem }),
+    guide ? check : emptyState(h, { title: 'No application guidance on file', action: check }),
+    state.statusTarget === 'Guide' && Work.liveStatus(h, state.status),
+  );
+}
+
+function companyContacts(h: Html.H<Msg>, { contacts }: Detail) {
+  if (contacts.length === 0) {
+    return null;
+  }
+  return h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
+    heading(h, 'Company contacts'),
+    h.div.attr('role', 'list').children(
+      contacts.map((contact) =>
+        h.div
+          .key(contact.id)
+          .attr('role', 'listitem')
+          .class('border-b border-line py-3')
+          .children(
+            h.div.class('font-semibold').children(bodyText(h).children(contact.name)),
+            contact.email &&
+              h.a
+                .attr('href', `mailto:${encodeURIComponent(contact.email)}`)
+                .class(Work.linkStyle)
+                .children(contact.email),
+            contact.notes &&
+              h.div.class('whitespace-pre-wrap').children(bodyText(h).children(contact.notes)),
+          ),
       ),
     ),
   );
+}
+
+function trackedJobs(h: Html.H<Msg>, detail: Detail, state: State, key: string) {
+  if (detail.jobs.length === 0 && !state.problem) {
+    return null;
+  }
+  return h.section
+    .attr('aria-label', 'Tracked jobs')
+    .class('flex flex-col gap-3 border-t border-line pt-4')
+    .children(
+      heading(h, 'Tracked jobs'),
+      h.div.attr('role', 'list').children(
+        detail.jobs.map((job) =>
+          h.div
+            .key(job.id)
+            .attr('role', 'listitem')
+            .children(
+              Workspace.row(h, {
+                href: Studio.studioPaths.job(job.id),
+                title: job.title || 'Untitled job',
+                meta: h.span
+                  .class('inline-flex flex-wrap gap-x-3')
+                  .children(job.stage, job.place && h.span.children(job.place)),
+              }),
+            ),
+        ),
+      ),
+      state.problem &&
+        emptyState(h, {
+          title: state.problem,
+          tone: 'error',
+          action: button(h, {
+            variant: 'secondary',
+            label: 'Try again',
+            onPress: Message.LoadMoreJobs(),
+          }),
+        }),
+      Infinite.loadMoreFooter(h, {
+        loaded: detail.jobs.length,
+        total: detail.total,
+        singular: 'tracked job',
+        plural: 'tracked jobs',
+        hasMore: Boolean(detail.nextCursor && !state.problem && state.key === key),
+        loading: state.jobsLoad?.key === key,
+        token: JSON.stringify([key, detail.nextCursor]),
+        onLoadMore: Message.LoadMoreJobs(),
+      }),
+    );
 }
 
 export const CompanyScreen = Html.component(Screen.definition)
   .make({
     ...Screen.logic,
     view: (h, state) => {
-      const current =
-        state.key ===
-        Screen.companyKey(h.props.companyId, Screen.companyHistory(h.props.companyId, state));
+      const { companyId, pulseVersion } = h.props;
+      const key = Screen.companyKey(companyId, pulseVersion, state.revision);
+      const current = state.owner === companyId;
       const detail = current ? state.detail : null;
-      const problem = current ? state.problem : '';
-      const company = detail?.company;
-      return h.main.class('workspace-collection').children(
-        h.header
-          .class('workspace-header')
+      const problem = current && state.key === key ? state.problem : '';
+      let children = problem
+        ? emptyState(h, {
+            title: problem,
+            tone: 'error',
+            action: button(h, {
+              variant: 'secondary',
+              label: 'Try again',
+              onPress: Message.Retried(),
+            }),
+          })
+        : Work.listSkeleton(h);
+      if (detail) {
+        children = h.div
+          .key(companyId)
+          .class('flex flex-col gap-5')
           .children(
-            h.a
-              .attr('href', Studio.studioPaths.companies)
-              .class(Work.linkStyle)
-              .children('Companies'),
-            Typography.h1(h).children(company?.name || 'Company'),
-          ),
-        Work.liveStatus(h, problem || state.status),
-        problem &&
-          button(h, {
-            variant: 'secondary',
-            label: 'Try again',
-            className: 'self-start',
-            onPress: Message.Retried(),
-          }),
-        !detail && !problem && Work.listSkeleton(h),
-        detail &&
-          h.div
-            .key('company-detail')
-            .class('flex flex-col gap-6')
-            .children(
-              organization(h, detail.company, state.pending),
-              h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-                heading(h, 'Tracked jobs'),
-                h.div.attrs({ role: 'list' }).children(
-                  detail.jobs.map((job) =>
-                    h.div
-                      .key(job.id)
-                      .attrs({ role: 'listitem' })
-                      .class('border-b border-line py-3')
-                      .children(
-                        h.a
-                          .attr('href', Studio.studioPaths.job(job.id))
-                          .class(Work.linkStyle)
-                          .children(job.title || 'Untitled job'),
-                        Typography.muted(h).children(
-                          [job.stage, job.place].filter(Boolean).join(' · '),
-                        ),
-                      ),
-                  ),
-                ),
-                Array.isReadonlyArrayEmpty(detail.jobs) &&
-                  bodyText(h).children('No jobs tracked for this company.'),
-                Work.cursorControls(h, state.history, detail.nextCursor, (forward) =>
-                  Message.ChangedPage({ forward }),
-                ),
-              ),
-              guideAndContacts(h, detail, state.pending),
-              liveOpenings(h, detail, state, Screen.boardUrlOf(detail.company), h.props.companyId),
-            ),
-      );
+            organization(h, detail.company, state),
+            liveOpenings(h, detail, state, companyId, Screen.openingFiltersOf(h.props)),
+            trackedJobs(h, detail, state, key),
+            applyGuide(h, detail, state),
+            companyContacts(h, detail),
+          );
+      }
+      return Workspace.collection(h, {
+        title: detail?.company.name || 'Company',
+        back: h.a
+          .attr('href', Studio.studioPaths.companies)
+          .class(`${Work.linkStyle} inline-flex items-center gap-1`)
+          .children(icon(h, { icon: ChevronLeft, size: 16 }), 'Companies'),
+        children,
+      });
     },
   })
   .pipe(Component.provide(Screen.layers));

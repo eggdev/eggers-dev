@@ -8,11 +8,28 @@
 import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import * as Boards from '@repo/jobs/contract/boards';
 import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
+
+async function loadMoreRows(page: Page, rows: Locator, expectedCount: number) {
+  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toBeVisible();
+  const sentinel = page.locator('[data-infinite-sentinel]');
+  await expect(sentinel).toBeAttached();
+  await sentinel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(rows).toHaveCount(expectedCount);
+}
+
+async function ensureFiltersOpen(page: Page, controlLabel: string) {
+  const control = page.getByLabel(controlLabel, { exact: true });
+  if (!(await control.isVisible())) {
+    await page.getByRole('button', { name: /^Filters/u }).click();
+  }
+  await expect(control).toBeVisible();
+}
 
 const companies = Companies.companiesOf(
   readFileSync('packages/jobs/contract/companies.txt', 'utf-8'),
@@ -104,17 +121,20 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   });
   await page.goto('/studio/companies');
   const directoryTable = page.getByRole('table', { name: 'Company directory' });
+  const directoryRows = directoryTable
+    .locator('tbody > tr')
+    .filter({ has: page.locator('a[href^="/studio/companies/"]') });
   await expect(directoryTable).toBeVisible();
 
+  await ensureFiltersOpen(page, 'Company size');
   await page.getByLabel('Company size', { exact: true }).selectOption('enterprise');
-  await expect(page.getByText(/of \d+ companies/u)).toBeVisible();
-  const sortSelect = page.getByLabel('Sort by', { exact: true });
-  if (await sortSelect.isVisible()) {
-    await sortSelect.selectOption('size:desc');
-  } else {
-    const sizeHead = directoryTable.getByRole('columnheader', { name: 'Size' });
+  await expect(page.getByText(/Showing \d+ of \d+ companies/u)).toBeVisible();
+  const sizeHead = directoryTable.getByRole('columnheader', { name: 'Size' });
+  if (await sizeHead.isVisible()) {
     await sizeHead.getByRole('button', { name: 'Size' }).click();
     await expect(sizeHead).toHaveAttribute('aria-sort', 'descending');
+  } else {
+    await page.getByLabel('Sort companies', { exact: true }).selectOption('size');
   }
   await page.getByRole('button', { name: 'Clear filters' }).click();
 
@@ -126,14 +146,14 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   expect(employerReads).toBe(0);
 
   const expandBtn = page.getByRole('button', {
-    name: `Expand jobs for ${employer.name}`,
+    name: `Expand openings for ${employer.name}`,
     exact: true,
   });
   await expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
   await expandBtn.click();
   expect(employerReads).toBe(1);
   await expect(
-    page.getByRole('button', { name: `Collapse jobs for ${employer.name}`, exact: true }),
+    page.getByRole('button', { name: `Collapse openings for ${employer.name}`, exact: true }),
   ).toHaveAttribute('aria-expanded', 'true');
 
   const nestedTable = page.getByRole('table', { name: `${employer.name} jobs` });
@@ -151,32 +171,39 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await nestedTable
     .getByRole('button', { name: 'Add to Jobs, Senior Engineer', exact: true })
     .click();
-  await expect(nestedTable.getByText('Found', { exact: true })).toBeVisible();
+  await expect(nestedTable.getByText('In Jobs', { exact: true })).toBeVisible();
   await expect(
     nestedTable.getByRole('link', { name: 'Senior Engineer', exact: true }),
   ).toHaveAttribute('href', /\/studio\/jobs\/[^/?#]+$/u);
 
-  await page.getByRole('button', { name: `Watch ${employer.name}`, exact: true }).click();
+  await page.getByRole('button', { name: `Watch company ${employer.name}`, exact: true }).click();
   await expect(
     page.getByRole('button', { name: `Stop watching ${employer.name}`, exact: true }),
   ).toBeVisible();
   await page.getByLabel('Search companies', { exact: true }).fill('');
-  await page.getByRole('navigation', { name: 'Company views' }).getByText('Watching').click();
+  await ensureFiltersOpen(page, 'Watched');
+  await page.getByLabel('Watched', { exact: true }).selectOption('yes');
   await expect(
-    directoryTable.getByRole('button', { name: /^(?:Expand|Collapse) jobs for /u }),
+    directoryTable.getByRole('button', { name: /^(?:Expand|Collapse) openings for /u }),
   ).toHaveCount(1);
-  await expect(page.getByRole('status').first()).toContainText('1 company');
+  await expect(page.getByText('Showing 1 of 1 company')).toBeVisible();
   await expect(directoryTable).toContainText(employer.name);
 
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByText(/Page 2 of /u)).toBeVisible();
-  await page.getByRole('button', { name: `Expand jobs for ${adyen.name}`, exact: true }).click();
+  await companyHead.getByRole('button', { name: 'Company' }).click();
+  await expect(companyHead).toHaveAttribute('aria-sort', 'ascending');
+  await expect(directoryRows).toHaveCount(25);
+  await expect(page.getByText(/Showing 25 of /u)).toBeVisible();
+  await loadMoreRows(page, directoryRows, 50);
+  await expect(page.getByText(/Showing 50 of /u)).toBeVisible();
+  await page
+    .getByRole('button', { name: `Expand openings for ${adyen.name}`, exact: true })
+    .click();
   expect(adyenReads).toBe(1);
   await expect(page.getByRole('table', { name: `${adyen.name} jobs` })).toContainText(
     'Senior Software Engineer, Payments',
   );
-  await expect(page.getByText(/Page 2 of /u)).toBeVisible();
+  await expect(page.getByText(/Showing 50 of /u)).toBeVisible();
 
   const other = companies.find(
     (company) => company.status === 'other-ats' && company.provider === 'workday',
@@ -185,7 +212,9 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
     throw new Error('The table journey needs an external board.');
   }
   await page.getByLabel('Search companies', { exact: true }).fill(other.domain);
-  await page.getByRole('button', { name: `Expand jobs for ${other.name}`, exact: true }).click();
+  await page
+    .getByRole('button', { name: `Expand openings for ${other.name}`, exact: true })
+    .click();
   await expect(page.getByText('Workday does not publish a public JSON feed here.')).toBeVisible();
   expect(employerReads).toBe(1);
   expect(adyenReads).toBe(1);
@@ -281,8 +310,8 @@ test('search and filter indexed Available jobs across companies, add one to Jobs
 
   await page.goto('/studio/companies');
   await page
-    .getByRole('navigation', { name: 'Discovery view' })
-    .getByText('Available jobs')
+    .getByRole('tablist', { name: 'Discovery view' })
+    .getByRole('tab', { name: 'Available jobs' })
     .click();
 
   const jobsTable = page.getByRole('table', { name: 'Available jobs' });
@@ -290,6 +319,7 @@ test('search and filter indexed Available jobs across companies, add one to Jobs
   await expect(jobsTable).toContainText(opening.title);
   await expect(jobsTable).toContainText(opening.pay);
 
+  await ensureFiltersOpen(page, 'Workplace');
   await page.getByRole('switch', { name: 'Software roles only', exact: true }).click();
   await page.getByRole('switch', { name: 'Has pay listed', exact: true }).click();
   await page.getByLabel('Workplace', { exact: true }).selectOption('Remote');
@@ -302,13 +332,16 @@ test('search and filter indexed Available jobs across companies, add one to Jobs
   await jobsTable
     .getByRole('button', { name: `Add to Jobs, ${opening.title} at ${adyen.name}`, exact: true })
     .click();
-  await expect(jobsTable.getByText('Found', { exact: true })).toBeVisible();
+  await expect(jobsTable.getByText('In Jobs', { exact: true })).toBeVisible();
   await expect(jobsTable.getByRole('link', { name: opening.title, exact: true })).toHaveAttribute(
     'href',
     /\/studio\/jobs\/[^/?#]+$/u,
   );
 
-  await page.getByRole('navigation', { name: 'Discovery view' }).getByText('Companies').click();
+  await page
+    .getByRole('tablist', { name: 'Discovery view' })
+    .getByRole('tab', { name: 'Companies' })
+    .click();
   const directoryTable = page.getByRole('table', { name: 'Company directory' });
   await expect(directoryTable).toContainText(adyen.name);
   await expect(directoryTable).toContainText(opening.title);

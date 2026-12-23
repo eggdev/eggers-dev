@@ -19,7 +19,12 @@ export type Platform = 'web' | 'ios' | 'android';
  * `@repo/journeys/testing/measure` names them. Production code may not import
  * a `testing/` folder, so the test compares the two sets.
  */
-export const budgetFailures: ReadonlySet<string> = new Set(['layout-shift', 'click-budget', 'axe']);
+export const budgetFailures: ReadonlySet<string> = new Set([
+  'layout-shift',
+  'click-budget',
+  'axe',
+  'screen',
+]);
 
 /** What failed a web try, as `@repo/journeys/testing/measure` writes it. */
 type Failure = { kind: string; message: string };

@@ -13,6 +13,8 @@ const rules = [
   'no-low-level-font-settings',
   'closed-variants',
   'no-reach-in-selectors',
+  'no-font-weight-shift',
+  'no-template-duplicates',
 ];
 
 const config = JSON.stringify({
@@ -38,6 +40,27 @@ const closedVariants = [
   "  readonly variant?: 'plain' | 'raised';",
   "  readonly size?: 'sm' | 'md' | number;",
   '};',
+].join('\n');
+
+const weights = [
+  'const styles = stylex.create({',
+  '  base: { fontWeight: 400 },',
+  "  button: { fontWeight: { default: 400, ':hover': 600 } },",
+  "  control: { ':active': { fontWeight: 600 } },",
+  "  input: { '&:focus-visible': { fontWeight: 600 } },",
+  '  selected: { fontWeight: 500 },',
+  '  presetOn: { fontWeight: 500 },',
+  '  bold: { fontWeight: 700 },',
+  '});',
+].join('\n');
+
+const duplicates = [
+  "import { icon } from './ix-icon';",
+  "import { input } from './text-area';",
+  "import { popup } from './menu';",
+  "import { toast } from 'sonner';",
+  "const dropdown = import('./gooey-dropdown');",
+  "import { group } from './menu-group';",
 ].join('\n');
 
 let all: string[] = [];
@@ -95,6 +118,12 @@ beforeAll(async () => {
       'packages/design-system/ui/web/form-row.ts': reachIn,
       'apps/web/src/gallery/demo.ts': reachIn,
       'apps/web/src/account-shell.ts': reachIn,
+      'features/notes/web/weight.ts': weights,
+      'packages/design-system/ui/styles/weight.ts': weights,
+      'packages/design-system/ui/styles/weight.test.ts': weights,
+      'apps/web/src/duplicates.ts': duplicates,
+      'apps/web/src/duplicates.test.ts': duplicates,
+      'packages/design-system/ui/web/duplicates.ts': duplicates,
     },
     { config: 'oxlint.json', cwd: true },
   );
@@ -102,6 +131,23 @@ beforeAll(async () => {
     .filter((item) => item.code.startsWith('repo-craft('))
     .map((item) => `${item.code.slice(11, -1)} ${item.filename}:${item.labels[0]?.span.line}`)
     .toSorted();
+});
+
+test('font weight stays stable across pointer, keyboard and selection states', () => {
+  const product = 'features/notes/web/weight.ts';
+  const design = 'packages/design-system/ui/styles/weight.ts';
+  expect(only(product, design, 'packages/design-system/ui/styles/weight.test.ts')).toEqual(
+    [product, design].flatMap((file) =>
+      [3, 4, 5, 6, 7].map((line) => `no-font-weight-shift ${file}:${line}`),
+    ),
+  );
+});
+
+test('template duplicates are forbidden in product imports and allowed inside the design system', () => {
+  const product = 'apps/web/src/duplicates.ts';
+  expect(
+    only(product, 'apps/web/src/duplicates.test.ts', 'packages/design-system/ui/web/duplicates.ts'),
+  ).toEqual([1, 2, 3, 4, 5].map((line) => `no-template-duplicates ${product}:${line}`));
 });
 
 test('reduced-motion-scroll flags unguarded smooth scroll and allows matchMedia or motion-safe', () => {

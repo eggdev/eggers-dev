@@ -224,3 +224,28 @@ test('prepPanel preserves grounded prior prep during writing, failed, and stalle
   expect(disconnected.html).toContain('which is not connected.');
   expect(disconnected.html).not.toContain('<button');
 });
+
+test('puts extra interview questions behind a collapsed Show more control', async () => {
+  const data = makeDetail('writing', nowIso);
+  const prep = data.interviewPrep;
+  if (prep === null) {
+    throw new Error('Expected interview prep fixture');
+  }
+  const detail = {
+    ...data,
+    interviewPrep: {
+      ...prep,
+      questions: globalThis.Array.from({ length: 9 }, (_, index) => ({
+        question: `Practice prompt ${index + 1}`,
+        answer: '',
+        factIds: [],
+        basis: '',
+        gap: '',
+      })),
+    },
+  };
+  const { html } = await renderPrep(detail, true, nowMs);
+  expect(html).toContain('Practice prompt 1');
+  expect(html).toContain('aria-expanded="false"');
+  expect(html).toContain('Show more interview questions');
+});

@@ -43,13 +43,13 @@ test('the general resume opens from Profile and the public PDF follows the bank'
     const field = (label: string) =>
       page.getByLabel(label, { exact: true }).filter({ visible: true });
     await page.goto('/studio/profile');
-    await expect(
-      page.getByRole('region', { name: 'General resume' }).getByText('Not written yet'),
-    ).toBeVisible();
+    const outputs = page.getByRole('region', { name: 'Published outputs' });
+    const resumeRow = outputs.getByRole('link', { name: /General resume/u });
+    await expect(resumeRow).toContainText('Not written yet');
     await field('Name').fill(name);
     await field('Headline').click();
     await expect(saved).toBeVisible();
-    await page.getByRole('link', { name: 'Open general resume' }).click();
+    await resumeRow.click();
     await expect(page).toHaveURL(/\/studio\/profile\/resume$/u);
     await expect(page.getByRole('heading', { name: 'General resume', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open public PDF' })).toHaveCount(0);

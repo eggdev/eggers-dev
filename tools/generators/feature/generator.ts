@@ -197,7 +197,7 @@ export function addFeature(tree: Tree, options: FeatureOptions) {
       wired = wired
         .replace(
           /(function titleFor[\s\S]*?)(NotFound:)/u,
-          `$1${name.className}: () => \`${substitutions.heading} · \${appName}\`,\n    $2`,
+          `$1${name.className}: () => \`${substitutions.heading} - \${appName}\`,\n    $2`,
         )
         .replace(
           /(function sectionFor[\s\S]*?)(NotFound:)/u,

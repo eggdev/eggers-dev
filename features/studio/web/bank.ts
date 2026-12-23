@@ -9,15 +9,16 @@ import * as Checks from '@repo/bank/contract/checks';
 import * as Coach from '@repo/bank/contract/coach';
 import * as RoleKind from '@repo/bank/contract/role-kind';
 import * as Tree from '@repo/bank/contract/tree';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { badge } from '@repo/design-system/ui/web/badge';
 import { button } from '@repo/design-system/ui/web/button';
+import { collapsible } from '@repo/design-system/ui/web/collapsible';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
-import { heading } from '@repo/design-system/ui/web/heading';
+import { field } from '@repo/design-system/ui/web/field';
 import { input } from '@repo/design-system/ui/web/input';
-import { label } from '@repo/design-system/ui/web/label';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
-import { text } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import { Array } from 'effect';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -39,53 +40,57 @@ export const {
 
 function projectRow<M>(h: Html.H<M>, hit: BankSearch.ProjectHit) {
   const { project, facts, matches } = hit;
+  const snippet = matches[0]?.text;
+  const meta =
+    project.private || snippet
+      ? h.span
+          .class('flex min-w-0 items-center gap-2')
+          .children(
+            project.private && badge(h).children('Private'),
+            snippet && h.span.class('truncate').children(snippet),
+          )
+      : undefined;
   return h.div
     .attrs({ role: 'listitem' })
     .key(project.id)
-    .class('border-t border-line')
+    .class('pl-4')
     .children(
-      h.a
-        .attr('href', Studio.studioPaths.project(project.id))
-        .class('flex items-start justify-between gap-3 px-5 py-2')
-        .children(
-          h.div.children(
-            text(h).children(project.name.trim() || 'Untitled project'),
-            matches.slice(0, 2).map((fact) => Typography.muted(h).key(fact.id).children(fact.text)),
-          ),
-          project.private && badge(h).children('Private'),
-          h.span
-            .class('shrink-0 text-caption text-fg-muted')
-            .children(countLabel(facts.length, 'fact')),
-        ),
+      Workspace.row(h, {
+        title: project.name.trim() || 'Untitled project',
+        href: Studio.studioPaths.project(project.id),
+        ...(meta ? { meta } : {}),
+        updated: countLabel(facts.length, 'fact'),
+      }),
     );
 }
 
 function roleGroup<M>(h: Html.H<M>, hit: BankSearch.BankHits['roles'][number], side: boolean) {
   const { role, projects } = hit;
   const name = role.employer.trim() || (side ? 'Untitled side project' : 'Untitled role');
-  const title = side ? Typography.h3(h) : Typography.h2(h);
   const host = Checks.websiteLabel(role.website ?? '');
   const detail = [role.title.trim(), Checks.datesLabel(role)].filter(Boolean).join(', ');
+  const meta =
+    role.private || detail || host
+      ? h.span
+          .class('flex min-w-0 items-center gap-2')
+          .children(
+            role.private && badge(h).children('Private'),
+            detail && h.span.class('truncate').children(detail),
+            !detail && host && h.span.class('truncate').children(host),
+          )
+      : undefined;
   return h.section
     .key(role.id)
-    .class('rounded-surface border border-line')
+    .class('flex flex-col')
     .children(
-      h.a
-        .attr('href', Studio.studioPaths.role(role.id))
-        .class('flex items-center justify-between gap-2 px-4 py-3')
-        .children(
-          h.div.children(
-            title.children(name),
-            host && Typography.muted(h).children(host),
-            detail && Typography.muted(h).children(detail),
-          ),
-          role.private && badge(h).children('Private'),
-        ),
-      Array.isReadonlyArrayNonEmpty(projects)
-        ? h.div.attrs({ role: 'list' }).children(projects.map((project) => projectRow(h, project)))
-        : h.div
-            .class('border-t border-line px-5 py-2')
-            .children(Typography.muted(h).children('No projects yet')),
+      Workspace.row(h, {
+        title: name,
+        href: Studio.studioPaths.role(role.id),
+        ...(meta ? { meta } : {}),
+        updated: countLabel(projects.length, 'project'),
+      }),
+      Array.isReadonlyArrayNonEmpty(projects) &&
+        h.div.attrs({ role: 'list' }).children(projects.map((project) => projectRow(h, project))),
     );
 }
 
@@ -114,64 +119,51 @@ function summaryOf(tree: Tree.BankTree, jobCount: number, sideCount: number) {
 }
 
 function searchField(h: Html.H<Msg>, query: string) {
-  return h.div.class('flex flex-col gap-1').children(
-    label(h, { htmlFor: 'bank-search' }).children('Search your bank'),
-    input(h)
+  return field(h, {
+    label: 'Search your bank',
+    htmlFor: 'bank-search',
+    children: input(h)
       .attrs({
-        id: 'bank-search',
         type: 'search',
         placeholder: 'Employer, title, project or fact',
         autocomplete: 'off',
       })
       .value(query)
       .on('input', ({ value }) => ScreenModel.Message.TypedSearch({ query: value })),
-  );
+  });
 }
 
 function credentialLink(h: Html.H<Msg>, { education, certifications }: BankModel['credentials']) {
   const schools = education.length;
   const certs = certifications.length;
-  return h.a
-    .attr('href', Studio.studioPaths.credentials)
-    .class('rounded-surface border border-line p-4')
-    .children(
-      heading(h, 2).children('Education and certifications'),
-      Typography.muted(h).children(
-        schools || certs
-          ? `${countLabel(schools, 'school')} and ${countLabel(certs, 'certification')}`
-          : 'Add your schools and certifications',
-      ),
-    );
+  const detail =
+    schools || certs
+      ? `${countLabel(schools, 'school')}, ${countLabel(certs, 'certification')}`
+      : 'Add schools and certifications';
+  return Workspace.row(h, {
+    title: 'Education and certifications',
+    href: Studio.studioPaths.credentials,
+    meta: h.span.class('truncate').children(detail),
+  });
 }
 
-function bankGroups(h: Html.H<Msg>, hits: BankSearch.BankHits, searching: boolean) {
+function bankGroups(h: Html.H<Msg>, hits: BankSearch.BankHits) {
   const jobs = hits.roles.filter(({ role }) => !RoleKind.isSideRole(role));
   const side = hits.roles.filter(({ role }) => RoleKind.isSideRole(role));
-  const hasSide = Array.isReadonlyArrayNonEmpty(side);
   return [
     ...jobs.map((hit) => roleGroup(h, hit, false)),
-    (!searching || hasSide) &&
+    Array.isReadonlyArrayNonEmpty(side) &&
       bankSection(
         h,
         'Side projects',
-        [
-          Typography.muted(h).children(
-            hasSide
-              ? 'Your own work, apart from any employer'
-              : 'None yet. Add your own work, such as an app you built.',
-          ),
-          ...side.map((hit) => roleGroup(h, hit, true)),
-        ],
-        addButton(h, 'Add a side project', 'side'),
+        side.map((hit) => roleGroup(h, hit, true)),
+        addButton(h, 'Add side project', 'side'),
       ),
-    (!searching || Array.isReadonlyArrayNonEmpty(hits.outside)) &&
+    Array.isReadonlyArrayNonEmpty(hits.outside) &&
       bankSection(
         h,
         'No employer',
-        [
-          Typography.muted(h).children('Projects that belong to no role'),
-          h.div.attrs({ role: 'list' }).children(hits.outside.map((hit) => projectRow(h, hit))),
-        ],
+        h.div.attrs({ role: 'list' }).children(hits.outside.map((hit) => projectRow(h, hit))),
         addButton(h, 'Add a project', 'project'),
       ),
   ];
@@ -201,26 +193,59 @@ function bankCoach(h: Html.H<Msg>, tree: Tree.BankTree) {
   ];
   return (
     Array.isReadonlyArrayNonEmpty(warnings) &&
-    h.details.class('rounded-surface border border-line p-3').children(
-      h.summary.class('cursor-pointer font-medium').children('Writing coach'),
-      h.div
-        .attrs({ role: 'list' })
-        .class('flex flex-col gap-2 pt-2')
-        .children(
-          warnings.map(({ key, href, name, check }) =>
-            h.div
-              .attrs({ role: 'listitem' })
-              .key(key)
-              .children(
-                h.a.attr('href', href).class('underline').children(`${name} — ${check.problem}`),
-              ),
+    collapsible(h, {
+      key: 'bank-writing-coach',
+      view: (panel) =>
+        panel.root(h.div.class('flex flex-col gap-2 border-t border-line pt-4')).children(
+          panel.trigger(
+            button(h, {
+              variant: 'ghost',
+              size: 'sm',
+              label: `Writing coach (${warnings.length})`,
+              className: 'self-start',
+            }),
+          ),
+          panel.content(h.div.attrs({ role: 'list' }).class('flex flex-col')).children(
+            warnings.map(({ key, href, name, check }) =>
+              h.div
+                .attrs({ role: 'listitem' })
+                .key(key)
+                .children(
+                  Workspace.row(h, {
+                    title: `${name}: ${check.problem}`,
+                    href,
+                  }),
+                ),
+            ),
           ),
         ),
-    )
+    })
   );
 }
 
-function bankContent(h: Html.H<Msg>, tree: Tree.BankTree, { query, credentials }: BankModel) {
+function bankSkeleton<M>(h: Html.H<M>) {
+  return h.div
+    .attrs({ role: 'status', 'aria-label': 'Loading knowledge bank' })
+    .class('flex flex-col gap-4')
+    .children(
+      skeleton(h, { height: 36, width: '100%' }),
+      h.div
+        .class('flex flex-col gap-2')
+        .children(
+          skeleton(h, { height: 52 }),
+          skeleton(h, { height: 52 }),
+          skeleton(h, { height: 52 }),
+          skeleton(h, { height: 52 }),
+        ),
+    );
+}
+
+function bankContent(
+  h: Html.H<Msg>,
+  tree: Tree.BankTree,
+  query: string,
+  { credentials }: BankModel,
+) {
   const words = BankSearch.wordsOf(query);
   const hits = BankSearch.searchBank(tree, words);
   const empty = Array.isReadonlyArrayEmpty(tree.roles) && Array.isReadonlyArrayEmpty(tree.outside);
@@ -233,7 +258,7 @@ function bankContent(h: Html.H<Msg>, tree: Tree.BankTree, { query, credentials }
       ? emptyState(h, {
           title: 'Your knowledge bank is empty',
           description:
-            'Your work lives here as roles, projects and facts. Start with a role: the employer, your title and when you worked there.',
+            'Add a role with your employer, title, and dates to start recording projects and facts.',
           action: addButton(h, 'Add your first role', 'job'),
         })
       : searchField(h, query),
@@ -248,15 +273,14 @@ function bankContent(h: Html.H<Msg>, tree: Tree.BankTree, { query, credentials }
     noMatch &&
       emptyState(h, {
         title: `Nothing in your bank matches “${query.trim()}”`,
-        description:
-          'Search looks at employers, titles, project names and facts. Try another word.',
+        description: 'Try another employer, title, project name, or keyword.',
         action: button(h, {
           variant: 'secondary',
           label: 'Clear search',
           onPress: ScreenModel.Message.TypedSearch({ query: '' }),
         }),
       }),
-    ...bankGroups(h, hits, searching),
+    ...bankGroups(h, hits),
     !searching && bankCoach(h, tree),
     !noMatch && credentialLink(h, credentials),
   ];
@@ -271,18 +295,25 @@ export const BankScreen = Html.component(ScreenModel.definition)
         'Knowledge bank',
         [
           BankImportReport(h, { props: { place: '', fallback: true } }),
-          text(h)
-            .attrs({ role: 'status', 'aria-live': 'polite' })
-            .children(model.failed && 'The record was not added. Try again.'),
-          model.tree
-            ? h.div.class('flex flex-col gap-4').children(bankContent(h, model.tree, model))
-            : skeleton(h),
+          h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
+            model.failed &&
+              Alert.alert(h, {
+                variant: 'destructive',
+                size: 'sm',
+                description: 'The record was not added. Try again.',
+              }),
+          ),
+          model.hydrated && model.tree
+            ? h.div
+                .class('flex flex-col gap-4')
+                .children(bankContent(h, model.tree, h.props.q ?? '', model))
+            : bankSkeleton(h),
         ],
         {
           actions: h.div
             .class('flex flex-wrap gap-2')
             .children(
-              bankLink(h, Studio.studioPaths.importWork, 'Import'),
+              bankLink(h, Studio.studioPaths.importWork, 'Import career data'),
               addButton(h, 'Add a role', 'job'),
             ),
         },
@@ -319,7 +350,7 @@ const formatTokens = (tokens: AgentStats.Tokens) => {
     currency: 'USD',
     maximumFractionDigits: 0,
   });
-  return `${StatsFacts.tokenText(tokens.total)} tokens: ${StatsFacts.tokenText(tokens.cachedInput + tokens.cacheCreation)} cached context, ${StatsFacts.tokenText(tokens.output)} output, ${StatsFacts.tokenText(tokens.uncachedInput)} new input. About ${cost} at API list prices.`;
+  return `${StatsFacts.tokenText(tokens.total)} tokens (${cost} estimated)`;
 };
 
 export function agentStatsPanel<M>(h: Html.H<M>, stats: AgentStats.AgentStats) {
@@ -328,15 +359,12 @@ export function agentStatsPanel<M>(h: Html.H<M>, stats: AgentStats.AgentStats) {
   const usage = document?.usage;
   const t3 = document?.t3;
   const github = document?.github;
-  return bankSection(h, 'Agent stats', [
-    Typography.muted(h).children(`Stats as of ${StatsFacts.dayText(stats.asOf.slice(0, 10))}`),
-    Typography.muted(h).children(
-      'Your agent use keeps these facts up to date each day. You can mark one Private or delete it, and the refresh respects that. The numbers are not edited by hand.',
-    ),
+  return bankSection(h, 'Usage summary', [
+    Typography.muted(h).children(`Updated ${StatsFacts.dayText(stats.asOf.slice(0, 10))}`),
     usage &&
       agentRows(
         h,
-        `Tokens, ${StatsFacts.dayText(usage.since)} to ${StatsFacts.dayText(usage.until)}`,
+        `Usage from ${StatsFacts.dayText(usage.since)} to ${StatsFacts.dayText(usage.until)}`,
         [
           ...usage.agents.map((item) => ({
             key: item.agent,
@@ -345,34 +373,34 @@ export function agentStatsPanel<M>(h: Html.H<M>, stats: AgentStats.AgentStats) {
           })),
           ...usage.machines.map((machine) => ({
             key: machine.host,
-            label: `${machine.label}, from ${StatsFacts.dayText(machine.since)}${machine.source === 'raw-logs' ? ', counted from the session logs' : ''}`,
+            label: `${machine.label}, since ${StatsFacts.dayText(machine.since)}`,
             value: machine.agents
               .map(
                 (item) =>
-                  `${AgentStats.agentNames[item.agent]} ${StatsFacts.tokenText(item.tokens.total)}, ${StatsFacts.countText(item.sessions)} sessions`,
+                  `${AgentStats.agentNames[item.agent]}: ${StatsFacts.tokenText(item.tokens.total)} tokens, ${StatsFacts.countText(item.sessions)} sessions`,
               )
-              .join(' · '),
+              .join('; '),
           })),
         ],
       ),
     t3 &&
       agentRows(
         h,
-        'T3 Code runs',
+        'Coding sessions',
         t3.agents.map((item) => ({
           key: item.agent,
           label: AgentStats.agentNames[item.agent],
-          value: `${StatsFacts.countText(item.runs)} runs in ${StatsFacts.countText(item.threads)} threads, ${StatsFacts.countText(item.agentHours)} agent hours, ${StatsFacts.countText(item.pullRequests)} linked pull requests (${StatsFacts.countText(item.merged)} merged). Models: ${item.models.join(', ')}.`,
+          value: `${StatsFacts.countText(item.runs)} runs, ${StatsFacts.countText(item.agentHours)} hours, ${StatsFacts.countText(item.merged)} merged pull requests`,
         })),
       ),
     github &&
       agentRows(
         h,
-        'GitHub attribution',
+        'GitHub activity',
         github.agents.map((item) => ({
           key: item.agent,
           label: AgentStats.agentNames[item.agent],
-          value: `${StatsFacts.countText(item.commits)} commits${item.firstCommit ? ` since ${StatsFacts.dayText(item.firstCommit)}` : ''}, ${StatsFacts.countText(item.pullRequests)} pull requests.`,
+          value: `${StatsFacts.countText(item.commits)} commits, ${StatsFacts.countText(item.pullRequests)} pull requests`,
         })),
       ),
   ]);

@@ -39,8 +39,10 @@ describe('lines', () => {
   test('points spread across the width on a round scale, one edge per series', () => {
     const props = CartesianTraces.lineChartProps(base, false);
     expect(props.hi).toBe(320);
+    expect(props.curve).toBe('linear');
     const s = CartesianTraces.traceScene(props, model);
     expect(s.step).toBe(300);
+    expect(s.paths[0]?.d).toMatch(/^M[^L]+L[^L]+L[^L]+$/u);
     expect(s.paths.map((p) => [p.key, p.token, p.fill])).toEqual([
       ['edge-0', 'data-1', false],
       ['edge-1', 'data-2', false],
@@ -63,6 +65,7 @@ describe('lines', () => {
       model,
     );
     expect(s.dots.map((d) => d.token)).toEqual(['data-5', 'data-6', 'data-6']);
+    expect(s.dots.map((d) => d.kind)).toEqual(['square', 'square', 'square']);
     expect(s.texts.filter((t) => t.tone === 'fg').map((t) => t.text)).toEqual([
       '186',
       '305',
@@ -86,13 +89,21 @@ describe('lines', () => {
     );
     expect(s.dots.map((d) => d.token)).toEqual(['data-1', 'data-6', 'data-6']);
   });
-  test('a missing value breaks the line and draws no dot', () => {
-    const data = [months[0] ?? {}, { month: 'Feb' }, months[2] ?? {}];
+  test('missing values break the line and reveal isolated points even with dots off', () => {
+    const data = [
+      { month: 'Jan', desktop: 186 },
+      { month: 'Feb' },
+      { month: 'Mar', desktop: 237 },
+      { month: 'Apr' },
+    ];
     const s = CartesianTraces.traceScene(
-      CartesianTraces.lineChartProps({ ...base, data, dots: true }, false),
+      CartesianTraces.lineChartProps({ ...base, data }, false),
       model,
     );
-    expect(s.dots.filter((d) => !d.active)).toHaveLength(4);
+    expect(s.dots.map(({ x, kind, active }) => [x, kind, active])).toEqual([
+      [12, 'square', false],
+      [412, 'square', false],
+    ]);
     expect(s.paths[0]?.d.match(/M/gu)).toHaveLength(2);
   });
   test('the draw-in waits for the end before the marks, unless motion is reduced', () => {
@@ -122,8 +133,16 @@ describe('areas', () => {
   test('stacked series sit on the series below, with a fill and an edge each', () => {
     const props = CartesianTraces.areaChartProps(base, false);
     expect(props.hi).toBe(600);
+    expect(props.curve).toBe('linear');
     const s = CartesianTraces.traceScene(props, model);
     expect(s.paths.map((p) => p.key)).toEqual(['fill-0', 'edge-0', 'fill-1', 'edge-1']);
+  });
+  test('a gap in a stack only marks a defined, isolated value', () => {
+    const data = [{ month: 'Jan' }, { month: 'Feb', mobile: 200 }, { month: 'Mar' }];
+    const props = CartesianTraces.areaChartProps({ ...base, data }, false);
+    expect(CartesianTraces.traceScene(props, model).dots).toEqual([
+      expect.objectContaining({ x: 312, kind: 'square', token: 'data-2', active: false }),
+    ]);
   });
   test('an expanded chart fills the height with shares and prints percents', () => {
     const props = CartesianTraces.areaChartProps(
@@ -133,6 +152,17 @@ describe('areas', () => {
     expect([props.lo, props.hi]).toEqual([0, 1]);
     expect(props.valueTicks).toEqual(['0%', '25%', '50%', '75%', '100%']);
   });
+});
+
+test('a one-point line or area draws a square after the draw-in', () => {
+  for (const propsFor of [CartesianTraces.lineChartProps, CartesianTraces.areaChartProps]) {
+    const data = [{ month: 'Jan', desktop: 186 }];
+    const props = propsFor({ ...base, data }, false);
+    expect(CartesianTraces.traceScene(props, { ...model, elapsed: 0 }).dots).toEqual([]);
+    expect(CartesianTraces.traceScene(props, model).dots).toEqual([
+      expect.objectContaining({ x: 312, kind: 'square', active: false }),
+    ]);
+  }
 });
 
 describe('hover', () => {

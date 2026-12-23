@@ -35,6 +35,7 @@ export type WorkspaceOptions<M, Content> = {
 
 export type CollectionOptions<M, Content> = {
   readonly title: string;
+  readonly back?: Content;
   readonly count?: number | undefined;
   readonly action?: Content;
   readonly search?: WorkspaceSearch<M> | undefined;
@@ -42,14 +43,20 @@ export type CollectionOptions<M, Content> = {
   readonly children: Content;
 };
 
+/** A row opens either a route or an in-place view. Its actions are independent. */
 export type RowOptions<M, Content> = {
   readonly title: string;
   readonly icon?: IconOptions['icon'];
   readonly meta?: Content;
   readonly updated?: string;
   readonly actions?: Content;
-  readonly onOpen: M;
-};
+} & (
+  | { readonly href: string; readonly onOpen?: never }
+  | {
+      readonly href?: undefined;
+      readonly onOpen: M;
+    }
+);
 
 export type DetailOptions<M, Content> = {
   readonly title: string;

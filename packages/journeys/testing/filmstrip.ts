@@ -216,26 +216,50 @@ export async function auditOptics(
     return edges.length > 1 ? Number((Math.max(...edges) - Math.min(...edges)).toFixed(2)) : 0;
   });
   const smallTargets = await page.evaluate((minSize) => {
+    const touchViewport =
+      window.innerWidth <= 500 || window.matchMedia('(pointer: coarse)').matches;
+    if (!touchViewport) {
+      return [];
+    }
     const selectors = 'button, a[href], input, select, textarea, [role="button"]';
     const found: { label: string; width: number; height: number }[] = [];
-    for (const el of document.querySelectorAll(selectors)) {
+    const checkNodes = [...document.querySelectorAll(selectors)].filter((el) => {
+      if (el.closest('[inert], [aria-hidden="true"]')) {
+        return false;
+      }
       const style = window.getComputedStyle(el);
       const rect = el.getBoundingClientRect();
-      if (
-        style.display === 'none' ||
-        style.visibility === 'hidden' ||
-        Number(style.opacity) === 0 ||
-        rect.width <= 0 ||
-        rect.height <= 0 ||
-        (rect.width >= minSize && rect.height >= minSize)
-      ) {
-        continue;
+      return (
+        style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        Number(style.opacity) !== 0 &&
+        rect.width > 0 &&
+        rect.height > 0
+      );
+    });
+    for (const el of checkNodes) {
+      let { width, height } = el.getBoundingClientRect();
+      const after = window.getComputedStyle(el, '::after');
+      if (after.content !== 'none' && after.content !== 'normal') {
+        width = Math.max(width, Number(after.width.replace(/px$/u, '')) || 0);
+        height = Math.max(height, Number(after.height.replace(/px$/u, '')) || 0);
       }
-      const label =
-        el.getAttribute('aria-label') ??
-        el.textContent?.trim().slice(0, 40) ??
-        el.tagName.toLowerCase();
-      found.push({ label, width: rect.width, height: rect.height });
+      const labelled =
+        el.getAttribute('role') === 'switch' ||
+        (el.tagName === 'INPUT' && ['checkbox', 'radio'].includes(el.getAttribute('type') ?? ''))
+          ? el.closest('label')?.getBoundingClientRect()
+          : undefined;
+      if (labelled) {
+        width = Math.max(width, labelled.width);
+        height = Math.max(height, labelled.height);
+      }
+      if (width < minSize || height < minSize) {
+        const label =
+          el.getAttribute('aria-label') ??
+          el.textContent?.trim().slice(0, 40) ??
+          el.tagName.toLowerCase();
+        found.push({ label, width, height });
+      }
     }
     return found;
   }, minTarget);

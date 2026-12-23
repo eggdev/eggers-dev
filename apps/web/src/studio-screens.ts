@@ -109,11 +109,11 @@ function screenSkeleton<M>(h: Html.H<M>, title: string) {
       h.header.class('workspace-header').children(Typography.h1(h).children(title)),
       h.div
         .attrs({ role: 'status', 'aria-label': `Loading ${title.toLowerCase()}` })
-        .class('flex flex-col gap-3 py-3')
+        .class('flex flex-col gap-3')
         .children(
-          skeleton(h, { height: 10 }),
-          skeleton(h, { height: 10 }),
-          skeleton(h, { height: 10, width: '66%' }),
+          skeleton(h, { height: 11 }),
+          skeleton(h, { height: 11 }),
+          skeleton(h, { height: 11 }),
         ),
     );
 }
@@ -196,6 +196,8 @@ export function renderStudioScreen<M>(
           props: {
             ...(current.search.stage === undefined ? {} : { stage: current.search.stage }),
             ...(current.search.order === undefined ? {} : { order: current.search.order }),
+            ...(current.search.q === undefined ? {} : { q: current.search.q }),
+            ...(current.search.pick === undefined ? {} : { pick: current.search.pick }),
             pulseVersion,
           },
         }),
@@ -209,10 +211,13 @@ export function renderStudioScreen<M>(
           fallback: () => screenSkeleton(h, 'Add job'),
           props: { pulseVersion },
         }),
-      JobApplications: () =>
+      JobApplications: (current) =>
         LazyApplications(h, {
           fallback: () => screenSkeleton(h, 'Applications'),
-          props: { pulseVersion },
+          props: {
+            ...(current.search.status === undefined ? {} : { status: current.search.status }),
+            pulseVersion,
+          },
         }),
       JobWatching: () =>
         LazyWatching(h, {
@@ -222,27 +227,71 @@ export function renderStudioScreen<M>(
       JobCompaniesAlias: () =>
         LazyCompanies(h, {
           fallback: () => screenSkeleton(h, 'Companies'),
-          props: { view: 'jobs', pulseVersion },
+          props: { pulseVersion },
         }),
       Companies: (current) =>
         LazyCompanies(h, {
           fallback: () => screenSkeleton(h, 'Companies'),
           props: {
             ...(current.search.view === undefined ? {} : { view: current.search.view }),
+            ...(current.search.watched === undefined ? {} : { watched: current.search.watched }),
+            ...(current.search.q === undefined ? {} : { q: current.search.q }),
+            ...(current.search.sector === undefined ? {} : { sector: current.search.sector }),
+            ...(current.search.size === undefined ? {} : { size: current.search.size }),
+            ...(current.search.sort === undefined ? {} : { sort: current.search.sort }),
+            ...(current.search.dir === undefined ? {} : { dir: current.search.dir }),
+            ...(current.search.hasOpenings === undefined
+              ? {}
+              : { hasOpenings: current.search.hasOpenings }),
+            ...(current.search.keywords === undefined ? {} : { keywords: current.search.keywords }),
+            ...(current.search.place === undefined ? {} : { place: current.search.place }),
+            ...(current.search.workplace === undefined
+              ? {}
+              : { workplace: current.search.workplace }),
+            ...(current.search.posted === undefined ? {} : { posted: current.search.posted }),
+            ...(current.search.openingSort === undefined
+              ? {}
+              : { openingSort: current.search.openingSort }),
+            ...(current.search.hasPay === undefined ? {} : { hasPay: current.search.hasPay }),
+            ...(current.search.softwareOnly === undefined
+              ? {}
+              : { softwareOnly: current.search.softwareOnly }),
             pulseVersion,
           },
         }),
       Company: (current) =>
         LazyCompany(h, {
           fallback: () => screenSkeleton(h, 'Company'),
-          props: { companyId: current.params.id, pulseVersion },
+          props: {
+            companyId: current.params.id,
+            ...(current.search.keyword === undefined ? {} : { keyword: current.search.keyword }),
+            ...(current.search.department === undefined
+              ? {}
+              : { department: current.search.department }),
+            ...(current.search.workplace === undefined
+              ? {}
+              : { workplace: current.search.workplace }),
+            ...(current.search.order === undefined ? {} : { order: current.search.order }),
+            ...(current.search.listed === undefined ? {} : { listed: current.search.listed }),
+            pulseVersion,
+          },
         }),
-      Bank: () =>
-        LazyBank(h, { fallback: () => screenSkeleton(h, 'Bank'), props: { pulseVersion } }),
+      Bank: (current) =>
+        LazyBank(h, {
+          fallback: () => screenSkeleton(h, 'Bank'),
+          props: {
+            ...(current.search.q === undefined ? {} : { q: current.search.q }),
+            pulseVersion,
+          },
+        }),
       BankProject: (current) =>
         LazyProject(h, {
           fallback: () => screenSkeleton(h, 'Project'),
-          props: { projectId: current.params.id, pulseVersion },
+          props: {
+            projectId: current.params.id,
+            ...(current.search.tab === undefined ? {} : { tab: current.search.tab }),
+            pulseVersion,
+          },
         }),
       BankRole: (current) =>
         LazyRole(h, {

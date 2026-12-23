@@ -8,11 +8,27 @@
 import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
+
+async function loadMoreRows(page: Page, rows: Locator, expectedCount: number) {
+  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toBeVisible();
+  const sentinel = page.locator('[data-infinite-sentinel]');
+  await expect(sentinel).toBeAttached();
+  await sentinel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(rows).toHaveCount(expectedCount);
+}
+
+async function ensureFiltersOpen(page: Page, controlLabel: string) {
+  const control = page.getByLabel(controlLabel, { exact: true });
+  if (!(await control.isVisible())) {
+    await page.getByRole('button', { name: /^Filters/u }).click();
+  }
+  await expect(control).toBeVisible();
+}
 
 const companies = Companies.companiesOf(
   readFileSync('packages/jobs/contract/companies.txt', 'utf-8'),
@@ -54,15 +70,16 @@ const openings = [
 function directoryRows(page: Page) {
   return page
     .getByRole('table', { name: 'Company directory' })
-    .getByRole('row')
-    .filter({ has: page.getByRole('cell') });
+    .locator('tbody > tr')
+    .filter({ has: page.locator('a[href^="/studio/companies/"]') });
 }
 
 async function openEmployer(page: Page) {
   await page.getByLabel('Search companies').fill(employer.domain);
   await page
     .getByRole('table', { name: 'Company directory' })
-    .getByRole('link', { name: employer.name, exact: true })
+    .getByRole('link', { name: employer.name })
+    .first()
     .click();
   await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
 }
@@ -87,21 +104,24 @@ test('open an organization from the sidebar or phone tabs and browse its current
   const rows = directoryRows(page);
   await expect(rows).toHaveCount(25);
   await expect(
-    page.getByText(`1–25 of ${companies.length.toLocaleString('en-US')} companies`),
+    page.getByText(`Showing 25 of ${companies.length.toLocaleString('en-US')} companies`),
   ).toBeVisible();
   const firstHref = await rows.first().getByRole('link').first().getAttribute('href');
-  await page.getByRole('button', { name: 'Next' }).click();
-  expect(await rows.first().getByRole('link').first().getAttribute('href')).not.toBe(firstHref);
-  await expect(page.getByText(/26–50 of/u)).toBeVisible();
+  await loadMoreRows(page, rows, 50);
+  expect(await rows.first().getByRole('link').first().getAttribute('href')).toBe(firstHref);
+  await expect(
+    page.getByText(`Showing 50 of ${companies.length.toLocaleString('en-US')} companies`),
+  ).toBeVisible();
   const search = page.getByLabel('Search companies', { exact: true });
   await search.fill('no-company-here.invalid');
-  await expect(page.getByText('No matching companies. Try another name or website.')).toBeVisible();
+  await expect(page.getByText('No matching companies')).toBeVisible();
   await search.fill(employer.domain.toUpperCase());
   await accessible(page, 'company directory search');
   expect(reads).toBe(0);
   await page
     .getByRole('table', { name: 'Company directory' })
-    .getByRole('link', { name: employer.name, exact: true })
+    .getByRole('link', { name: employer.name })
+    .first()
     .click();
   await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: employer.domain })).toHaveAttribute(
@@ -119,6 +139,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   const roles = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(roles.first().getByRole('link')).toHaveText('Senior Engineer');
   await expect(roles.last()).toContainText('Unknown');
+  await ensureFiltersOpen(page, 'Sort openings');
   await page.getByLabel('Sort openings').press('ArrowDown');
   await expect(page.getByLabel('Sort openings')).toHaveValue('oldest');
   await expect(roles.first().getByRole('link')).toHaveText('Product Designer');
@@ -132,6 +153,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.getByLabel('Search openings').fill('engineer London');
   await expect(roles).toHaveCount(2);
+  await ensureFiltersOpen(page, 'Listed');
   await page.getByLabel('Listed', { exact: true }).press('End');
   await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
   await expect(roles).toHaveCount(1);
@@ -146,6 +168,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await tab.click();
   await expect(page).toHaveURL(detailUrl);
   await expect(page.getByRole('button', { name: 'Refresh openings' })).toBeEnabled();
+  await ensureFiltersOpen(page, 'Listed');
   await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
   await expect(roles).toHaveCount(1);
   const beforeRefresh = reads;
@@ -154,8 +177,14 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await expect(page.getByRole('button', { name: 'Refresh openings' })).toBeEnabled();
   await expect(page.getByLabel('Search openings')).toHaveValue('engineer London');
   await expect(roles.first()).toContainText('Support Engineer');
+  // Opening filters are URL-synced, so reload preserves them.
   await page.reload();
-  await expect(roles).toHaveCount(3);
+  await expect(page).toHaveURL(detailUrl);
+  await expect(page.getByLabel('Search openings')).toHaveValue('engineer London');
+  await ensureFiltersOpen(page, 'Listed');
+  await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
+  await expect(roles).toHaveCount(1);
+  await expect(roles.first()).toContainText('Support Engineer');
 });
 
 test('distinguish a board failure, a board with no openings and an employer without a feed', async ({
@@ -175,15 +204,13 @@ test('distinguish a board failure, a board with no openings and an employer with
   await expect(page).toHaveURL(/\/studio\/companies$/u);
   const directoryTable = page.getByRole('table', { name: 'Company directory' });
   await page.getByLabel('Search companies').fill(employer.domain);
-  await directoryTable.getByRole('link', { name: employer.name, exact: true }).click();
+  await directoryTable.getByRole('link', { name: employer.name }).first().click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'The job board is unavailable' }),
   ).toBeVisible();
   available = true;
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(
-    page.getByText('The employer currently lists no openings on this board.'),
-  ).toBeVisible();
+  await page.getByRole('button', { name: 'Retry openings' }).click();
+  await expect(page.getByText('The employer currently lists no openings.')).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Places' })
     .getByRole('link', { name: 'Companies' })
@@ -195,9 +222,9 @@ test('distinguish a board failure, a board with no openings and an employer with
     throw new Error('The directory journey needs an external board.');
   }
   await page.getByLabel('Search companies').fill(other.domain);
-  await directoryTable.getByRole('link', { name: other.name, exact: true }).click();
+  await directoryTable.getByRole('link', { name: other.name }).first().click();
   await expect(page.getByRole('link', { name: 'Workday jobs' })).toHaveAttribute('href', other.url);
-  await expect(page.getByText('Studio has no tracked openings for this company.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Company openings' })).toHaveCount(0);
   await page.goto('/studio/companies/does-not-exist');
   await expect(page.getByText('This company could not be found in the directory.')).toBeVisible();
 });
@@ -302,8 +329,8 @@ test('add a live company opening to Jobs and keep its tracking state when return
   const places = page.getByRole('navigation', { name: 'Places' });
   await places.getByRole('link', { name: /^Jobs\b/u }).click();
   const stages = page.getByRole('navigation', { name: 'Job stages' });
-  await stages.getByRole('link', { name: /^Found\b/u }).click();
-  const jobs = page.getByRole('list', { name: /^Found jobs,/u });
+  await stages.getByRole('button', { name: /^Found\b/u }).click();
+  const jobs = page.getByRole('list', { name: 'Jobs' });
   await expect(jobs.getByRole('listitem')).toHaveCount(1);
   const savedTitle = jobs.getByRole('link').filter({ hasText: opening.title });
   await expect(savedTitle).toHaveAttribute('href', jobHref);
@@ -312,12 +339,9 @@ test('add a live company opening to Jobs and keep its tracking state when return
   const stage = jobs.getByLabel(`Stage of ${opening.title}`, { exact: true });
   await expect(stage).toHaveValue('Found');
   await stage.selectOption({ label: 'Saved' });
-  await expect(page.getByText('No jobs at Found', { exact: true })).toBeVisible();
-  await stages.getByRole('link', { name: /^Saved\b/u }).click();
-  await page
-    .getByRole('list', { name: /^Saved jobs,/u })
-    .getByRole('link')
-    .click();
+  await expect(page.getByText('No jobs match these filters', { exact: true })).toBeVisible();
+  await stages.getByRole('button', { name: /^Saved\b/u }).click();
+  await page.getByRole('list', { name: 'Jobs' }).getByRole('link').click();
   await expect(page).toHaveURL(new URL(jobHref, baseURL).href);
   await expect(page.getByRole('heading', { name: opening.title, exact: true })).toBeVisible();
   await expect(page.getByLabel('Stage', { exact: true })).toHaveValue('Saved');
@@ -349,9 +373,69 @@ test('add a live company opening to Jobs and keep its tracking state when return
   await expect(page.getByLabel('Stage', { exact: true })).toHaveValue('Applied');
   await expect(page.getByLabel('How I applied', { exact: true })).toHaveValue('referral');
   await places.getByRole('link', { name: /^Jobs\b/u }).click();
-  await stages.getByRole('link', { name: /^All\b/u }).click();
-  const all = page.getByRole('list', { name: /^All jobs,/u });
+  await stages.getByRole('button', { name: /^All\b/u }).click();
+  const all = page.getByRole('list', { name: 'Jobs' });
   await expect(all.getByRole('listitem')).toHaveCount(1);
   await expect(all.getByRole('link')).toHaveAttribute('href', jobHref);
   await expect(all.getByLabel(`Stage of ${opening.title}`, { exact: true })).toHaveValue('Applied');
+});
+
+test('URL-synced filters and tabs persist across reload on Jobs, Applications, and Project', async ({
+  page,
+  baseURL,
+}) => {
+  await ownOrganization(page.context(), baseURL);
+
+  // Jobs filters survive reload.
+  await page.goto('/studio/jobs');
+  const stages = page.getByRole('navigation', { name: 'Job stages' });
+  await stages.getByRole('button', { name: /^Saved\b/u }).click();
+  await page.getByLabel('Recommendation', { exact: true }).selectOption('Apply');
+  await page.getByLabel('Sort by', { exact: true }).selectOption('newest');
+  const jobSearch = page.getByLabel('Search jobs', { exact: true });
+  await jobSearch.fill('Platform');
+  await jobSearch.press('Enter');
+  await expect(page).toHaveURL(/stage=saved/u);
+  await expect(page).toHaveURL(/pick=Apply/u);
+  await expect(page).toHaveURL(/order=newest/u);
+  await expect(page).toHaveURL(/q=Platform/u);
+  await page.reload();
+  await expect(stages.getByRole('button', { name: /^Saved\b/u })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByLabel('Recommendation', { exact: true })).toHaveValue('Apply');
+  await expect(page.getByLabel('Sort by', { exact: true })).toHaveValue('newest');
+  await expect(page.getByLabel('Search jobs', { exact: true })).toHaveValue('Platform');
+
+  // Applications status tab survives reload.
+  await page.goto('/studio/jobs/applications');
+  const statusTabs = page.getByRole('tablist', { name: 'Application status' });
+  await statusTabs.getByRole('tab', { name: /^Interviewing/u }).click();
+  await expect(page).toHaveURL(/status=interviewing/u);
+  await page.reload();
+  await expect(statusTabs.getByRole('tab', { name: /^Interviewing/u })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  // Project tab survives reload.
+  await page.goto('/studio/bank');
+  await page.getByRole('button', { name: 'Add your first role' }).click();
+  await page.getByLabel('Employer', { exact: true }).fill('Northwind Labs');
+  await page.getByLabel('Title', { exact: true }).fill('Staff Engineer');
+  await page.getByLabel('Employer', { exact: true }).click();
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add a project' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Query engine');
+  await page.getByLabel('Name', { exact: true }).blur();
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Technologies', exact: true }).click();
+  await expect(page).toHaveURL(/tab=technologies/u);
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Technologies', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByLabel('Add a technology', { exact: true })).toBeVisible();
 });

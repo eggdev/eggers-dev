@@ -18,6 +18,7 @@ export function emptyState<M, R = never>(h: Html.H<M>, options: EmptyOptions<Vie
   const icon = options.icon ?? (error ? uiIcon(h, { icon: CircleAlert, size: 24 }) : undefined);
   return h.div
     .attr('role', error ? 'alert' : 'status')
+    .attr('data-empty-state', error ? undefined : '')
     .class(
       stylex.props(emptyStateStyles.root, error && emptyStateStyles.errorRoot).className,
       options.className,

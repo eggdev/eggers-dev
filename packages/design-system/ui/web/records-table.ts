@@ -109,7 +109,7 @@ export const recordsTable = <M>(h: Html.H<M>, options: RecordsTableOptions<M>) =
                       .attr('colspan', String(columns.length))
                       .class(cls(s.cell))
                       .children(
-                        skeleton(h, { className: cls(s.skeleton) }),
+                        skeleton(h, { height: 4, width: '100%', className: cls(s.skeleton) }),
                         index === 0 && h.span.class(cls(a11y.hidden)).children(labels.loading),
                       ),
                   ),

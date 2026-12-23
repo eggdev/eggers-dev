@@ -15,11 +15,14 @@ import type { Html } from 'effect/ui/html';
 
 const { Message, Operation, ChangeResume } = Screen;
 type Message = Screen.Message;
+const pointsCap = 8;
+const keywordsCap = 10;
+
 const formatLabels: globalThis.Record<typeof Screen.exportFormat.Type, string> = {
   text: 'Download text',
   pdf: 'Download PDF',
   docx: 'Download DOCX',
-  md: 'Download .md',
+  md: 'Download Markdown',
   clipboard: 'Copy text',
 };
 const pointStates: globalThis.Record<Coverage.PointState, string> = {
@@ -59,7 +62,7 @@ function addEvidence(
   },
 ) {
   return h.div.class('grid justify-items-start gap-1').children(
-    Typography.muted(h).children(`F${offer.number}: ${offer.text}`),
+    Typography.muted(h).children(`Fact ${offer.number}: ${offer.text}`),
     button(h, {
       variant: 'ghost',
       size: 'sm',
@@ -71,7 +74,7 @@ function addEvidence(
           factIds: [offer.factId],
         }),
       }),
-    }).children(`Add line from fact F${offer.number}`),
+    }).children(`Add line from Fact ${offer.number}`),
   );
 }
 
@@ -83,31 +86,35 @@ export function tailoredChecks(
   sections: ResumeDocument.ResumeSections,
   skills: ReturnType<typeof Skills.skillsOf>,
   bankVersion: string,
+  showAllPoints = false,
+  showAllKeywords = false,
 ) {
   const stale = fit.bankVersion !== bankVersion;
   const points = Coverage.pointCoverageOf(fit, sections, sources.tree, stale);
   const coverage = Coverage.coverageOf(fit, sections, skills, sources.tree);
+  const visiblePoints = showAllPoints ? points.items : points.items.slice(0, pointsCap);
+  const visibleKeywords = showAllKeywords ? coverage.items : coverage.items.slice(0, keywordsCap);
   return [
     Array.isReadonlyArrayNonEmpty(points.items) &&
-      h.section.class('grid gap-3').children(
-        Typography.h3(h).children('Every point'),
+      h.section.class('grid gap-3 border-t border-line pt-4').children(
+        Typography.h3(h).children('Posting requirements'),
         text(h).children(Coverage.pointSummaryOf(points)),
         stale &&
           Typography.muted(h).children(
-            'Your bank changed since this rating. Rate again before relying on Every point.',
+            'Your bank changed since this rating. Rate again before relying on posting requirements.',
           ),
         h.div
-          .attrs({ role: 'list', 'aria-label': 'Points of the posting' })
-          .class('grid gap-3')
+          .attrs({ role: 'list', 'aria-label': 'Posting requirements' })
+          .class('grid')
           .children(
-            points.items.map((item) =>
+            visiblePoints.map((item) =>
               h.div
                 .key(item.key)
                 .attrs({
                   role: 'listitem',
                   'aria-label': `${item.text}: ${pointStates[item.state]}`,
                 })
-                .class('grid gap-1 border-l-2 border-line pl-3')
+                .class('grid gap-1 border-b border-line py-3 last:border-b-0')
                 .children(
                   text(h).children(`${pointStates[item.state]}: ${item.text}`),
                   Typography.muted(h).children(pointKinds[item.kind]),
@@ -115,7 +122,7 @@ export function tailoredChecks(
                     h.div.key(String(answer.index)).children(
                       text(h).children(`“${answer.text}”`),
                       answer.facts.map((fact) =>
-                        text(h).key(fact.factId).children(`F${fact.number}: ${fact.text}`),
+                        text(h).key(fact.factId).children(`Fact ${fact.number}: ${fact.text}`),
                       ),
                     ),
                   ),
@@ -128,31 +135,49 @@ export function tailoredChecks(
                           ? StudioGate.studioPaths.project(item.projectId)
                           : StudioGate.studioPaths.bank,
                       )
-                      .class('text-label underline')
+                      .class('text-label underline underline-offset-4')
                       .children('Add a fact in your bank'),
                 ),
             ),
           ),
+        points.items.length > pointsCap &&
+          button(h, {
+            variant: 'ghost',
+            size: 'sm',
+            className: 'justify-self-start',
+            onPress: Message.ToggledAllPoints(),
+          }).children(
+            showAllPoints
+              ? 'Show fewer requirements'
+              : `Show all ${points.items.length} requirements`,
+          ),
       ),
     Array.isReadonlyArrayNonEmpty(coverage.items) &&
-      h.section.class('grid gap-2').children(
+      h.section.class('grid gap-2 border-t border-line pt-4').children(
         Typography.h3(h).children(`Keyword coverage: ${Math.round(coverage.score * 100)}%`),
-        Typography.muted(h).children(
-          'What the posting asks for, as the fit rating found it. Found counts 1, unclear counts half, and missing counts 0.',
-        ),
         h.div
           .attrs({ role: 'list', 'aria-label': 'Keywords of the posting' })
-          .class('grid gap-3')
+          .class('grid')
           .children(
-            coverage.items.map((item) =>
+            visibleKeywords.map((item) =>
               h.div
                 .key(item.key)
                 .attr('role', 'listitem')
+                .class('border-b border-line py-2 last:border-b-0')
                 .children(
                   text(h).children(`${item.label}: ${item.status}`),
                   item.offer && addEvidence(h, resume.lines.length, item.offer),
                 ),
             ),
+          ),
+        coverage.items.length > keywordsCap &&
+          button(h, {
+            variant: 'ghost',
+            size: 'sm',
+            className: 'justify-self-start',
+            onPress: Message.ToggledAllKeywords(),
+          }).children(
+            showAllKeywords ? 'Show fewer keywords' : `Show all ${coverage.items.length} keywords`,
           ),
       ),
   ];
@@ -200,7 +225,7 @@ export function snapshots(
     open &&
       h.div
         .attrs({ role: 'list', 'aria-label': 'Saved resume versions' })
-        .class('grid w-full gap-2')
+        .class('grid w-full')
         .children(
           items.toReversed().map((item) => {
             const selected = version === item.version;
@@ -210,11 +235,15 @@ export function snapshots(
             return h.div
               .key(String(item.version))
               .attr('role', 'listitem')
-              .class('grid justify-items-start gap-2 rounded-control border border-line p-3')
+              .class('grid justify-items-start gap-2 border-b border-line py-3 last:border-b-0')
               .children(
-                text(h).children(
-                  `v${item.version} · ${snapshotReasons[item.reason]} · ${item.savedAt.slice(0, 10)}`,
-                ),
+                h.div
+                  .class('flex flex-wrap gap-x-3 gap-y-1 text-body tabular-nums')
+                  .children(
+                    h.span.class('font-medium').children(`Version ${item.version}`),
+                    h.span.class('text-fg-muted').children(snapshotReasons[item.reason]),
+                    h.span.class('text-fg-muted').children(item.savedAt.slice(0, 10)),
+                  ),
                 button(h, {
                   variant: 'ghost',
                   size: 'sm',

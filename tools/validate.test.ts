@@ -176,6 +176,15 @@ test('prose checks are observed and absent from the blocking root checks', async
   }
 });
 
+test('copy and proposal checks have root targets and report as observed checks', async () => {
+  const manifest = await Bun.file(path.join(import.meta.dir, '../package.json')).json();
+  for (const target of ['check-copy', 'check-proposals']) {
+    expect(Validate.observedTargets).toContain(target);
+    expect(manifest.nx.targets[target].options.command).toBe(`bun tools/${target}.ts`);
+    expect(manifest.nx.targets.checks.dependsOn).not.toContain(target);
+  }
+});
+
 test('validateEnv strips NO_COLOR while keeping other variables and overrides', () => {
   const env = Validate.validateEnv({ NO_COLOR: '1', PATH: '/bin' }, { CI: '1' });
   expect(env['NO_COLOR']).toBeUndefined();

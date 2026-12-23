@@ -1,13 +1,16 @@
 import * as StudioGate from '@features/studio/gate';
 import * as Screen from '@features/studio/model/linkedin-screen';
 import * as Workbench from '@features/studio/model/resume-workbench-screen';
+import * as BankParts from '@features/studio/web/bank-parts';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
+import { field as dsField } from '@repo/design-system/ui/web/field';
 import { heading } from '@repo/design-system/ui/web/heading';
 import { input } from '@repo/design-system/ui/web/input';
-import { label as fieldLabel } from '@repo/design-system/ui/web/label';
-import { text } from '@repo/design-system/ui/web/text';
+import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as LinkedIn from '@repo/jobs/contract/linkedin';
 import * as Sources from '@repo/jobs/contract/linkedin-sources';
 import { Array, Option } from 'effect';
@@ -35,50 +38,45 @@ function copyField(
   options: {
     readonly field: Screen.Field;
     readonly label: string;
+    readonly copyLabel: string;
     readonly value: string;
     readonly sources: ReadonlyArray<string>;
     readonly disabled: boolean;
   },
 ) {
-  const { field, label, value, sources, disabled } = options;
+  const { field, label, copyLabel, value, sources, disabled } = options;
   const { section } = field;
   const key = Screen.fieldKey(field);
   const draft = model.drafts[key];
   const current = draft?.initial === value ? draft : undefined;
   const shown = current?.value ?? value;
-  const problem = shown.trim() && Sources.linkedInTextProblem(section, shown.trim(), sources);
+  const problem = shown.trim()
+    ? Sources.linkedInTextProblem(section, shown.trim(), sources)
+    : undefined;
   const id = `linkedin-${key}`;
-  const describedBy = problem ? `${id}-problem` : `${id}-count`;
   const changed = ({ value: next }: { readonly value: string }) =>
     Message.Edited({ field, value: next, initial: value });
   const blurred = () => current && Message.Save({ key, revision: current.revision });
   const fieldInput =
     section === 'headline'
-      ? input(h, { disabled })
-          .id(id)
-          .class('w-full')
-          .attrs({ 'aria-describedby': describedBy, 'aria-invalid': problem ? 'true' : undefined })
-          .value(shown)
-          .on('input', changed)
-          .on('blur', blurred)
+      ? input(h, { disabled }).class('w-full').value(shown).on('input', changed).on('blur', blurred)
       : textarea(h, { disabled })
-          .id(id)
           .class('w-full')
-          .attrs({ 'aria-describedby': describedBy, 'aria-invalid': problem ? 'true' : undefined })
           .value(shown)
           .on('input', changed)
           .on('blur', blurred);
+  const count = `${shown.length.toLocaleString('en-US')} / ${LinkedIn.linkedinLimits[section].toLocaleString('en-US')}`;
   return h.div.class('grid justify-items-start gap-2').children(
-    fieldLabel(h, { htmlFor: id }).children(label),
-    fieldInput,
-    problem && h.div.id(`${id}-problem`).class('text-caption text-error-fg').children(problem),
-    Typography.muted(h)
-      .id(`${id}-count`)
-      .class('tabular-nums')
-      .children(
-        `${shown.length.toLocaleString('en-US')} / ${LinkedIn.linkedinLimits[section].toLocaleString('en-US')}`,
-      ),
-    copyButton(h, 'Copy', label, problem ? '' : shown.trim(), `Copy ${label}`),
+    h.div.class('w-full').children(
+      dsField(h, {
+        label,
+        htmlFor: id,
+        count,
+        ...(problem ? { error: problem } : {}),
+        children: fieldInput,
+      }),
+    ),
+    copyButton(h, copyLabel, label, problem ? '' : shown.trim(), `Copy ${label}`),
   );
 }
 
@@ -98,6 +96,7 @@ function sections(
         copyField(h, model, {
           field: { section },
           label,
+          copyLabel: `Copy ${label.toLowerCase()}`,
           value: shown[section],
           sources: summarySources,
           disabled,
@@ -109,50 +108,61 @@ function sections(
       .map(({ title, items }) =>
         h.section
           .key(title)
-          .class('grid gap-3')
+          .class('grid gap-3 border-t border-line pt-5')
           .children(
             heading(h, 2).children(title),
-            items.map(({ entry, role, sources }) =>
-              h.div
+            items.map(({ entry, role, sources }) => {
+              const meta = [role.title && role.employer, Screen.datesOf(role)].filter(
+                (part): part is string => Boolean(part),
+              );
+              return h.div
                 .key(entry.roleId)
-                .class('grid gap-3 rounded-control border border-line p-4')
+                .class('grid gap-3 border-b border-line py-4 last:border-b-0')
                 .children(
-                  h.div.children(
-                    Typography.h3(h).children(role.title || role.employer),
-                    Typography.muted(h).children(
-                      [role.title && role.employer, Screen.datesOf(role)]
-                        .filter(Boolean)
-                        .join(' · '),
+                  h.div
+                    .class('grid gap-1')
+                    .children(
+                      Typography.h3(h).children(role.title || role.employer),
+                      Array.isReadonlyArrayNonEmpty(meta) &&
+                        h.div
+                          .class('flex flex-wrap gap-x-3 gap-y-1 text-caption text-fg-muted')
+                          .children(meta.map((part) => h.span.key(part).children(part))),
                     ),
-                  ),
                   copyField(h, model, {
                     field: { section: 'entry', roleId: entry.roleId },
                     label: `Description for ${role.employer || role.title || 'this role'}`,
+                    copyLabel: 'Copy description',
                     value: entry.text,
                     sources,
                     disabled,
                   }),
-                ),
-            ),
+                );
+            }),
           ),
       ),
   ];
 }
 
 function topSkills(h: H, skills: ReadonlyArray<string>) {
-  return h.section
-    .class('grid justify-items-start gap-2')
-    .children(
-      heading(h, 2).children('Top skills'),
-      Array.isReadonlyArrayNonEmpty(skills)
-        ? [
-            text(h).children(skills.join(' · ')),
-            copyButton(h, 'Copy skills', 'Skills', skills.join('\n')),
-          ]
-        : Typography.muted(h).children(
-            'Confirm technologies in your public bank to list them here.',
+  return (
+    Array.isReadonlyArrayNonEmpty(skills) &&
+    h.section
+      .class('grid justify-items-start gap-3 border-t border-line pt-5')
+      .children(
+        heading(h, 2).children('Top skills'),
+        h.div
+          .class('flex flex-wrap gap-2')
+          .children(
+            skills.map((skill) =>
+              h.span
+                .key(skill)
+                .class('rounded-control bg-surface-raised px-2 py-0.5 text-caption text-fg')
+                .children(skill),
+            ),
           ),
-    );
+        copyButton(h, 'Copy skills', 'Skills', skills.join('\n')),
+      )
+  );
 }
 
 function failure(copy: LinkedIn.LinkedIn | null) {
@@ -165,10 +175,29 @@ function failure(copy: LinkedIn.LinkedIn | null) {
     : Workbench.fitProblemText[problem];
 }
 
+function linkedinSkeleton<M>(h: Html.H<M>) {
+  return h.div
+    .attrs({ role: 'status', 'aria-label': 'Loading LinkedIn copy' })
+    .class('grid gap-5 pb-8')
+    .children(
+      skeleton(h, { height: 56 }),
+      skeleton(h, { height: 120 }),
+      skeleton(h, { height: 120 }),
+    );
+}
+
 export const LinkedInScreen = Html.component(Screen.definition)
   .make({
     ...Screen.logic,
     view: (h, model) => {
+      const back = BankParts.backLink(h, StudioGate.studioPaths.profile, 'Profile');
+      if (!model.hydrated || !model.bank) {
+        return Workspace.collection(h, {
+          title: 'LinkedIn',
+          back,
+          children: linkedinSkeleton(h),
+        });
+      }
       const profile = Option.getOrUndefined(AsyncResult.value(h.queries.profile));
       const source = Screen.sourceState(model.bank, profile, model.copy ?? undefined);
       const { skills, blocks, ...copy } = Screen.copyView(model.copy, source);
@@ -180,37 +209,38 @@ export const LinkedInScreen = Html.component(Screen.definition)
         ...(Array.isReadonlyArrayNonEmpty(skills) ? [`Top skills\n${skills.join('\n')}`] : []),
       ].join('\n\n');
       const saveStatus = saving ? 'Saving…' : 'All changes saved';
-      return h.main.class('workspace-collection').children(
-        h.header.class('workspace-header').children(heading(h, 1).children('LinkedIn')),
-        h.div.class('grid w-full max-w-xl gap-5 pb-8').children(
-          h.a
-            .attr('href', StudioGate.studioPaths.profile)
-            .class('justify-self-start text-label underline')
-            .children('Profile'),
+      const writeProblem = model.writeError || failure(model.copy);
+      return Workspace.collection(h, {
+        title: 'LinkedIn',
+        back,
+        action: h.div.class('flex flex-wrap gap-2').children(
+          Array.isReadonlyArrayNonEmpty(blocks) && copyButton(h, 'Copy all', 'LinkedIn copy', all),
+          button(h, {
+            variant: 'primary',
+            size: 'sm',
+            disabled: pending || saving,
+            onPress: Message.Write(),
+          }).children(model.copy ? 'Write LinkedIn copy again' : 'Write LinkedIn copy'),
+        ),
+        children: h.div.class('grid w-full gap-5 pb-8').children(
           h.div.class('grid gap-2').children(
             Typography.muted(h)
               .attrs({ role: 'status', 'aria-live': 'polite' })
               .children(
                 Screen.linkedInStatus(model.copy ?? undefined, source.removed, source.stale),
               ),
-            h.div.class('flex flex-wrap gap-2').children(
-              button(h, {
-                variant: 'primary',
-                size: 'sm',
-                disabled: pending || saving,
-                onPress: Message.Write(),
-              }).children(model.copy ? 'Write LinkedIn copy again' : 'Write LinkedIn copy'),
-              Array.isReadonlyArrayNonEmpty(blocks) &&
-                copyButton(h, 'Copy all', 'LinkedIn copy', all),
-            ),
             writing &&
               Typography.muted(h).children(
                 'If nothing changes within five minutes, write it again.',
               ),
-            h.div
-              .attr('role', 'alert')
-              .class('text-caption text-error-fg')
-              .children(model.writeError || failure(model.copy)),
+            h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
+              writeProblem &&
+                Alert.alert(h, {
+                  variant: 'destructive',
+                  size: 'sm',
+                  description: writeProblem,
+                }),
+            ),
             Typography.muted(h)
               .attrs({ role: 'status', 'aria-live': 'polite' })
               .children(model.copyStatus),
@@ -221,7 +251,7 @@ export const LinkedInScreen = Html.component(Screen.definition)
           sections(h, model, { ...copy, skills, blocks }, writing || pending),
           topSkills(h, skills),
         ),
-      );
+      });
     },
   })
   .pipe(Component.provide(ChangeLinkedIn.layer));

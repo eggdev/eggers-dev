@@ -47,13 +47,14 @@ type AxeMark = {
 };
 
 /**
- * What failed a try: a measured budget, `layout-shift`, `click-budget` or
- * `axe`, or a `crash`, a `timeout` or an `assertion` that throws.
+ * What failed a try: a measured budget, `layout-shift`, `click-budget`, `axe`
+ * or `screen`, or a `crash`, a `timeout` or an `assertion` that throws.
  */
 export type FailureKind =
   | 'layout-shift'
   | 'click-budget'
   | 'axe'
+  | 'screen'
   | 'timeout'
   | 'assertion'
   | 'crash';
@@ -63,6 +64,7 @@ export const budgetFailures: ReadonlySet<FailureKind> = new Set([
   'layout-shift',
   'click-budget',
   'axe',
+  'screen',
 ]);
 
 type Failure = { kind: FailureKind; message: string };
@@ -98,7 +100,9 @@ export type Measure = {
     from: string;
     to: string;
   } | null;
-  /** The layout problems of the last page of a passed try, or null. They are reported and never fail a try. */
+  /** Empty states that flashed and disappeared before real content mounted without user action. */
+  emptyFlashes: string[];
+  /** The layout and UI-hygiene problems of the last page, or null. */
   screen?: ScreenFindings | null;
   /** The numbers of each motion step that held, for a pull request to quote. */
   motion?: Motion[];
@@ -126,7 +130,11 @@ const measures = new WeakMap<BrowserContext, Measure>();
 /** The measure of the context that `page` is in, if the journey test started one. */
 export const measureOf = (page: Page) => measures.get(page.context());
 
-type PageEvent = ({ kind: 'shift' } & Shift) | { kind: 'click' } | { kind: 'key'; key: string };
+type PageEvent =
+  | ({ kind: 'shift' } & Shift)
+  | { kind: 'click' }
+  | { kind: 'key'; key: string }
+  | { kind: 'empty-flash'; detail: string };
 
 /** Adds one event of the page script to the measure. */
 function count(measure: Measure, event: PageEvent) {
@@ -136,6 +144,8 @@ function count(measure: Measure, event: PageEvent) {
   } else if (event.kind === 'click') {
     measure.clicks += 1;
     measure.steps += 1;
+  } else if (event.kind === 'empty-flash') {
+    measure.emptyFlashes.push(event.detail);
   } else {
     measure.keys += 1;
   }
@@ -199,6 +209,7 @@ export async function startMeasure(context: BrowserContext, info: MeasureInfo): 
     axe: [],
     failure: null,
     clickBudget: null,
+    emptyFlashes: [],
     screen: null,
   };
   await context.exposeBinding(MeasurePage.binding, (_source, event: PageEvent) =>
@@ -292,6 +303,27 @@ export function layoutShiftProblem(measure: Measure) {
   // Rounded only to show it. The check above compares the real sum.
   const shown = Number(shift.value.toPrecision(3));
   return `The layout shift on ${shift.page ?? 'the page'} is ${shown}, at or over the budget of ${measure.budgets.layoutShift} in \`budgets.layoutShift\` of clutch.yaml. It moved ${elements}. Reserve the space of content that loads late. See docs/contributing/end-to-end-testing.md#budgets.`;
+}
+
+/** The message of any blocking screen finding (DOM checks, optical hygiene, or empty-state flashes), or null. */
+export function screenProblem(measure: Measure): string | null {
+  const issues: string[] = [];
+  for (const item of measure.screen?.asShown ?? []) {
+    issues.push(item);
+  }
+  for (const item of measure.screen?.largestText ?? []) {
+    issues.push(`At 200% text size: ${item}`);
+  }
+  for (const item of measure.screen?.optics?.findings ?? []) {
+    issues.push(item);
+  }
+  for (const item of measure.emptyFlashes) {
+    issues.push(item);
+  }
+  if (issues.length === 0) {
+    return null;
+  }
+  return `Screen checks failed (${issues.length}): ${issues.join(' ')}`;
 }
 
 /** Writes the run's measures to `JOURNEY_MEASURES_DIR`, when the runner sets it. */

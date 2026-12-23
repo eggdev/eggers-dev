@@ -98,14 +98,10 @@ export const kanban = stylex.create({
     opacity: 0.6,
   },
   skeletonTitle: {
-    width: '40%',
-    height: space[5],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },
   skeletonCard: {
-    width: '100%',
-    height: space[16],
     borderRadius: radius.control,
     backgroundColor: color.panelTint,
   },

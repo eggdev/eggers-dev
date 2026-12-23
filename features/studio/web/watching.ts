@@ -3,11 +3,14 @@ import * as ScreenModel from '@features/studio/model/watching-screen';
 import * as Work from '@features/studio/web/jobs';
 import { button } from '@repo/design-system/ui/web/button';
 import * as Checkbox from '@repo/design-system/ui/web/checkbox';
+import { collapsible } from '@repo/design-system/ui/web/collapsible';
+import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { field } from '@repo/design-system/ui/web/field';
 import { heading } from '@repo/design-system/ui/web/heading';
 import { input } from '@repo/design-system/ui/web/input';
-import { text as bodyText } from '@repo/design-system/ui/web/text';
+import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Boards from '@repo/jobs/contract/boards';
 import * as Career from '@repo/jobs/contract/career-direction';
@@ -66,6 +69,62 @@ function toggled<T>(values: ReadonlyArray<T>, item: T, checked: boolean) {
     : values.filter((value) => value !== item);
 }
 
+type State = typeof ScreenModel.definition.model.Type;
+
+function companyRows(h: Html.H<Msg>, companies: State['companies']) {
+  return h.div.attr('role', 'list').children(
+    companies.map((company) =>
+      h.div
+        .key(company.id)
+        .attr('role', 'listitem')
+        .children(
+          Workspace.row(h, {
+            title: company.name,
+            href: Studio.studioPaths.company(company.id),
+            meta: company.lastProblem
+              ? Boards.problemSentences[company.lastProblem]
+              : h.span
+                  .class('flex flex-wrap gap-x-2 gap-y-1')
+                  .children(
+                    h.span.children(`${company.lastPostingCount} postings`),
+                    h.span.children(`${company.lastKeptCount} kept`),
+                  ),
+            actions: button(h, {
+              variant: 'secondary',
+              label: 'Stop watching',
+              accessibleName: `Stop watching ${company.name}`,
+              onPress: Message.WatchRemoved({ id: company.id }),
+            }),
+          }),
+        ),
+    ),
+  );
+}
+
+function watchedList(h: Html.H<Msg>, model: State) {
+  const { companies } = model;
+  if (companies.length === 0) {
+    return emptyState(h, {
+      title: 'You watch no company yet',
+      action: h.a.attr('href', '#watch-company').class(Work.linkStyle).children('Watch a company'),
+    });
+  }
+  return h.div.children(
+    companyRows(h, companies.slice(0, 8)),
+    companies.length > 8 &&
+      collapsible(h, {
+        key: 'more-watches',
+        view: ({ root, trigger, content, open }) =>
+          root().children(
+            content().children(companyRows(h, companies.slice(8))),
+            trigger()
+              .class('min-h-11 text-accent-text underline underline-offset-4')
+              .children(open ? 'Show fewer companies' : 'Show more companies'),
+          ),
+      }),
+  );
+}
+
 export const WatchingScreen = Html.component(ScreenModel.definition)
   .make({
     ...ScreenModel.logic,
@@ -75,208 +134,181 @@ export const WatchingScreen = Html.component(ScreenModel.definition)
         preferencesText(h, name, label, drafts[name]);
       const pullText = pull?.running
         ? 'Reading watched job boards…'
-        : pull?.finishedAt && `Last pull ${pull.finishedAt.slice(0, 10)}`;
-      return h.main.class('workspace-collection').children(
-        h.header
-          .class('workspace-header')
-          .children(
-            h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
-            Typography.h1(h).children('Watching'),
-            h.a
-              .attr('href', Studio.studioPaths.companies)
-              .class(Work.linkStyle)
-              .children('Browse companies'),
-          ),
-        h.div.class('flex w-full max-w-xl flex-col gap-6').children(
-          Typography.muted(h).children(
-            'The studio reads the job boards of your watched companies each hour.',
-          ),
-          Work.liveStatus(h, model.status),
-          h.section.class('flex flex-col gap-2').children(
-            heading(h, 2).children('Job pull'),
-            button(h, {
-              variant: 'primary',
-              label: 'Pull jobs now',
-              accessibleName: 'Pull jobs now',
-              disabled: model.pulling || pull?.running === true,
-              onPress: Message.PullRequested(),
-              className: 'self-start',
-            }),
-            Work.liveStatus(h, pullText || ''),
-          ),
-          h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-            heading(h, 2).children('Watched companies'),
-            Array.isReadonlyArrayEmpty(model.companies) &&
-              bodyText(h).children(
-                'You watch no company yet. Add the job board of a company you would like to work for.',
+        : (pull?.finishedAt && `Last pull ${pull.finishedAt.slice(0, 10)}`) || '';
+      return Workspace.collection(h, {
+        title: 'Watching',
+        back: h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
+        action: h.a
+          .attr('href', Studio.studioPaths.companies)
+          .class(Work.linkStyle)
+          .children('Browse companies'),
+        children: model.hydrated
+          ? h.div.class('flex w-full flex-col gap-6').children(
+              h.section.class('flex flex-col gap-2').children(
+                heading(h, 2).children('Job pull'),
+                button(h, {
+                  variant: 'primary',
+                  label: 'Pull jobs now',
+                  accessibleName: 'Pull jobs now',
+                  disabled: model.pulling || pull?.running === true,
+                  onPress: Message.PullRequested(),
+                  className: 'self-start',
+                }),
+                Work.liveStatus(h, pull?.running ? pullText : model.status.pull || pullText),
               ),
-            h.div.attrs({ role: 'list', 'aria-label': 'Watched companies' }).children(
-              model.companies.map((company) =>
-                h.div
-                  .key(company.id)
-                  .attrs({ role: 'listitem' })
-                  .class(
-                    'flex flex-wrap items-center justify-between gap-3 border-b border-line py-3',
-                  )
+              h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
+                heading(h, 2).children('Watched companies'),
+                watchedList(h, model),
+                h.form
+                  .id('watch-company')
+                  .class('flex flex-col gap-3')
+                  .on('submit', Message.WatchAdded(), { preventDefault: true })
                   .children(
-                    h.div.children(
-                      h.a
-                        .attr('href', Studio.studioPaths.company(company.id))
-                        .class(Work.linkStyle)
-                        .children(company.name),
-                      Typography.muted(h).children(
-                        company.lastProblem
-                          ? Boards.problemSentences[company.lastProblem]
-                          : `${company.lastPostingCount} postings · ${company.lastKeptCount} kept`,
-                      ),
-                    ),
-                    button(h, {
-                      variant: 'secondary',
-                      label: 'Stop watching',
-                      accessibleName: `Stop watching ${company.name}`,
-                      onPress: Message.WatchRemoved({ id: company.id }),
+                    Typography.h3(h).children('Watch a company'),
+                    field(h, {
+                      htmlFor: h.id('watch', 'link'),
+                      label: 'Job board link',
+                      tooltip: `Supported boards include ${Boards.supportedBoards}.`,
+                      children: input(h)
+                        .attrs({ inputmode: 'url', maxlength: String(Jobs.jobsLimits.link) })
+                        .value(model.link)
+                        .on('input', ({ value }) => Message.CompanyTyped({ field: 'link', value })),
                     }),
+                    field(h, {
+                      htmlFor: h.id('watch', 'name'),
+                      label: 'Company name',
+                      children: input(h)
+                        .attr('maxlength', String(Jobs.jobsLimits.company))
+                        .value(model.name)
+                        .on('input', ({ value }) => Message.CompanyTyped({ field: 'name', value })),
+                    }),
+                    Work.submitButton(h, 'Watch company', model.adding, 'secondary'),
+                    Work.liveStatus(h, model.status.watch),
                   ),
               ),
-            ),
-            h.form
-              .class('flex flex-col gap-3')
-              .on('submit', Message.WatchAdded(), { preventDefault: true })
-              .children(
-                Typography.h3(h).children('Watch a company'),
-                field(h, {
-                  htmlFor: h.id('watch', 'link'),
-                  label: 'Job board link',
-                  children: input(h)
-                    .attrs({ inputmode: 'url', maxlength: String(Jobs.jobsLimits.link) })
-                    .value(model.link)
-                    .on('input', ({ value }) => Message.CompanyTyped({ field: 'link', value })),
+              h.section.class('flex flex-col gap-2 border-t border-line pt-4').children(
+                heading(h, 2).children('Other job sources'),
+                ...Sources.sourceIds.map((id) => {
+                  const source = model.sources.find((item) => item.id === id);
+                  return h.div.key(id).children(
+                    toggle(
+                      h,
+                      `source-${id}`,
+                      Sources.sourceNames[id],
+                      source?.enabled ?? false,
+                      (enabled) => Message.SourceChanged({ id, enabled }),
+                      !source,
+                    ),
+                    source?.problem &&
+                      Typography.muted(h).children(Sources.sourceProblemSentences[source.problem]),
+                  );
                 }),
-                field(h, {
-                  htmlFor: h.id('watch', 'name'),
-                  label: 'Company name',
-                  children: input(h)
-                    .attr('maxlength', String(Jobs.jobsLimits.company))
-                    .value(model.name)
-                    .on('input', ({ value }) => Message.CompanyTyped({ field: 'name', value })),
-                }),
-                Work.submitButton(h, 'Watch company', model.adding, 'secondary'),
+                Work.liveStatus(h, model.status.sources),
               ),
-          ),
-          h.section.class('flex flex-col gap-2 border-t border-line pt-4').children(
-            heading(h, 2).children('Past your watched companies'),
-            ...Sources.sourceIds.map((id) => {
-              const source = model.sources.find((item) => item.id === id);
-              return h.div.key(id).children(
+              h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
+                heading(h, 2).children('Preferences'),
+                prefField('titleWords', 'Title words'),
+                prefField('excludedWords', 'Words that rule a title out'),
+                prefField('places', 'Places to accept'),
+                toggle(h, 'remote', 'Remote jobs count', preferences.remote, (remote) =>
+                  Message.OptionsChanged({ value: { remote } }),
+                ),
+                prefField('leftOut', 'Companies to leave out'),
+                Work.liveStatus(h, model.status.preferences),
+              ),
+              h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
+                heading(h, 2).children('Career direction'),
+                prefField('targetProblems', 'Problems you want to work on'),
+                prefField('careerDirection', 'Career direction (3–5 years)'),
+                prefField('workPace', 'Hours, pressure, and work pace'),
+                h.fieldset.children(
+                  h.legend.children('Preferred company stages'),
+                  Career.companyStages.map((stage) =>
+                    toggle(
+                      h,
+                      `stage-${stage}`,
+                      Career.companyStageLabels[stage],
+                      preferences.targetStages.includes(stage),
+                      (checked) =>
+                        Message.OptionsChanged({
+                          value: {
+                            targetStages: toggled(preferences.targetStages, stage, checked),
+                          },
+                        }),
+                    ),
+                  ),
+                ),
+                h.fieldset.children(
+                  h.legend.children('Career priorities'),
+
+                  Career.careerPriorities.map((item) => {
+                    const rank = preferences.priorities.indexOf(item);
+                    const label = Career.careerPriorityLabels[item];
+                    return toggle(
+                      h,
+                      `priority-${item}`,
+                      rank === -1 ? label : `${rank + 1}. ${label}`,
+                      rank !== -1,
+                      (checked) =>
+                        Message.OptionsChanged({
+                          value: { priorities: toggled(preferences.priorities, item, checked) },
+                        }),
+                    );
+                  }),
+                ),
+                Work.liveStatus(h, model.status.career),
+              ),
+              h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
+                heading(h, 2).children('Hard stops'),
+                Array.isReadonlyArrayNonEmpty(preferences.places) &&
+                  Typography.muted(h).children(
+                    `An on-site or hybrid job must be in one of your places: ${preferences.places.join(', ')}.`,
+                  ),
+                prefField('authorizedIn', 'Countries where you may work'),
                 toggle(
                   h,
-                  `source-${id}`,
-                  Sources.sourceNames[id],
-                  source?.enabled ?? false,
-                  (enabled) => Message.SourceChanged({ id, enabled }),
-                  !source,
+                  'needsSponsorship',
+                  'I need visa sponsorship',
+                  preferences.needsSponsorship,
+                  (needsSponsorship) => Message.OptionsChanged({ value: { needsSponsorship } }),
                 ),
-                source?.problem &&
-                  Typography.muted(h).children(Sources.sourceProblemSentences[source.problem]),
-              );
-            }),
-          ),
-          h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-            heading(h, 2).children('Preferences'),
-            prefField('titleWords', 'Title words'),
-            prefField('excludedWords', 'Words that rule a title out'),
-            prefField('places', 'Places to accept'),
-            toggle(h, 'remote', 'Remote jobs count', preferences.remote, (remote) =>
-              Message.OptionsChanged({ value: { remote } }),
-            ),
-            prefField('leftOut', 'Companies to leave out'),
-          ),
-          h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-            heading(h, 2).children('Career direction'),
-            prefField('targetProblems', 'Problems you want to work on'),
-            prefField('careerDirection', 'Career direction (3–5 years)'),
-            prefField('workPace', 'Hours, pressure, and work pace'),
-            h.fieldset.children(
-              h.legend.children('Preferred company stages'),
-              Career.companyStages.map((stage) =>
-                toggle(
-                  h,
-                  `stage-${stage}`,
-                  Career.companyStageLabels[stage],
-                  preferences.targetStages.includes(stage),
-                  (checked) =>
-                    Message.OptionsChanged({
-                      value: { targetStages: toggled(preferences.targetStages, stage, checked) },
-                    }),
+                h.div.class('flex flex-wrap gap-3').children(
+                  prefField('payFloor', 'Lowest yearly pay'),
+                  Work.selectField(
+                    h,
+                    'Currency',
+                    preferences.payCurrency,
+                    Stops.payCurrencies.map((value) => ({ value, label: value })),
+                    (raw) => {
+                      const payCurrency = Stops.payCurrencies.find((currency) => currency === raw);
+                      return payCurrency
+                        ? Message.OptionsChanged({ value: { payCurrency } })
+                        : undefined;
+                    },
+                  ),
                 ),
-              ),
-            ),
-            h.fieldset.children(
-              h.legend.children('Career priorities'),
-              Typography.muted(h).children('Select priorities in order, highest first.'),
-              Career.careerPriorities.map((item) => {
-                const rank = preferences.priorities.indexOf(item);
-                const label = Career.careerPriorityLabels[item];
-                return toggle(
-                  h,
-                  `priority-${item}`,
-                  rank === -1 ? label : `${rank + 1}. ${label}`,
-                  rank !== -1,
-                  (checked) =>
-                    Message.OptionsChanged({
-                      value: { priorities: toggled(preferences.priorities, item, checked) },
-                    }),
-                );
-              }),
-            ),
-          ),
-          h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
-            heading(h, 2).children('Hard stops'),
-            Array.isReadonlyArrayNonEmpty(preferences.places) &&
-              Typography.muted(h).children(
-                `An on-site or hybrid job must be in one of your places: ${preferences.places.join(', ')}.`,
-              ),
-            prefField('authorizedIn', 'Countries where you may work'),
-            toggle(
-              h,
-              'needsSponsorship',
-              'I need visa sponsorship',
-              preferences.needsSponsorship,
-              (needsSponsorship) => Message.OptionsChanged({ value: { needsSponsorship } }),
-            ),
-            h.div.class('flex flex-wrap gap-3').children(
-              prefField('payFloor', 'Lowest yearly pay'),
-              Work.selectField(
-                h,
-                'Currency',
-                preferences.payCurrency,
-                Stops.payCurrencies.map((value) => ({ value, label: value })),
-                (raw) => {
-                  const payCurrency = Stops.payCurrencies.find((currency) => currency === raw);
-                  return payCurrency
-                    ? Message.OptionsChanged({ value: { payCurrency } })
-                    : undefined;
-                },
-              ),
-            ),
-            h.fieldset.children(
-              h.legend.children('Workplaces you take'),
-              Applications.workplaces.map((item) =>
-                toggle(
-                  h,
-                  `workplace-${item}`,
-                  item,
-                  preferences.workplaces.includes(item),
-                  (checked) =>
-                    Message.OptionsChanged({
-                      value: { workplaces: toggled(preferences.workplaces, item, checked) },
-                    }),
+                h.fieldset.children(
+                  h.legend.children('Workplaces you take'),
+                  Applications.workplaces.map((item) =>
+                    toggle(
+                      h,
+                      `workplace-${item}`,
+                      item,
+                      preferences.workplaces.includes(item),
+                      (checked) =>
+                        Message.OptionsChanged({
+                          value: { workplaces: toggled(preferences.workplaces, item, checked) },
+                        }),
+                    ),
+                  ),
                 ),
+                Work.liveStatus(h, model.status.stops),
               ),
-            ),
-          ),
-        ),
-      );
+            )
+          : h.div
+              .attrs({ role: 'status', 'aria-busy': 'true', 'aria-label': 'Watched companies' })
+              .children(skeleton(h, { height: 48 })),
+      });
     },
   })
   .pipe(Component.provide(ScreenModel.layers));

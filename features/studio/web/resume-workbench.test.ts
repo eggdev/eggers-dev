@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import * as Screen from '@features/studio/model/resume-workbench-screen';
 import * as Web from '@features/studio/web/resume-workbench';
 import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
+import * as Publication from '@repo/jobs/contract/resume-publication';
 import type * as Query from '@repo/jobs/types/studio-query';
 import * as Profile from '@repo/profile/contract/profile';
 import { Effect } from 'effect';
@@ -76,14 +77,86 @@ test('the flagged write, snapshot save and saved version inspection have distinc
           .resolve(ChangeResume, complete)
           .send(Message.ToggledVersions())
           .send(Message.ToggledVersion({ version: 2 }))
+          .send(Message.ToggledAllPoints())
+          .send(Message.ToggledAllKeywords())
           .expectNone();
 
         expect(story.model.versions).toBe(true);
         expect(story.model.version).toBe(2);
+        expect(story.model.showAllPoints).toBe(true);
+        expect(story.model.showAllKeywords).toBe(true);
         expect(story.model.refresh).toBe(2);
       }),
     ),
   ));
+
+test('generalResumeStatus uses plain published copy when public lines exist', () => {
+  const now = '2026-12-22T00:00:00.000Z';
+  const profile = { ...Profile.emptyProfile(now), name: 'Ada Lovelace', headline: 'Engineer' };
+  const sources = Publication.publicResumeSourcesOf(
+    {
+      roles: [
+        {
+          id: 'role-1',
+          employer: 'Acme',
+          title: 'Engineer',
+          start: '2022-01',
+          end: '',
+          private: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      projects: [
+        {
+          id: 'proj-1',
+          roleId: 'role-1',
+          name: 'Search',
+          context: '',
+          action: '',
+          result: '',
+          learning: '',
+          private: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      facts: [
+        {
+          id: 'fact-1',
+          projectId: 'proj-1',
+          text: 'Cut search latency by half.',
+          private: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      technologies: [],
+      education: [],
+      certifications: [],
+    },
+    profile,
+  );
+  const status = Screen.generalResumeStatus(
+    {
+      id: 'general',
+      state: 'ready',
+      problem: '',
+      lines: [
+        {
+          part: 'Action',
+          text: 'Cut search latency by half.',
+          factIds: ['fact-1'],
+          checking: false,
+        },
+      ],
+      bankVersion: 'v1',
+      updatedAt: now,
+    },
+    sources,
+  );
+  expect(status).toBe('Published on your public page');
+});
 
 test('seeds read state and model connection immediately from initialJob props', () =>
   Effect.runSync(

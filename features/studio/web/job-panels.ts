@@ -2,9 +2,11 @@ import * as Studio from '@features/studio/gate';
 import * as Evidence from '@features/studio/model/job-evidence';
 import * as Screen from '@features/studio/model/job-screen';
 import * as Work from '@features/studio/web/jobs';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
+import { collapsible } from '@repo/design-system/ui/web/collapsible';
 import { heading as designHeading } from '@repo/design-system/ui/web/heading';
-import { skeleton } from '@repo/design-system/ui/web/skeleton';
+import * as List from '@repo/design-system/ui/web/list';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
@@ -13,6 +15,7 @@ import type * as Jobs from '@repo/jobs/contract/jobs';
 import * as Alerts from '@repo/jobs/contract/prompt-guard';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Array } from 'effect';
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
 const { Message, actions } = Screen;
@@ -34,6 +37,28 @@ function simpleList(h: Html.H<Msg>, items: ReadonlyArray<string>, label?: string
     );
 }
 
+function cappedList<T>(
+  h: Html.H<Msg>,
+  label: string,
+  items: ReadonlyArray<T>,
+  render: (rows: ReadonlyArray<T>) => View.Content<Msg>,
+) {
+  return h.div.class('flex flex-col gap-2').children(
+    render(items.slice(0, 8)),
+    items.length > 8 &&
+      collapsible(h, {
+        key: label,
+        view: ({ root, trigger, content, open }) =>
+          root().children(
+            content().children(render(items.slice(8))),
+            trigger()
+              .class('min-h-11 text-accent-text underline underline-offset-4')
+              .children(open ? `Show fewer ${label}` : `Show more ${label}`),
+          ),
+      }),
+  );
+}
+
 function citedFacts(
   h: Html.H<Msg>,
   factIds: ReadonlyArray<string>,
@@ -44,7 +69,7 @@ function citedFacts(
     return item ? [item] : [];
   });
   return Array.isReadonlyArrayNonEmpty(cited)
-    ? h.div.class('flex flex-col gap-1.5 border-s-2 border-line ps-3').children(
+    ? h.div.class('flex flex-col gap-1.5 pl-3').children(
         cited.map((item) =>
           h.div
             .key(item.id)
@@ -68,50 +93,76 @@ function fitEvidence(h: Html.H<Msg>, fit: Jobs.Fit, bank: Evidence.BankEvidenceI
   const strengths = Evidence.citedStrengths(fit, bank.facts);
   return h.div.class('flex flex-col gap-3').children(
     Array.isReadonlyArrayNonEmpty(points) &&
-      h.details.children(
-        h.summary.class('min-h-11 cursor-pointer py-3').children('Fit checks'),
-        simpleList(
-          h,
-          points.map((point) => `${point.text} · ${point.kind}, ${point.status}`),
-        ),
-      ),
-    Array.isReadonlyArrayNonEmpty(strengths) &&
-      h.div.class('flex flex-col gap-2').children(
-        Typography.h3(h).children('Strengths'),
-        h.div
-          .attrs({ role: 'list', 'aria-label': 'Strengths' })
-          .class('flex flex-col gap-3')
-          .children(
-            strengths.map((strength, i) =>
-              h.div
-                .key(String(i))
-                .attr('role', 'listitem')
-                .class('flex flex-col gap-1.5')
+      collapsible(h, {
+        key: 'fit-checks',
+        view: ({ root, trigger, content }) =>
+          root().children(
+            trigger()
+              .class('min-h-11 text-accent-text underline underline-offset-4')
+              .children('Fit checks'),
+            content().children(
+              List.list(h)
+                .attr('aria-label', 'Fit checks')
                 .children(
-                  bodyText(h).children(strength.text),
-                  strength.cited.map((fact) =>
-                    h.div
-                      .key(fact.id)
-                      .class('flex flex-col gap-0.5 border-s-2 border-line ps-3')
+                  points.map((point, index) =>
+                    List.listItem(h)
+                      .key(String(index))
                       .children(
-                        Typography.muted(h).children(fact.text.trim()),
-                        h.a
-                          .attr('href', Studio.studioPaths.project(fact.projectId))
-                          .class(Work.linkStyle)
-                          .children('Open fact in bank'),
+                        h.div
+                          .class('flex flex-wrap gap-x-3 gap-y-1')
+                          .children(
+                            bodyText(h).children(point.text),
+                            Typography.muted(h).children(`${point.kind}, ${point.status}`),
+                          ),
                       ),
                   ),
                 ),
             ),
           ),
+      }),
+    Array.isReadonlyArrayNonEmpty(strengths) &&
+      h.div.class('flex flex-col gap-2').children(
+        Typography.h3(h).children('Strengths'),
+        cappedList(h, 'strengths', strengths, (rows) =>
+          h.div
+            .attrs({ role: 'list', 'aria-label': 'Strengths' })
+            .class('flex flex-col gap-3')
+            .children(
+              rows.map((strength, i) =>
+                h.div
+                  .key(String(i))
+                  .attr('role', 'listitem')
+                  .class('flex flex-col gap-1.5')
+                  .children(
+                    bodyText(h).children(strength.text),
+                    strength.cited.map((fact) =>
+                      h.div
+                        .key(fact.id)
+                        .class('flex flex-col gap-0.5 pl-3')
+                        .children(
+                          Typography.muted(h).children(fact.text.trim()),
+                          h.a
+                            .attr('href', Studio.studioPaths.project(fact.projectId))
+                            .class(Work.linkStyle)
+                            .children('Open fact in bank'),
+                        ),
+                    ),
+                  ),
+              ),
+            ),
+        ),
       ),
-    Array.isReadonlyArrayNonEmpty(fit.gaps) && simpleList(h, fit.gaps, 'Gaps'),
+    Array.isReadonlyArrayNonEmpty(fit.gaps) &&
+      h.div.children(
+        Typography.h3(h).children('Gaps'),
+        cappedList(h, 'gaps', fit.gaps, (rows) => simpleList(h, rows, 'Gaps')),
+      ),
   );
 }
 
 function rateLabel(fit: Jobs.Fit | null, stopped: boolean) {
   if (stopped) {
-    return 'Check again';
+    return 'Recheck hard stops';
   }
   if (!fit) {
     return 'Rate this job';
@@ -146,7 +197,7 @@ function fitFailureMessage(job: Jobs.Job, fit: Jobs.Fit) {
   }
   const refused = fit.problem === 'refused' && Alerts.hasJobAlerts(job, fit);
   const reason = refused
-    ? 'This posting left no usable duties after stripping prompt-injection instructions, so the studio refused to rate it.'
+    ? 'The cleaned posting text contains no usable duties.'
     : Evidence.fitProblemText(fit.problem);
   return `The studio could not rate this job. ${reason}`;
 }
@@ -158,9 +209,7 @@ function fitStatusLines(fit: Jobs.Fit | null, bank: Evidence.BankEvidenceInput) 
   const hasFacts = bank.facts.some((fact) => fact.text.trim() !== '');
   const summary = rated
     ? [fit.recommendation, `${fit.score}/10`, fit.grade && `Grade ${fit.grade}`]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
+    : [];
   return {
     stops,
     stopped,
@@ -177,6 +226,7 @@ export function fitPanel(
   bank: Evidence.BankEvidenceInput,
   connected: boolean | null,
   busy: boolean,
+  status = '',
 ) {
   const { stops, stopped, rated, summary, quick, stale } = fitStatusLines(fit, bank);
   const failure = fit ? fitFailureMessage(job, fit) : '';
@@ -185,20 +235,23 @@ export function fitPanel(
     .children(
       heading(h, 'Fit'),
       stopped && Work.hardStops(h, stops),
-      rated && h.div.class('font-semibold').children(bodyText(h).children(summary)),
+      rated &&
+        h.div
+          .class('flex flex-wrap gap-2 font-semibold')
+          .children(summary.map((item, index) => item && h.span.key(String(index)).children(item))),
       fit?.summary && bodyText(h).children(fit.summary),
       quick &&
         Typography.muted(h).children(
-          'Quick career triage — run deep analysis for qualifications, strengths, and gaps.',
+          'Initial review. Run deep analysis for qualifications, strengths, and gaps.',
         ),
       stale && Typography.muted(h).children('Your knowledge bank changed after this rating.'),
-      failure && bodyText(h).children(failure),
+      failure && Alert.alert(h, { variant: 'destructive', description: failure }),
       !fit && bodyText(h).children('This job has no rating yet'),
       connected === false &&
         !stopped &&
         bodyText(h).children("The studio's model is not connected."),
       fit && !stopped && fitEvidence(h, fit, bank),
-      Work.liveStatus(h, fit?.state === 'rating' ? 'Rating this job…' : ''),
+      Work.liveStatus(h, fit?.state === 'rating' ? 'Rating this job…' : status),
       (connected !== false || stopped) && rateButton(h, job, fit, stopped, busy, connected),
     );
 }
@@ -287,42 +340,36 @@ function prepStatus(
   },
 ) {
   const { connected, hasEvidence, hasContent, stalled, writing, flagged } = opts;
-  const checking = connected === null && prep === null;
   const suffix = hasContent ? ' The previous notes stay below until ready.' : '';
   let failureText = '';
   if (prep?.state === 'failed') {
-    failureText =
-      prep.problem === ''
-        ? 'The studio could not write interview prep.'
-        : `Could not prepare interview notes. ${Evidence.failedPrepMessage(flagged, prep.problem)}`;
+    failureText = 'Could not prepare interview notes.';
+    if (flagged && prep.problem === 'refused') {
+      failureText += ' Suspicious instructions found.';
+    } else if (prep.problem !== '') {
+      failureText += ` ${Evidence.fitProblemText(prep.problem)}`;
+    }
   }
   return [
     connected === false &&
       Typography.muted(h).children(
         'Interview prep needs the studio model, which is not connected.',
       ),
-    checking &&
-      h.div
-        .attrs({ role: 'status', 'aria-label': 'Checking model connection' })
-        .children(skeleton(h, { height: 10, width: '50%' })),
     !hasEvidence &&
       Typography.muted(h).children(
         'Add facts or learning lessons to your knowledge bank first so interview answers stay grounded.',
       ),
     stalled &&
-      h.div
-        .attr('role', 'alert')
-        .children(
-          bodyText(h).children(
-            `Previous interview prep run stalled after 5 minutes. Regenerate to try again.${suffix}`,
-          ),
-        ),
-    Work.liveStatus(h, writing ? `Preparing interview notes…${suffix}` : ''),
-    failureText !== '' && h.div.attr('role', 'alert').children(bodyText(h).children(failureText)),
+      Alert.alert(h, {
+        variant: 'destructive',
+        description: `Previous interview prep run stalled after 5 minutes. Regenerate to try again.${suffix}`,
+      }),
+    writing && Work.liveStatus(h, `Preparing interview notes…${suffix}`),
+    failureText !== '' && Alert.alert(h, { variant: 'destructive', description: failureText }),
     flagged &&
       !prep &&
       Typography.muted(h).children(
-        'Auto-prep is disabled for flagged listings. Choose “Prepare around alert” to draft prep from scrubbed listing text and bank facts only.',
+        'Suspicious instructions found. Interview prep uses cleaned posting text and bank facts.',
       ),
   ];
 }
@@ -347,12 +394,20 @@ function prepContent(
         .key(`problem-${index}`)
         .children(Typography.h3(h).children(item.problem), bodyText(h).children(item.evidence)),
     ),
-    prep.questions.map((item, index) =>
-      h.div
-        .key(`question-${index}`)
-        .class('flex flex-col gap-1.5')
-        .children(Typography.h3(h).children(item.question), prepQuestionBody(h, item, grounding)),
-    ),
+    prep.questions.length > 0 &&
+      cappedList(h, 'interview questions', prep.questions, (rows) =>
+        h.div.class('flex flex-col gap-3').children(
+          rows.map((item, index) =>
+            h.div
+              .key(`question-${index}`)
+              .class('flex flex-col gap-1.5')
+              .children(
+                Typography.h3(h).children(item.question),
+                prepQuestionBody(h, item, grounding),
+              ),
+          ),
+        ),
+      ),
     hiringManagerCard(h, prep, grounding, copiedNote),
   );
 }
@@ -365,6 +420,7 @@ export function prepPanel(
   now: number,
   copiedNote: string,
   busy: boolean,
+  status = '',
 ) {
   const flagged = Alerts.hasJobAlerts(job, fit ?? undefined);
   const hasEvidence = Evidence.bankHasEvidence(bank);
@@ -378,6 +434,7 @@ export function prepPanel(
   return h.section.class(`${panel} min-h-44`).children(
     heading(h, 'Interview prep'),
     ...prepStatus(h, prep, { connected, hasEvidence, hasContent, stalled, writing, flagged }),
+    !writing && Work.liveStatus(h, status),
     showAction &&
       button(h, {
         variant: 'secondary',

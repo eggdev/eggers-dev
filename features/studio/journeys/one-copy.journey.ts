@@ -37,7 +37,7 @@ const oneDevice = 'a native run has one device';
 export const oneCopy = Journey.journey('a profile edit in the studio shows on the public page', [
   Steps.open('/studio/profile'),
   Steps.see(Steps.heading('Profile', 1)),
-  Steps.see(Steps.text('Changes save as you type.')),
+  Steps.see(Steps.text('Add your name to publish your public page.')),
   Steps.webOnly(Steps.accessible('profile open'), axe),
   Steps.shot('profile-open'),
   Steps.fill(Steps.field('Name'), name),

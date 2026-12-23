@@ -10,9 +10,9 @@
  *
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
- * | Open `/studio/companies` | Renders `1–25 of 1,599` (bounded DOM `<= 25` rows) and zero heavy models on `/sync` | DOM count, text, and WebSocket assertions |
- * | Advance to page 2 and search `Adyen` | Shows `26–50`, then filters to `Adyen` | text assertions |
- * | Open `/studio/jobs` with a 2,000-job paginated API response | Renders `<= 25` rows, sends `cursor` on Next, and sends `q=Distributed` on search | DOM count and query URL assertions |
+ * | Open `/studio/companies` | Renders `Showing 25 of 1,5xx companies` (bounded DOM `25` rows) and zero heavy models on `/sync` | DOM count, text, and WebSocket assertions |
+ * | Load more companies and search `Adyen` | Appends rows 25 -> 50 (`Showing 50 of`), then filters to `Adyen` | DOM count and text assertions |
+ * | Open `/studio/jobs` with a 2,000-job paginated API response | Renders `25` rows, appends to `50` with `cursor=page-2` via `Show more`/sentinel, and sends `q=Distributed` on search | DOM count and query URL assertions |
  *
  * Failure condition: more than 25 rows render at once, pagination omits cursors, search skips `q`, or any heavy model appears in `/sync`.
  * Driver: `mise exec -- bun run journey large-dataset-scale`
@@ -20,8 +20,17 @@
  * Limits: `/studio/mcp` requires a Cloudflare Access service token even in dev, so the 2,500-job SQLite latency proof runs in `packages/jobs/repo/studio-jobs-query.scale.test.ts` while this journey proves live `/studio/companies`, `/sync` slimness, and browser rendering over 2,000 jobs.
  */
 import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
+
+async function loadMoreRows(page: Page, rows: Locator, expectedCount: number) {
+  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toBeVisible();
+  const sentinel = page.locator('[data-infinite-sentinel]');
+  await expect(sentinel).toBeAttached();
+  await sentinel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(rows).toHaveCount(expectedCount);
+}
 
 const heavyModels = [
   'Job',
@@ -85,16 +94,22 @@ test('large datasets stay bounded, cursor-paginated, FTS-searchable, and off /sy
   });
 
   await page.goto('/studio/companies');
-  await expect(page.getByText(/1–25 of 1,\d{3} compan/u)).toBeVisible();
-  expect(
-    await page.getByRole('list', { name: 'Companies' }).getByRole('listitem').count(),
-  ).toBeLessThanOrEqual(25);
+  const companyRows = page
+    .getByRole('table', { name: 'Company directory' })
+    .locator('tbody > tr')
+    .filter({ has: page.locator('a[href^="/studio/companies/"]') });
+  await expect(page.getByText(/Showing 25 of 1,\d{3} compan/u)).toBeVisible();
+  await expect(companyRows).toHaveCount(25);
+  const firstCompanyHref = await companyRows.first().getByRole('link').first().getAttribute('href');
 
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByText(/26–50 of 1,\d{3} compan/u)).toBeVisible();
+  await loadMoreRows(page, companyRows, 50);
+  await expect(page.getByText(/Showing 50 of 1,\d{3} compan/u)).toBeVisible();
+  expect(await companyRows.first().getByRole('link').first().getAttribute('href')).toBe(
+    firstCompanyHref,
+  );
 
   await page.getByLabel('Search companies').fill('Adyen');
-  await expect(page.getByRole('link', { name: 'Adyen' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /Adyen/u }).first()).toBeVisible();
 
   const seenQueries: URL[] = [];
   await page.route('**/studio/query/jobs**', async (route) => {
@@ -137,18 +152,24 @@ test('large datasets stay bounded, cursor-paginated, FTS-searchable, and off /sy
   });
 
   await page.goto('/studio/jobs');
+  const jobRows = page.getByRole('list', { name: 'Jobs' }).getByRole('listitem');
   await expect(
     page.getByRole('link', { name: 'Principal Distributed Systems Engineer' }),
   ).toBeVisible();
-  expect(
-    await page.getByRole('list', { name: 'Jobs' }).getByRole('listitem').count(),
-  ).toBeLessThanOrEqual(25);
+  await expect(jobRows).toHaveCount(25);
+  await expect(page.getByText('Showing 25 of 2,000 jobs')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Engineer 25', exact: true })).toBeVisible();
+  await loadMoreRows(page, jobRows, 50);
+  await expect(page.getByText('Showing 50 of 2,000 jobs')).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Principal Distributed Systems Engineer' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Engineer 25\b/u })).toBeVisible();
   expect(seenQueries.some((url) => url.searchParams.get('cursor') === 'page-2')).toBe(true);
 
-  await page.getByLabel('Search jobs').fill('Distributed');
+  const searchJobs = page.getByLabel('Search jobs');
+  await searchJobs.fill('Distributed');
+  await searchJobs.press('Enter');
   await expect
     .poll(() => seenQueries.some((url) => url.searchParams.get('q') === 'Distributed'))
     .toBe(true);

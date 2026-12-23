@@ -1,7 +1,6 @@
 import { color, font, radius, space, weight } from '@repo/design-system/ui/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 
-const control = 'calc(var(--spacing) * 2.5)';
 export const phoneInput = stylex.create({
   root: { position: 'relative', display: 'flex', flexDirection: 'row' },
   selector: {
@@ -9,7 +8,7 @@ export const phoneInput = stylex.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 'calc(var(--spacing) * 1.5)',
-    height: space[10],
+    height: space[9],
     paddingInline: space[3],
     borderTopWidth: 1,
     borderBottomWidth: 1,
@@ -17,8 +16,8 @@ export const phoneInput = stylex.create({
     borderRightWidth: 0,
     borderStyle: 'solid',
     borderColor: color.line,
-    borderTopLeftRadius: control,
-    borderBottomLeftRadius: control,
+    borderTopLeftRadius: radius.control,
+    borderBottomLeftRadius: radius.control,
     backgroundColor: { default: color.press, ':hover': { '@media (hover: hover)': color.hover } },
     color: color.fg,
     fontFamily: font.sans,
@@ -39,13 +38,13 @@ export const phoneInput = stylex.create({
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
-    height: space[10],
+    height: space[9],
     paddingInline: space[3],
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: { default: color.line, ':focus-visible': color.fg },
-    borderTopRightRadius: control,
-    borderBottomRightRadius: control,
+    borderTopRightRadius: radius.control,
+    borderBottomRightRadius: radius.control,
     backgroundColor: color.bg,
     color: { default: color.fg, '::placeholder': color.fgMuted },
     fontFamily: font.sans,
@@ -64,7 +63,7 @@ export const phoneInput = stylex.create({
   list: {
     position: 'absolute',
     left: 0,
-    top: space[11],
+    top: space[10],
     zIndex: 50,
     width: 'calc(var(--spacing) * 56)',
     padding: 'calc(var(--spacing) * 1.5)',
@@ -95,7 +94,7 @@ export const phoneInput = stylex.create({
     transitionProperty: 'background-color',
     transitionDuration: 'var(--speed-quick)',
   },
-  selected: { color: color.accentText, fontWeight: weight.medium },
+  selected: { color: color.accentText },
   dial: {
     width: space[8],
     fontFamily: font.mono,

@@ -4,15 +4,17 @@ import * as ApplicationsView from '@features/studio/web/applications';
 import * as Panels from '@features/studio/web/job-panels';
 import * as Work from '@features/studio/web/jobs';
 import * as Resume from '@features/studio/web/resume-workbench';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
+import { collapsible } from '@repo/design-system/ui/web/collapsible';
 import { field } from '@repo/design-system/ui/web/field';
 import { heading as designHeading } from '@repo/design-system/ui/web/heading';
 import { input } from '@repo/design-system/ui/web/input';
 import { label as uiLabel } from '@repo/design-system/ui/web/label';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
-import { textArea } from '@repo/design-system/ui/web/text-area';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Boards from '@repo/jobs/contract/boards';
 import * as Jobs from '@repo/jobs/contract/jobs';
@@ -65,18 +67,18 @@ function contactForm(
           return kind ? Message.ContactKind({ kind }) : undefined;
         },
       ),
-      textArea(h, {
-        id: h.id('contact', 'notes'),
+      field(h, {
+        htmlFor: h.id('contact', 'notes'),
         label: 'Contact notes',
-        value: contact.notes,
-        maxLength: Applications.applicationLimits.contactNotes,
-        showCount: false,
-        onUpdate: (value) => Message.ContactTyped({ field: 'notes', value }),
+        children: textarea(h)
+          .attrs({ rows: '3', maxlength: String(Applications.applicationLimits.contactNotes) })
+          .value(contact.notes)
+          .on('input', ({ value }) => Message.ContactTyped({ field: 'notes', value })),
       }),
       h.div
         .class('flex flex-wrap gap-2')
         .children(
-          Work.submitButton(h, contact.id ? 'Save contact' : 'Add contact', busy),
+          Work.submitButton(h, contact.id ? 'Save contact' : 'Add contact', busy, 'secondary'),
           button(h, { variant: 'secondary', label: 'Cancel', onPress: Message.ContactCanceled() }),
         ),
     );
@@ -96,9 +98,14 @@ function contactRows(
         .class('flex flex-col gap-2 border-b border-line py-3')
         .children(
           Typography.h3(h).children(contact.name),
-          Typography.muted(h).children(
-            `${Applications.contactKindLabels[contact.kind]} · ${contact.lastContactedAt.slice(0, 10) || 'Not contacted yet'}`,
-          ),
+          h.div
+            .class('flex flex-wrap gap-2')
+            .children(
+              Typography.muted(h).children(Applications.contactKindLabels[contact.kind]),
+              Typography.muted(h).children(
+                contact.lastContactedAt.slice(0, 10) || 'Not contacted yet',
+              ),
+            ),
           contact.email &&
             h.a
               .attr('href', `mailto:${encodeURIComponent(contact.email)}`)
@@ -146,11 +153,16 @@ const ownFields = [
   { field: 'company', label: 'Company', max: Jobs.jobsLimits.company },
   { field: 'place', label: 'Place', max: Jobs.jobsLimits.place },
   { field: 'url', label: 'Link to the posting', max: Jobs.jobsLimits.link },
-] as const;
+] satisfies ReadonlyArray<{
+  readonly field: Extract<Action, { _tag: 'EditJob' }>['field'];
+  readonly label: string;
+  readonly max: number;
+}>;
 
-function posting(h: Html.H<Msg>, job: Jobs.Job) {
+function posting(h: Html.H<Msg>, job: Jobs.Job, status: string) {
   return h.section.class(panel).children(
     heading(h, 'Posting'),
+    Work.liveStatus(h, status),
     job.source === 'pull'
       ? h.div
           .class('whitespace-pre-wrap')
@@ -196,24 +208,36 @@ function jobHeaderDetails(
   detail: Detail,
   watches: ReadonlyArray<Jobs.WatchedCompany>,
   busy: boolean,
+  status: string,
 ) {
   const { job, fit } = detail;
   const alerts = Alerts.allJobAlertsOf(job, fit ?? undefined);
   const board = Screen.watchBoard(job, watches);
   const url = Work.safeLink(job.url);
-  const location = [job.place, job.workplace, job.department, job.pay, job.postedAt?.slice(0, 10)]
-    .filter(Boolean)
-    .join(' · ');
+  const location = [
+    job.company,
+    job.place,
+    job.workplace,
+    job.department,
+    job.pay,
+    job.postedAt?.slice(0, 10),
+  ];
   const reading = job.readState === 'reading' ? 'Reading the posting from its job board…' : '';
   const readProblem =
     job.readProblem &&
     `The studio could not read this posting. ${Boards.problemSentences[job.readProblem]} Type its title and text below.`;
   return h.section.class('flex flex-col gap-2').children(
-    heading(h, job.title.trim() || 'Untitled job'),
-    location && Typography.muted(h).children(location),
+    h.div
+      .class('flex flex-wrap gap-x-3 gap-y-1')
+      .children(
+        location.map(
+          (item, index) => item && Typography.muted(h).key(String(index)).children(item),
+        ),
+      ),
     !job.listed &&
       Typography.muted(h).children('Its posting is no longer listed on the job board.'),
-    Work.liveStatus(h, reading || readProblem || ''),
+    Work.liveStatus(h, reading),
+    readProblem && Alert.alert(h, { variant: 'destructive', description: readProblem }),
     h.div.class('flex flex-wrap items-end gap-3').children(
       Work.stagePicker(
         h,
@@ -231,11 +255,12 @@ function jobHeaderDetails(
           onPress: act(actions.Watch({ name: job.company, boardUrl: board })),
         }),
     ),
+    Work.liveStatus(h, status),
     Array.isReadonlyArrayNonEmpty(alerts) &&
-      h.aside.class('flex flex-col gap-2 border-s-2 border-line ps-3').children(
-        Typography.h3(h).children('Prompt-injection alert'),
-        alerts.map((alert, index) => bodyText(h).key(String(index)).children(alert.reason)),
-      ),
+      Alert.alert(h, {
+        title: 'Suspicious instructions found',
+        description: alerts.map(({ reason }) => reason).join(' '),
+      }),
   );
 }
 
@@ -250,131 +275,145 @@ export const JobScreen = Html.component(Screen.definition)
       const otherCompanyContacts = data
         ? data.companyContacts.filter((c) => !data.contacts.some((own) => own.id === c.id))
         : [];
-      return h.main.class('workspace-collection').children(
-        h.header
-          .class('workspace-header')
-          .children(
-            h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
-            Typography.h1(h).children(job?.company.trim() || 'Job'),
-          ),
-        Work.liveStatus(h, problem || state.status),
-        problem &&
-          button(h, {
-            variant: 'secondary',
-            label: 'Try again',
-            onPress: Message.Retried(),
-            className: 'self-start',
-          }),
-        !data && !problem && Work.listSkeleton(h),
-        data &&
-          h.div
-            .key('job-detail')
-            .class('flex w-full max-w-xl flex-col gap-6')
-            .children(
-              jobHeaderDetails(h, data, state.watches, busy),
-              Panels.fitPanel(
-                h,
-                data,
-                { ...state.bank, technologies: state.technologies },
-                state.connected,
-                busy,
-              ),
-              Resume.ResumeWorkbench(h, {
-                key: data.job.id,
-                props: {
-                  resumeId: data.job.id,
-                  jobTitle: data.job.title,
-                  company: data.job.company,
-                  heading: 'Tailored resume',
-                  pulseVersion: h.props.pulseVersion,
-                  initialJob: data,
-                  modelConnected: state.connected,
-                },
-              }),
-              Panels.prepPanel(
-                h,
-                data,
-                { ...state.bank, technologies: state.technologies },
-                state.connected,
-                state.now,
-                state.copiedNote,
-                busy,
-              ),
-              ApplicationsView.applicationPanel(h, data, state.now, busy, {
-                date: (name, value) =>
-                  act(actions.ApplicationDate({ id: data.job.id, field: name, value })),
-                via: (appliedVia) =>
-                  act(actions.ApplicationMethod({ id: data.job.id, appliedVia })),
-                followUp: act(actions.FollowUp({ id: data.job.id })),
-                checkGuide: act(
-                  actions.Guide({
+      return Workspace.collection(h, {
+        title: job?.title.trim() || 'Job',
+        back: h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
+        children: [
+          problem && Alert.alert(h, { variant: 'destructive', description: problem }),
+          problem &&
+            button(h, {
+              variant: 'secondary',
+              label: 'Try again',
+              onPress: Message.Retried(),
+              className: 'self-start',
+            }),
+          !data && !problem && Work.listSkeleton(h),
+          data &&
+            h.div
+              .key('job-detail')
+              .class('@container flex w-full min-w-0 flex-col gap-6')
+              .children(
+                jobHeaderDetails(h, data, state.watches, busy, state.status.job),
+                Panels.fitPanel(
+                  h,
+                  data,
+                  { ...state.bank, technologies: state.technologies },
+                  state.connected,
+                  busy,
+                  state.status.fit,
+                ),
+                Resume.ResumeWorkbench(h, {
+                  key: data.job.id,
+                  props: {
+                    resumeId: data.job.id,
+                    jobTitle: data.job.title,
                     company: data.job.company,
-                    jobUrl: Work.safeLink(data.job.url) ?? '',
+                    heading: 'Tailored resume',
+                    pulseVersion: h.props.pulseVersion,
+                    initialJob: data,
+                    modelConnected: state.connected,
+                  },
+                }),
+                Panels.prepPanel(
+                  h,
+                  data,
+                  { ...state.bank, technologies: state.technologies },
+                  state.connected,
+                  state.now,
+                  state.copiedNote,
+                  busy,
+                  state.status.prep,
+                ),
+                h.div.class('grid min-w-0 gap-6 @lg:grid-cols-2').children(
+                  ApplicationsView.applicationPanel(h, data, state.now, busy, {
+                    status: state.status.application,
+                    date: (name, value) =>
+                      act(actions.ApplicationDate({ id: data.job.id, field: name, value })),
+                    via: (appliedVia) =>
+                      act(actions.ApplicationMethod({ id: data.job.id, appliedVia })),
+                    followUp: act(actions.FollowUp({ id: data.job.id })),
+                    checkGuide: act(
+                      actions.Guide({
+                        company: data.job.company,
+                        jobUrl: Work.safeLink(data.job.url) ?? '',
+                      }),
+                    ),
                   }),
-                ),
-              }),
-              h.section.class(panel).children(
-                heading(h, 'Contacts'),
-                contactRows(h, data.contacts, busy, true),
-                state.contact
-                  ? contactForm(h, data.job, state.contact, busy)
-                  : button(h, {
-                      variant: 'secondary',
-                      label: 'Add a contact',
-                      className: 'self-start',
-                      onPress: Message.EditContact({ contact: null }),
-                    }),
-                Array.isReadonlyArrayNonEmpty(otherCompanyContacts) &&
-                  h.details.children(
-                    h.summary.class('min-h-11 cursor-pointer py-3').children('Company contacts'),
-                    contactRows(h, otherCompanyContacts, busy, false),
-                  ),
-              ),
-              h.section.class(panel).children(
-                heading(h, 'Notes'),
-                h.div.class(Work.fieldLayout).children(
-                  h.div
-                    .class('sr-only')
-                    .children(
-                      uiLabel(h, { htmlFor: h.id('notes', data.job.id) }).children('Notes'),
-                    ),
-                  textarea(h)
-                    .id(h.id('notes', data.job.id))
-                    .attrs({ rows: '4', maxlength: String(Applications.applicationLimits.notes) })
-                    .value(data.job.notes ?? '')
-                    .on('change', ({ value }) =>
-                      act(actions.ApplicationDate({ id: data.job.id, field: 'notes', value })),
-                    ),
-                ),
-              ),
-              posting(h, data.job),
-              h.section.class(panel).children(
-                state.confirmDelete
-                  ? h.div.class('flex flex-col gap-2').children(
-                      bodyText(h).children('Delete this job? A later pull will not add it again.'),
-                      h.div.class('flex flex-wrap gap-2').children(
-                        button(h, {
-                          variant: 'destructive',
-                          label: 'Delete',
-                          disabled: busy,
-                          onPress: act(actions.Delete({ id: data.job.id })),
-                        }),
-                        button(h, {
+                  h.section.class(panel).children(
+                    heading(h, 'Contacts'),
+                    contactRows(h, data.contacts, busy, true),
+                    state.contact
+                      ? contactForm(h, data.job, state.contact, busy)
+                      : button(h, {
                           variant: 'secondary',
-                          label: 'Cancel',
-                          onPress: Message.ConfirmDelete({ open: false }),
+                          label: 'Add a contact',
+                          className: 'self-start',
+                          onPress: Message.EditContact({ contact: null }),
                         }),
+                    Work.liveStatus(h, state.status.contacts),
+                    Array.isReadonlyArrayNonEmpty(otherCompanyContacts) &&
+                      collapsible(h, {
+                        key: 'company-contacts',
+                        view: ({ root, trigger, content }) =>
+                          root().children(
+                            trigger()
+                              .class('min-h-11 text-accent-text underline underline-offset-4')
+                              .children('Company contacts'),
+                            content().children(contactRows(h, otherCompanyContacts, busy, false)),
+                          ),
+                      }),
+                  ),
+                ),
+                h.section.class(panel).children(
+                  heading(h, 'Notes'),
+                  Work.liveStatus(h, state.status.notes),
+                  h.div.class(Work.fieldLayout).children(
+                    h.div
+                      .class('sr-only')
+                      .children(
+                        uiLabel(h, { htmlFor: h.id('notes', data.job.id) }).children('Notes'),
                       ),
-                    )
-                  : button(h, {
-                      variant: 'secondary',
-                      label: 'Delete job',
-                      className: 'self-start',
-                      onPress: Message.ConfirmDelete({ open: true }),
-                    }),
+                    textarea(h)
+                      .id(h.id('notes', data.job.id))
+                      .attrs({ rows: '4', maxlength: String(Applications.applicationLimits.notes) })
+                      .value(data.job.notes ?? '')
+                      .on('change', ({ value }) =>
+                        act(actions.ApplicationDate({ id: data.job.id, field: 'notes', value })),
+                      ),
+                  ),
+                ),
+                posting(h, data.job, state.status.posting),
+                h.section.class(panel).children(
+                  Work.liveStatus(h, state.status.delete),
+                  state.confirmDelete
+                    ? h.div.class('flex flex-col gap-2').children(
+                        bodyText(h).children(
+                          'Delete this job? A later pull will not add it again.',
+                        ),
+                        h.div.class('flex flex-wrap gap-2').children(
+                          button(h, {
+                            variant: 'destructive',
+                            label: 'Delete job',
+                            disabled: busy,
+                            onPress: act(actions.Delete({ id: data.job.id })),
+                          }),
+                          button(h, {
+                            variant: 'secondary',
+                            label: 'Cancel',
+                            onPress: Message.ConfirmDelete({ open: false }),
+                          }),
+                        ),
+                      )
+                    : button(h, {
+                        variant: 'secondary',
+                        label: 'Delete job',
+                        className: 'self-start',
+                        onPress: Message.ConfirmDelete({ open: true }),
+                      }),
+                ),
               ),
-            ),
-      );
+        ],
+      });
     },
   })
   .pipe(Component.provide(Screen.layers));

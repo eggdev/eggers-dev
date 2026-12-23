@@ -27,6 +27,8 @@ export const wrapped = {
     ol: ['list', 'List'],
     li: ['listItem', 'ListItem'],
     progress: ['progress', 'Progress'],
+    table: ['table', 'Table'],
+    details: ['collapsible', 'Collapsible'],
     h1: ['heading', 'h1', 'Heading', 'H1'],
     h2: ['heading', 'h2', 'Heading', 'H2'],
     h3: ['h3', 'heading', 'H3', 'Heading'],
@@ -544,6 +546,12 @@ const useDesignSystem = {
     const namespaces = new Set();
     const flag = (node, element, kind, builtIn) => {
       const raw = element.split('.').pop();
+      if (
+        (raw === 'table' || raw === 'details') &&
+        (!/^(?:apps|features)\//u.test(file) || isGallery(file))
+      ) {
+        return;
+      }
       const found = replacement(
         [...(state.replaces.get(raw) ?? []), ...(builtIn ?? [])],
         state.exports,

@@ -29,6 +29,7 @@ export const boardOpeningSearchFields = {
   indexedSweOpenings: 'integer',
   page: 'integer',
   pageSize: 'integer',
+  nextCursor: 'string?',
   openings: Fields.list(Fields.shape(indexedOpeningFields)),
 } as const;
 
@@ -87,48 +88,38 @@ export type BoardSearchQuery = {
   readonly sort?: OpeningSortColumn | undefined;
   readonly dir?: 'asc' | 'desc' | undefined;
   readonly page?: number | undefined;
+  readonly cursor?: string | undefined;
   readonly pageSize?: number | undefined;
 };
+
+function setParam(params: URLSearchParams, key: string, value: string | undefined) {
+  if (value) {
+    params.set(key, value);
+  }
+}
+
+function setPositiveInt(params: URLSearchParams, key: string, value: number | undefined) {
+  if (value !== undefined && value > 0) {
+    params.set(key, String(value));
+  }
+}
 
 /** Builds query parameters for `GET /studio/boards/search`, omitting default/empty values. */
 export function searchParamsOf(query: BoardSearchQuery): URLSearchParams {
   const params = new URLSearchParams();
-  if (query.mode) {
-    params.set('mode', query.mode);
-  }
-  if (query.q?.trim()) {
-    params.set('q', query.q.trim());
-  }
-  if (query.softwareOnly) {
-    params.set('softwareOnly', 'true');
-  }
-  if (query.workplace && query.workplace !== 'all') {
-    params.set('workplace', query.workplace);
-  }
-  if (query.posted && query.posted !== 'any') {
-    params.set('posted', query.posted);
-  }
-  if (query.size && query.size !== 'all') {
-    params.set('size', query.size);
-  }
-  if (query.hasPay) {
-    params.set('hasPay', 'true');
-  }
-  if (query.boardId) {
-    params.set('boardId', query.boardId);
-  }
-  if (query.sort) {
-    params.set('sort', query.sort);
-  }
-  if (query.dir) {
-    params.set('dir', query.dir);
-  }
-  if (query.page !== undefined && query.page > 0) {
-    params.set('page', String(query.page));
-  }
-  if (query.pageSize !== undefined && query.pageSize > 0) {
-    params.set('pageSize', String(query.pageSize));
-  }
+  setParam(params, 'mode', query.mode);
+  setParam(params, 'q', query.q?.trim());
+  setParam(params, 'softwareOnly', query.softwareOnly ? 'true' : undefined);
+  setParam(params, 'workplace', query.workplace === 'all' ? undefined : query.workplace);
+  setParam(params, 'posted', query.posted === 'any' ? undefined : query.posted);
+  setParam(params, 'size', query.size === 'all' ? undefined : query.size);
+  setParam(params, 'hasPay', query.hasPay ? 'true' : undefined);
+  setParam(params, 'boardId', query.boardId);
+  setParam(params, 'sort', query.sort);
+  setParam(params, 'dir', query.dir);
+  setParam(params, 'cursor', query.cursor?.trim());
+  setPositiveInt(params, 'page', query.page);
+  setPositiveInt(params, 'pageSize', query.pageSize);
   return params;
 }
 

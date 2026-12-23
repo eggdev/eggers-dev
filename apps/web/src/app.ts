@@ -2,7 +2,7 @@ import * as PublicGate from '@features/public-page/gate';
 import * as Routes from '@repo/application/ui/routes';
 import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as JobsClient from '@repo/jobs/ui/client';
-import { Option, Schema, Stream } from 'effect';
+import { Schema, Stream } from 'effect';
 import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Briefcase, Building2, Home, Layers, User } from 'lucide';
@@ -30,7 +30,6 @@ const Message = UiSchema.TaggedEnum({
     index: Schema.Int,
     action: Schema.Literals(['push', 'replace', 'pop', 'initial']),
   },
-  Navigate: { href: Schema.String },
   PulseReceived: { pulse: pulseSchema },
 });
 
@@ -67,7 +66,7 @@ export const WebApp = Html.component({
     route: props.route,
     index: props.index,
     pulse: { jobsRev: 0, companiesRev: 0, resumesRev: 0, boardsRev: 0 },
-    lastCompanyPath: props.route._tag === 'Company' ? Routes.WebRoute.printPath(props.route) : '',
+    lastCompanyPath: props.route._tag === 'Company' ? Routes.WebRoute.print(props.route) : '',
   }),
   update: {
     ChangedRoute: ($, { route, index }) => {
@@ -79,24 +78,11 @@ export const WebApp = Html.component({
       }
       let { lastCompanyPath } = $.model;
       if (route._tag === 'Company') {
-        lastCompanyPath = Routes.WebRoute.printPath(route);
+        lastCompanyPath = Routes.WebRoute.print(route);
       } else if (route._tag === 'Companies') {
         lastCompanyPath = '';
       }
       return $.evolve({ route, index, lastCompanyPath });
-    },
-    Navigate: ($, { href }) => {
-      const target =
-        href === '/studio/companies' &&
-        $.model.lastCompanyPath &&
-        Routes.destinationOf($.model.route) !== 'companies'
-          ? $.model.lastCompanyPath
-          : href;
-      const next = Routes.WebRoute.parse(target);
-      if (Option.isNone(next)) {
-        return $;
-      }
-      return $.run(Router.push(Routes.WebRoute, next.value).pipe(Command.asNoop));
     },
     PulseReceived: ($, { pulse }) => $.evolve({ pulse }),
   },
@@ -134,7 +120,6 @@ export const WebApp = Html.component({
           icon: destinationIcons[item.key],
           href,
           active: active === item.key,
-          onPress: Message.Navigate({ href }),
         };
       }),
       footer: h.a

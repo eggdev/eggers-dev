@@ -2,11 +2,14 @@ import { expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import * as BoardSearch from '@repo/jobs/contract/board-search';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
+import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as Server from '@repo/jobs/runtime/server.server';
 import * as JobsModule from '@repo/jobs/testing/jobs';
 import * as Query from '@repo/jobs/types/studio-query';
+import * as Fields from '@repo/sync/contract/fields';
 import { HttpRoutes } from '@repo/sync/runtime/http-routes.server';
 import * as DatabaseModule from '@repo/sync/service/database';
 import * as EventLogModule from '@repo/sync/service/event-log';
@@ -25,6 +28,47 @@ const seed = Layer.effectDiscard(
            ('org-b', 'secret', 'Fernwick', 'Other engineer', 'Robotics control', 'typed', 'Offer', 1800, 1800)`);
     yield* db.unsafe(`INSERT INTO jobs_contacts (organization_id, id, job_id, name, created_at, updated_at)
     VALUES ('org-a', 'contact', 'one', 'Kai', 1000, 1000)`);
+    const now = Date.parse('2026-12-22T00:00:00.000Z');
+    yield* BoardOpenings.replaceBoardOpenings(db, {
+      organizationId: 'org-a',
+      board: { provider: 'ashby', eu: false, name: 'fernwick', postingId: '' },
+      boardUrl: 'https://jobs.ashbyhq.com/fernwick',
+      companyName: 'Fernwick',
+      openings: [
+        {
+          postingId: 'op-1',
+          title: 'Robotics Engineer 1',
+          place: 'Remote',
+          department: 'Engineering',
+          workplace: 'Remote',
+          postedAt: new Date(now - 3_600_000).toISOString(),
+          pay: '$200k',
+          url: 'https://jobs.ashbyhq.com/fernwick/op-1',
+        },
+        {
+          postingId: 'op-2',
+          title: 'Robotics Engineer 2',
+          place: 'Remote',
+          department: 'Engineering',
+          workplace: 'Remote',
+          postedAt: new Date(now - 7_200_000).toISOString(),
+          pay: '$210k',
+          url: 'https://jobs.ashbyhq.com/fernwick/op-2',
+        },
+        {
+          postingId: 'op-3',
+          title: 'Robotics Engineer 3',
+          place: 'Remote',
+          department: 'Engineering',
+          workplace: 'Remote',
+          postedAt: new Date(now - 10_800_000).toISOString(),
+          pay: '$220k',
+          url: 'https://jobs.ashbyhq.com/fernwick/op-3',
+        },
+      ],
+      checkedAt: new Date(now),
+      now,
+    });
   }),
 );
 
@@ -95,6 +139,26 @@ test('query routes match through the HTTP router, authenticate, paginate, and ke
       resume: null,
       bank: { roles: 0, facts: 0 },
     });
+
+    const boardFirstRes = await read('/studio/boards/search?mode=openings&pageSize=2');
+    expect(boardFirstRes.status).toBe(200);
+    const boardFirst: unknown = await boardFirstRes.json();
+    expect(Fields.matches(BoardSearch.boardOpeningSearchFields, boardFirst)).toBe(true);
+    if (Fields.matches(BoardSearch.boardOpeningSearchFields, boardFirst)) {
+      expect(boardFirst.openings.map((o) => o.id)).toEqual(['op-1', 'op-2']);
+      expect(boardFirst.nextCursor).toBe('1');
+      const boardSecondRes = await read(
+        `/studio/boards/search?mode=openings&pageSize=2&cursor=${encodeURIComponent(boardFirst.nextCursor ?? '')}`,
+      );
+      expect(boardSecondRes.status).toBe(200);
+      const boardSecond: unknown = await boardSecondRes.json();
+      expect(Fields.matches(BoardSearch.boardOpeningSearchFields, boardSecond)).toBe(true);
+      if (Fields.matches(BoardSearch.boardOpeningSearchFields, boardSecond)) {
+        expect(boardSecond.page).toBe(1);
+        expect(boardSecond.openings.map((o) => o.id)).toEqual(['op-3']);
+        expect(boardSecond.nextCursor).toBeNull();
+      }
+    }
   } finally {
     await web.dispose();
   }

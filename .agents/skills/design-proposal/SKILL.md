@@ -11,6 +11,10 @@ picks one. The adopted direction is then the spec that each build PR is checked
 against, and its screenshots are the baseline for visual review. So the design
 stays true from the prototype to the merge.
 
+This follows [ADR 0004](../../../docs/contributing/decisions/0004-no-design-canvas-tool-for-proposals.md):
+proposals are in-app, 3-direction proposals on real design-system
+components, never in Paper, Figma or Subframe.
+
 The owner accepts a proposal by default on two conditions, and each one is a
 step below:
 
@@ -68,10 +72,15 @@ while it waits.
    `contract/presentation.ts`, and the data it shows. Name the first useful
    content, next decision, deferred actions, and return path. A reading view may
    need no primary button.
-2. **Build today.** Render the real screen with sample data, when its
+2. **Study references first.** For a large redesign, study Mobbin or other
+   real-world product references for inspiration and best practices before
+   drawing directions. Record what each reference does well and what it
+   costs, then draw 3 structurally different directions from that study,
+   not from the current layout with a restyle.
+3. **Build today.** Render the real screen with sample data, when its
    component takes plain props. Otherwise copy its layout from the same
    components. Today is the baseline, so do not improve it.
-3. **Build 2 or 3 directions that differ in kind**: what comes first, how the
+4. **Build 2 or 3 directions that differ in kind**: what comes first, how the
    choice is framed, how much the screen holds. Declare each direction's
    spatial archetype from `docs/design/archetypes.md` and record a subtraction
    pass naming what chrome each direction deletes. A color, radius or spacing
@@ -79,13 +88,13 @@ while it waits.
    each three lines: the **thesis** (the bet, in one sentence), what it
    **optimizes**, and what it **gives up**. A direction that gives up nothing
    is not a real choice: find the cost.
-4. **Use only the design system.** Pick each component with the
+5. **Use only the design system.** Pick each component with the
    [chooser](../../../docs/design/components.md) and each color with the
    [token flowcharts](../../../docs/design/tokens.md). No raw color, no bracket
    value, no one-off component. A direction that needs a new component says
    so in the record. So adoption is "move the code into the feature", not a
    rewrite.
-5. **Design every state of the screen.** Each direction shows its default
+6. **Design every state of the screen.** Each direction shows its default
    with realistic data (real names, a long value, a large count, never
    lorem), its empty, loading and error states, a write the server refuses,
    and any state where the user lacks access. A state the direction does not
@@ -94,23 +103,27 @@ while it waits.
    it after adoption. So is each write's pending state, the control disabled
    with its label while the server answers. Because: the owner chooses from
    the main screen, and each extra frame makes the choice harder.
-6. **Render the choosing view.** See [the choosing view](#the-choosing-view).
-7. **Run the foundations review.** Follow
+7. **Render the choosing view.** See [the choosing view](#the-choosing-view).
+8. **Run the foundations review.** Follow
    [the foundations review](./references/foundations.md): a fresh reviewer
    checks every direction, you apply every fix, and you render again. Repeat
    until a review returns no finding. The owner never sees a direction that
-   has not passed.
-8. **Pick a recommendation.** Name one direction and give the reason in one
+   has not passed. Before the review, critique your own screen, then delete
+   more: run a subtraction pass over each direction and remove any chrome,
+   copy or state the decision does not need. When removing UI, delete its
+   obsolete plumbing and zombie code in the same change, not only its
+   rendering.
+9. **Pick a recommendation.** Name one direction and give the reason in one
    sentence, tied to the screen's job. "B, because the list is the job and B
    puts it first." A proposal with no pick hands the owner work you could do.
-9. **Write the record** from [the record template](./references/record.md).
-10. **Take the renders.** Capture each direction at both widths into
+10. **Write the record** from [the record template](./references/record.md).
+11. **Take the renders.** Capture each direction at both widths into
     `docs/design/proposals/<slug>/`, named `<letter>-phone.png` and
     `<letter>-desktop.png`, with `today` as the letter for today.
-11. **Open the proposal PR** on the issue for the work, with the renders in
+12. **Open the proposal PR** on the issue for the work, with the renders in
     its body. The prototype is development-only code, so it merges like any
     PR. Merging it does not adopt anything.
-12. **Ask the owner once**, in this session's thread. See
+13. **Ask the owner once**, in this session's thread. See
     [ask the owner](#ask-the-owner).
 
 ## The choosing view

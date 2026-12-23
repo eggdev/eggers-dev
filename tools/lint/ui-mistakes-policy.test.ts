@@ -12,6 +12,10 @@ const rules = [
   'icon-button-name',
   'control-label',
   'vague-action-label',
+  'no-separator-join',
+  'no-uppercase-text',
+  'no-sparkles-icon',
+  'no-input-sublabel',
 ];
 
 /**
@@ -181,6 +185,79 @@ test('a button labelled OK, Submit or Yes fails, and a verb that names the resul
     `vague-action-label ${screen}:1`,
     `vague-action-label ${screen}:2`,
     `vague-action-label ${screen}:3`,
+  ]);
+});
+
+test('button children and literal options need specific labels; forwarded labels pass', async () => {
+  const source = [
+    "button(h, { label: 'Okay' });",
+    "h.button.attr('type', 'button').children('Done');",
+    "Button(h).class('font-medium').children('Check');",
+    "ui.addButton(h).children('Add');",
+    "DeleteButton(h, { label: 'Delete' });",
+    "Button(h).children('Copy');",
+    "Button(h).children('Refresh?');",
+    "Button(h, { label: 'Expand' });",
+    "Button(h, { label: 'Collapse' });",
+    "button(h, { variant: 'ghost', label });",
+    'h.button.children(label);',
+    "h.span.children('Done');",
+    "h.button().children('Done');",
+  ].join('\n');
+  expect(await lint({ [screen]: source })).toEqual(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 13]
+      .map((line) => `vague-action-label ${screen}:${line}`)
+      .toSorted(),
+  );
+});
+
+test('copy separators fail in literals, templates, joins and JSX except for page titles and patterns', async () => {
+  const file = 'features/notes/web/summary.tsx';
+  const source = [
+    "h.span.children('Name · Role');",
+    `h.span.children(\`\${owner} • \${role}\`);`,
+    "text(h, { label: names.join(' | ') });",
+    'const row = <span>Name · Role</span>;',
+    'const title = <title>Name | Studio</title>;',
+    'const html = "<title>Name • Studio</title>";',
+    "document.title = title + ' · Studio';",
+    `Head.titleTemplate((title) => \`\${title} · Studio\`);`,
+    "h.title.children('Name | Studio');",
+    "value.split(' | ');",
+    "value.replaceAll(' · ', ' ');",
+    'const expression = / · /u;',
+    "const pattern = new RegExp(' • ', 'u');",
+    "type Delimiter = ' | ';",
+    "export function Card() { return 'Name · Role'; }",
+    "export { x } from './a · b';",
+  ].join('\n');
+  expect(await lint({ [file]: source })).toEqual(
+    [1, 15, 2, 3, 4].map((line) => `no-separator-join ${file}:${line}`),
+  );
+});
+
+test('product field, icon and uppercase rules leave design system internals and tests alone', async () => {
+  const source = [
+    "import { Sparkles as Magic, IconSparkles } from 'icons';",
+    "h.p.class('hover:uppercase');",
+    "const style = { textTransform: 'uppercase' };",
+    "field(h, { label: 'Email', description: help });",
+    "field(h, { label: 'Email', tooltip: help, error });",
+    "text(h, { label: 'uppercase', description: help });",
+    "import type { Sparkles } from 'icons';",
+  ].join('\n');
+  expect(
+    await lint({
+      [screen]: source,
+      'features/notes/web/view.test.ts': source,
+      'packages/design-system/ui/web/field.ts': source,
+    }),
+  ).toEqual([
+    `no-input-sublabel ${screen}:4`,
+    `no-sparkles-icon ${screen}:1`,
+    `no-sparkles-icon ${screen}:1`,
+    `no-uppercase-text ${screen}:2`,
+    `no-uppercase-text ${screen}:3`,
   ]);
 });
 

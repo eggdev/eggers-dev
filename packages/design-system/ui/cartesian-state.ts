@@ -201,10 +201,12 @@ export function chartFormat<M>(options: CartesianChartOptions<M>) {
 }
 
 /** The trace settings a bar chart leaves at rest. */
-export const traceDefaults = (id: string) => ({
-  curve: 'natural' as const,
+export const traceDefaults = (
+  id: string,
+): Pick<CartesianProps, 'id' | 'curve' | 'dots' | 'pointLabels' | 'expanded' | 'gradient'> => ({
+  curve: 'linear',
   dots: false,
-  pointLabels: 'none' as const,
+  pointLabels: 'none',
   expanded: false,
   gradient: false,
   id,

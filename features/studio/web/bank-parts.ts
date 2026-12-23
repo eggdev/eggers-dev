@@ -2,19 +2,26 @@ import * as Studio from '@features/studio/gate';
 import * as ScreenModel from '@features/studio/model/bank-screen';
 import * as Checks from '@repo/bank/contract/checks';
 import type * as Coach from '@repo/bank/contract/coach';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
+import { collapsible } from '@repo/design-system/ui/web/collapsible';
+import { field } from '@repo/design-system/ui/web/field';
 import { heading } from '@repo/design-system/ui/web/heading';
+import { icon } from '@repo/design-system/ui/web/icon';
+import { iconButton } from '@repo/design-system/ui/web/icon-button';
 import { input } from '@repo/design-system/ui/web/input';
-import { label } from '@repo/design-system/ui/web/label';
 import { nativeSelect } from '@repo/design-system/ui/web/native-select';
 import { switchControl } from '@repo/design-system/ui/web/switch';
 import { text } from '@repo/design-system/ui/web/text';
 import { textarea } from '@repo/design-system/ui/web/textarea';
+import * as WebTooltip from '@repo/design-system/ui/web/tooltip';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import { Array } from 'effect';
 import type { View } from 'effect/ui';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import { Info } from 'lucide';
 
 const { countLabel } = ScreenModel;
 export { countLabel };
@@ -28,32 +35,48 @@ export function bankLink<M>(h: Html.H<M>, href: string, textLabel: string) {
   });
 }
 
+export function backLink<M>(h: Html.H<M>, href: string, textLabel: string) {
+  return h.a
+    .attr('href', href)
+    .class('text-label text-fg-muted underline underline-offset-4')
+    .children(textLabel);
+}
+
+export function helpTip<M>(h: Html.H<M>, key: string, topic: string, copy: string) {
+  return WebTooltip.tooltip(h, {
+    key,
+    view: (tip) =>
+      h.div.class('inline-flex items-center').children(
+        tip
+          .trigger(
+            iconButton(h, {
+              size: 'xs',
+              ariaLabel: `Help for ${topic}`,
+            }),
+          )
+          .children(icon(h, { icon: Info, size: 14 })),
+        tip.content().children(copy),
+      ),
+  });
+}
+
 export function bankPage<M, R>(
   h: Html.H<M>,
   title: string,
   content: View.Input<M, R>,
-  options: { back?: { href: string; label: string }; actions?: View.Input<M, R> } = {},
+  options: {
+    back?: { href: string; label: string };
+    actions?: View.Input<M, R>;
+    count?: number;
+  } = {},
 ) {
-  return h.main
-    .class('workspace-collection flex flex-col gap-5')
-    .children(
-      h.header
-        .class('workspace-header flex flex-wrap items-end justify-between gap-3')
-        .children(
-          h.div.children(
-            options.back &&
-              h.a
-                .attr('href', options.back.href)
-                .class('text-label text-fg-muted underline')
-                .children(options.back.label),
-            heading(h, 1).children(title),
-          ),
-          options.actions,
-        ),
-      options.back
-        ? h.div.class('mx-auto flex w-full max-w-xl flex-col gap-5').children(content)
-        : content,
-    );
+  return Workspace.collection(h, {
+    title,
+    ...(options.back ? { back: backLink(h, options.back.href, options.back.label) } : {}),
+    ...(options.count === undefined ? {} : { count: options.count }),
+    ...(options.actions === undefined ? {} : { action: options.actions }),
+    children: content,
+  });
 }
 
 export const bankBack = { href: Studio.studioPaths.bank, label: 'Knowledge bank' };
@@ -80,7 +103,7 @@ export function saveStatus<M>(
   edited: boolean,
   error: string | null,
 ) {
-  let line = 'Changes save as you type.';
+  let line = '';
   if (error) {
     line = `Not saved. ${error}`;
   } else if (pending) {
@@ -91,7 +114,11 @@ export function saveStatus<M>(
   return h.div
     .attrs({ role: 'status', 'aria-live': 'polite' })
     .class('min-h-6')
-    .children(Typography.muted(h).children(line));
+    .children(
+      error
+        ? Alert.alert(h, { variant: 'destructive', size: 'sm', description: line })
+        : line && Typography.muted(h).children(line),
+    );
 }
 
 export function privacySwitch<M>(
@@ -104,58 +131,68 @@ export function privacySwitch<M>(
     toggle: (value: boolean) => M;
   },
 ) {
-  const hint = `bank-private-${options.id}`;
-  return h.div.class('flex flex-col gap-1').children(
+  return h.div.class('flex flex-wrap items-center gap-2').children(
     switchControl(h, {
       key: options.id,
       label: 'Private',
       checked: options.checked,
       disabled: options.pending,
-      attrs: { 'aria-describedby': hint },
       onCheckedChange: options.toggle,
     }),
-    Typography.muted(h)
-      .attr('id', hint)
-      .children(
-        options.pending
-          ? 'Saving. Your public page follows the mark once it is saved.'
-          : options.hint,
+    helpTip(h, `bank-private-${options.id}`, 'Private', options.hint),
+  );
+}
+
+export function coachList<M>(
+  h: Html.H<M>,
+  checks: ReadonlyArray<Coach.CoachCheck>,
+  _done?: string,
+) {
+  return (
+    Array.isReadonlyArrayNonEmpty(checks) &&
+    bankSection(
+      h,
+      'Writing coach',
+      h.div
+        .attrs({ role: 'list' })
+        .class('flex flex-col gap-2')
+        .children(
+          checks.map(({ key, problem, fix }) =>
+            h.div
+              .attrs({ role: 'listitem' })
+              .key(key)
+              .children(text(h).children(problem), Typography.muted(h).children(fix)),
+          ),
+        ),
+    )
+  );
+}
+
+export function deleteControl<M>(
+  h: Html.H<M>,
+  textLabel: string,
+  question: string,
+  confirm: M,
+  key?: string,
+) {
+  return collapsible(h, {
+    key: key ?? `delete-${textLabel}`,
+    view: (panel) =>
+      panel.root(h.div.class('flex flex-col items-start gap-2')).children(
+        panel
+          .trigger(button(h, { variant: 'ghost', size: 'sm', label: textLabel }))
+          .class('text-fg-muted'),
+        panel.content(h.div.class('flex flex-col items-start gap-2 pt-1')).children(
+          text(h).children(question),
+          button(h, {
+            label: textLabel,
+            size: 'sm',
+            variant: 'destructive',
+            onPress: confirm,
+          }),
+        ),
       ),
-  );
-}
-
-export function coachList<M>(h: Html.H<M>, checks: ReadonlyArray<Coach.CoachCheck>, done: string) {
-  return bankSection(
-    h,
-    'Writing coach',
-    Array.isReadonlyArrayNonEmpty(checks)
-      ? h.div
-          .attrs({ role: 'list' })
-          .class('flex flex-col gap-2')
-          .children(
-            checks.map(({ key, problem, fix }) =>
-              h.div
-                .attrs({ role: 'listitem' })
-                .key(key)
-                .children(text(h).children(problem), Typography.muted(h).children(fix)),
-            ),
-          )
-      : Typography.muted(h).children(done),
-  );
-}
-
-export function deleteControl<M>(h: Html.H<M>, textLabel: string, question: string, confirm: M) {
-  return h.details.class('flex flex-col gap-2').children(
-    h.summary.class('cursor-pointer text-label').children(textLabel),
-    h.div.class('py-2').children(text(h).children(question)),
-    button(h, {
-      label: 'Delete',
-      accessibleName: textLabel,
-      size: 'sm',
-      variant: 'destructive',
-      onPress: confirm,
-    }),
-  );
+  });
 }
 
 const typedField = ({ value }: { value: string }) => ScreenModel.FieldMessage.Typed({ value });
@@ -175,13 +212,9 @@ const BankField = Html.component(ScreenModel.fieldDefinition).make({
       error,
     } = h.props;
     const attrs: Html.Attributes = {
-      id,
       name: 'value',
       placeholder,
       maxlength: max === undefined ? undefined : String(max),
-      'aria-describedby':
-        [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
-      'aria-invalid': error ? 'true' : undefined,
     };
     const blurred = ScreenModel.FieldMessage.Blurred();
     const focus = ScreenModel.FieldMessage.Focused();
@@ -199,20 +232,21 @@ const BankField = Html.component(ScreenModel.fieldDefinition).make({
           .on('focus', focus)
           .on('input', typedField)
           .on('blur', blurred);
-    const contents = [
-      label(h, { htmlFor: id }).children(fieldLabel),
-      hint && Typography.muted(h).attr('id', `${id}-hint`).children(hint),
-      control,
-      text(h).attr('id', `${id}-error`).attrs({ 'aria-live': 'polite' }).children(error),
-    ];
+    const wrapped = field(h, {
+      label: fieldLabel,
+      htmlFor: id,
+      ...(hint ? { tooltip: hint } : {}),
+      ...(error ? { error } : {}),
+      children: control,
+    });
     return enter
       ? h.form
-          .class('flex flex-col gap-1')
+          .class('w-full')
           .on('submit', ({ fields }) =>
             ScreenModel.FieldMessage.Submitted({ value: fields['value'] ?? draft ?? value }),
           )
-          .children(contents)
-      : h.div.class('flex flex-col gap-1').children(contents);
+          .children(wrapped)
+      : wrapped;
   },
 });
 
@@ -267,8 +301,9 @@ const BankMonth = Html.component(ScreenModel.monthDefinition).make({
           .on('input', ({ value: typed }) => ScreenModel.MonthMessage.TypedYear({ year: typed }))
           .on('blur', ScreenModel.MonthMessage.Blurred()),
       ),
-      text(h)
-        .attrs({ id: `${id}-error`, 'aria-live': 'polite' })
+      h.div
+        .attrs({ id: `${id}-error`, role: 'alert', 'aria-live': 'polite' })
+        .class('text-caption text-error-fg')
         .children(problem),
     );
   },
@@ -288,7 +323,7 @@ export const BankImportReport = Html.component(ScreenModel.reportDefinition)
     view: (h, shown) =>
       h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
         shown &&
-          h.section.class('flex flex-col gap-2 rounded-surface border border-line p-4').children(
+          h.section.class('flex flex-col gap-2 border-b border-line pb-4').children(
             heading(h, 2).children(shown.source ? `Imported from ${shown.source}` : 'Import'),
             shown.added && text(h).children(`Added ${shown.added}.`),
             shown.sending && text(h).children(`Sending ${shown.sending}…`),
@@ -310,10 +345,10 @@ export const BankImportReport = Html.component(ScreenModel.reportDefinition)
                   disabled: Boolean(shown.sending) || h.isRunning(ScreenModel.RetryImport),
                   onPress: ScreenModel.ReportMessage.Retried(),
                 }),
-              shown.missing && bankLink(h, shown.again, 'Back to the import'),
+              shown.missing && bankLink(h, shown.again, 'Back to import'),
               button(h, {
                 variant: 'secondary',
-                label: 'Done',
+                label: 'Dismiss',
                 onPress: ScreenModel.ReportMessage.Closed(),
               }),
             ),

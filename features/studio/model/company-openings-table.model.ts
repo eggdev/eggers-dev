@@ -124,7 +124,7 @@ export const emptyOpeningFilters: OpeningFilters = {
   listed: '',
 };
 
-const openingsPageSize = 25;
+export const openingsPageSize = 25;
 
 function postedTime(postedAt: string): number | undefined {
   const time = Date.parse(postedAt);
@@ -184,15 +184,12 @@ export function matchingOpenings(
     });
 }
 
-export function openingsPage(openings: ReadonlyArray<CompanyOpeningRow>, requestedPage: number) {
-  const pageCount = Math.max(1, Math.ceil(openings.length / openingsPageSize));
-  const page = Math.max(0, Math.min(requestedPage, pageCount - 1));
-  const start = page * openingsPageSize;
-  return {
-    page,
-    pageCount,
-    start: openings.length === 0 ? 0 : start + 1,
-    end: Math.min(start + openingsPageSize, openings.length),
-    rows: openings.slice(start, start + openingsPageSize),
-  };
+export function activeOpeningFilters(filters: OpeningFilters) {
+  return (
+    Number(Boolean(filters.keyword.trim())) +
+    Number(Boolean(filters.department)) +
+    Number(Boolean(filters.workplace)) +
+    Number(filters.order !== emptyOpeningFilters.order) +
+    Number(Boolean(filters.listed))
+  );
 }

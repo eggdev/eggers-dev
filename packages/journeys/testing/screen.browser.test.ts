@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { chromium } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
@@ -23,9 +26,14 @@ afterAll(async () => {
   await browser.close();
 });
 
-/** A page of the window size 400 by 300 with the content of `html`. */
-async function pageWith(html: string): Promise<{ page: Page; close: () => Promise<void> }> {
-  const context = await browser.newContext({ viewport: { width: 400, height: 300 } });
+const defaultViewport = { width: 400, height: 300 };
+
+/** A page of the given window size (default 400 by 300) with the content of `html`. */
+async function pageWith(
+  html: string,
+  viewport = defaultViewport,
+): Promise<{ page: Page; close: () => Promise<void> }> {
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   await page.setContent(`<style>body { margin: 0; }</style>${html}`);
   return { page, close: () => context.close() };
@@ -108,4 +116,255 @@ test('auditOptics passes a clean page and reports small targets and horizontal o
   expect(kinds).toContain('touch-target');
   expect(kinds).toContain('horizontal-overflow');
   await crowded.close();
+
+  const desktop = await pageWith(
+    '<main><button style="height: 36px; padding: 0 12px">Save</button></main>',
+    { width: 1280, height: 720 },
+  );
+  const desktopResult = await Filmstrip.auditOptics(desktop.page);
+  expect(desktopResult.findings).toEqual([]);
+  await desktop.close();
+
+  const desktopOverflow = await pageWith(
+    '<main style="width: 1600px"><button style="height: 36px; padding: 0 12px">Save</button></main>',
+    { width: 1280, height: 720 },
+  );
+  const desktopOverflowResult = await Filmstrip.auditOptics(desktopOverflow.page);
+  expect(desktopOverflowResult.findings.map((item) => item.kind)).toEqual(['horizontal-overflow']);
+  await desktopOverflow.close();
+
+  const expanded = await pageWith(
+    `<style>.hit { position: relative; width: 28px; height: 28px; } .hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }</style>
+    <main><button class="hit" aria-label="Help">?</button><label style="display: inline-flex; align-items: center; min-height: 44px; min-width: 44px;"><button role="switch" style="width: 44px; height: 24px">Toggle</button></label></main>`,
+  );
+  const expandedResult = await Filmstrip.auditOptics(expanded.page);
+  expect(expandedResult.findings).toEqual([]);
+  await expanded.close();
+});
+
+test('screenProblems allows at most 1 visible primary button and ignores hidden or inert ones', async () => {
+  const ok = await pageWith(`
+    <main>
+      <button data-variant="primary" style="height: 36px">Save</button>
+      <div style="display: none"><button data-variant="primary">Hidden</button></div>
+      <div aria-hidden="true"><button data-variant="primary">Aria hidden</button></div>
+      <div inert><button data-variant="primary">Inert</button></div>
+    </main>
+  `);
+  expect(await Screen.screenProblems(ok.page)).toEqual([]);
+  await ok.close();
+
+  const two = await pageWith(`
+    <main>
+      <button data-variant="primary" style="height: 36px">Save</button>
+      <button data-variant="primary" style="height: 36px">Publish</button>
+    </main>
+  `);
+  const problems = await Screen.screenProblems(two.page);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain('2 visible primary buttons');
+  await two.close();
+});
+
+test('screenProblems flags nested or stacked visible modal dialogs', async () => {
+  const single = await pageWith(`
+    <main>
+      <dialog open style="position: fixed; inset: 20px"><p>Details</p></dialog>
+    </main>
+  `);
+  expect(await Screen.screenProblems(single.page)).toEqual([]);
+  await single.close();
+
+  const nested = await pageWith(`
+    <main>
+      <dialog open style="position: fixed; inset: 10px">
+        <div role="dialog" aria-modal="true" style="width: 120px; height: 80px">Confirm</div>
+      </dialog>
+    </main>
+  `);
+  const nestedProblems = await Screen.screenProblems(nested.page);
+  expect(nestedProblems).toEqual(['A modal dialog is nested inside another open dialog.']);
+  await nested.close();
+
+  const popover = await pageWith(`
+    <main>
+      <dialog open style="position: fixed; inset: 10px">
+        <div role="dialog" aria-label="Menu" style="width: 120px; height: 80px">Options</div>
+      </dialog>
+    </main>
+  `);
+  expect(await Screen.screenProblems(popover.page)).toEqual([]);
+  await popover.close();
+
+  const stacked = await pageWith(`
+    <main>
+      <div role="dialog" aria-modal="true" style="width: 120px; height: 80px">First</div>
+      <div role="alertdialog" style="width: 120px; height: 80px">Second</div>
+    </main>
+  `);
+  const stackedProblems = await Screen.screenProblems(stacked.page);
+  expect(stackedProblems).toEqual([
+    'The page shows 2 visible modal dialogs at once; dialogs must not stack.',
+  ]);
+  await stacked.close();
+});
+
+test('screenProblems enforces control height parity within a flex-row band while skipping switches, icon-only, links, and small pills', async () => {
+  const matched = await pageWith(
+    `
+    <main style="display: flex; gap: 8px; align-items: center">
+      <input type="text" aria-label="Search" style="box-sizing: border-box; height: 36px">
+      <select aria-label="Sort" style="box-sizing: border-box; height: 36px"><option>Newest</option></select>
+      <button type="button" style="box-sizing: border-box; height: 36px">Go</button>
+      <button type="button" role="switch" aria-checked="false" aria-label="Toggle" style="width: 36px; height: 20px"></button>
+      <button type="button" aria-label="Help" style="width: 24px; height: 24px"><svg width="14" height="14"></svg></button>
+      <button type="button" data-variant="link" style="height: 20px">Learn more</button>
+      <button type="button" style="height: 22px; border-radius: 9999px">Tag</button>
+    </main>
+  `,
+    { width: 800, height: 300 },
+  );
+  expect(await Screen.screenProblems(matched.page)).toEqual([]);
+  await matched.close();
+
+  const mismatched = await pageWith(`
+    <main style="display: flex; gap: 8px; align-items: center">
+      <input type="text" aria-label="Search" style="box-sizing: border-box; height: 36px">
+      <button type="button" style="box-sizing: border-box; height: 28px">Filter</button>
+    </main>
+  `);
+  const problems = await Screen.screenProblems(mismatched.page);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain('share a row with heights differing by 8 px');
+  await mismatched.close();
+
+  const wrapped = await pageWith(
+    `
+    <main style="display: flex; flex-wrap: wrap; gap: 8px; width: 200px">
+      <input type="text" aria-label="Search" style="box-sizing: border-box; width: 180px; height: 36px">
+      <button type="button" style="box-sizing: border-box; width: 180px; height: 28px">Next row</button>
+    </main>
+  `,
+    { width: 400, height: 300 },
+  );
+  expect(await Screen.screenProblems(wrapped.page)).toEqual([]);
+  await wrapped.close();
+});
+
+test('real tabsIndicator writes --tab-x including scrollLeft at 200% text size', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'tabs-indicator-browser-'));
+  symlinkSync(path.resolve('node_modules'), path.join(dir, 'node_modules'));
+  const entry = path.join(dir, 'entry.ts');
+  const indicatorPath = path.resolve('packages/design-system/ui/web/internal/tabs-indicator.ts');
+  writeFileSync(
+    entry,
+    `
+import { Effect, Layer, Schema } from 'effect';
+import { UiSchema } from 'effect/ui';
+import { BrowserHost, Html } from 'effect/ui/html';
+import { tabsIndicator } from ${JSON.stringify(indicatorPath)};
+
+const Message = UiSchema.TaggedEnum({ Select: { value: Schema.String } });
+const Demo = Html.component({
+  name: 'TabsIndicatorBrowserFixture',
+  model: Schema.String,
+  message: Message,
+}).make({
+  init: () => 'story',
+  update: { Select: (_, { value }) => value },
+  view: (h, active) =>
+    h.div
+      .attr('id', 'list')
+      .attr('role', 'tablist')
+      .style({
+        display: 'flex',
+        gap: '1rem',
+        overflowX: 'auto',
+        maxWidth: '100%',
+        borderLeft: '2px solid transparent',
+        padding: '0',
+      })
+      .onMount(tabsIndicator({ active }))
+      .children(
+        [
+          ['story', 'Story'],
+          ['facts', 'Facts and evidence'],
+          ['technologies', 'Technologies'],
+        ].map(([value, label]) =>
+          h.button
+            .key(value)
+            .attr('type', 'button')
+            .attr('role', 'tab')
+            .attr('data-value', value)
+            .attr('aria-selected', active === value ? 'true' : 'false')
+            .style({
+              flexShrink: '0',
+              whiteSpace: 'nowrap',
+              fontSize: '1rem',
+              padding: '0.5rem 1rem',
+            })
+            .on('click', () => Message.Select({ value }))
+            .children(label),
+        ),
+      ),
+});
+const target = document.querySelector('#root');
+if (target) {
+  Effect.runFork(Layer.launch(BrowserHost.mount(Demo, {}, target)));
+}
+`,
+  );
+  try {
+    const built = await Bun.build({ entrypoints: [entry], target: 'browser', format: 'esm' });
+    if (!built.success) {
+      throw new Error(built.logs.map((log) => log.message).join('\n'));
+    }
+    const output = built.outputs[0];
+    if (!output) {
+      throw new Error('Expected a built browser bundle for tabsIndicator.');
+    }
+    const script = await output.text();
+    const { page, close } = await pageWith(
+      '<main style="width: 320px"><div id="root"></div></main>',
+      { width: 390, height: 844 },
+    );
+    await page.addScriptTag({ type: 'module', content: script });
+    const list = page.locator('#list');
+    await list.waitFor();
+    await Screen.atLargestText(page, async () => {
+      const targetTab = page.getByRole('tab', { name: 'Technologies' });
+      const scrolled = await page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>('#list');
+        if (!el) {
+          return 0;
+        }
+        el.scrollLeft = el.scrollWidth;
+        return el.scrollLeft;
+      });
+      expect(scrolled).toBeGreaterThan(0);
+      await targetTab.click();
+      const read = await page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>('#list');
+        const tab = el?.querySelector<HTMLElement>('[data-value="technologies"]');
+        if (!el || !tab) {
+          return null;
+        }
+        const listRect = el.getBoundingClientRect();
+        const tabRect = tab.getBoundingClientRect();
+        return {
+          tabX: Number(el.style.getPropertyValue('--tab-x').replace(/px$/u, '')),
+          scrollLeft: el.scrollLeft,
+          offsetLeft: tab.offsetLeft,
+          withoutScroll: tabRect.left - listRect.left - el.clientLeft,
+        };
+      });
+      expect(read).not.toBeNull();
+      expect(read?.scrollLeft ?? 0).toBeGreaterThan(0);
+      expect(Math.abs((read?.tabX ?? 0) - (read?.offsetLeft ?? 0))).toBeLessThanOrEqual(2);
+      expect(read?.tabX ?? 0).toBeGreaterThan(read?.withoutScroll ?? 0);
+    });
+    await close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

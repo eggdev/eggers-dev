@@ -248,11 +248,6 @@ export const blockTwoFactorSetupWeb = stylex.create({
     color: 'var(--fg-muted)',
   },
   enableError: { marginTop: 'calc(var(--spacing) * 3)' },
-  skeletonTitle: { height: 'calc(var(--spacing) * 7)', width: '60%' },
-  skeletonQr: {
-    flexShrink: 0,
-    width: 'calc(var(--spacing) * 40)',
-    height: 'calc(var(--spacing) * 40)',
-  },
-  skeletonPanel: { marginTop: 'calc(var(--spacing) * 5)', height: 'calc(var(--spacing) * 24)' },
+  skeletonQr: { flexShrink: 0 },
+  skeletonPanel: { marginTop: 'calc(var(--spacing) * 5)' },
 });

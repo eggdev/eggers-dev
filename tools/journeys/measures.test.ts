@@ -55,18 +55,28 @@ test('a failed run names the measured budget that it failed, and a crash names o
   const runs = Measures.deviceRuns('web', [
     attempt('Phone', 0, 'failed', shift),
     attempt('Tablet', 0, 'failed', { kind: 'axe', message: 'axe found violations' }),
+    attempt('Laptop', 0, 'failed', {
+      kind: 'screen',
+      message: 'Screen checks failed (1): The page shows 2 visible primary buttons.',
+    }),
     attempt('Desktop', 0, 'failed', crash),
   ]);
   expect(runs.map(({ device, result }) => ({ device, result }))).toEqual([
     { device: 'Phone', result: 'failed' },
     { device: 'Tablet', result: 'failed' },
+    { device: 'Laptop', result: 'failed' },
     { device: 'Desktop', result: 'failed' },
   ]);
   expect(runs[0]?.budgetFailure).toEqual(shift);
-  expect(runs[2]?.budgetFailure).toBeUndefined();
+  expect(runs[2]?.budgetFailure).toEqual({
+    kind: 'screen',
+    message: 'Screen checks failed (1): The page shows 2 visible primary buttons.',
+  });
+  expect(runs[3]?.budgetFailure).toBeUndefined();
   expect(Measures.failedRuns(journey, runs, 'sign-up.json')).toEqual([
     'features/account/journeys/sign-up.pw.ts failed its layout-shift budget on Phone. The layout shift on / is 0.2, at or over the budget of 0.01. See sign-up.json.',
     'features/account/journeys/sign-up.pw.ts failed its axe budget on Tablet. axe found violations See sign-up.json.',
+    'features/account/journeys/sign-up.pw.ts failed its screen budget on Laptop. Screen checks failed (1): The page shows 2 visible primary buttons. See sign-up.json.',
     'features/account/journeys/sign-up.pw.ts failed on Desktop. See sign-up.json.',
   ]);
 });

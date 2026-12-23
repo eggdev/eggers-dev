@@ -1,10 +1,15 @@
 import * as Studio from '@features/studio/gate';
 import * as ScreenModel from '@features/studio/model/applications-screen';
+import * as InfiniteScroll from '@features/studio/web/infinite-scroll';
 import * as Work from '@features/studio/web/jobs';
 import { button } from '@repo/design-system/ui/web/button';
+import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { heading } from '@repo/design-system/ui/web/heading';
+import * as List from '@repo/design-system/ui/web/list';
+import { tabs } from '@repo/design-system/ui/web/tabs';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
 import * as Query from '@repo/jobs/types/studio-query';
@@ -12,7 +17,7 @@ import { Array } from 'effect';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-const { Message, isFollowUpDue, keyOf } = ScreenModel;
+const { Message, filterOf, isFollowUpDue, keyOf } = ScreenModel;
 
 const filterLabels: globalThis.Record<Query.ApplicationFilter, string> = {
   active: 'Active',
@@ -23,56 +28,54 @@ const filterLabels: globalThis.Record<Query.ApplicationFilter, string> = {
   all: 'All',
 };
 
-function applicationRows(
-  h: Html.H<typeof Message.Type>,
-  page: Query.ApplicationsPage,
-  busy: boolean,
-  now: number,
+type State = typeof ScreenModel.definition.model.Type;
+type Msg = typeof Message.Type;
+
+function applicationRow(
+  h: Html.H<Msg>,
+  application: State['applications'][number],
+  state: State,
+  stale: boolean,
 ) {
-  if (Array.isReadonlyArrayEmpty(page.applications)) {
-    return bodyText(h).children('No applications match this filter.');
-  }
-  return h.div.attrs({ role: 'list', 'aria-label': 'Tracked applications' }).children(
-    page.applications.map((application) => {
-      const title = application.title || 'Untitled job';
-      const due = isFollowUpDue(application, now);
-      return h.div
-        .key(application.id)
-        .attrs({ role: 'listitem' })
-        .class('flex flex-wrap items-start justify-between gap-3 border-b border-line py-4')
-        .children(
-          h.div
-            .class('flex min-w-0 flex-1 flex-col gap-1')
-            .children(
-              h.a
-                .attr('href', Studio.studioPaths.job(application.id))
-                .class(Work.linkStyle)
-                .children(title),
-              Typography.muted(h).children(
-                [application.company, application.stage].filter(Boolean).join(' · '),
+  const title = application.title || 'Untitled job';
+  const due = isFollowUpDue(application, state.now);
+  return h.div
+    .key(application.id)
+    .attr('role', 'listitem')
+    .children(
+      Workspace.row(h, {
+        title,
+        href: Studio.studioPaths.job(application.id),
+        meta: h.span
+          .class('flex min-w-0 flex-wrap gap-x-2 gap-y-1')
+          .children(
+            application.company && h.span.children(application.company),
+            h.span.children(application.stage),
+            application.appliedAt &&
+              h.span.children(`Applied on ${application.appliedAt.slice(0, 10)}`),
+            application.followUpAt &&
+              h.span.children(
+                due
+                  ? `Follow-up due ${application.followUpAt.slice(0, 10)}`
+                  : `Follow up on ${application.followUpAt.slice(0, 10)}`,
               ),
-              application.appliedAt &&
-                Typography.muted(h).children(`Applied on ${application.appliedAt.slice(0, 10)}`),
-              application.followUpAt &&
-                Typography.muted(h).children(
-                  due
-                    ? `Follow-up due · ${application.followUpAt.slice(0, 10)}`
-                    : `Follow up on ${application.followUpAt.slice(0, 10)}`,
-                ),
-              application.notes &&
-                h.div.class('line-clamp-2').children(bodyText(h).children(application.notes)),
-            ),
-          due &&
-            button(h, {
-              variant: 'secondary',
-              label: 'Mark done',
-              disabled: busy,
-              accessibleName: `Mark the follow-up of ${title} done`,
-              onPress: Message.FollowedUp({ id: application.id }),
-            }),
-        );
-    }),
-  );
+            application.notes && h.span.class('line-clamp-2').children(application.notes),
+          ),
+        actions:
+          (due || state.saveId === application.id) &&
+          h.div.class('flex flex-col items-end gap-1').children(
+            due &&
+              button(h, {
+                variant: 'secondary',
+                label: 'Clear follow-up',
+                disabled: state.busy || stale,
+                accessibleName: `Clear follow-up for ${title}`,
+                onPress: Message.FollowedUp({ id: application.id }),
+              }),
+            state.saveId === application.id && Work.liveStatus(h, state.saveStatus),
+          ),
+      }),
+    );
 }
 
 export function applicationPanel<M>(
@@ -85,6 +88,7 @@ export function applicationPanel<M>(
     readonly via: (value: Applications.HowApplied | '') => M;
     readonly followUp: M;
     readonly checkGuide: M;
+    readonly status?: string;
   },
 ) {
   const { job, applyGuide: guide } = data;
@@ -124,6 +128,7 @@ export function applicationPanel<M>(
           className: 'self-start',
           onPress: messages.followUp,
         }),
+    messages.status && Work.liveStatus(h, messages.status),
     Typography.h3(h).children('How to apply'),
     guide.snippet &&
       h.div.class('whitespace-pre-wrap').children(bodyText(h).children(guide.snippet)),
@@ -136,13 +141,15 @@ export function applicationPanel<M>(
         .class(Work.linkStyle)
         .children(guide.email || 'Email your application'),
     Array.isReadonlyArrayNonEmpty(guide.artifacts) &&
-      bodyText(h).children(
-        guide.artifacts.map((item) => ApplyGuide.applyArtifactLabels[item]).join(' · '),
+      List.list(h).children(
+        guide.artifacts.map((item) =>
+          List.listItem(h).key(item).children(ApplyGuide.applyArtifactLabels[item]),
+        ),
       ),
     guide.lastProblem && Typography.muted(h).children(guide.lastProblem),
     button(h, {
       variant: 'secondary',
-      label: 'Check how to apply',
+      label: 'Look up application instructions',
       className: 'self-start',
       disabled: busy || !job.company.trim(),
       onPress: messages.checkGuide,
@@ -150,63 +157,107 @@ export function applicationPanel<M>(
   );
 }
 
+function results(h: Html.H<Msg>, state: State, key: string) {
+  const refreshing = state.key !== key;
+  const problem = refreshing ? '' : state.problem;
+  const ready = !refreshing && !problem;
+  const stale = refreshing || Boolean(problem);
+  const more =
+    ready && state.nextCursor !== null ? Message.LoadMore({ key, cursor: state.nextCursor }) : null;
+  return h.div.class('flex flex-col gap-2').children(
+    problem &&
+      emptyState(h, {
+        tone: 'error',
+        title: problem,
+        action: button(h, {
+          variant: 'secondary',
+          label: 'Retry applications',
+          onPress: Message.Retried(),
+        }),
+      }),
+    state.applications.length > 0 &&
+      h.div
+        .attrs({
+          role: 'list',
+          'aria-label': 'Tracked applications',
+          'aria-busy': refreshing ? 'true' : undefined,
+        })
+        .class(stale && 'opacity-60')
+        .children(state.applications.map((item) => applicationRow(h, item, state, stale))),
+    refreshing && state.applications.length === 0 && Work.listSkeleton(h),
+    ready &&
+      state.applications.length === 0 &&
+      emptyState(h, {
+        title: 'No applications match this filter',
+        action: h.a
+          .attr('href', Studio.studioPaths.jobs)
+          .class(Work.linkStyle)
+          .children('Browse jobs'),
+      }),
+    ready &&
+      InfiniteScroll.loadMoreFooter(h, {
+        loaded: state.applications.length,
+        total: state.total,
+        singular: 'application',
+        plural: 'applications',
+        hasMore: Boolean(more && !state.moreProblem),
+        loading: state.loadingMore,
+        token: JSON.stringify([key, state.nextCursor]),
+        onLoadMore: more ?? Message.Retried(),
+      }),
+    more &&
+      state.moreProblem &&
+      emptyState(h, {
+        tone: 'error',
+        title: state.moreProblem,
+        action: button(h, {
+          variant: 'secondary',
+          label: 'Retry more applications',
+          onPress: more,
+        }),
+      }),
+  );
+}
+
 export const ApplicationsScreen = Html.component(ScreenModel.definition)
   .make({
     ...ScreenModel.logic,
     view: (h, state) => {
-      const current = state.key === keyOf(state);
-      const page = current ? state.page : null;
-      const problem = current ? state.problem : '';
-      const due = page?.applications.some((item) => isFollowUpDue(item, state.now));
-      const showNoDue =
-        page && !due && !page.nextCursor && Array.isReadonlyArrayEmpty(state.history);
-      return h.main.class('workspace-collection').children(
-        h.header
-          .class('workspace-header')
-          .children(
-            h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
-            Typography.h1(h).children('Applications'),
-          ),
-        h.div
-          .attrs({ role: 'group', 'aria-label': 'Application status' })
-          .class('flex flex-wrap gap-2')
-          .children(
-            Query.applicationFilters.map((value) =>
-              button(h, {
-                variant: value === state.filter ? 'secondary' : 'ghost',
-                label: `${filterLabels[value]}${state.page ? ` ${state.page.counts[value]}` : ''}`,
-                className: 'min-w-36 tabular-nums',
-                onPress: Message.Filtered({ filter: value }),
-              })
-                .key(value)
-                .attr('aria-pressed', value === state.filter ? 'true' : 'false'),
+      const key = keyOf(h.props, state);
+      const filter = filterOf(h.props.status);
+      const counts = state.key === key && !state.problem ? state.counts : null;
+      return Workspace.collection(h, {
+        title: 'Applications',
+        back: h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
+        children: tabs(h, {
+          tabs: Query.applicationFilters,
+          value: filter,
+          variant: 'underline',
+          onValueChange: (raw) => {
+            const next = Query.applicationFilters.find((value) => value === raw);
+            return next && next !== filter ? Message.Filtered({ filter: next }) : undefined;
+          },
+          view: (parts) =>
+            parts.root().children(
+              parts
+                .list({ className: 'max-w-full overflow-x-auto' })
+                .attr('aria-label', 'Application status')
+                .children(
+                  Query.applicationFilters.map((value) =>
+                    parts
+                      .trigger(value, { className: 'shrink-0 whitespace-nowrap tabular-nums' })
+                      .children(
+                        filterLabels[value],
+                        value !== filter &&
+                          counts &&
+                          h.span.class('ml-1').children(String(counts[value])),
+                      ),
+                  ),
+                ),
+              parts.content(filter)?.children(results(h, state, key)),
             ),
-          ),
-        Work.liveStatus(
-          h,
-          problem ||
-            (page
-              ? `${page.counts.all} ${page.counts.all === 1 ? 'application' : 'applications'} tracked`
-              : ''),
-        ),
-        Work.liveStatus(h, state.saveStatus),
-        problem &&
-          button(h, { variant: 'secondary', label: 'Try again', onPress: Message.Retried() }),
-        page && applicationRows(h, page, state.busy, state.now),
-        !page && !problem && Work.listSkeleton(h),
-        h.div
-          .class('min-h-6')
-          .children(
-            showNoDue &&
-              Typography.muted(h).children(
-                'No follow-up is due. A job you move to Applied gets one a week later.',
-              ),
-          ),
-        page &&
-          Work.cursorControls(h, state.history, page.nextCursor, (forward) =>
-            Message.Paged({ forward }),
-          ),
-      );
+        }),
+      });
     },
   })
   .pipe(Component.provide(ScreenModel.layers));

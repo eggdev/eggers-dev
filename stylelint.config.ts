@@ -13,6 +13,15 @@ const atMost350ms = /^(?:0?\.(?:[0-2]\d*|3[0-5]?0*)s|0m?s|(?:\d{1,2}|[12]\d{2}|3
  */
 export default {
   plugins: ['stylelint-high-performance-animation'],
+  overrides: [
+    {
+      files: ['apps/web/global.css', 'packages/design-system/ui/web/internal/workspace.css'],
+      rules: {
+        'function-disallowed-list': ['linear-gradient', 'radial-gradient'],
+        'property-disallowed-list': ['backdrop-filter', '-webkit-backdrop-filter'],
+      },
+    },
+  ],
   rules: {
     // Animate the compositor properties. The paint properties in this list
     // are allowed for short hover and focus changes. Layout never animates,

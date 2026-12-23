@@ -57,6 +57,8 @@ const designSystem: Record<string, string> = {
   'packages/design-system/ui/web/list.ts':
     'export const List = (h: unknown) => h;\nexport const ListItem = (h: unknown) => h;',
   'packages/design-system/ui/web/label.ts': 'export const Label = (h: unknown) => h;',
+  'packages/design-system/ui/web/table.ts': 'export const table = (h: unknown) => h;',
+  'packages/design-system/ui/web/collapsible.ts': 'export const collapsible = (h: unknown) => h;',
   'packages/design-system/ui/web/badge.ts': 'export const Badge = (h: unknown) => h;',
   'packages/design-system/ui/card.meta.ts': [
     'export const cardMeta = {',
@@ -109,6 +111,7 @@ async function lint(
         'json',
         path.join(directory, 'apps'),
         path.join(directory, 'features'),
+        path.join(directory, 'packages'),
       ],
       { env: { ...process.env, ...env } },
     );
@@ -213,6 +216,25 @@ test('design-system-only names the component for the platform of the file', asyn
     'features/notes/web/view.ts <h.li> ListItem @repo/design-system/ui/web/list',
     'features/notes/web/view.ts <h.p> Text @repo/design-system/ui/web/text',
     'features/notes/web/view.ts <h.ul> List @repo/design-system/ui/web/list',
+  ]);
+});
+
+test('product tables and disclosure widgets use the design system wrappers', async () => {
+  const source = 'const view = <><table /><details /></>;\nh.table;\nh.el("details");';
+  expect(
+    suggestions(
+      await lint({
+        'features/notes/web/tables.tsx': source,
+        'features/notes/web/tables.test.tsx': source,
+        'packages/design-system/ui/web/wrappers.tsx': source,
+        'packages/application/ui/wrappers.tsx': source,
+      }),
+    ),
+  ).toEqual([
+    'features/notes/web/tables.tsx <details> collapsible @repo/design-system/ui/web/collapsible',
+    'features/notes/web/tables.tsx <details> collapsible @repo/design-system/ui/web/collapsible',
+    'features/notes/web/tables.tsx <h.table> table @repo/design-system/ui/web/table',
+    'features/notes/web/tables.tsx <table> table @repo/design-system/ui/web/table',
   ]);
 });
 

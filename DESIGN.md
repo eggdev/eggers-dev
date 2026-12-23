@@ -11,9 +11,41 @@ Start with the [person and task](./docs/design/ux.md#screens), the
 `packages/*/contract/presentation.ts` contract.
 
 For a working list, start with the [workspace composition](./docs/design/workspace.md).
-It carries the chosen Relay Study 06 reference through reading, editing
-and returning. Check the rendered task after replacing the starter with your
-own data.
+Check the rendered task after replacing the starter with your own data.
+
+## UI rubric
+
+The owner-approved bar for every screen.
+
+### Text
+
+- Delete text the user can act without. Keep plain, literal copy: no slogans,
+  cute headings, or "X, not Y" phrasing. One term per concept, and no
+  codebase or tech jargon on screen.
+- Put secondary explanations in tooltips, not sublabels. Show each fact once
+  per page. One label per HTML input; an error line only for errors.
+- Use exact action labels, such as "Create X", not "Submit". No eyebrow
+  labels, no zero-padded numbering ("01", "02"), no all caps. Never join
+  words with separator characters (`·`, `|`).
+
+### Less UI
+
+- Keep chrome minimal. Delete low-value counts, timestamps, KPI tiles and
+  share bars unless they are actionable. Use the fewest borders possible and
+  never nest them. No colored left-border accents. Badges only for exceptions.
+- Color only for meaning. No glows, gradients, pulsing dots or decorative
+  icons. Never use `IconSparkles`.
+- Hide inapplicable sections. Show an empty state and a call to action only
+  when the user can add the missing data.
+- Charts use straight lines, square marks, and always show isolated points.
+
+### Consistency
+
+- Reuse existing components across sibling pages. One strong visual anchor
+  per view. Prefer logos over words for brands and integrations when a logo
+  is available. Monospace only for literal machine text; dropdown and menu
+  options use the body font. Delete obsolete plumbing and zombie code with
+  removed UI.
 
 ## Load-bearing rules
 
@@ -42,11 +74,11 @@ own data.
 
 ## Common UI mistakes
 
-- Replacing a row of filled buttons with a row of outlines leaves the same
-  decisions competing. Move each action to the point where it becomes useful.
+- Replacing a row of filled buttons with outlines leaves the same decisions
+  competing. Move each action to the point where it becomes useful.
 - A placeholder disappears. Give fields persistent labels and icon controls
-  accessible names. Keep keyboard focus visible and touch targets at least
-  44 by 44 pixels. Keep a visible alternative to hover and gestures.
+  accessible names. Keep keyboard focus visible, touch targets at least
+  44 by 44 pixels, and a visible alternative to hover and gestures.
 - A second submit while saving can repeat the write. Show pending, failure
   and recovery [where the action happened](./docs/design/ux.md#honest-states).
 

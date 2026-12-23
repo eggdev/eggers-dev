@@ -1,14 +1,16 @@
 import * as StudioGate from '@features/studio/gate';
 import * as Screen from '@features/studio/model/home-screen';
 import * as Chat from '@repo/chat/contract/chat';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
-import { heading } from '@repo/design-system/ui/web/heading';
 import { label as fieldLabel } from '@repo/design-system/ui/web/label';
+import * as List from '@repo/design-system/ui/web/list';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text } from '@repo/design-system/ui/web/text';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as Checks from '@repo/profile/contract/checks';
 import { Array } from 'effect';
 import { Component } from 'effect/ui';
@@ -30,33 +32,24 @@ function promptAlerts(h: H, { alerts, alertTotal }: Screen.Model) {
   }
   const single = alertTotal === 1;
   const title = single
-    ? 'Prompt-injection alert — auto-resume blocked'
-    : `${alertTotal} listings flagged with prompt-injection alerts`;
-  return h.div
-    .attr('role', 'alert')
-    .class(
-      'flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger p-3',
-    )
-    .children(
-      h.div
-        .class('grid gap-1')
-        .children(
-          h.div.class('text-caption font-semibold text-error-fg').children(title),
-          Typography.muted(h).children(
-            single
-              ? `${first.title.trim() || 'Untitled job'} at ${first.company.trim() || 'an unnamed company'}`
-              : 'Auto-resumes are blocked for flagged listings. Review what they tried before acting.',
-          ),
-        ),
-      button(h, {
-        variant: 'outline',
-        size: 'sm',
-        element: h.a.attr(
-          'href',
-          single ? StudioGate.studioPaths.job(first.id) : StudioGate.studioPaths.jobsAt('flagged'),
-        ),
-      }).children(single ? 'Review listing' : 'View flagged'),
-    );
+    ? 'Suspicious instructions found'
+    : `${alertTotal} listings flagged with suspicious instructions`;
+  const description = single
+    ? `Auto-resume blocked for ${first.title.trim() || 'Untitled job'} at ${first.company.trim() || 'an unnamed company'}.`
+    : 'Auto-resumes are blocked for flagged listings until you review them.';
+  return h.div.class('flex flex-wrap items-center justify-between gap-3').children(
+    h.div
+      .class('min-w-0 flex-1')
+      .children(Alert.alert(h, { variant: 'destructive', size: 'sm', title, description })),
+    button(h, {
+      variant: 'outline',
+      size: 'sm',
+      element: h.a.attr(
+        'href',
+        single ? StudioGate.studioPaths.job(first.id) : StudioGate.studioPaths.jobsAt('flagged'),
+      ),
+    }).children(single ? 'Review listing' : 'View flagged'),
+  );
 }
 
 function digestBar(h: H, model: Screen.Model) {
@@ -67,82 +60,115 @@ function digestBar(h: H, model: Screen.Model) {
   const nearMisses = digest.closestRejected.filter(
     ({ postingKey }) => !model.promoted.includes(postingKey),
   );
-  return h.div
-    .class('grid gap-2 rounded-control border border-line bg-surface-raised p-3')
-    .children(
-      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-        Typography.muted(h)
-          .class('tabular-nums')
-          .children(
-            `Last ${digest.windowHours}h triage: ${digest.screenedCount} screened · ${digest.keptCount} kept · ${digest.rejectedCount} filtered · ${digest.spamCount} blocked spam`,
-          ),
-        Array.isReadonlyArrayNonEmpty(nearMisses) &&
-          button(h, {
-            variant: 'ghost',
-            size: 'sm',
-            onPress: Message.ToggleDigest(),
-          })
-            .attr('aria-expanded', digestOpen ? 'true' : 'false')
-            .children(
-              digestOpen ? 'Hide near-misses' : `Review ${nearMisses.length} closest filtered`,
-            ),
-      ),
-      digestOpen &&
-        Array.isReadonlyArrayNonEmpty(nearMisses) &&
-        h.div
-          .attrs({ role: 'list', 'aria-label': 'Closest filtered postings' })
-          .class('grid gap-2 border-t border-line pt-2')
-          .children(
-            nearMisses.map((item) => {
-              const url = Checks.webAddress(item.url);
-              const pending = h.isRunning(HomeAction, { key: `posting:${item.postingKey}` });
-              return h.div
-                .key(item.postingKey)
-                .attr('role', 'listitem')
-                .class('flex flex-wrap items-center justify-between gap-2')
-                .children(
-                  h.div
-                    .class('grid gap-1')
-                    .children(
-                      h.div.class('text-caption font-medium').children(item.title),
-                      Typography.muted(h).children(
-                        `${item.company || 'Unknown company'} · Quick score ${item.score}/10 (${item.confidence}% match)`,
-                      ),
-                    ),
-                  h.div.class('flex flex-wrap items-center gap-2').children(
-                    url &&
-                      h.a
-                        .attrs({ href: url, target: '_blank', rel: 'noopener' })
-                        .class('text-label underline')
-                        .children('Open posting'),
-                    button(h, {
-                      variant: 'outline',
-                      size: 'sm',
-                      disabled: pending,
-                      onPress: Message.Promote({ postingKey: item.postingKey }),
-                    }).children('Add to Jobs'),
-                  ),
-                );
-            }),
-          ),
+  const stats = [
+    `Last ${digest.windowHours} hours`,
+    `${digest.screenedCount} screened`,
+    `${digest.keptCount} kept`,
+    `${digest.rejectedCount} filtered`,
+    `${digest.spamCount} spam blocked`,
+  ];
+  return h.section.class('grid gap-3 border-t border-line pt-4').children(
+    h.div.class('flex flex-wrap items-center justify-between gap-2').children(
       h.div
-        .attr('role', 'alert')
-        .class('text-caption text-error-fg')
-        .children(model.promotionError),
-    );
+        .class('flex flex-wrap gap-x-4 gap-y-1 text-caption text-fg-muted tabular-nums')
+        .children(stats.map((item) => h.span.key(item).children(item))),
+      Array.isReadonlyArrayNonEmpty(nearMisses) &&
+        button(h, {
+          variant: 'ghost',
+          size: 'sm',
+          onPress: Message.ToggleDigest(),
+        })
+          .attr('aria-expanded', digestOpen ? 'true' : 'false')
+          .children(
+            digestOpen ? 'Hide near-misses' : `Review ${nearMisses.length} closest filtered`,
+          ),
+    ),
+    digestOpen &&
+      Array.isReadonlyArrayNonEmpty(nearMisses) &&
+      h.div
+        .attrs({ role: 'list', 'aria-label': 'Closest filtered postings' })
+        .class('grid border-t border-line')
+        .children(
+          nearMisses.map((item) => {
+            const url = Checks.webAddress(item.url);
+            const pending = h.isRunning(HomeAction, { key: `posting:${item.postingKey}` });
+            return h.div
+              .key(item.postingKey)
+              .attr('role', 'listitem')
+              .class(
+                'flex flex-wrap items-center justify-between gap-2 border-b border-line py-3 last:border-b-0',
+              )
+              .children(
+                h.div
+                  .class('grid gap-1')
+                  .children(
+                    h.div.class('text-caption font-medium').children(item.title),
+                    h.div
+                      .class(
+                        'flex flex-wrap gap-x-3 gap-y-1 text-caption text-fg-muted tabular-nums',
+                      )
+                      .children(
+                        h.span.children(item.company || 'Unknown company'),
+                        h.span.children(`Quick score ${item.score}/10 (${item.confidence}% match)`),
+                      ),
+                  ),
+                h.div.class('flex flex-wrap items-center gap-2').children(
+                  url &&
+                    h.a
+                      .attrs({ href: url, target: '_blank', rel: 'noopener' })
+                      .class('text-label underline underline-offset-4')
+                      .children('Open posting'),
+                  button(h, {
+                    variant: 'outline',
+                    size: 'sm',
+                    disabled: pending,
+                    onPress: Message.Promote({ postingKey: item.postingKey }),
+                  }).children('Add to Jobs'),
+                ),
+              );
+          }),
+        ),
+    h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
+      model.promotionError &&
+        Alert.alert(h, {
+          variant: 'destructive',
+          size: 'sm',
+          description: model.promotionError,
+        }),
+    ),
+  );
 }
 
-function talk(h: H, model: Screen.Model) {
+function talk(h: H, model: Screen.Model, busy: boolean) {
   return h.div
     .attrs({ role: 'log', 'aria-label': 'Home chat' })
     .class('grid gap-5')
     .children(
       Array.isReadonlyArrayEmpty(model.talks) &&
         emptyState(h, {
-          title: 'Your talk with the studio shows here',
+          title: 'Start a conversation with the studio',
           description: model.connected
-            ? 'Tell the studio about your work, or pick “Interview me” to fill gaps in your bank and career direction. The actions above add a project, add a job, and show your new jobs.'
-            : 'Tell the studio about your work here once the chat is connected. Until then, the actions above the input open the knowledge bank, the form that adds a job, and your new jobs.',
+            ? 'Describe your work to add facts to your bank, or start an interview to fill gaps.'
+            : 'Studio chat is offline. Open your bank or jobs to continue working.',
+          action: h.div.class('flex flex-wrap justify-center gap-2').children(
+            model.connected
+              ? button(h, {
+                  variant: 'secondary',
+                  size: 'sm',
+                  disabled: busy,
+                  onPress: Message.StartedInterview(),
+                }).children('Interview me')
+              : button(h, {
+                  variant: 'secondary',
+                  size: 'sm',
+                  element: h.a.attr('href', StudioGate.studioPaths.bank),
+                }).children('Open knowledge bank'),
+            button(h, {
+              variant: 'outline',
+              size: 'sm',
+              element: h.a.attr('href', StudioGate.studioPaths.addJob),
+            }).children('Add a job'),
+          ),
         }),
       model.talks.map(({ said, reply }, index) =>
         h.div
@@ -162,29 +188,25 @@ function talk(h: H, model: Screen.Model) {
                     .attr('role', reply.failed ? 'alert' : undefined)
                     .children(text(h).children(reply.text))
                 : h.div
-                    .attrs({ role: 'status', 'aria-label': 'Thinking…' })
-                    .children(skeleton(h, { height: 6 })),
+                    .attrs({ role: 'status', 'aria-label': 'Waiting for reply' })
+                    .children(skeleton(h, { height: 24 })),
               reply &&
                 Array.isReadonlyArrayNonEmpty(reply.points) &&
-                h.div
-                  .attr('role', 'list')
-                  .class('grid gap-1 pl-4')
-                  .children(
-                    reply.points.map((point, pointIndex) =>
-                      h.div.key(String(pointIndex)).attr('role', 'listitem').children(`• ${point}`),
-                    ),
+                List.list(h).children(
+                  reply.points.map((point, pointIndex) =>
+                    List.listItem(h).key(String(pointIndex)).children(point),
                   ),
+                ),
             ),
           ),
       ),
     );
 }
 
-function composer(h: H, model: Screen.Model) {
-  const busy = h.isRunning(HomeAction, { key: 'chat' });
-  return h.div.class('grid gap-2 border-t border-line pt-3').children(
+function composer(h: H, model: Screen.Model, busy: boolean) {
+  return h.div.class('grid gap-3 border-t border-line pt-4').children(
     h.div
-      .attrs({ role: 'group', 'aria-label': 'Canned actions' })
+      .attrs({ role: 'group', 'aria-label': 'Quick actions' })
       .class('flex flex-wrap gap-2')
       .children(
         model.connected
@@ -245,19 +267,19 @@ function composer(h: H, model: Screen.Model) {
 export const HomeScreen = Html.component(Screen.definition)
   .make({
     ...Screen.logic,
-    view: (h, model) =>
-      h.main
-        .class('workspace-collection')
-        .children(
-          h.header.class('workspace-header').children(heading(h, 1).children('Home')),
-          h.div
-            .class('grid w-full max-w-xl gap-5 pb-8')
-            .children(
-              promptAlerts(h, model),
-              digestBar(h, model),
-              talk(h, model),
-              composer(h, model),
-            ),
-        ),
+    view: (h, model) => {
+      const busy = h.isRunning(HomeAction, { key: 'chat' });
+      return Workspace.collection(h, {
+        title: 'Home',
+        children: h.div
+          .class('grid w-full gap-6 pb-8')
+          .children(
+            talk(h, model, busy),
+            composer(h, model, busy),
+            promptAlerts(h, model),
+            digestBar(h, model),
+          ),
+      });
+    },
   })
   .pipe(Component.provide(HomeAction.layer));

@@ -138,6 +138,17 @@ function selectOpeningPage(
   );
 }
 
+function requestedPageOf(query: BoardSearchQuery): number {
+  const rawCursor = query.cursor?.trim();
+  if (rawCursor && /^\d+$/u.test(rawCursor)) {
+    const parsed = Number(rawCursor);
+    if (Number.isSafeInteger(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return Math.max(0, Math.trunc(query.page ?? 0));
+}
+
 /** Searches and paginates active indexed openings across all boards for `organizationId`. */
 export function queryBoardOpenings(
   db: SyncDb.SqlDatabase,
@@ -147,7 +158,7 @@ export function queryBoardOpenings(
   now: number,
 ): Effect.Effect<BoardOpeningSearchResult, unknown> {
   const pageSize = BoardOpeningsQuery.boundedPageSize(query);
-  const requestedPage = Math.max(0, Math.trunc(query.page ?? 0));
+  const requestedPage = requestedPageOf(query);
   const sort: OpeningSortColumn = query.sort ?? 'newest';
   const dir: 'asc' | 'desc' =
     query.dir ?? (sort === 'company' || sort === 'title' ? 'asc' : 'desc');
@@ -164,6 +175,7 @@ export function queryBoardOpenings(
         indexedSweOpenings: indexTotals.sweOpenings,
         page: 0,
         pageSize,
+        nextCursor: null,
         openings: [],
       };
     }
@@ -177,6 +189,7 @@ export function queryBoardOpenings(
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, pageCount - 1);
     const offset = page * pageSize;
+    const nextCursor = (page + 1) * pageSize < total ? String(page + 1) : null;
 
     const rows =
       total === 0 ? [] : yield* selectOpeningPage(db, where, sort, dir, offset, pageSize);
@@ -195,6 +208,7 @@ export function queryBoardOpenings(
       indexedSweOpenings: indexTotals.sweOpenings,
       page,
       pageSize,
+      nextCursor,
       openings: rows.map((row) => rowToIndexedOpening(row, nameCounts, urlCounts)),
     };
   });

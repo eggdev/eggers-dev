@@ -29,6 +29,18 @@ belongs together. Add a boundary when it clarifies ownership or scrolling.
   between groups. Keep secondary facts beside or beneath the value they
   qualify. Put a divider only where a reader needs a break.
 
+## Composition
+
+- Use `Workspace.collection` for a collection and its detail. Group by
+  proximity: items that belong together sit closer than items that do not.
+  Place each control next to what it changes.
+- Put the main content above the fold on a 14-inch laptop and at narrow
+  phone widths. Give each view one dominant element.
+- Align edges exactly across sibling views. Match sibling control heights:
+  36px with `rounded-control`.
+- Hide inapplicable empty sections. Show an empty state and a call to
+  action only when the user can add the missing data.
+
 ## Blocks
 
 Read the nearest `block-*` example in the [inventory](./inventory.md) for

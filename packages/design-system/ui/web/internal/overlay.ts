@@ -127,6 +127,7 @@ export function renderOverlay<M, R>(
               ),
             )
             .attr('role', kind === 'alert' ? 'alertdialog' : 'dialog')
+            .attr('aria-modal', !inParent && options.modal !== false ? 'true' : undefined)
             .attr('data-state', kit.open ? 'open' : 'closed')
             .onMount(overlayFocus({ open: kit.open }));
           return popup.forward((node) =>

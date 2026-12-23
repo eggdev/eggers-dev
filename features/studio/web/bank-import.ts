@@ -5,13 +5,13 @@ import * as Checks from '@repo/bank/contract/checks';
 import type * as Coach from '@repo/bank/contract/coach';
 import * as Plan from '@repo/bank/contract/import-plan';
 import * as Steps from '@repo/bank/contract/import-steps';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { badge } from '@repo/design-system/ui/web/badge';
 import { button } from '@repo/design-system/ui/web/button';
-import * as Card from '@repo/design-system/ui/web/card';
 import * as Checkbox from '@repo/design-system/ui/web/checkbox';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
+import { field } from '@repo/design-system/ui/web/field';
 import { input } from '@repo/design-system/ui/web/input';
-import { label } from '@repo/design-system/ui/web/label';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text } from '@repo/design-system/ui/web/text';
 import { textarea } from '@repo/design-system/ui/web/textarea';
@@ -28,22 +28,33 @@ function problems(h: Html.H<Msg>, messages: ReadonlyArray<string>) {
   return messages.map((message) => Typography.muted(h).key(message).children(message));
 }
 
+function metaRow(h: Html.H<Msg>, parts: ReadonlyArray<string | undefined | false>) {
+  const items = parts.filter((part): part is string => Boolean(part));
+  return (
+    Array.isReadonlyArrayNonEmpty(items) &&
+    h.div
+      .class('flex flex-wrap gap-x-3 gap-y-1 text-caption text-fg-muted')
+      .children(items.map((item, index) => h.span.key(`${index}-${item}`).children(item)))
+  );
+}
+
 function coachHints(h: Html.H<Msg>, hints: ReadonlyArray<Coach.CoachCheck>) {
   return (
     Array.isReadonlyArrayNonEmpty(hints) &&
-    h.div.attrs({ role: 'group', 'aria-label': 'Writing coach' }).children(
-      Typography.muted(h).children(
-        'Writing coach. Fix these in the studio after the import, if you like.',
-      ),
-      h.div.attrs({ role: 'list' }).children(
-        hints.map(({ key, problem, fix }) =>
-          h.div
-            .attrs({ role: 'listitem' })
-            .key(key)
-            .children(Typography.muted(h).children(`${problem}. ${fix}`)),
+    h.div
+      .attrs({ role: 'group', 'aria-label': 'Writing coach' })
+      .class('flex flex-col gap-1')
+      .children(
+        Typography.muted(h).children('Writing coach'),
+        h.div.attrs({ role: 'list' }).children(
+          hints.map(({ key, problem, fix }) =>
+            h.div
+              .attrs({ role: 'listitem' })
+              .key(key)
+              .children(Typography.muted(h).children(`${problem}. ${fix}`)),
+          ),
         ),
-      ),
-    )
+      )
   );
 }
 
@@ -65,58 +76,48 @@ function rolePreview(h: Html.H<Msg>, role: Plan.RolePreview, tick: Tick) {
   const noun = value.kind === 'side' ? 'side project' : 'role';
   const where = value.kind === 'side' ? 'named' : 'at';
   if (Array.isReadonlyArrayNonEmpty(ambiguous)) {
-    return Card.card(h).children(
-      h.div
-        .class('flex flex-col gap-2 p-4')
-        .children(
-          text(h).children(
-            `${ambiguous.length} ${noun}s ${where} ${value.employer.trim()} match these months`,
-          ),
-          Typography.muted(h).children(Plan.pickARole),
+    return h.div
+      .class('flex flex-col gap-2 py-2')
+      .children(
+        text(h).children(
+          `${ambiguous.length} ${noun}s ${where} ${value.employer.trim()} match these months`,
         ),
-    );
+        Typography.muted(h).children(Plan.pickARole),
+      );
   }
   if (match) {
     const dates = [match.title.trim(), Checks.datesLabel(match)].filter(Boolean).join(', ');
-    return Card.card(h).children(
-      h.div
-        .class('flex flex-col gap-2 p-4')
-        .children(
-          text(h).children(
-            `Adds to your existing ${noun}${value.kind === 'job' ? ' at' : ''} ${match.employer.trim()}`,
-          ),
-          Typography.muted(h).children(
-            `${dates ? `${dates}. ` : ''}The ${noun} stays as it is. Its projects below go to it.`,
-          ),
-          role.byOverlap &&
-            Typography.muted(h).children(
-              `This block says ${Checks.datesLabel(value)}. Your bank keeps ${Checks.datesLabel(match)}.`,
-            ),
-        ),
-    );
-  }
-  return Card.card(h).children(
-    h.div
-      .class('flex flex-col gap-2 p-4')
+    return h.div
+      .class('flex flex-col gap-2 py-2')
       .children(
-        tick(role.key, value.employer.trim() || (value.kind === 'side' ? 'Side project' : 'Role')),
-        Typography.muted(h).children(
-          [
-            value.title,
-            value.standardTitle,
-            value.location,
-            Checks.datesLabel(value),
-            Checks.websiteLabel(value.website),
-          ]
-            .filter(Boolean)
-            .join(' · '),
+        text(h).children(
+          `Adds to your existing ${noun}${value.kind === 'job' ? ' at' : ''} ${match.employer.trim()}`,
         ),
-        value.legalName && Typography.muted(h).children(`Legal name: ${value.legalName}`),
-        value.private && badge(h).children('Private'),
-        problems(h, role.problems),
-        Array.isReadonlyArrayEmpty(role.problems) && coachHints(h, role.hints),
-      ),
-  );
+        Typography.muted(h).children(
+          `${dates ? `${dates}. ` : ''}The ${noun} stays as it is. Its projects below go to it.`,
+        ),
+        role.byOverlap &&
+          Typography.muted(h).children(
+            `This import says ${Checks.datesLabel(value)}. Your bank keeps ${Checks.datesLabel(match)}.`,
+          ),
+      );
+  }
+  return h.div
+    .class('flex flex-col gap-2 py-2')
+    .children(
+      tick(role.key, value.employer.trim() || (value.kind === 'side' ? 'Side project' : 'Role')),
+      metaRow(h, [
+        value.title,
+        value.standardTitle,
+        value.location,
+        Checks.datesLabel(value),
+        Checks.websiteLabel(value.website),
+      ]),
+      value.legalName && Typography.muted(h).children(`Legal name: ${value.legalName}`),
+      value.private && badge(h).class('self-start').children('Private'),
+      problems(h, role.problems),
+      Array.isReadonlyArrayEmpty(role.problems) && coachHints(h, role.hints),
+    );
 }
 
 function factPreview(h: Html.H<Msg>, fact: Plan.FactPreview, tick: Tick) {
@@ -133,7 +134,7 @@ function factPreview(h: Html.H<Msg>, fact: Plan.FactPreview, tick: Tick) {
         ),
       same &&
         Typography.muted(h).children(
-          `${same.inBank ? 'Already in your bank' : 'Also earlier in this block'}: “${same.text.trim()}” (${same.project.trim() || 'Project'})`,
+          `${same.inBank ? 'Already in your bank' : 'Also earlier in this import'}: “${same.text.trim()}” (${same.project.trim() || 'Project'})`,
         ),
       value.private && badge(h).class('self-start').children('Private'),
       problems(h, fact.problems),
@@ -142,40 +143,43 @@ function factPreview(h: Html.H<Msg>, fact: Plan.FactPreview, tick: Tick) {
 
 function projectPreview(h: Html.H<Msg>, project: Plan.ProjectPreview, tick: Tick) {
   const { value, facts, technologies } = project;
-  const scope = [value.teamSize, value.partners, value.reach].filter(Boolean).join(' · ');
   const parts = [
     { label: 'Context', text: value.context },
     { label: 'Action', text: value.action },
     { label: 'Result', text: value.result },
     { label: 'Learning', text: value.learning },
   ];
-  return Card.card(h)
+  return h.div
     .key(project.key)
+    .class('flex flex-col gap-2 border-b border-line py-3 last:border-b-0')
     .children(
-      h.div.class('flex flex-col gap-2 p-4').children(
-        tick(project.key, value.name.trim() || 'Project'),
-        project.exists &&
-          Typography.muted(h).children(
-            'A project with this name exists. Tick it to add it anyway.',
-          ),
-        project.blocked && Typography.muted(h).children(project.blocked),
-        problems(h, project.problems),
-        value.private && badge(h).children('Private'),
-        scope && Typography.muted(h).children(scope),
-        parts
-          .filter(({ text: partText }) => partText.trim())
-          .map(({ label: partLabel, text: partText }) =>
-            Typography.muted(h)
-              .key(partLabel)
-              .children(h.strong.children(`${partLabel}: `), partText),
-          ),
-        Array.isReadonlyArrayEmpty(project.problems) && coachHints(h, project.hints),
-        Array.isReadonlyArrayNonEmpty(technologies) &&
-          h.div
-            .attrs({ role: 'group', 'aria-label': `Technologies of ${value.name.trim()}` })
-            .children(
-              Typography.h3(h).children('Technologies'),
-              h.div.attrs({ role: 'list' }).children(
+      tick(project.key, value.name.trim() || 'Project'),
+      project.exists &&
+        Typography.muted(h).children(
+          'A project with this name exists. Select it to add it anyway.',
+        ),
+      project.blocked && Typography.muted(h).children(project.blocked),
+      problems(h, project.problems),
+      value.private && badge(h).class('self-start').children('Private'),
+      metaRow(h, [value.teamSize, value.partners, value.reach]),
+      parts
+        .filter(({ text: partText }) => partText.trim())
+        .map(({ label: partLabel, text: partText }) =>
+          Typography.muted(h)
+            .key(partLabel)
+            .children(h.strong.children(`${partLabel}: `), partText),
+        ),
+      Array.isReadonlyArrayEmpty(project.problems) && coachHints(h, project.hints),
+      Array.isReadonlyArrayNonEmpty(technologies) &&
+        h.div
+          .attrs({ role: 'group', 'aria-label': `Technologies of ${value.name.trim()}` })
+          .class('flex flex-col gap-1')
+          .children(
+            Typography.h3(h).children('Technologies'),
+            h.div
+              .attrs({ role: 'list' })
+              .class('flex flex-wrap gap-3')
+              .children(
                 technologies.map((item) =>
                   h.div
                     .attrs({ role: 'listitem' })
@@ -186,16 +190,18 @@ function projectPreview(h: Html.H<Msg>, project: Plan.ProjectPreview, tick: Tick
                     ),
                 ),
               ),
-            ),
-        Array.isReadonlyArrayNonEmpty(facts) &&
-          h.div.attrs({ role: 'group', 'aria-label': `Facts of ${value.name.trim()}` }).children(
+          ),
+      Array.isReadonlyArrayNonEmpty(facts) &&
+        h.div
+          .attrs({ role: 'group', 'aria-label': `Facts of ${value.name.trim()}` })
+          .class('flex flex-col gap-1')
+          .children(
             Typography.h3(h).children('Facts'),
             h.div
               .attrs({ role: 'list' })
               .class('flex flex-col gap-2')
               .children(facts.map((fact) => factPreview(h, fact, tick))),
           ),
-      ),
     );
 }
 
@@ -208,44 +214,35 @@ function credentialPreviews(
     ...education.map((school) => ({
       ...school,
       label: school.value.school.trim() || 'School',
-      details:
-        [
-          school.value.degree,
-          school.value.field,
-          Checks.datesLabel(school.value),
-          school.value.honors,
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'No degree or dates',
+      details: [
+        school.value.degree,
+        school.value.field,
+        Checks.datesLabel(school.value),
+        school.value.honors,
+      ].filter(Boolean),
     })),
     ...certifications.map((cert) => ({
       ...cert,
       label: cert.value.name.trim() || 'Certification',
-      details:
-        [
-          cert.value.issuer,
-          cert.value.year,
-          cert.value.expires && `Expires ${cert.value.expires}`,
-          cert.value.link,
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'No issuer or year',
+      details: [
+        cert.value.issuer,
+        cert.value.year,
+        cert.value.expires && `Expires ${cert.value.expires}`,
+        cert.value.link,
+      ].filter((part): part is string => Boolean(part)),
     })),
   ];
   return items.map((item) =>
-    Card.card(h)
+    h.div
       .key(item.key)
+      .class('flex flex-col gap-2 border-b border-line py-3 last:border-b-0')
       .children(
-        h.div
-          .class('flex flex-col gap-2 p-4')
-          .children(
-            tick(item.key, item.label),
-            Typography.muted(h).children(item.details),
-            item.exists &&
-              Typography.muted(h).children('Already in your bank. Tick it to add it anyway.'),
-            item.value.private && badge(h).children('Private'),
-            problems(h, item.problems),
-          ),
+        tick(item.key, item.label),
+        metaRow(h, item.details),
+        item.exists &&
+          Typography.muted(h).children('Already in your bank. Select it to add it anyway.'),
+        item.value.private && badge(h).class('self-start').children('Private'),
+        problems(h, item.problems),
       ),
   );
 }
@@ -269,13 +266,10 @@ function previewPanel(h: Html.H<Msg>, preview: Plan.ImportPreview, model: Model)
     h.div.class('flex flex-col items-start gap-2 border-t border-line pt-4').children(
       button(h, {
         variant: 'primary',
-        label: counts ? `Add ${counts}` : 'Tick something to add',
+        label: counts ? `Add ${counts}` : 'Select items to add',
         disabled: !counts || h.isRunning(ScreenModel.AddImport),
         onPress: Message.ClickedAdd(),
       }),
-      Typography.muted(h).children(
-        'Nothing is reworded. You can edit every line in the studio afterwards.',
-      ),
     ),
   ];
 }
@@ -284,89 +278,121 @@ function githubForm(h: Html.H<Msg>, model: Model) {
   const pending = h.isRunning(ScreenModel.MineRepository);
   return Shared.bankSection(
     h,
-    'Mine from GitHub',
+    'Scan from GitHub',
     h.form
-      .class('flex flex-col gap-2')
+      .class('flex flex-col gap-3')
       .on('submit', ({ fields }) =>
         Message.ClickedMine({ repo: fields['repo'] ?? '', author: fields['author'] ?? '' }),
       )
       .children(
-        Typography.muted(h).children(
-          'Enter a GitHub repository to extract grounded projects and facts straight into the preview below. Nothing is added to your bank until you review and press Add.',
-        ),
-        h.div.class('flex flex-col gap-1').children(
-          label(h, { htmlFor: 'github-repo' }).children('GitHub repository'),
-          input(h)
-            .attrs({
-              id: 'github-repo',
-              name: 'repo',
-              placeholder: 'owner/repo or https://github.com/owner/repo',
-              autocomplete: 'off',
-            })
-            .value(model.repo)
-            .on('input', ({ value }) => Message.TypedRepo({ repo: value })),
-        ),
-        h.div.class('flex flex-col gap-1').children(
-          label(h, { htmlFor: 'github-author' }).children('Your GitHub handle or email (optional)'),
-          input(h)
-            .attrs({
-              id: 'github-author',
-              name: 'author',
-              placeholder: 'e.g. eggdev or you@example.com',
-              autocomplete: 'off',
-            })
-            .value(model.author)
-            .on('input', ({ value }) => Message.TypedAuthor({ author: value })),
+        h.div.class('@container').children(
+          h.div.class('grid grid-cols-1 gap-3 @md:grid-cols-2').children(
+            h.div.class('min-w-0').children(
+              field(h, {
+                label: 'GitHub repository',
+                htmlFor: 'github-repo',
+                tooltip:
+                  'Extracts grounded projects and facts into the preview below. Nothing is saved until you add it.',
+                children: input(h)
+                  .attrs({
+                    name: 'repo',
+                    placeholder: 'owner/repo or https://github.com/owner/repo',
+                    autocomplete: 'off',
+                  })
+                  .value(model.repo)
+                  .on('input', ({ value }) => Message.TypedRepo({ repo: value })),
+              }),
+            ),
+            h.div.class('min-w-0').children(
+              field(h, {
+                label: 'GitHub handle or email',
+                htmlFor: 'github-author',
+                optional: true,
+                children: input(h)
+                  .attrs({
+                    name: 'author',
+                    placeholder: 'handle or you@example.com',
+                    autocomplete: 'off',
+                  })
+                  .value(model.author)
+                  .on('input', ({ value }) => Message.TypedAuthor({ author: value })),
+              }),
+            ),
+          ),
         ),
         button(h, {
           variant: 'secondary',
-          label: pending ? 'Mining repository…' : 'Mine repository',
+          label: pending ? 'Scanning repository…' : 'Scan repository',
           onPress: Message.ClickedMine({ repo: model.repo, author: model.author }),
           disabled: pending || !model.repo.trim(),
           className: 'self-start',
         }),
-        text(h)
-          .attrs({ role: 'status', 'aria-live': 'polite' })
-          .children(model.miningProblem ?? model.miningNote),
+        h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
+          model.miningProblem
+            ? Alert.alert(h, {
+                variant: 'destructive',
+                size: 'sm',
+                description: model.miningProblem,
+              })
+            : model.miningNote && Typography.muted(h).children(model.miningNote),
+        ),
       ),
   );
 }
 
 function blockForm(h: Html.H<Msg>, model: Model) {
   return h.form
-    .class('flex flex-col gap-2')
+    .class('flex flex-col gap-3 border-t border-line pt-4')
     .on('submit', Message.Checked())
     .children(
-      label(h, { htmlFor: 'bank-import-block' }).children('Bank-import block'),
-      Typography.muted(h)
-        .attr('id', 'bank-import-hint')
-        .children('The JSON bare, or inside its ```bank-import fence. Cmd+Enter checks it.'),
-      textarea(h, { mono: true })
-        .attrs({
-          id: 'bank-import-block',
-          rows: '8',
-          autocomplete: 'off',
-          'aria-describedby': 'bank-import-hint bank-import-status',
-          'aria-invalid': model.problem ? 'true' : undefined,
-        })
-        .value(model.text)
-        .disabled(h.isRunning(ScreenModel.AddImport))
-        .on('input', ({ value }) => Message.Typed({ text: value })),
+      field(h, {
+        label: 'Paste career data',
+        htmlFor: 'bank-import-block',
+        tooltip: 'Paste exported career data here. Press Cmd+Enter to preview.',
+        ...(model.problem ? { error: model.problem } : {}),
+        children: textarea(h, { mono: true })
+          .attrs({ rows: '8', autocomplete: 'off' })
+          .value(model.text)
+          .disabled(h.isRunning(ScreenModel.AddImport))
+          .on('input', ({ value }) => Message.Typed({ text: value })),
+      }),
       button(h, {
         variant: 'secondary',
-        label: 'Check',
+        label: 'Preview import',
         onPress: Message.Checked(),
         className: 'self-start',
         disabled: h.isRunning(ScreenModel.AddImport),
       }),
-      text(h)
+      h.div
         .attrs({ id: 'bank-import-status', role: 'status', 'aria-live': 'polite' })
         .children(
-          model.problem,
-          model.checked && model.checked.text !== model.text && 'The text changed. Check it again.',
+          model.checked &&
+            model.checked.text !== model.text &&
+            Typography.muted(h).children('The text changed. Preview the import again.'),
           model.changed &&
-            'Your bank changed since the check, so the preview below is new. Look at it again, then press Add.',
+            Typography.muted(h).children(
+              'Your bank changed since the last preview. Review it again, then add.',
+            ),
         ),
+    );
+}
+
+function importSkeleton<M>(h: Html.H<M>) {
+  return h.div
+    .attrs({ role: 'status', 'aria-label': 'Loading import form' })
+    .class('flex flex-col gap-5')
+    .children(
+      h.div
+        .class('@container')
+        .children(
+          h.div
+            .class('grid grid-cols-1 gap-3 @md:grid-cols-2')
+            .children(
+              h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+              h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+            ),
+        ),
+      skeleton(h, { height: 180 }),
     );
 }
 
@@ -374,8 +400,10 @@ export const BankImportScreen = Html.component(ScreenModel.definition)
   .make({
     ...ScreenModel.logic,
     view: (h, model) => {
-      if (!model.tree || !model.credentials) {
-        return Shared.bankPage(h, 'Import work', skeleton(h), { back: Shared.bankBack });
+      if (!model.hydrated || !model.tree || !model.credentials) {
+        return Shared.bankPage(h, 'Import career data', importSkeleton(h), {
+          back: Shared.bankBack,
+        });
       }
       const home = model.tree.roles.find(({ role }) => role.id === h.props.roleId)?.role;
       const gone = Boolean(h.props.roleId && !home);
@@ -387,13 +415,13 @@ export const BankImportScreen = Html.component(ScreenModel.definition)
             title: 'This role is not in your bank',
             description:
               'The link may be old, or the role was deleted. Import from the knowledge bank instead.',
-            action: Shared.bankLink(h, Studio.studioPaths.importWork, 'Import into the bank'),
+            action: Shared.bankLink(h, Studio.studioPaths.importWork, 'Import career data'),
           }),
           { back: Shared.bankBack },
         );
       }
       const employer = home?.employer.trim();
-      const title = home ? `Import into ${employer || 'this role'}` : 'Import work';
+      const title = home ? `Import into ${employer || 'this role'}` : 'Import career data';
       const back = home
         ? { href: Studio.studioPaths.role(home.id), label: employer || 'Role' }
         : Shared.bankBack;
@@ -402,15 +430,12 @@ export const BankImportScreen = Html.component(ScreenModel.definition)
         h,
         title,
         [
-          Typography.muted(h).children(
-            home
-              ? 'Paste a bank-import block. Its projects, with their facts and technologies, go to this role exactly as written.'
-              : 'Paste a bank-import block, as your mining agent wrote it. The studio adds the role, its projects, facts and technologies, and any schools and certifications, exactly as written.',
-          ),
           gone &&
-            text(h).children(
-              "The role you pasted this for is no longer in your bank, so it imports into the bank. Check it again: the block's own role goes in, or matches one you have.",
-            ),
+            Alert.alert(h, {
+              size: 'sm',
+              description:
+                'The target role was removed. Preview the import again to add it to your bank.',
+            }),
           githubForm(h, model),
           blockForm(h, model),
           preview && h.div.class('flex flex-col gap-4').children(previewPanel(h, preview, model)),

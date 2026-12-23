@@ -9,6 +9,7 @@ import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Preferences from '@repo/jobs/contract/preferences';
 import * as Sources from '@repo/jobs/contract/sources';
 import * as JobsClient from '@repo/jobs/ui/client';
+import * as Client from '@repo/sync/ui/client';
 import { Schema, Stream } from 'effect';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 
@@ -117,8 +118,50 @@ class SaveWatching extends Command.Service<SaveWatching>()('StudioJobs/SaveWatch
   );
 }
 
+const statusFields = {
+  watch: Schema.String,
+  pull: Schema.String,
+  sources: Schema.String,
+  preferences: Schema.String,
+  career: Schema.String,
+  stops: Schema.String,
+};
+const statusSection = Schema.Literals([
+  'watch',
+  'pull',
+  'sources',
+  'preferences',
+  'career',
+  'stops',
+]);
+
+function preferenceSection(
+  edit: typeof preferenceEdit.Type | undefined,
+): typeof statusSection.Type {
+  const { field: key, value } = edit ?? {};
+  if (
+    key === 'targetProblems' ||
+    key === 'careerDirection' ||
+    key === 'workPace' ||
+    value?.targetStages ||
+    value?.priorities
+  ) {
+    return 'career';
+  }
+  if (
+    key === 'authorizedIn' ||
+    key === 'payFloor' ||
+    value?.needsSponsorship !== undefined ||
+    value?.payCurrency ||
+    value?.workplaces
+  ) {
+    return 'stops';
+  }
+  return 'preferences';
+}
+
 export const Message = UiSchema.TaggedEnum({
-  CompaniesRead: { companies: Schema.Array(company) },
+  CompaniesRead: { companies: Schema.Array(company), hydrated: Schema.Boolean },
   PreferencesRead: { preferences: full },
   SourcesRead: { sources: Schema.Array(source) },
   PullRead: { pull: Schema.NullOr(pull) },
@@ -133,18 +176,20 @@ export const Message = UiSchema.TaggedEnum({
   Saved: {
     problem: Schema.String,
     operation: Schema.String,
+    section: statusSection,
     edit: Schema.optionalKey(preferenceEdit),
   },
 });
 const model = Schema.Struct({
   companies: Schema.Array(company),
+  hydrated: Schema.Boolean,
   preferences: full,
   drafts: draft,
   sources: Schema.Array(source),
   pull: Schema.NullOr(pull),
   name: Schema.String,
   link: Schema.String,
-  status: Schema.String,
+  status: Schema.Struct(statusFields),
   adding: Schema.Boolean,
   pulling: Schema.Boolean,
 });
@@ -158,17 +203,42 @@ export const definition = {
 const component = Component.define(definition);
 export const layers = SaveWatching.layer;
 
-function save(request: typeof actions.Type, edit?: typeof preferenceEdit.Type) {
-  return SaveWatching.make({ request, ...(edit && { edit }) }).pipe(
-    Command.map((problem) =>
-      Message.Saved({ problem, operation: request._tag, ...(edit && { edit }) }),
+function save(
+  $: Update<typeof component>,
+  request: typeof actions.Type,
+  edit?: typeof preferenceEdit.Type,
+  changes?: Partial<typeof model.Type>,
+) {
+  const section = actions.match(request, {
+    Add: (): typeof statusSection.Type => 'watch',
+    Remove: (): typeof statusSection.Type => 'watch',
+    Source: (): typeof statusSection.Type => 'sources',
+    Preferences: () => preferenceSection(edit),
+    Pull: (): typeof statusSection.Type => 'pull',
+  });
+  return $.evolve({ ...changes, status: { ...$.model.status, [section]: 'Saving…' } }).run(
+    SaveWatching.make({ request, ...(edit && { edit }) }).pipe(
+      Command.map((problem) =>
+        Message.Saved({ problem, operation: request._tag, section, ...(edit && { edit }) }),
+      ),
     ),
   );
 }
 
+export const watchedCompaniesState = Client.isHydrated.pipe(
+  Stream.switchMap((hydrated) =>
+    hydrated
+      ? JobsClient.watchedCompanies.pipe(
+          Stream.map((companies) => Message.CompaniesRead({ companies, hydrated })),
+        )
+      : Stream.succeed(Message.CompaniesRead({ companies: [], hydrated })),
+  ),
+);
+
 export const logic = {
   init: component.init((): typeof model.Type => ({
     companies: [],
+    hydrated: false,
     preferences: Preferences.noPreferences,
     sources: [],
     pull: null,
@@ -185,15 +255,15 @@ export const logic = {
     },
     name: '',
     link: '',
-    status: '',
+    status: { watch: '', pull: '', sources: '', preferences: '', career: '', stops: '' },
     adding: false,
     pulling: false,
   })),
   update: {
     CompaniesRead: (
       $: Update<typeof component>,
-      { companies }: typeof Message.cases.CompaniesRead.Type,
-    ) => $.evolve({ companies }),
+      { companies, hydrated }: typeof Message.cases.CompaniesRead.Type,
+    ) => $.evolve({ companies, hydrated }),
     SourcesRead: (
       $: Update<typeof component>,
       { sources }: typeof Message.cases.SourcesRead.Type,
@@ -223,27 +293,27 @@ export const logic = {
       const problem = Boards.boardLinkProblem($.model.link);
       const board = Boards.boardOf($.model.link);
       if (problem || !board) {
-        return $.evolve({ status: problem || 'Paste the link to the job board.' });
+        return $.evolve({
+          status: { ...$.model.status, watch: problem || 'Paste the link to the job board.' },
+        });
       }
       const boardUrl = Boards.boardUrlOf(board);
       const duplicate = $.model.companies.some((item) => item.boardUrl === boardUrl);
       if (duplicate) {
-        return $.evolve({ status: 'You already watch this company.' });
+        return $.evolve({
+          status: { ...$.model.status, watch: 'You already watch this company.' },
+        });
       }
       const name = $.model.name.trim() || board.name;
-      return $.evolve({ status: 'Saving…', adding: true }).run(
-        save(actions.Add({ name, boardUrl })),
-      );
+      return save($, actions.Add({ name, boardUrl }), undefined, { adding: true });
     },
     WatchRemoved: ($: Update<typeof component>, { id }: typeof Message.cases.WatchRemoved.Type) =>
-      $.evolve({ status: 'Saving…' }).run(save(actions.Remove({ id }))),
+      save($, actions.Remove({ id })),
     SourceChanged: (
       $: Update<typeof component>,
       change: typeof Message.cases.SourceChanged.Type,
     ) =>
-      $.model.sources.some((item) => item.id === change.id)
-        ? $.evolve({ status: 'Saving…' }).run(save(actions.Source(change)))
-        : $,
+      $.model.sources.some((item) => item.id === change.id) ? save($, actions.Source(change)) : $,
     PreferenceTyped: (
       $: Update<typeof component>,
       { field: key, raw }: typeof Message.cases.PreferenceTyped.Type,
@@ -254,24 +324,26 @@ export const logic = {
     ) =>
       raw === preferenceText(key, $.model.preferences)
         ? $
-        : $.evolve({ status: 'Saving…' }).run(save(actions.Preferences(), { field: key, raw })),
+        : save($, actions.Preferences(), { field: key, raw }),
     OptionsChanged: (
       $: Update<typeof component>,
       { value }: typeof Message.cases.OptionsChanged.Type,
     ) =>
-      $.evolve({ preferences: { ...$.model.preferences, ...value }, status: 'Saving…' }).run(
-        save(actions.Preferences(), { value }),
+      save(
+        $,
+        actions.Preferences(),
+        { value },
+        {
+          preferences: { ...$.model.preferences, ...value },
+        },
       ),
     PullRequested: ($: Update<typeof component>) =>
       $.model.pull?.running || $.model.pulling
         ? $
-        : $.evolve({
-            status: 'Requesting a pull…',
-            pulling: true,
-          }).run(save(actions.Pull())),
+        : save($, actions.Pull(), undefined, { pulling: true }),
     Saved: (
       $: Update<typeof component>,
-      { operation, problem, edit }: typeof Message.cases.Saved.Type,
+      { operation, problem, edit, section }: typeof Message.cases.Saved.Type,
     ) => {
       const fieldName = edit?.field;
       const drafts = { ...$.model.drafts };
@@ -280,7 +352,10 @@ export const logic = {
         drafts[fieldName] = preferenceText(fieldName, current);
       }
       return $.evolve({
-        status: problem || 'All changes saved',
+        status: {
+          ...$.model.status,
+          [section]: problem || (operation === 'Pull' ? 'Job pull requested' : 'All changes saved'),
+        },
         drafts,
         ...(operation === 'Add'
           ? { adding: false, ...(problem ? {} : { name: '', link: '' }) }
@@ -290,12 +365,7 @@ export const logic = {
     },
   },
   subscriptions: component.subscriptions(() => [
-    Subscription.make(
-      'studio-watches',
-      JobsClient.watchedCompanies.pipe(
-        Stream.map((companies) => Message.CompaniesRead({ companies })),
-      ),
-    ),
+    Subscription.make('studio-watches', watchedCompaniesState),
     Subscription.make(
       'studio-preferences',
       JobsClient.preferences.pipe(

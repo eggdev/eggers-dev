@@ -52,6 +52,24 @@ test('strings, templates and JSX text are copy, and comments and imports are not
   ]);
 });
 
+test('dynamic imports, type literals, subscription keys, and URL/ID attributes are skipped while visible copy is still checked', async () => {
+  await write({
+    'tools/copy-rules.yaml': await Bun.file(path.join(import.meta.dir, 'copy-rules.yaml')).text(),
+    'features/notes/web/links.ts': [
+      "const lazy = () => import('@features/studio/web/bank-import');",
+      "type Href = '/resume.pdf';",
+      "const sub = Subscription.make('bank-import-report', [], () => null);",
+      "const link = { href: '/resume.pdf', id: 'bank-import-block', htmlFor: 'bank-import-block' };",
+      `const raw = '<a href="/llms.txt">Plain text</a>';`,
+      `const visible = '<a href="/llms.txt">Read /llms.txt</a>';`,
+    ].join('\n'),
+  });
+  const findings = await CheckCopy.checkCopy(root);
+  expect(findings.map(({ line, problem }) => [line, problem.split('"')[1]])).toEqual([
+    [6, '/llms.txt'],
+  ]);
+});
+
 test('a phrase matches whole words in any case, and a word that only contains it does not', async () => {
   await write({ 'tools/copy-rules.yaml': managed });
   const { rules } = await CheckCopy.loadRules(root);
@@ -90,6 +108,31 @@ test('managed copy rules include named web and native hosts, excluding tests and
     'apps/market-native/src/app.tsx',
     'apps/market-web/src/notice.ts',
   ]);
+});
+
+test('managed copy rules report product jargon and filenames shown to visitors', async () => {
+  const phrases = [
+    'bank-import',
+    'mining agent',
+    'prompt-injection',
+    'scrubbed listing',
+    '/resume.pdf',
+    '/llms.txt',
+    'API list prices',
+    'cached context',
+    'how-I-work',
+  ];
+  await write({
+    'tools/copy-rules.yaml': await Bun.file(path.join(import.meta.dir, 'copy-rules.yaml')).text(),
+    'features/notes/web/notice.ts': [
+      ...phrases.map((phrase) => `h.p.children('Read about ${phrase}.');`),
+      "h.p.children('Download résumé or read the plain-text page.');",
+    ].join('\n'),
+  });
+  const findings = await CheckCopy.checkCopy(root);
+  expect(findings.map(({ id, line, problem }) => [id, line, problem.split('"')[1]])).toEqual(
+    phrases.map((phrase, index) => ['check-copy/phrase', index + 1, phrase]),
+  );
 });
 
 test('the project file adds phrases, internal words and paths to the managed rules', async () => {

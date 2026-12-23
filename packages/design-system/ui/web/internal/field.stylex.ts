@@ -1,4 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
 
-/** Web only: the count under a field keeps its digits one width, so it does not jitter as it grows. */
-export const fieldWeb = stylex.create({ count: { fontVariantNumeric: 'tabular-nums' } });
+export const fieldWeb = stylex.create({
+  /** Keep digits the same width so the count does not jitter. */
+  count: { fontVariantNumeric: 'tabular-nums' },
+  help: {
+    minWidth: { '@media (pointer: coarse)': 'var(--spacing-control)' },
+    minHeight: { '@media (pointer: coarse)': 'var(--spacing-control)' },
+  },
+});
