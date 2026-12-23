@@ -152,7 +152,7 @@ export function watchBoard(job: Jobs.Job, watches: ReadonlyArray<Jobs.WatchedCom
     : boardUrl;
 }
 
-class SaveJob extends Command.Service<SaveJob>()('StudioJobs/SaveJob', {
+export class SaveJob extends Command.Service<SaveJob>()('StudioJobs/SaveJob', {
   args: { action: actions },
   success: Schema.String,
   mode: 'queue',
@@ -349,14 +349,14 @@ export const logic = {
     Action: ($: Update<typeof component>, { action }: typeof Message.cases.Action.Type) =>
       $.evolve({
         pending: $.model.pending + 1,
-        status: { ...$.model.status, [statusSection(action)]: 'Saving…' },
+        status: { ...noStatus, [statusSection(action)]: 'Saving…' },
       }).run(
         SaveJob.make({ action }).pipe(Command.map((problem) => Message.Saved({ problem, action }))),
       ),
     Saved: ($: Update<typeof component>, { problem, action }: typeof Message.cases.Saved.Type) => {
       const updated = $.evolve({
         pending: Math.max(0, $.model.pending - 1),
-        status: { ...$.model.status, [statusSection(action)]: problem || 'All changes saved' },
+        status: { ...noStatus, [statusSection(action)]: problem || 'All changes saved' },
         revision: $.model.revision + 1,
         ...(!problem && action._tag === 'SaveContact' ? { contact: null } : {}),
       });
