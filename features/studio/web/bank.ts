@@ -225,17 +225,18 @@ function bankCoach(h: Html.H<Msg>, tree: Tree.BankTree) {
 
 function bankSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('bank-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading knowledge bank' })
     .class('flex flex-col gap-4')
     .children(
-      skeleton(h, { height: 36, width: '100%' }),
+      skeleton(h, { height: 9, width: '100%' }),
       h.div
         .class('flex flex-col gap-2')
         .children(
-          skeleton(h, { height: 52 }),
-          skeleton(h, { height: 52 }),
-          skeleton(h, { height: 52 }),
-          skeleton(h, { height: 52 }),
+          skeleton(h, { height: 13 }),
+          skeleton(h, { height: 13 }),
+          skeleton(h, { height: 13 }),
+          skeleton(h, { height: 13 }),
         ),
     );
 }
@@ -305,6 +306,7 @@ export const BankScreen = Html.component(ScreenModel.definition)
           ),
           model.hydrated && model.tree
             ? h.div
+                .key('bank-content')
                 .class('flex flex-col gap-4')
                 .children(bankContent(h, model.tree, h.props.q ?? '', model))
             : bankSkeleton(h),

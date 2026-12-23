@@ -423,10 +423,10 @@ function resumeSkeleton<M>(h: Html.H<M>) {
     .attrs({ role: 'status', 'aria-label': 'Loading resume' })
     .class('grid gap-4')
     .children(
-      skeleton(h, { height: 36, width: '35%' }),
-      skeleton(h, { height: 80 }),
-      skeleton(h, { height: 80 }),
-      skeleton(h, { height: 80 }),
+      skeleton(h, { height: 9, width: '35%' }),
+      skeleton(h, { height: 20 }),
+      skeleton(h, { height: 20 }),
+      skeleton(h, { height: 20 }),
     );
 }
 

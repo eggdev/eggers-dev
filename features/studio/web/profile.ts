@@ -270,19 +270,20 @@ function search(h: H, model: Screen.Model, profile: Profile.Profile) {
 
 function profileSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('profile-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading profile' })
     .class('@container grid gap-6 pb-8')
     .children(
       h.div
         .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
         .children(
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
         ),
-      skeleton(h, { height: 88 }),
-      skeleton(h, { height: 88 }),
-      skeleton(h, { height: 52 }),
-      skeleton(h, { height: 52 }),
+      skeleton(h, { height: 22 }),
+      skeleton(h, { height: 22 }),
+      skeleton(h, { height: 13 }),
+      skeleton(h, { height: 13 }),
     );
 }
 
@@ -306,72 +307,75 @@ export const ProfileScreen = Html.component(Screen.definition).make({
     );
     return Workspace.collection(h, {
       title: 'Profile',
-      children: h.div.class('grid w-full gap-6 pb-8').children(
-        !profile.name.trim() &&
-          Alert.alert(h, {
-            size: 'sm',
-            description: 'Add your name to publish your public page.',
-          }),
-        h.div
-          .attrs({ role: 'status', 'aria-live': 'polite' })
-          .class('min-h-6')
-          .children(
-            model.error
-              ? Alert.alert(h, { variant: 'destructive', size: 'sm', description: statusText })
-              : statusText && Typography.muted(h).children(statusText),
-          ),
-        section(
-          h,
-          'About',
-          h.div.class('@container').children(
-            h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
-              shortAboutFields.map((config) =>
-                h.div
-                  .key(config.field)
-                  .class('min-w-0')
-                  .children(profileField(h, model, profile, config)),
+      children: h.div
+        .key('profile-content')
+        .class('grid w-full gap-6 pb-8')
+        .children(
+          !profile.name.trim() &&
+            Alert.alert(h, {
+              size: 'sm',
+              description: 'Add your name to publish your public page.',
+            }),
+          h.div
+            .attrs({ role: 'status', 'aria-live': 'polite' })
+            .class('min-h-6')
+            .children(
+              model.error
+                ? Alert.alert(h, { variant: 'destructive', size: 'sm', description: statusText })
+                : statusText && Typography.muted(h).children(statusText),
+            ),
+          section(
+            h,
+            'About',
+            h.div.class('@container').children(
+              h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
+                shortAboutFields.map((config) =>
+                  h.div
+                    .key(config.field)
+                    .class('min-w-0')
+                    .children(profileField(h, model, profile, config)),
+                ),
               ),
             ),
+            longAboutFields.map((config) => profileField(h, model, profile, config)),
           ),
-          longAboutFields.map((config) => profileField(h, model, profile, config)),
-        ),
-        section(
-          h,
-          'Contact',
-          h.div.class('@container').children(
-            h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
-              contactFields.map((config) =>
-                h.div
-                  .key(config.field)
-                  .class('min-w-0')
-                  .children(profileField(h, model, profile, config)),
+          section(
+            h,
+            'Contact',
+            h.div.class('@container').children(
+              h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
+                contactFields.map((config) =>
+                  h.div
+                    .key(config.field)
+                    .class('min-w-0')
+                    .children(profileField(h, model, profile, config)),
+                ),
               ),
             ),
+            links(h, profile, model),
           ),
-          links(h, profile, model),
-        ),
-        section(
-          h,
-          'Published outputs',
-          h.div.class('flex flex-col').children(
-            Workspace.row(h, {
-              title: 'General resume',
-              href: StudioGate.studioPaths.generalResume,
-              ...(statuses.generalResume
-                ? { meta: h.span.class('truncate').children(statuses.generalResume) }
-                : {}),
-            }),
-            Workspace.row(h, {
-              title: 'LinkedIn',
-              href: StudioGate.studioPaths.linkedin,
-              ...(statuses.linkedin
-                ? { meta: h.span.class('truncate').children(statuses.linkedin) }
-                : {}),
-            }),
+          section(
+            h,
+            'Published outputs',
+            h.div.class('flex flex-col').children(
+              Workspace.row(h, {
+                title: 'General resume',
+                href: StudioGate.studioPaths.generalResume,
+                ...(statuses.generalResume
+                  ? { meta: h.span.class('truncate').children(statuses.generalResume) }
+                  : {}),
+              }),
+              Workspace.row(h, {
+                title: 'LinkedIn',
+                href: StudioGate.studioPaths.linkedin,
+                ...(statuses.linkedin
+                  ? { meta: h.span.class('truncate').children(statuses.linkedin) }
+                  : {}),
+              }),
+            ),
           ),
+          search(h, model, profile),
         ),
-        search(h, model, profile),
-      ),
     });
   },
 });

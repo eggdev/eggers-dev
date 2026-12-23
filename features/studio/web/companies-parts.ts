@@ -105,7 +105,7 @@ function nestedJobsTable(
   state: State,
 ) {
   if (!entry || entry.status === 'loading') {
-    return skeleton(h, { height: 80 });
+    return skeleton(h, { height: 20 }).key('nested-jobs-skeleton');
   }
   if (entry.status === 'failed') {
     return Alert.alert(h, { variant: 'destructive', description: entry.problem });

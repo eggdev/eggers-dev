@@ -197,23 +197,24 @@ function projectsSection(h: Html.H<Msg>, { role, projects }: Tree.RoleNode) {
 
 function roleSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('role-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading role' })
     .class('@container flex flex-col gap-5')
     .children(
       h.div
         .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
         .children(
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
         ),
       h.div
         .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
         .children(
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
         ),
-      skeleton(h, { height: 52 }),
-      skeleton(h, { height: 52 }),
+      skeleton(h, { height: 13 }),
+      skeleton(h, { height: 13 }),
     );
 }
 

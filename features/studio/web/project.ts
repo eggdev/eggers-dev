@@ -127,17 +127,18 @@ function projectOptions(h: Html.H<Msg>, project: Bank.Project, tree: Tree.BankTr
 
 function projectSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('project-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading project' })
     .class('flex flex-col gap-5')
     .children(
       h.div
         .class('grid grid-cols-1 gap-4 @md:grid-cols-2')
         .children(
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
-          h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
+          h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
         ),
-      skeleton(h, { height: 40, width: '50%' }),
-      skeleton(h, { height: 96 }),
+      skeleton(h, { height: 10, width: '50%' }),
+      skeleton(h, { height: 24 }),
     );
 }
 

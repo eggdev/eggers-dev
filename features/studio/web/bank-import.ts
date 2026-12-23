@@ -379,6 +379,7 @@ function blockForm(h: Html.H<Msg>, model: Model) {
 
 function importSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('bank-import-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading import form' })
     .class('flex flex-col gap-5')
     .children(
@@ -388,11 +389,11 @@ function importSkeleton<M>(h: Html.H<M>) {
           h.div
             .class('grid grid-cols-1 gap-3 @md:grid-cols-2')
             .children(
-              h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
-              h.div.class('min-w-0').children(skeleton(h, { height: 56 })),
+              h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
+              h.div.class('min-w-0').children(skeleton(h, { height: 14 })),
             ),
         ),
-      skeleton(h, { height: 180 }),
+      skeleton(h, { height: 45 }),
     );
 }
 

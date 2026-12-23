@@ -184,12 +184,14 @@ function talk(h: H, model: Screen.Model, busy: boolean) {
               h.div.class('text-caption font-semibold text-fg-muted').children('Studio'),
               reply
                 ? h.div
+                    .key('reply-body')
                     .class('whitespace-pre-wrap')
                     .attr('role', reply.failed ? 'alert' : undefined)
                     .children(text(h).children(reply.text))
                 : h.div
+                    .key('reply-skeleton')
                     .attrs({ role: 'status', 'aria-label': 'Waiting for reply' })
-                    .children(skeleton(h, { height: 24 })),
+                    .children(skeleton(h, { height: 6 })),
               reply &&
                 Array.isReadonlyArrayNonEmpty(reply.points) &&
                 List.list(h).children(

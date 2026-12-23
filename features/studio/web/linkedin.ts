@@ -177,12 +177,13 @@ function failure(copy: LinkedIn.LinkedIn | null) {
 
 function linkedinSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('linkedin-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading LinkedIn copy' })
     .class('grid gap-5 pb-8')
     .children(
-      skeleton(h, { height: 56 }),
-      skeleton(h, { height: 120 }),
-      skeleton(h, { height: 120 }),
+      skeleton(h, { height: 14 }),
+      skeleton(h, { height: 30 }),
+      skeleton(h, { height: 30 }),
     );
 }
 
@@ -222,35 +223,38 @@ export const LinkedInScreen = Html.component(Screen.definition)
             onPress: Message.Write(),
           }).children(model.copy ? 'Write LinkedIn copy again' : 'Write LinkedIn copy'),
         ),
-        children: h.div.class('grid w-full gap-5 pb-8').children(
-          h.div.class('grid gap-2').children(
-            Typography.muted(h)
-              .attrs({ role: 'status', 'aria-live': 'polite' })
-              .children(
-                Screen.linkedInStatus(model.copy ?? undefined, source.removed, source.stale),
+        children: h.div
+          .key('linkedin-content')
+          .class('grid w-full gap-5 pb-8')
+          .children(
+            h.div.class('grid gap-2').children(
+              Typography.muted(h)
+                .attrs({ role: 'status', 'aria-live': 'polite' })
+                .children(
+                  Screen.linkedInStatus(model.copy ?? undefined, source.removed, source.stale),
+                ),
+              writing &&
+                Typography.muted(h).children(
+                  'If nothing changes within five minutes, write it again.',
+                ),
+              h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
+                writeProblem &&
+                  Alert.alert(h, {
+                    variant: 'destructive',
+                    size: 'sm',
+                    description: writeProblem,
+                  }),
               ),
-            writing &&
-              Typography.muted(h).children(
-                'If nothing changes within five minutes, write it again.',
-              ),
-            h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
-              writeProblem &&
-                Alert.alert(h, {
-                  variant: 'destructive',
-                  size: 'sm',
-                  description: writeProblem,
-                }),
+              Typography.muted(h)
+                .attrs({ role: 'status', 'aria-live': 'polite' })
+                .children(model.copyStatus),
+              Typography.muted(h)
+                .attrs({ role: 'status', 'aria-live': 'polite' })
+                .children(model.error ? `Not saved. ${model.error}` : model.edited && saveStatus),
             ),
-            Typography.muted(h)
-              .attrs({ role: 'status', 'aria-live': 'polite' })
-              .children(model.copyStatus),
-            Typography.muted(h)
-              .attrs({ role: 'status', 'aria-live': 'polite' })
-              .children(model.error ? `Not saved. ${model.error}` : model.edited && saveStatus),
+            sections(h, model, { ...copy, skills, blocks }, writing || pending),
+            topSkills(h, skills),
           ),
-          sections(h, model, { ...copy, skills, blocks }, writing || pending),
-          topSkills(h, skills),
-        ),
       });
     },
   })

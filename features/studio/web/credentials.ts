@@ -179,9 +179,10 @@ function certificationRow(
 
 function credentialsSkeleton<M>(h: Html.H<M>) {
   return h.div
+    .key('credentials-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading education and certifications' })
     .class('flex flex-col gap-5')
-    .children(skeleton(h, { height: 120 }), skeleton(h, { height: 120 }));
+    .children(skeleton(h, { height: 30 }), skeleton(h, { height: 30 }));
 }
 
 export const CredentialsScreen = Html.component(ScreenModel.definition)
@@ -204,58 +205,61 @@ export const CredentialsScreen = Html.component(ScreenModel.definition)
             error,
           ),
           model.hydrated && credentials
-            ? h.div.class('flex flex-col gap-5').children(
-                Shared.bankSection(
-                  h,
-                  'Education',
-                  Array.isReadonlyArrayNonEmpty(schools)
-                    ? h.div.class('flex flex-col gap-2').children(
-                        visibleSchools.map((school) => schoolRow(h, school, fieldErrors)),
-                        schools.length > listCap &&
-                          button(h, {
-                            variant: 'ghost',
-                            size: 'sm',
-                            className: 'self-start',
-                            label: model.showAllEducation
-                              ? 'Show fewer schools'
-                              : `Show all ${schools.length} schools`,
-                            onPress: Message.ToggledAllEducation(),
-                          }),
-                      )
-                    : Typography.muted(h).children('No schools yet.'),
-                  button(h, {
-                    variant: 'secondary',
-                    size: 'sm',
-                    label: 'Add a school',
-                    onPress: Message.Changed({ change: Change.Added({ kind: 'education' }) }),
-                  }),
-                ),
-                Shared.bankSection(
-                  h,
-                  'Certifications',
-                  Array.isReadonlyArrayNonEmpty(certs)
-                    ? h.div.class('flex flex-col gap-2').children(
-                        visibleCerts.map((item) => certificationRow(h, item, fieldErrors)),
-                        certs.length > listCap &&
-                          button(h, {
-                            variant: 'ghost',
-                            size: 'sm',
-                            className: 'self-start',
-                            label: model.showAllCertifications
-                              ? 'Show fewer certifications'
-                              : `Show all ${certs.length} certifications`,
-                            onPress: Message.ToggledAllCertifications(),
-                          }),
-                      )
-                    : Typography.muted(h).children('No certifications yet.'),
-                  button(h, {
-                    variant: 'secondary',
-                    size: 'sm',
-                    label: 'Add a certification',
-                    onPress: Message.Changed({ change: Change.Added({ kind: 'certification' }) }),
-                  }),
-                ),
-              )
+            ? h.div
+                .key('credentials-content')
+                .class('flex flex-col gap-5')
+                .children(
+                  Shared.bankSection(
+                    h,
+                    'Education',
+                    Array.isReadonlyArrayNonEmpty(schools)
+                      ? h.div.class('flex flex-col gap-2').children(
+                          visibleSchools.map((school) => schoolRow(h, school, fieldErrors)),
+                          schools.length > listCap &&
+                            button(h, {
+                              variant: 'ghost',
+                              size: 'sm',
+                              className: 'self-start',
+                              label: model.showAllEducation
+                                ? 'Show fewer schools'
+                                : `Show all ${schools.length} schools`,
+                              onPress: Message.ToggledAllEducation(),
+                            }),
+                        )
+                      : Typography.muted(h).children('No schools yet.'),
+                    button(h, {
+                      variant: 'secondary',
+                      size: 'sm',
+                      label: 'Add a school',
+                      onPress: Message.Changed({ change: Change.Added({ kind: 'education' }) }),
+                    }),
+                  ),
+                  Shared.bankSection(
+                    h,
+                    'Certifications',
+                    Array.isReadonlyArrayNonEmpty(certs)
+                      ? h.div.class('flex flex-col gap-2').children(
+                          visibleCerts.map((item) => certificationRow(h, item, fieldErrors)),
+                          certs.length > listCap &&
+                            button(h, {
+                              variant: 'ghost',
+                              size: 'sm',
+                              className: 'self-start',
+                              label: model.showAllCertifications
+                                ? 'Show fewer certifications'
+                                : `Show all ${certs.length} certifications`,
+                              onPress: Message.ToggledAllCertifications(),
+                            }),
+                        )
+                      : Typography.muted(h).children('No certifications yet.'),
+                    button(h, {
+                      variant: 'secondary',
+                      size: 'sm',
+                      label: 'Add a certification',
+                      onPress: Message.Changed({ change: Change.Added({ kind: 'certification' }) }),
+                    }),
+                  ),
+                )
             : credentialsSkeleton(h),
         ],
         { back: Shared.bankBack },

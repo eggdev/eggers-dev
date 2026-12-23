@@ -45,17 +45,20 @@ function startersFor(page: PublicPage): ReadonlyArray<Starter> {
 function answerBody(h: Html.H<ChatScreen.ChatMessage>, turn: Turn, page: PublicPage) {
   if (turn.state === 'waiting') {
     return h.div
+      .key('waiting-answer')
       .attrs({ role: 'status', 'aria-label': 'Waiting for answer' })
       .class('flex flex-col gap-2 py-1')
       .children(skeleton(h, { height: 4, width: '75%' }), skeleton(h, { height: 4, width: '50%' }));
   }
   if (turn.state === 'failed') {
     return h.div
+      .key('failed-answer')
       .attr('role', 'alert')
       .class('text-error-fg')
       .children(text(h).children(`No answer came. ${turn.reason}`));
   }
   return h.div
+    .key('streamed-answer')
     .class('flex flex-col gap-3')
     .children(
       renderPublicMarkdown(h, turn.answer, { streaming: turn.state === 'streaming' }),
