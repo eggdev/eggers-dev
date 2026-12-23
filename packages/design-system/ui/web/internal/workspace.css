@@ -628,6 +628,11 @@ html:has(.workspace-detail[open]) {
     padding: var(--spacing) calc(3 * var(--spacing));
   }
 }
+@media (min-width: 40rem) and (max-width: 56.25rem) {
+  .workspace-row:has(.workspace-actions) {
+    min-height: calc(14 * var(--spacing));
+  }
+}
 @media (max-width: 56.25rem) and (prefers-reduced-motion: no-preference) {
   .workspace-detail[open] {
     animation: workspace-rise var(--speed-regular) var(--ease-out);

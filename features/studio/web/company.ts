@@ -21,7 +21,7 @@ import * as Metadata from '@repo/jobs/contract/company-metadata';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { ChevronLeft } from 'lucide';
+import { ChevronLeft, RefreshCw } from 'lucide';
 
 const { Message, action } = Screen;
 type Msg = typeof Message.Type;
@@ -235,13 +235,38 @@ function liveOpenings(
   const ready = Screen.boardReadKey(companyId, url, state.boardRevision) === state.boardKey;
   const pending = Boolean(url && !ready);
   const failed = ready && state.boardFailed;
-  const source = openingRowsSource(detail, state.live, url);
+  const loadingInitial = Boolean(pending && !state.live);
+  const source = loadingInitial ? [] : openingRowsSource(detail, state.live, url);
   if (!url && source.length === 0) {
     return null;
   }
   const rows = Openings.matchingOpenings(source, filters, state.now);
   const key = Screen.visibilityKey(companyId, filters);
   const visible = state.visibilityKey === key ? state.visibleOpenings : Openings.openingsPageSize;
+  const body = loadingInitial
+    ? [Work.listSkeleton(h)]
+    : [
+        source.length > 0 && openingFilters(h, source, filters),
+        rows.length > 0 && openingRows(h, rows.slice(0, visible), detail.company.name, url, state),
+        !pending &&
+          !failed &&
+          rows.length === 0 &&
+          emptyState(h, {
+            title: source.length
+              ? 'No openings match these filters.'
+              : 'The employer currently lists no openings.',
+          }),
+        Infinite.loadMoreFooter(h, {
+          loaded: Math.min(visible, rows.length),
+          total: rows.length,
+          singular: 'opening',
+          plural: 'openings',
+          hasMore: visible < rows.length,
+          loading: false,
+          token: JSON.stringify([key, visible]),
+          onLoadMore: Message.LoadMoreOpenings(),
+        }),
+      ];
   return h.section
     .attr('aria-label', 'Current openings')
     .class('flex min-h-96 flex-col gap-3')
@@ -251,6 +276,7 @@ function liveOpenings(
         url &&
           button(h, {
             variant: 'secondary',
+            icon: RefreshCw,
             label: failed ? 'Retry openings' : 'Refresh openings',
             loading: pending,
             onPress: Message.Refreshed(),
@@ -261,27 +287,7 @@ function liveOpenings(
           variant: 'destructive',
           description: 'The job board is unavailable. Try again or visit the employer’s jobs page.',
         }),
-      pending && !state.live && Work.listSkeleton(h),
-      source.length > 0 && openingFilters(h, source, filters),
-      rows.length > 0 && openingRows(h, rows.slice(0, visible), detail.company.name, url, state),
-      !pending &&
-        !failed &&
-        rows.length === 0 &&
-        emptyState(h, {
-          title: source.length
-            ? 'No openings match these filters.'
-            : 'The employer currently lists no openings.',
-        }),
-      Infinite.loadMoreFooter(h, {
-        loaded: Math.min(visible, rows.length),
-        total: rows.length,
-        singular: 'opening',
-        plural: 'openings',
-        hasMore: visible < rows.length,
-        loading: false,
-        token: JSON.stringify([key, visible]),
-        onLoadMore: Message.LoadMoreOpenings(),
-      }),
+      ...body,
     );
 }
 
