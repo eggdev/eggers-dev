@@ -128,7 +128,7 @@ export function applicationPanel<M>(
           className: 'self-start',
           onPress: messages.followUp,
         }),
-    messages.status && Work.liveStatus(h, messages.status),
+    Work.liveStatus(h, messages.status ?? '', true),
     Typography.h3(h).children('How to apply'),
     guide.snippet &&
       h.div.class('whitespace-pre-wrap').children(bodyText(h).children(guide.snippet)),
@@ -177,6 +177,7 @@ function results(h: Html.H<Msg>, state: State, key: string) {
       }),
     state.applications.length > 0 &&
       h.div
+        .key('applications-list')
         .attrs({
           role: 'list',
           'aria-label': 'Tracked applications',
@@ -193,7 +194,7 @@ function results(h: Html.H<Msg>, state: State, key: string) {
           .attr('href', Studio.studioPaths.jobs)
           .class(Work.linkStyle)
           .children('Browse jobs'),
-      }),
+      }).key('applications-empty'),
     ready &&
       InfiniteScroll.loadMoreFooter(h, {
         loaded: state.applications.length,
@@ -225,7 +226,6 @@ export const ApplicationsScreen = Html.component(ScreenModel.definition)
     view: (h, state) => {
       const key = keyOf(h.props, state);
       const filter = filterOf(h.props.status);
-      const counts = state.key === key && !state.problem ? state.counts : null;
       return Workspace.collection(h, {
         title: 'Applications',
         back: h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
@@ -245,13 +245,8 @@ export const ApplicationsScreen = Html.component(ScreenModel.definition)
                 .children(
                   Query.applicationFilters.map((value) =>
                     parts
-                      .trigger(value, { className: 'shrink-0 whitespace-nowrap tabular-nums' })
-                      .children(
-                        filterLabels[value],
-                        value !== filter &&
-                          counts &&
-                          h.span.class('ml-1').children(String(counts[value])),
-                      ),
+                      .trigger(value, { className: 'shrink-0 whitespace-nowrap' })
+                      .children(filterLabels[value]),
                   ),
                 ),
               parts.content(filter)?.children(results(h, state, key)),

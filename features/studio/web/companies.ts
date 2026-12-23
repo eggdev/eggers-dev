@@ -28,37 +28,47 @@ function openingsTable(
   openings: ReadonlyArray<Search.IndexedOpening>,
   state: State,
 ) {
-  return Table.table(h, { label: 'Available jobs' }).children(
-    Parts.tableHeadings(h, ['Title', 'Company', 'Place', 'Workplace', 'Posted', 'Pay', 'Actions']),
-    Table.tableBody(h).children(
-      openings.map((opening) => {
-        const key = Expand.openingKey(opening);
-        const id = state.tracked[key];
-        return Table.tableRow(h)
-          .key(key)
-          .children(
-            Table.tableCell(h).children(Parts.openingLink(h, opening.title, opening.url, id)),
-            Table.tableCell(h).children(opening.companyName),
-            Table.tableCell(h).children(opening.place),
-            Table.tableCell(h).children(opening.workplace),
-            Table.tableCell(h).children(opening.postedAt.slice(0, 10)),
-            Table.tableCell(h).children(opening.pay),
-            Table.tableCell(h).children(
-              id
-                ? h.span.children('In Jobs')
-                : button(h, {
-                    variant: 'secondary',
-                    label: 'Add to Jobs',
-                    accessibleName: `Add to Jobs, ${opening.title} at ${opening.companyName}`,
-                    disabled: state.pending,
-                    onPress: Message.TrackRequested({ opening }),
-                  }),
-              state.statusTarget === key && Work.liveStatus(h, state.status),
-            ),
-          );
-      }),
-    ),
-  );
+  return Table.table(h, { label: 'Available jobs', fixed: true })
+    .key('openings-table')
+    .children(
+      Parts.tableHeadings(h, [
+        { label: 'Title', className: 'w-48' },
+        { label: 'Company', className: 'w-32' },
+        { label: 'Place', className: 'w-32' },
+        { label: 'Workplace', className: 'w-24' },
+        { label: 'Posted', className: 'w-28' },
+        { label: 'Pay', className: 'w-28' },
+        { label: 'Actions', className: 'w-36' },
+      ]),
+      Table.tableBody(h).children(
+        openings.map((opening) => {
+          const key = Expand.openingKey(opening);
+          const id = state.tracked[key];
+          return Table.tableRow(h)
+            .key(key)
+            .children(
+              Table.tableCell(h).children(Parts.openingLink(h, opening.title, opening.url, id)),
+              Table.tableCell(h).children(opening.companyName),
+              Table.tableCell(h).children(opening.place),
+              Table.tableCell(h).children(opening.workplace),
+              Table.tableCell(h).children(opening.postedAt.slice(0, 10)),
+              Table.tableCell(h).children(opening.pay),
+              Table.tableCell(h).children(
+                id
+                  ? h.span.children('In Jobs')
+                  : button(h, {
+                      variant: 'secondary',
+                      label: 'Add to Jobs',
+                      accessibleName: `Add to Jobs, ${opening.title} at ${opening.companyName}`,
+                      disabled: state.pending,
+                      onPress: Message.TrackRequested({ opening }),
+                    }),
+                state.statusTarget === key && Work.liveStatus(h, state.status),
+              ),
+            );
+        }),
+      ),
+    );
 }
 
 const companySortLabels = {
@@ -170,7 +180,6 @@ function indexStatus(h: Html.H<Msg>, state: State) {
       variant: 'secondary',
       label: 'Index job boards',
       loading: index?.running === true,
-      loadingLabel: 'Indexing job boards…',
       disabled: pending || index?.running === true,
       onPress: Message.IndexRequested(),
     }),

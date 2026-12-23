@@ -65,10 +65,17 @@ export function filterDisclosure<M>(
   });
 }
 
-export function tableHeadings<M>(h: Html.H<M>, names: ReadonlyArray<string>) {
+export function tableHeadings<M>(
+  h: Html.H<M>,
+  names: ReadonlyArray<string | { readonly label: string; readonly className?: string }>,
+) {
   return Table.tableHeader(h).children(
     Table.tableRow(h).children(
-      names.map((name) => Table.tableHead(h).key(name).attr('scope', 'col').children(name)),
+      names.map((item) => {
+        const label = typeof item === 'string' ? item : item.label;
+        const className = typeof item === 'string' ? undefined : item.className;
+        return Table.tableHead(h, { className }).key(label).attr('scope', 'col').children(label);
+      }),
     ),
   );
 }
@@ -80,7 +87,7 @@ function sortableHeader(
   sort: Expand.BrowseFilters['sort'],
   dir: Expand.BrowseFilters['dir'],
 ) {
-  const className = column === 'size' ? '@max-sm:hidden' : undefined;
+  const className = column === 'name' ? 'w-48 @sm:w-44' : '@max-sm:hidden w-24';
   let ariaSort: 'ascending' | 'descending' | undefined;
   if (sort === column) {
     ariaSort = dir === 'asc' ? 'ascending' : 'descending';
@@ -121,8 +128,14 @@ function nestedJobsTable(
   }
   const more = state.nestedMore.includes(company.id);
   return h.div.class('flex flex-col items-start gap-2').children(
-    Table.table(h, { label: `${company.name} jobs` }).children(
-      tableHeadings(h, ['Title', 'Place', 'Workplace', 'Pay', 'Actions']),
+    Table.table(h, { label: `${company.name} jobs`, fixed: true }).children(
+      tableHeadings(h, [
+        { label: 'Title', className: 'w-48' },
+        { label: 'Place', className: 'w-32' },
+        { label: 'Workplace', className: 'w-24' },
+        { label: 'Pay', className: 'w-28' },
+        { label: 'Actions', className: 'w-36' },
+      ]),
       Table.tableBody(h).children(
         (more ? rows : rows.slice(0, 10)).map((opening) => {
           const trackKey = Expand.openingKey({ boardId, id: opening.id });
@@ -348,30 +361,35 @@ export function directoryTable(
   const matchesByUrl = new Map((matches?.matches ?? []).map((match) => [match.boardUrl, match]));
   const renderedUrls = new Set(page.companies.map((company) => company.board?.url ?? ''));
   const unmatched = (matches?.matches ?? []).filter((match) => !renderedUrls.has(match.boardUrl));
-  return h.div.class('@container').children(
-    Table.table(h, { label: 'Company directory' }).children(
-      Table.tableHeader(h).children(
-        Table.tableRow(h).children(
-          sortableHeader(h, 'Company', 'name', sort, dir),
-          Table.tableHead(h, { className: '@max-sm:hidden' })
-            .attr('scope', 'col')
-            .children('Sector'),
-          sortableHeader(h, 'Size', 'size', sort, dir),
-          Table.tableHead(h, { className: '@max-sm:hidden' })
-            .attr('scope', 'col')
-            .children('Openings'),
-          Table.tableHead(h, { className: '@max-sm:hidden' })
-            .attr('scope', 'col')
-            .children('Tracked jobs'),
-          Table.tableHead(h).attr('scope', 'col').children('Actions'),
+  return h.div
+    .key('directory-table')
+    .class('@container')
+    .children(
+      Table.table(h, { label: 'Company directory', fixed: true }).children(
+        Table.tableHeader(h).children(
+          Table.tableRow(h).children(
+            sortableHeader(h, 'Company', 'name', sort, dir),
+            Table.tableHead(h, { className: '@max-sm:hidden w-32' })
+              .attr('scope', 'col')
+              .children('Sector'),
+            sortableHeader(h, 'Size', 'size', sort, dir),
+            Table.tableHead(h, { className: '@max-sm:hidden w-24' })
+              .attr('scope', 'col')
+              .children('Openings'),
+            Table.tableHead(h, { className: '@max-sm:hidden w-28' })
+              .attr('scope', 'col')
+              .children('Tracked jobs'),
+            Table.tableHead(h, { className: 'w-40 @sm:w-44' })
+              .attr('scope', 'col')
+              .children('Actions'),
+          ),
+        ),
+        Table.tableBody(h).children(
+          page.companies.flatMap((company) =>
+            companyRow(h, company, state, matchesByUrl.get(company.board?.url ?? '')),
+          ),
+          unmatched.length > 0 && previewMatchRows(h, unmatched, state.knownNames),
         ),
       ),
-      Table.tableBody(h).children(
-        page.companies.flatMap((company) =>
-          companyRow(h, company, state, matchesByUrl.get(company.board?.url ?? '')),
-        ),
-        unmatched.length > 0 && previewMatchRows(h, unmatched, state.knownNames),
-      ),
-    ),
-  );
+    );
 }

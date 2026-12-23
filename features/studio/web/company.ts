@@ -104,17 +104,17 @@ function openingRows(
   boardUrl: string,
   state: State,
 ) {
-  return Table.table(h, { label: 'Company openings' })
+  return Table.table(h, { label: 'Company openings', fixed: true })
     .key('opening-rows')
     .children(
       Parts.tableHeadings(h, [
-        'Title',
-        'Place',
-        'Department',
-        'Workplace',
-        'Listed',
-        'Pay',
-        'Actions',
+        { label: 'Title', className: 'w-48' },
+        { label: 'Place', className: 'w-32' },
+        { label: 'Department', className: 'w-32' },
+        { label: 'Workplace', className: 'w-24' },
+        { label: 'Listed', className: 'w-28' },
+        { label: 'Pay', className: 'w-28' },
+        { label: 'Actions', className: 'w-36' },
       ]),
       Table.tableBody(h).children(
         rows.map((item) =>
@@ -244,7 +244,7 @@ function liveOpenings(
   const visible = state.visibilityKey === key ? state.visibleOpenings : Openings.openingsPageSize;
   return h.section
     .attr('aria-label', 'Current openings')
-    .class('flex flex-col gap-3')
+    .class('flex min-h-96 flex-col gap-3')
     .children(
       h.div.class('flex flex-wrap items-center justify-between gap-2').children(
         heading(h, 'Current openings'),
@@ -253,7 +253,6 @@ function liveOpenings(
             variant: 'secondary',
             label: failed ? 'Retry openings' : 'Refresh openings',
             loading: pending,
-            loadingLabel: 'Refreshing openings…',
             onPress: Message.Refreshed(),
           }),
       ),
@@ -262,6 +261,7 @@ function liveOpenings(
           variant: 'destructive',
           description: 'The job board is unavailable. Try again or visit the employer’s jobs page.',
         }),
+      pending && !state.live && Work.listSkeleton(h),
       source.length > 0 && openingFilters(h, source, filters),
       rows.length > 0 && openingRows(h, rows.slice(0, visible), detail.company.name, url, state),
       !pending &&

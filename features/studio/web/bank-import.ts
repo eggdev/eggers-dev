@@ -379,7 +379,7 @@ function blockForm(h: Html.H<Msg>, model: Model) {
 
 function importSkeleton<M>(h: Html.H<M>) {
   return h.div
-    .key('bank-import-skeleton')
+    .key('import-skeleton')
     .attrs({ role: 'status', 'aria-label': 'Loading import form' })
     .class('flex flex-col gap-5')
     .children(

@@ -251,7 +251,7 @@ export function fitPanel(
         !stopped &&
         bodyText(h).children("The studio's model is not connected."),
       fit && !stopped && fitEvidence(h, fit, bank),
-      Work.liveStatus(h, fit?.state === 'rating' ? 'Rating this job…' : status),
+      Work.liveStatus(h, fit?.state === 'rating' ? 'Rating this job…' : status, true),
       (connected !== false || stopped) && rateButton(h, job, fit, stopped, busy, connected),
     );
 }

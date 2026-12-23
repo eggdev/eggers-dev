@@ -162,7 +162,7 @@ const ownFields = [
 function posting(h: Html.H<Msg>, job: Jobs.Job, status: string) {
   return h.section.class(panel).children(
     heading(h, 'Posting'),
-    Work.liveStatus(h, status),
+    Work.liveStatus(h, status, true),
     job.source === 'pull'
       ? h.div
           .class('whitespace-pre-wrap')
@@ -236,7 +236,6 @@ function jobHeaderDetails(
       ),
     !job.listed &&
       Typography.muted(h).children('Its posting is no longer listed on the job board.'),
-    Work.liveStatus(h, reading),
     readProblem && Alert.alert(h, { variant: 'destructive', description: readProblem }),
     h.div.class('flex flex-wrap items-end gap-3').children(
       Work.stagePicker(
@@ -255,7 +254,7 @@ function jobHeaderDetails(
           onPress: act(actions.Watch({ name: job.company, boardUrl: board })),
         }),
     ),
-    Work.liveStatus(h, status),
+    Work.liveStatus(h, reading || status, true),
     Array.isReadonlyArrayNonEmpty(alerts) &&
       Alert.alert(h, {
         title: 'Suspicious instructions found',
@@ -324,49 +323,47 @@ export const JobScreen = Html.component(Screen.definition)
                   busy,
                   state.status.prep,
                 ),
-                h.div.class('grid min-w-0 gap-6 @lg:grid-cols-2').children(
-                  ApplicationsView.applicationPanel(h, data, state.now, busy, {
-                    status: state.status.application,
-                    date: (name, value) =>
-                      act(actions.ApplicationDate({ id: data.job.id, field: name, value })),
-                    via: (appliedVia) =>
-                      act(actions.ApplicationMethod({ id: data.job.id, appliedVia })),
-                    followUp: act(actions.FollowUp({ id: data.job.id })),
-                    checkGuide: act(
-                      actions.Guide({
-                        company: data.job.company,
-                        jobUrl: Work.safeLink(data.job.url) ?? '',
-                      }),
-                    ),
-                  }),
-                  h.section.class(panel).children(
-                    heading(h, 'Contacts'),
-                    contactRows(h, data.contacts, busy, true),
-                    state.contact
-                      ? contactForm(h, data.job, state.contact, busy)
-                      : button(h, {
-                          variant: 'secondary',
-                          label: 'Add a contact',
-                          className: 'self-start',
-                          onPress: Message.EditContact({ contact: null }),
-                        }),
-                    Work.liveStatus(h, state.status.contacts),
-                    Array.isReadonlyArrayNonEmpty(otherCompanyContacts) &&
-                      collapsible(h, {
-                        key: 'company-contacts',
-                        view: ({ root, trigger, content }) =>
-                          root().children(
-                            trigger()
-                              .class('min-h-11 text-accent-text underline underline-offset-4')
-                              .children('Company contacts'),
-                            content().children(contactRows(h, otherCompanyContacts, busy, false)),
-                          ),
-                      }),
+                ApplicationsView.applicationPanel(h, data, state.now, busy, {
+                  status: state.status.application,
+                  date: (name, value) =>
+                    act(actions.ApplicationDate({ id: data.job.id, field: name, value })),
+                  via: (appliedVia) =>
+                    act(actions.ApplicationMethod({ id: data.job.id, appliedVia })),
+                  followUp: act(actions.FollowUp({ id: data.job.id })),
+                  checkGuide: act(
+                    actions.Guide({
+                      company: data.job.company,
+                      jobUrl: Work.safeLink(data.job.url) ?? '',
+                    }),
                   ),
+                }),
+                h.section.class(panel).children(
+                  heading(h, 'Contacts'),
+                  contactRows(h, data.contacts, busy, true),
+                  state.contact
+                    ? contactForm(h, data.job, state.contact, busy)
+                    : button(h, {
+                        variant: 'secondary',
+                        label: 'Add a contact',
+                        className: 'self-start',
+                        onPress: Message.EditContact({ contact: null }),
+                      }),
+                  Work.liveStatus(h, state.status.contacts, true),
+                  Array.isReadonlyArrayNonEmpty(otherCompanyContacts) &&
+                    collapsible(h, {
+                      key: 'company-contacts',
+                      view: ({ root, trigger, content }) =>
+                        root().children(
+                          trigger()
+                            .class('min-h-11 text-accent-text underline underline-offset-4')
+                            .children('Company contacts'),
+                          content().children(contactRows(h, otherCompanyContacts, busy, false)),
+                        ),
+                    }),
                 ),
                 h.section.class(panel).children(
                   heading(h, 'Notes'),
-                  Work.liveStatus(h, state.status.notes),
+                  Work.liveStatus(h, state.status.notes, true),
                   h.div.class(Work.fieldLayout).children(
                     h.div
                       .class('sr-only')
@@ -384,7 +381,7 @@ export const JobScreen = Html.component(Screen.definition)
                 ),
                 posting(h, data.job, state.status.posting),
                 h.section.class(panel).children(
-                  Work.liveStatus(h, state.status.delete),
+                  Work.liveStatus(h, state.status.delete, true),
                   state.confirmDelete
                     ? h.div.class('flex flex-col gap-2').children(
                         bodyText(h).children(

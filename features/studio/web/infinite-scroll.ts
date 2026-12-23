@@ -33,21 +33,26 @@ export function loadMoreFooter<M>(h: Html.H<M>, options: LoadMoreFooterOptions<M
   }
   const summary = loadedCountLabel(loaded, total, singular, plural);
 
-  return h.div.class('flex flex-col items-start gap-2 pt-3').children(
-    Typography.muted(h, { className: 'tabular-nums' }).children(summary),
-    hasMore &&
-      button(h, {
-        variant: 'secondary',
-        label: 'Show more',
-        loading,
-        onPress: onLoadMore,
-      }),
-    hasMore &&
-      h.div
-        .key('infinite-sentinel')
-        .attr('data-infinite-sentinel', '')
-        .attr('aria-hidden', 'true')
-        .class('h-1 w-full')
-        .onMount(infiniteSentinel({ enabled: !loading, token }).pipe(Mount.map(() => onLoadMore))),
-  );
+  return h.div
+    .key(`load-more-${loaded}-${total}`)
+    .class('flex flex-col items-start gap-2 pt-3')
+    .children(
+      Typography.muted(h, { className: 'tabular-nums' }).children(summary),
+      hasMore &&
+        button(h, {
+          variant: 'secondary',
+          label: 'Show more',
+          loading,
+          onPress: onLoadMore,
+        }),
+      hasMore &&
+        h.div
+          .key('infinite-sentinel')
+          .attr('data-infinite-sentinel', '')
+          .attr('aria-hidden', 'true')
+          .class('h-1 w-full')
+          .onMount(
+            infiniteSentinel({ enabled: !loading, token }).pipe(Mount.map(() => onLoadMore)),
+          ),
+    );
 }

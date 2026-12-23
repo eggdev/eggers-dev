@@ -1,6 +1,7 @@
 import type {
   SurfacePartOptions,
   TableCellOptions,
+  TableOptions,
   TableRowOptions,
 } from '@repo/design-system/ui/options';
 import { table as tableStyles } from '@repo/design-system/ui/styles/table';
@@ -9,10 +10,13 @@ import { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
 /** A table: give it `label` as its accessible name, or a caption row. A wide table scrolls sideways. */
-export function table<M>(h: Html.H<M>, options: SurfacePartOptions = {}) {
+export function table<M>(h: Html.H<M>, options: TableOptions = {}) {
   return h.table
     .attr('aria-label', options.label)
-    .class(stylex.props(tableStyles.root).className, options.className)
+    .class(
+      stylex.props(tableStyles.root, options.fixed && tableStyles.fixed).className,
+      options.className,
+    )
     .forward((node) => h.div.class(stylex.props(tableStyles.wrap).className).children(node));
 }
 export function tableHeader<M>(h: Html.H<M>, options: SurfacePartOptions = {}) {

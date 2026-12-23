@@ -25,9 +25,10 @@ export const fieldLayout = 'flex min-w-0 flex-col gap-1.5 text-label';
 export const linkStyle =
   'inline-flex items-center text-accent-text underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
-export function liveStatus<M>(h: Html.H<M>, message: string) {
+export function liveStatus<M>(h: Html.H<M>, message: string, reserve = false) {
   return h.div
     .attrs({ role: 'status', 'aria-live': 'polite' })
+    .class(reserve && 'min-h-6')
     .children(message && Typography.muted(h).children(message));
 }
 
@@ -216,42 +217,28 @@ function jobRow(h: Html.H<Msg>, job: Query.JobSummary, state: State, stale: bool
     );
 }
 
-function stageTabs(h: Html.H<Msg>, state: State, stage: string, ready: boolean) {
-  const open =
-    state.stageCounts &&
-    Applications.stages.reduce(
-      (sum, item) => sum + (item === 'Closed' ? 0 : (state.stageCounts?.[item] ?? 0)),
-      0,
-    );
+function stageTabs(h: Html.H<Msg>, stage: string) {
   return h.nav
     .attr('aria-label', 'Job stages')
     .class('flex min-w-0 gap-1 overflow-x-auto')
     .children(
-      stages.map((item) => {
-        const otherCount = item.id === 'flagged' ? state.alertCount : open;
-        const count = item.stage ? state.stageCounts?.[item.stage] : otherCount;
-        return button(h, {
+      stages.map((item) =>
+        button(h, {
           variant: stage === item.id ? 'secondary' : 'ghost',
-          label:
-            ready && state.stageCounts && stage !== item.id ? `${item.label} ${count}` : item.label,
-          className: 'shrink-0 tabular-nums',
+          label: item.label,
+          className: 'shrink-0',
           onPress:
             stage === item.id ? undefined : Message.FiltersChanged({ patch: { stage: item.id } }),
         })
           .key(item.id)
-          .attr('aria-pressed', stage === item.id ? 'true' : 'false');
-      }),
+          .attr('aria-pressed', stage === item.id ? 'true' : 'false'),
+      ),
     );
 }
 
-function jobFilters(
-  h: Html.H<Msg>,
-  state: State,
-  ready: boolean,
-  filters: ReturnType<typeof filtersOf>,
-) {
+function jobFilters(h: Html.H<Msg>, filters: ReturnType<typeof filtersOf>) {
   return h.div.class('@container flex min-w-0 w-full flex-col gap-2 pb-2').children(
-    stageTabs(h, state, filters.stage, ready),
+    stageTabs(h, filters.stage),
     h.div.class('grid grid-cols-2 items-end gap-2 @md:grid-cols-3').children(
       field(h, {
         htmlFor: h.id('jobs', 'search'),
@@ -310,7 +297,7 @@ export const JobsScreen = Html.component(ScreenModel.definition)
               label: 'Add job',
             }),
           ),
-        filters: jobFilters(h, state, ready, filters),
+        filters: jobFilters(h, filters),
         children: [
           problem &&
             emptyState(h, {
@@ -324,6 +311,7 @@ export const JobsScreen = Html.component(ScreenModel.definition)
             }),
           state.jobs.length > 0 &&
             h.div
+              .key('jobs-list')
               .attrs({
                 role: 'list',
                 'aria-label': 'Jobs',
@@ -340,7 +328,7 @@ export const JobsScreen = Html.component(ScreenModel.definition)
                 .attr('href', Studio.studioPaths.watching)
                 .class(linkStyle)
                 .children('Watch a company'),
-            }),
+            }).key('jobs-empty'),
           ready &&
             InfiniteScroll.loadMoreFooter(h, {
               loaded: state.jobs.length,
