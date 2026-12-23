@@ -198,7 +198,7 @@ function jobRow(h: Html.H<Msg>, job: Query.JobSummary, state: State, stale: bool
           .class('flex min-w-0 flex-wrap gap-x-2 gap-y-1')
           .children(meta.map((value, index) => value && h.span.key(String(index)).children(value))),
         ...(updated ? { updated } : {}),
-        actions: h.div.class('flex max-w-36 flex-col items-end gap-1').children(
+        actions: h.div.class('w-36 shrink-0').children(
           nativeSelect(h, {
             value: job.stage,
             children: stageOptions,
@@ -211,7 +211,6 @@ function jobRow(h: Html.H<Msg>, job: Query.JobSummary, state: State, stale: bool
                 : undefined;
             },
           }),
-          state.saveId === job.id && liveStatus(h, state.saveStatus),
         ),
       }),
     );
@@ -347,6 +346,7 @@ export const JobsScreen = Html.component(ScreenModel.definition)
               title: state.moreProblem,
               action: button(h, { variant: 'secondary', label: 'Retry more jobs', onPress: more }),
             }),
+          liveStatus(h, state.saveStatus),
         ],
       });
     },

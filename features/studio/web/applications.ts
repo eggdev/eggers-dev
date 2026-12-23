@@ -62,18 +62,14 @@ function applicationRow(
             application.notes && h.span.class('line-clamp-2').children(application.notes),
           ),
         actions:
-          (due || state.saveId === application.id) &&
-          h.div.class('flex flex-col items-end gap-1').children(
-            due &&
-              button(h, {
-                variant: 'secondary',
-                label: 'Clear follow-up',
-                disabled: state.busy || stale,
-                accessibleName: `Clear follow-up for ${title}`,
-                onPress: Message.FollowedUp({ id: application.id }),
-              }),
-            state.saveId === application.id && Work.liveStatus(h, state.saveStatus),
-          ),
+          due &&
+          button(h, {
+            variant: 'secondary',
+            label: 'Clear follow-up',
+            disabled: state.busy || stale,
+            accessibleName: `Clear follow-up for ${title}`,
+            onPress: Message.FollowedUp({ id: application.id }),
+          }),
       }),
     );
 }
@@ -217,6 +213,7 @@ function results(h: Html.H<Msg>, state: State, key: string) {
           onPress: more,
         }),
       }),
+    Work.liveStatus(h, state.saveStatus),
   );
 }
 

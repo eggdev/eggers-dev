@@ -4,8 +4,10 @@ import * as Browse from '@features/studio/model/companies-expand';
 import * as Openings from '@features/studio/model/company-openings-table.model';
 import * as Screen from '@features/studio/model/company-screen';
 import { CompanyScreen } from '@features/studio/web/company';
+import type * as Query from '@repo/jobs/types/studio-query';
 import { Effect } from 'effect';
-import { Story } from 'effect/ui/testing';
+import { HtmlScene } from 'effect/ui/html/testing';
+import { Locator, Story } from 'effect/ui/testing';
 
 test('separates company detail reads by company, pulse, and revision', () => {
   expect(Screen.companyKey('company-a', 1, 0)).not.toBe(Screen.companyKey('company-a', 0, 0));
@@ -42,3 +44,108 @@ test('reads the company filters from the URL and grows the visible results by 25
       .resolve(Browse.ReplaceCompanySearch, 'navigated');
     expect(story.model.visibleOpenings).toBe(25);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test('shows only the skeleton while the live board is pending and reveals openings once loaded', () => {
+  const boardUrl = 'https://jobs.ashbyhq.com/fernwick';
+  const props = { companyId: 'fernwick', pulseVersion: 0 };
+  const detail: typeof Query.companyDetail.Type = {
+    company: {
+      id: 'fernwick',
+      name: 'Fernwick',
+      domain: 'fernwick.example',
+      careers: '',
+      board: { provider: 'ashby', url: boardUrl },
+      watched: false,
+      watch: null,
+      metadata: null,
+      summary: null,
+      jobCount: 1,
+      fitCount: 0,
+      bestFit: null,
+    },
+    companyApplyGuide: null,
+    jobs: [
+      {
+        id: 'job-1',
+        company: 'Fernwick',
+        companyId: 'fernwick',
+        title: 'Platform Engineer',
+        place: 'Remote',
+        url: `${boardUrl}/1`,
+        source: 'pull',
+        foundBy: '',
+        stage: 'Saved',
+        listed: true,
+        readState: 'done',
+        readProblem: '',
+        pay: '',
+        workplace: 'Remote',
+        department: 'Engineering',
+        foundAt: '',
+        updatedAt: '',
+        postedAt: '',
+        closesAt: '',
+        appliedAt: '',
+        appliedVia: '',
+        followUpAt: '',
+        promptAlertCount: 0,
+        contactCount: 0,
+        fit: null,
+      },
+    ],
+    total: 1,
+    nextCursor: null,
+    contacts: [],
+  };
+  const key = Screen.companyKey('fernwick', 0, 0);
+  const boardKey = Screen.boardReadKey('fernwick', boardUrl, 0);
+  const pendingModel = {
+    owner: 'fernwick',
+    key,
+    detail,
+    problem: '',
+    jobsLoad: null,
+    revision: 0,
+    boardRevision: 0,
+    boardKey: '',
+    live: null,
+    boardFailed: false,
+    visibilityKey: '',
+    visibleOpenings: Openings.openingsPageSize,
+    pending: false,
+    statusTarget: '',
+    status: '',
+    now: 0,
+  };
+  const pendingScene = HtmlScene.start(CompanyScreen, props).given(pendingModel);
+  expect(Locator.attr('aria-label', 'Company openings').all(pendingScene.root)).toHaveLength(0);
+  expect(Locator.text('Search openings').all(pendingScene.root)).toHaveLength(0);
+  expect(Locator.attr('aria-hidden', 'true').all(pendingScene.root).length).toBeGreaterThan(0);
+  expect(
+    Locator.attr('aria-label', 'Current openings').all(pendingScene.root)[0]?.attrs?.['class'],
+  ).toBe('flex min-h-96 flex-col gap-3');
+
+  const loadedScene = HtmlScene.start(CompanyScreen, props).given({
+    ...pendingModel,
+    boardKey,
+    live: {
+      checkedAt: '2026-12-23T00:00:00.000Z',
+      openings: [
+        {
+          id: 'op-1',
+          title: 'Staff Systems Engineer',
+          place: 'Remote',
+          department: 'Systems',
+          workplace: 'Remote',
+          postedAt: '2026-12-20T00:00:00.000Z',
+          url: `${boardUrl}/op-1`,
+        },
+      ],
+    },
+  });
+  expect(Locator.attr('aria-label', 'Company openings').all(loadedScene.root)).toHaveLength(1);
+  expect(Locator.text('Staff Systems Engineer').all(loadedScene.root)).toHaveLength(1);
+  expect(
+    Locator.attr('aria-label', 'Current openings').all(loadedScene.root)[0]?.attrs?.['class'],
+  ).toBe('flex min-h-96 flex-col gap-3');
+});
