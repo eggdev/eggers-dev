@@ -126,3 +126,62 @@ test('appends each job once, retries an append in place, and rejects a stale pag
       }),
     ),
   ));
+
+test('updates stage optimistically, removes Closed rows from All, and bumps revision on Saved', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const props = { stage: 'all', order: 'fit', q: '', pick: '', pulseVersion: 0 };
+        const { Message, requestOf } = Screen;
+        const story = yield* Story.make(Web.JobsScreen, props);
+        const { key } = requestOf(props, story.model);
+        story.send(
+          Message.Received({
+            key,
+            cursor: null,
+            page: {
+              jobs: [
+                { ...job('first'), stage: 'Found' },
+                { ...job('second'), stage: 'Found' },
+              ],
+              total: 2,
+              stageCounts: { Found: 2, Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 },
+              alertCount: 0,
+              nextCursor: null,
+            },
+            problem: '',
+          }),
+        );
+        const initialRevision = story.model.revision;
+        story.send(Message.Staged({ id: 'first', stage: 'Saved' }));
+        expect(story.model.pending).toBe(true);
+        expect(story.model.saveStatus).toBe('Saving…');
+        expect(story.model.jobs.find((row) => row.id === 'first')?.stage).toBe('Saved');
+        expect(story.model.total).toBe(2);
+        story
+          .expectExact(
+            Screen.JobsAction.make({
+              action: Screen.action.SetStage({ id: 'first', stage: 'Saved' }),
+            }),
+          )
+          .resolve(Screen.JobsAction, '');
+        expect(story.model.pending).toBe(false);
+        expect(story.model.saveStatus).toBe('Stage saved');
+        expect(story.model.revision).toBe(initialRevision + 1);
+
+        story.send(Message.Staged({ id: 'second', stage: 'Closed' }));
+        expect(story.model.jobs.map(({ id }) => id)).toEqual(['first']);
+        expect(story.model.total).toBe(1);
+        expect(story.model.saveStatus).toBe('Saving…');
+        story
+          .expectExact(
+            Screen.JobsAction.make({
+              action: Screen.action.SetStage({ id: 'second', stage: 'Closed' }),
+            }),
+          )
+          .resolve(Screen.JobsAction, '');
+        expect(story.model.saveStatus).toBe('Stage saved');
+        expect(story.model.revision).toBe(initialRevision + 2);
+      }),
+    ),
+  ));

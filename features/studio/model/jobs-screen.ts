@@ -94,14 +94,14 @@ function jobsHref({ stage, order, q, pick }: typeof search.Type) {
   });
 }
 
-const action = UiSchema.TaggedEnum({
+export const action = UiSchema.TaggedEnum({
   Navigate: { href: Schema.String },
   JobFilters: { patch: search },
   ApplicationFilter: { status: Schema.Literals(Query.applicationFilters) },
   SetStage: { id: Schema.String, stage: stageSchema },
 });
 
-class JobsAction extends Command.Service<JobsAction>()('StudioJobs/Action', {
+export class JobsAction extends Command.Service<JobsAction>()('StudioJobs/Action', {
   args: { action },
   success: Schema.String,
 }) {
@@ -216,7 +216,6 @@ const model = Schema.Struct({
   moreProblem: Schema.String,
   revision: Schema.Int,
   pending: Schema.Boolean,
-  saveId: Schema.String,
   saveStatus: Schema.String,
   now: Schema.Number,
 });
@@ -265,7 +264,6 @@ export const logic = {
     moreProblem: '',
     revision: 0,
     pending: false,
-    saveId: '',
     saveStatus: '',
     now: 0,
   })),
@@ -310,14 +308,34 @@ export const logic = {
       }
       return $.evolve({ key, problem, loadingMore: false, moreProblem: '', ...page });
     },
-    Staged: ($: Update<typeof component>, { id, stage }: typeof Message.cases.Staged.Type) =>
-      $.model.pending
-        ? $
-        : $.evolve({ pending: true, saveId: id, saveStatus: 'Saving…' }).run(
-            JobsAction.make({ action: action.SetStage({ id, stage }) }).pipe(
-              Command.map((problem) => Message.Saved({ problem })),
-            ),
-          ),
+    Staged: ($: Update<typeof component>, { id, stage }: typeof Message.cases.Staged.Type) => {
+      if ($.model.pending) {
+        return $;
+      }
+      const filter = filtersOf($.props).stage;
+      let keeps = false;
+      if (filter === 'all') {
+        keeps = stage !== 'Closed';
+      } else if (filter === 'flagged') {
+        keeps = true;
+      } else {
+        keeps = stages.find((item) => item.id === filter)?.stage === stage;
+      }
+      const nextJobs = keeps
+        ? $.model.jobs.map((job) => (job.id === id ? { ...job, stage } : job))
+        : $.model.jobs.filter((job) => job.id !== id);
+      const removed = !keeps && nextJobs.length < $.model.jobs.length;
+      return $.evolve({
+        pending: true,
+        saveStatus: 'Saving…',
+        jobs: nextJobs,
+        total: removed ? Math.max(0, $.model.total - 1) : $.model.total,
+      }).run(
+        JobsAction.make({ action: action.SetStage({ id, stage }) }).pipe(
+          Command.map((problem) => Message.Saved({ problem })),
+        ),
+      );
+    },
     Saved: ($: Update<typeof component>, { problem }: typeof Message.cases.Saved.Type) =>
       $.evolve({
         pending: false,

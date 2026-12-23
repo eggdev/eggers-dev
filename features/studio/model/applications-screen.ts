@@ -44,7 +44,6 @@ const model = Schema.Struct({
   moreProblem: Schema.String,
   revision: Schema.Int,
   busy: Schema.Boolean,
-  saveId: Schema.String,
   saveStatus: Schema.String,
   now: Schema.Number,
 });
@@ -103,7 +102,6 @@ export const logic = {
     moreProblem: '',
     revision: 0,
     busy: false,
-    saveId: '',
     saveStatus: '',
     now: 0,
   })),
@@ -149,7 +147,7 @@ export const logic = {
     FollowedUp: ($: Update<typeof component>, { id }: typeof Message.cases.FollowedUp.Type) =>
       $.model.busy
         ? $
-        : $.evolve({ busy: true, saveId: id, saveStatus: 'Saving…' }).run(
+        : $.evolve({ busy: true, saveStatus: 'Saving…' }).run(
             MarkFollowUp.make({ id }).pipe(Command.map((problem) => Message.Saved({ problem }))),
           ),
     Saved: ($: Update<typeof component>, { problem }: typeof Message.cases.Saved.Type) =>
