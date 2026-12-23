@@ -12,16 +12,19 @@ const htmlEntities: globalThis.Record<string, string> = {
 export const escapeHtml = (value: string): string =>
   value.replaceAll(/[&<>"']/gu, (ch) => htmlEntities[ch] ?? ch);
 
+const quietTopLinkClass =
+  'inline-flex items-center rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2';
+
 function renderQuietTopLinks(page: PublicPage): string {
   const items = ContactList.contactItemsOf(page.contact, page.resume);
   const linkRows = items.map((item) => {
     const rel = item.rel ? ` rel="${escapeHtml(item.rel)}"` : '';
-    return `<li role="listitem"><a href="${escapeHtml(item.href)}"${rel} class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">${escapeHtml(item.label)}</a></li>`;
+    return `<li role="listitem"><a href="${escapeHtml(item.href)}"${rel} class="${quietTopLinkClass}">${escapeHtml(item.label)}</a></li>`;
   });
   linkRows.push(
-    '<li role="listitem"><a href="/llms.txt" class="rounded-control font-sans text-caption text-fg-muted underline decoration-line underline-offset-4 transition-control duration-(--speed-quick) ease-out hover:text-fg hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">Plain text</a></li>',
+    `<li role="listitem"><a href="/llms.txt" class="${quietTopLinkClass}">Plain text</a></li>`,
   );
-  return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-4 gap-y-1">${linkRows.join('')}</ul>`;
+  return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-4 gap-y-1 pointer-coarse:gap-y-0">${linkRows.join('')}</ul>`;
 }
 
 function renderContactListHtml(page: PublicPage): string {
@@ -34,9 +37,9 @@ function renderContactListHtml(page: PublicPage): string {
     return `<li role="listitem"><a href="${escapeHtml(item.href)}"${rel} class="${ContactList.contactLinkClass}">${escapeHtml(item.label)}</a></li>`;
   });
   const placeRow = page.contact.place
-    ? `<li role="listitem"><span class="font-sans text-label font-normal text-fg-muted pointer-coarse:py-3">${escapeHtml(page.contact.place)}</span></li>`
+    ? `<li role="listitem"><span class="inline-flex items-center font-sans text-label font-normal text-fg-muted pointer-coarse:min-h-11">${escapeHtml(page.contact.place)}</span></li>`
     : '';
-  return `<ul role="list" aria-label="Contact details" class="flex flex-wrap gap-x-5 gap-y-1 pointer-coarse:gap-y-0">${linkRows.join('')}${placeRow}</ul>`;
+  return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-5 gap-y-1 pointer-coarse:gap-y-0">${linkRows.join('')}${placeRow}</ul>`;
 }
 
 /**

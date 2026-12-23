@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import * as ContactList from '@features/public-page/model/contact-list';
 import * as PublicPageHtml from '@features/public-page/model/public-page-html';
 import type { AskPublicChat, PublicPage } from '@features/public-page/model/public-page-source';
 import * as PublicChat from '@features/public-page/web/public-chat';
@@ -39,6 +40,34 @@ describe('public page HTML and chat rubric', () => {
     const staticOnly = PublicPageHtml.renderPublicPageBodyHtml({ ...samplePage, chat: false });
     expect(staticOnly).toContain('Building analytical engines.');
     expect(staticOnly).not.toContain('max-w-lg');
+  });
+
+  test('renders 44px coarse-pointer touch targets on every public contact and top link', () => {
+    const requiredClasses = [
+      'inline-flex',
+      'items-center',
+      'pointer-coarse:min-h-11',
+      'pointer-coarse:min-w-11',
+    ];
+    for (const token of requiredClasses) {
+      expect(ContactList.contactLinkClass).toContain(token);
+    }
+
+    for (const chat of [true, false]) {
+      const html = PublicPageHtml.renderPublicPageBodyHtml({ ...samplePage, chat });
+      expect(html).toContain('pointer-coarse:gap-y-0');
+      const anchors = [...html.matchAll(/<a\b[^>]*class="([^"]*)"[^>]*>([^<]*)<\/a>/gu)];
+      expect(anchors.length).toBeGreaterThan(0);
+      for (const [, className, label] of anchors) {
+        for (const token of requiredClasses) {
+          expect(className, `${label} (chat=${chat})`).toContain(token);
+        }
+      }
+      if (chat) {
+        expect(anchors.some((match) => match[2] === 'Plain text')).toBe(true);
+      }
+      expect(anchors.some((match) => match[2] === 'GitHub')).toBe(true);
+    }
   });
 
   test('omits MCP jargon and persistent sublabel, and discloses AI once across turns', async () => {
