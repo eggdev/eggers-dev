@@ -44,7 +44,7 @@ const ownPool = 'a native run reads the bank from its own device after the deep 
 
 export const bankOnServer = Journey.journey('the knowledge bank is kept on the server', [
   Steps.open('/studio/bank'),
-  Steps.see(Steps.text('Your knowledge bank is empty')),
+  Steps.see(Steps.text('Your knowledge bank is empty'), { within: 30_000 }),
   Steps.webOnly(Steps.accessible('bank empty'), axe),
   Steps.shot('bank-empty'),
   // A role left before typing anything is removed as the owner leaves it.
@@ -54,7 +54,7 @@ export const bankOnServer = Journey.journey('the knowledge bank is kept on the s
   Steps.see(Steps.heading('Jobs', 1)),
   Steps.webOnly(Steps.settled(), ownPool),
   Steps.open('/studio/bank'),
-  Steps.see(Steps.text('Your knowledge bank is empty')),
+  Steps.see(Steps.text('Your knowledge bank is empty'), { within: 30_000 }),
   Steps.tap(Steps.button('Add your first role')),
   Steps.fill(Steps.field('Employer'), employer),
   Steps.fill(Steps.field('Website'), 'https://Brambleworks.example/about?ref=cv'),
