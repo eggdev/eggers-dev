@@ -263,7 +263,17 @@ async function runStep(
 ): Promise<void> {
   const page = await pageOf(step.on ?? 'first');
   if (step.do === 'open') {
-    await page.goto(step.path);
+    try {
+      await page.goto(step.path);
+    } catch (error) {
+      // The dev server drops a navigation when several journeys hit it at
+      // once; one retry lands on a settled server.
+      const transient = /ERR_ABORTED|ECONNRESET|ERR_CONNECTION/u.test(String(error));
+      if (!transient) {
+        throw error;
+      }
+      await page.goto(step.path);
+    }
   } else if (step.do === 'tap') {
     await locate(page, step.target).click();
   } else if (step.do === 'fill') {
