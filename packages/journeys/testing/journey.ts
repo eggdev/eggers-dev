@@ -266,9 +266,10 @@ async function runStep(
     try {
       await page.goto(step.path);
     } catch (error) {
-      // The dev server aborts a navigation when several journeys hit it at
+      // The dev server drops a navigation when several journeys hit it at
       // once; one retry lands on a settled server.
-      if (!String(error).includes('ERR_ABORTED')) {
+      const transient = /ERR_ABORTED|ECONNRESET|ERR_CONNECTION/u.test(String(error));
+      if (!transient) {
         throw error;
       }
       await page.goto(step.path);
