@@ -17,12 +17,22 @@ async function findingsOf(page: Page, measure: Measure): Promise<ScreenFindings>
   const optical = await Filmstrip.auditOptics(page);
   const largestText = await Screen.atLargestText(page, () => Screen.screenProblems(page));
   // The page sends each shift a moment after it happens, so two frames pass first.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      }),
-  );
+  const twoFrames = () =>
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
+  try {
+    await twoFrames();
+  } catch (error) {
+    // The page navigated mid-wait; wait two frames on the settled page.
+    if (!String(error).includes('Execution context was destroyed')) {
+      throw error;
+    }
+    await twoFrames();
+  }
   await TestingMeasure.flush(page);
   measure.shifts.splice(before);
   return {
