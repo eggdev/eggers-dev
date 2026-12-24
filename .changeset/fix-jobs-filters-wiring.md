@@ -2,4 +2,4 @@
 'eggers-dev': patch
 ---
 
-fix(journeys): retry sync-state poll across navigation
+fix(journeys): retry scheme set across navigation
