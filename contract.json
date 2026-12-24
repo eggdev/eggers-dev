@@ -3758,6 +3758,14 @@
       "says": "The owner reads one job, its posting, and its application materials."
     },
     {
+      "name": "jobs/query-job-facets",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/query/jobs/facets",
+      "body": "none",
+      "says": "The owner reads the distinct places, roles, and skills behind the jobs filter pickers."
+    },
+    {
       "name": "jobs/query-jobs",
       "contract": "jobs",
       "method": "GET",

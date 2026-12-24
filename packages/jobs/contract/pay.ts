@@ -6,19 +6,26 @@
  * so a salary filter never guesses a conversion.
  */
 
-const amountPattern = String.raw`\d{1,3}(?:[,. ]\d{3})+|\d+(?:\.\d+)?\s?[kK]\b|\d{4,7}`;
+const amountPattern = String.raw`\d{1,3}(?:[, ]\d{3})+(?:\.\d{2})?|\d+(?:\.\d+)?\s?[kK]\b|\d{4,7}(?:\.\d{2})?`;
 const yearlyWords =
-  /^\s*(?:\/\s*(?:yr|year)|(?:a|per)\s+(?:year|annum)|annual(?:ly)?|yearly|p\.?a\.?)\b/iu;
+  /^\s*(?:(?:US\$|USD|\$)?\s*\/\s*(?:yr|year)|(?:a|per)\s+(?:year|annum)|annual(?:ly)?|yearly|p\.?a\.?)\b/iu;
+// A period stated after an optional currency marker ("USD a month",
+// "USD/yr" handled by yearlyWords), so it cannot hide behind "USD".
 const otherPeriods =
-  /^\s*(?:\/\s*(?:hr|hour|h|mo|month|wk|week|day)|(?:an?|per)\s+(?:hour|month|week|day)|hourly|monthly|weekly|daily)\b/iu;
-const usdMarker = /(?:^|\s)(?:US\$|USD|\$)/u;
+  /(?:^|[^\p{L}\p{N}])(?:\/\s*(?:hr|hour|h|mo|month|wk|week|day)|(?:an?|per)\s+(?:hour|month|week|day)|hourly|monthly|weekly|daily)\b/iu;
+const usdMarker = /(?:^|[^\p{L}\p{N}])(?:US\$|USD|\$)/u;
+// Other currencies named or marked in the field: a "USD"-only reading must
+// not take "$120,000 CAD" or "£120,000" as yearly USD pay.
+const otherCurrency =
+  /(?:^|[^\p{L}\p{N}])(?:CAD|AUD|NZD|SGD|HKD|MXN|GBP|EUR|JPY|INR|BRL|CHF|SEK|NOK|DKK|ZAR|KRW|CNY|PLN|CZK|HUF|ILS|TRY|PHP|THB|MYR|IDR|VND|ARS|CLP|COP|PEN)(?:$|[^\p{L}\p{N}])|(?:CA|NZ|HK|SG|MX|A)\$|£|€|¥/iu;
 
 function amountOf(text: string): number {
   const compact = text.replaceAll(/\s/gu, '');
   if (/[kK]$/u.test(compact)) {
     return Number(compact.slice(0, -1)) * 1000;
   }
-  return Number(compact.replaceAll(/[,. ]/gu, ''));
+  // Thousands separators are commas or spaces; a trailing ".00" is cents.
+  return Number(compact.replaceAll(/[, ]/gu, ''));
 }
 
 /**
@@ -27,7 +34,7 @@ function amountOf(text: string): number {
  * outside a plausible yearly salary.
  */
 export function yearlyUsdTopOf(pay: string): number | undefined {
-  if (!pay.trim() || !usdMarker.test(pay)) {
+  if (!pay.trim() || !usdMarker.test(pay) || otherCurrency.test(pay)) {
     return undefined;
   }
   const range = new RegExp(

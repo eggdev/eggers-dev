@@ -15,6 +15,10 @@ import type {
 import type { RecordDeclaration, RecordFields } from '@repo/sync/contract/record';
 
 /** A button, by its accessible name. */
+export function option(name: string): Target {
+  return { kind: 'option', name };
+}
+
 export function button(name: string): Target {
   return { kind: 'button', name };
 }
@@ -60,8 +64,8 @@ export function fill(target: Target, value: string): Step {
 }
 
 /** Picks one choice of a select, by the words the choice shows. */
-export function choose(target: Target, option: string): Step {
-  return { do: 'choose', target, option };
+export function choose(target: Target, choice: string): Step {
+  return { do: 'choose', target, option: choice };
 }
 
 /** Presses Enter in a field. */

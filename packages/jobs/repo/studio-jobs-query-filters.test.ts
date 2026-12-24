@@ -68,6 +68,71 @@ test('quality filters narrow jobs by place, workplace, role, skill, salary and f
       score: 3,
       techs: [],
     },
+    {
+      id: 'remote-ca',
+      title: 'Backend Engineer',
+      place: 'Remote, Canada',
+      workplace: 'Remote',
+      pay: '',
+      score: 9,
+      techs: [],
+    },
+    {
+      id: 'remote-india',
+      title: 'Backend Engineer',
+      place: 'Remote, India',
+      workplace: 'Remote',
+      pay: '',
+      score: 9,
+      techs: [],
+    },
+    {
+      id: 'us-remote-form',
+      title: 'Backend Engineer',
+      place: 'US - Remote',
+      workplace: 'Remote',
+      pay: '',
+      score: 6,
+      techs: [],
+    },
+    {
+      id: 'remote-us-parens',
+      title: 'Backend Engineer',
+      place: 'Remote (US)',
+      workplace: 'Remote',
+      pay: '',
+      score: 6,
+      techs: [],
+    },
+    {
+      id: 'nyc-punct',
+      title: 'Backend Engineer',
+      place: 'NYC, NY',
+      workplace: 'On-site',
+      pay: '',
+      score: 0,
+      techs: [],
+    },
+    {
+      id: 'cpp',
+      title: 'Systems Engineer',
+      place: 'Seattle, WA',
+      workplace: 'On-site',
+      pay: '',
+      score: 8,
+      techs: [],
+      skills: [{ name: 'C++', status: 'strong', factIds: [], projectIds: [] }],
+    },
+    {
+      id: 'unrated',
+      title: 'Backend Engineer',
+      place: 'Denver, CO',
+      workplace: 'On-site',
+      pay: '',
+      score: -1,
+      techs: [],
+      unrated: true,
+    },
   ];
   const result = await Effect.runPromise(
     Effect.gen(function* () {
@@ -82,11 +147,27 @@ test('quality filters narrow jobs by place, workplace, role, skill, salary and f
                VALUES (?, ?, 'Acme', ?, ?, ?, ?, 'pull', 'Found', ?, ?)`,
               [org, seed.id, seed.title, seed.place, seed.workplace, seed.pay, t, t],
             );
-            if (seed.score > 0) {
+            if (seed.unrated) {
+              // Default fit row: state 'rating', score 0. A score bound must
+              // not match it (and must not crash on the unrated row).
               yield* db.unsafe(
                 `INSERT INTO jobs_fits (organization_id, id, state, score, grade, recommendation, depth, requested_at, rated_at, technologies)
-                 VALUES (?, ?, 'rated', ?, 'A', 'Apply', 'deep', ?, ?, ?)`,
-                [org, seed.id, seed.score, t, t, JSON.stringify(seed.techs)],
+                 VALUES (?, ?, 'rating', 0, '', '', '', ?, ?, ?)`,
+                [org, seed.id, t, t, '[]'],
+              );
+            } else if (seed.score > 0) {
+              yield* db.unsafe(
+                `INSERT INTO jobs_fits (organization_id, id, state, score, grade, recommendation, depth, requested_at, rated_at, technologies, skills)
+                 VALUES (?, ?, 'rated', ?, 'A', 'Apply', 'deep', ?, ?, ?, ?)`,
+                [
+                  org,
+                  seed.id,
+                  seed.score,
+                  t,
+                  t,
+                  JSON.stringify(seed.techs),
+                  JSON.stringify(seed.skills ?? []),
+                ],
               );
             }
           }
@@ -107,20 +188,113 @@ test('quality filters narrow jobs by place, workplace, role, skill, salary and f
         scoreMin: ids(yield* query({ scoreMin: 7 })),
         scoreRange: ids(yield* query({ scoreMin: 6, scoreMax: 8 })),
         combined: ids(yield* query({ workplace: 'remote-us', role: 'Backend', scoreMin: 7 })),
+        nycPunct: ids(yield* query({ place: 'NYC' })),
+        cpp: ids(yield* query({ skill: 'C++' })),
+        scoreMaxOnly: ids(yield* query({ scoreMax: 5 })),
       };
     }).pipe(Effect.provide(TestDb.DatabaseTest())),
   );
 
-  expect(result.nyc).toEqual(['ny-remote']);
+  expect(result.nyc).toEqual(['nyc-punct', 'ny-remote']);
   expect(result.austinTx).toEqual(['tx-remote']);
   expect(result.austin).toEqual(['tx-remote']);
-  expect(result.remoteUs).toEqual(['remote-us', 'tx-remote', 'ny-remote']);
-  expect(result.remote).toEqual(['remote-us', 'london', 'tx-remote', 'ny-remote']);
-  expect(result.backend).toEqual(['sf', 'london', 'tx-remote', 'ny-remote']);
+  expect(result.remoteUs).toEqual([
+    'remote-us-parens',
+    'us-remote-form',
+    'remote-us',
+    'tx-remote',
+    'ny-remote',
+  ]);
+  expect(result.remote).toEqual([
+    'remote-us-parens',
+    'us-remote-form',
+    'remote-india',
+    'remote-ca',
+    'remote-us',
+    'london',
+    'tx-remote',
+    'ny-remote',
+  ]);
+  expect(result.backend).toEqual([
+    'unrated',
+    'nyc-punct',
+    'remote-us-parens',
+    'us-remote-form',
+    'remote-india',
+    'remote-ca',
+    'sf',
+    'london',
+    'tx-remote',
+    'ny-remote',
+  ]);
   expect(result.typescript).toEqual(['remote-us', 'ny-remote']);
   expect(result.payMin).toEqual(['remote-us', 'ny-remote']);
   expect(result.payMax).toEqual(['sf', 'tx-remote']);
-  expect(result.scoreMin).toEqual(['remote-us', 'london', 'ny-remote']);
-  expect(result.scoreRange).toEqual(['remote-us', 'ny-remote']);
+  expect(result.scoreMin).toEqual([
+    'cpp',
+    'remote-india',
+    'remote-ca',
+    'remote-us',
+    'london',
+    'ny-remote',
+  ]);
+  expect(result.scoreRange).toEqual([
+    'cpp',
+    'remote-us-parens',
+    'us-remote-form',
+    'remote-us',
+    'ny-remote',
+  ]);
   expect(result.combined).toEqual(['ny-remote']);
+  expect(result.nycPunct).toEqual(['nyc-punct', 'ny-remote']);
+  expect(result.cpp).toEqual(['cpp']);
+  // Unrated rows never match a score bound; scoreMax 5 keeps rated 3 and 5.
+  expect(result.scoreMaxOnly).toEqual(['sf', 'tx-remote']);
+});
+
+test('remote-us rejects foreign remotes and accepts US-remote spellings', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* SyncDb.Database;
+      yield* Server.migrateJobs(db);
+      const seeds = [
+        ['ca', 'Remote, Canada'],
+        ['in', 'Remote, India'],
+        ['dk', 'Remote, Denmark'],
+        ['mx', 'Remote, Mexico'],
+        ['fr', 'Remote, Paris'],
+        ['nl', 'Remote, Netherlands'],
+        ['bc', 'Remote, Vancouver'],
+        ['co', 'Remote, Colombia'],
+        ['es', 'Remote, Madrid'],
+        ['qc', 'Remote, Montreal'],
+        ['pl', 'Remote, Warsaw'],
+        ['gb', 'Remote, Scotland'],
+        ['us1', 'US - Remote'],
+        ['us2', 'US Remote'],
+        ['us3', 'Remote (US)'],
+        ['us4', 'Remote, United States'],
+        ['us5', 'Remote, USA'],
+        ['us6', 'Remote'],
+      ] as const;
+      yield* db.withTransaction(
+        Effect.gen(function* () {
+          for (const [index, [id, place]] of seeds.entries()) {
+            yield* db.unsafe(
+              `INSERT INTO jobs_jobs (organization_id, id, company, title, place, workplace, pay, source, stage, found_at, updated_at)
+               VALUES (?, ?, 'Acme', 'Backend Engineer', ?, 'Remote', '', 'pull', 'Found', ?, ?)`,
+              [org, id, place, 1_700_000_000_000 + index * 1000, 1_700_000_000_000 + index * 1000],
+            );
+          }
+        }),
+      );
+      const page = yield* JobQuery.queryJobs(db, org, {
+        limit: 25,
+        sort: 'newest',
+        workplace: 'remote-us',
+      });
+      return page.jobs.map((job) => job.id);
+    }).pipe(Effect.provide(TestDb.DatabaseTest())),
+  );
+  expect(result).toEqual(['us5', 'us4', 'us3', 'us2', 'us1']);
 });

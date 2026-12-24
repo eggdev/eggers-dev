@@ -26,6 +26,10 @@ export function queryJobs(query: Query.JobsQuery = {}) {
   return get(withParams(Routes.queryJobs.path, query), Query.jobsPage);
 }
 
+export function queryJobFacets() {
+  return get(Routes.queryJobFacets.path, Query.jobsFacets);
+}
+
 export function queryJob(id: string) {
   return get(Routes.queryJob.path.replace(':id', encodeURIComponent(id)), Query.jobDetail);
 }

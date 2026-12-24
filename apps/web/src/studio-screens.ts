@@ -198,6 +198,16 @@ export function renderStudioScreen<M>(
             ...(current.search.order === undefined ? {} : { order: current.search.order }),
             ...(current.search.q === undefined ? {} : { q: current.search.q }),
             ...(current.search.pick === undefined ? {} : { pick: current.search.pick }),
+            ...(current.search.place === undefined ? {} : { place: current.search.place }),
+            ...(current.search.workplace === undefined
+              ? {}
+              : { workplace: current.search.workplace }),
+            ...(current.search.role === undefined ? {} : { role: current.search.role }),
+            ...(current.search.skill === undefined ? {} : { skill: current.search.skill }),
+            ...(current.search.payMin === undefined ? {} : { payMin: current.search.payMin }),
+            ...(current.search.payMax === undefined ? {} : { payMax: current.search.payMax }),
+            ...(current.search.scoreMin === undefined ? {} : { scoreMin: current.search.scoreMin }),
+            ...(current.search.scoreMax === undefined ? {} : { scoreMax: current.search.scoreMax }),
             pulseVersion,
           },
         }),

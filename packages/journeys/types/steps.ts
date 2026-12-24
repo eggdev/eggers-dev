@@ -7,6 +7,7 @@
 
 /** What a step acts on or checks: a button, a link, a heading, a field, or a text. */
 export type Target =
+  | { readonly kind: 'option'; readonly name: string }
   | { readonly kind: 'button'; readonly name: string }
   | { readonly kind: 'link'; readonly name: string }
   | { readonly kind: 'heading'; readonly name: string; readonly level?: number }

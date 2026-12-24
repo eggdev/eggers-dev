@@ -55,6 +55,13 @@ export type JobSummary = typeof jobSummary.Type;
 
 const counts = Schema.Record(Schema.Literals(Applications.stages), Schema.Int);
 const page = { total: Schema.Int, nextCursor: Schema.NullOr(Schema.String) };
+export const jobsFacets = Schema.Struct({
+  places: Schema.Array(Schema.String),
+  roles: Schema.Array(Schema.String),
+  skills: Schema.Array(Schema.String),
+});
+export type JobsFacets = typeof jobsFacets.Type;
+
 export const jobsPage = Schema.Struct({
   ...page,
   jobs: Schema.Array(jobSummary),

@@ -248,6 +248,13 @@ for (const [canonical, aliases] of metroAliases) {
   aliasesByCanonical.set(canonical, aliases);
 }
 
+/** Whether the place as typed names a state after a comma, rather than resolving one through an alias. */
+function hasExplicitState(place: string): boolean {
+  const cleaned = cleanToken(place);
+  const parts = cleaned.split(',').map((part) => part.trim());
+  return parts.length > 1 && stateCodeOf(parts[1] ?? '') !== '';
+}
+
 /**
  * The lowercased phrases a SQL `LIKE` search should accept for a city the
  * owner picked, so "NYC" also finds "Brooklyn, NY" and "New York, NY"
@@ -262,7 +269,11 @@ export function placeSearchTerms(place: string): ReadonlyArray<string> {
     return [place.trim().toLowerCase()];
   }
   const aliases = aliasesByCanonical.get(parsed.canonical) ?? [];
-  if (parsed.state !== '') {
+  // A state the owner typed ("Austin, TX") pins the metro, so the bare city
+  // name is dropped: it may name a different state ("Austin, MN"). A bare
+  // city ("Austin") resolves through the alias table to a stateful
+  // canonical, but the owner did not pin it, so every alias still matches.
+  if (hasExplicitState(place)) {
     const terms = new Set<string>([parsed.canonical]);
     for (const alias of aliases) {
       // The bare city name does not pin the state ("Austin" may be MN), so
@@ -277,18 +288,44 @@ export function placeSearchTerms(place: string): ReadonlyArray<string> {
     }
     return [...terms];
   }
-  return [...new Set([parsed.city, ...aliases])];
+  // The bare city matches postings that name no state ("Austin",
+  // "Seattle, USA"); state conflicts are excluded separately by
+  // placeStateExclusions, since the canonical alone misses those.
+  return [...new Set([parsed.city, parsed.canonical, ...aliases])];
 }
 
 /**
- * Lowercased `LIKE` patterns that evidence a US place in free text: the
- * country, and each state as a `, xx` code or a full name. Used to keep
- * "remote in the US" from matching a remote posting in another country.
+ * Place phrases a bare-city search must reject: the city name qualified
+ * by any other state ("Austin, MN" when the owner typed bare "Austin",
+ * resolving to Texas). Empty for explicit-state searches, whose terms
+ * already pin the state.
+ */
+export function placeStateExclusions(place: string): ReadonlyArray<string> {
+  const parsed = parsePlace(place);
+  if (!parsed || hasExplicitState(place)) {
+    return [];
+  }
+  const exclusions: string[] = [];
+  for (const [name, code] of Object.entries(usStates)) {
+    if (code === parsed.state) {
+      continue;
+    }
+    exclusions.push(`${parsed.city}, ${code}`, `${parsed.city}, ${name}`);
+  }
+  return exclusions;
+}
+
+/**
+ * Lowercased whole-word tokens that evidence a US place in free text: the
+ * country, and each state by name or code. Callers match these against a
+ * place whose punctuation has been normalized to spaces, padded, so a code
+ * is a whole word: "Remote, Canada" does not evidence the US ("ca" is a
+ * prefix of "canada"), while "US - Remote" and "Remote (US)" do.
  */
 export function usPlacePatterns(): ReadonlyArray<string> {
-  const patterns = ['united states', 'usa', 'u.s.', ', us', ' us', ' usa'];
+  const patterns = ['united states', 'usa', 'us'];
   for (const [name, code] of Object.entries(usStates)) {
-    patterns.push(name, `, ${code}`);
+    patterns.push(name, code);
   }
   return patterns;
 }
