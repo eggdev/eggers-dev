@@ -2,11 +2,13 @@ import * as Studio from '@features/studio/gate';
 import * as Labels from '@features/studio/model/jobs-list';
 import * as ScreenModel from '@features/studio/model/jobs-screen';
 import * as InfiniteScroll from '@features/studio/web/infinite-scroll';
+import * as JobFilters from '@features/studio/web/jobs-filters';
+import * as SelectField from '@features/studio/web/select-field';
 import { button } from '@repo/design-system/ui/web/button';
+import { collapsible } from '@repo/design-system/ui/web/collapsible';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { field } from '@repo/design-system/ui/web/field';
 import { input } from '@repo/design-system/ui/web/input';
-import { label as uiLabel } from '@repo/design-system/ui/web/label';
 import { nativeSelect } from '@repo/design-system/ui/web/native-select';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
@@ -21,7 +23,6 @@ import { Html } from 'effect/ui/html';
 
 const { Message, filtersOf, requestOf, sortOptions, stages } = ScreenModel;
 
-export const fieldLayout = 'flex min-w-0 flex-col gap-1.5 text-label';
 export const linkStyle =
   'inline-flex items-center text-accent-text underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
@@ -70,27 +71,6 @@ export function changeField<M>(
   });
 }
 
-export function selectField<M>(
-  h: Html.H<M>,
-  fieldLabel: string,
-  value: string,
-  children: ReadonlyArray<{ readonly value: string; readonly label: string }>,
-  change: (value: string) => M | undefined,
-  disabled = false,
-) {
-  const id = h.id('select', fieldLabel);
-  return h.div.class(fieldLayout).children(
-    uiLabel(h, { htmlFor: id }).children(fieldLabel),
-    nativeSelect(h, {
-      value,
-      children,
-      onChange: change,
-      disabled,
-      attrs: { id, 'aria-label': fieldLabel },
-    }),
-  );
-}
-
 export function safeLink(value: string) {
   return /^https?:\/\//iu.test(value.trim()) ? value.trim() : undefined;
 }
@@ -104,7 +84,7 @@ export function stagePicker<M>(
   update: (stage: Applications.Stage) => M,
   disabled: boolean,
 ) {
-  return selectField(
+  return SelectField.selectField(
     h,
     label,
     stage,
@@ -235,20 +215,25 @@ function stageTabs(h: Html.H<Msg>, stage: string) {
     );
 }
 
-function jobFilters(h: Html.H<Msg>, filters: ReturnType<typeof filtersOf>) {
+function jobFilters(
+  h: Html.H<Msg>,
+  filters: ReturnType<typeof filtersOf>,
+  facets: Query.JobsFacets | null,
+) {
+  const active = JobFilters.activeFiltersOf(filters);
   return h.div.class('@container flex min-w-0 w-full flex-col gap-2 pb-2').children(
     stageTabs(h, filters.stage),
-    h.div.class('grid grid-cols-2 items-end gap-2 @md:grid-cols-3').children(
+    h.div.class('grid grid-cols-2 items-end gap-2 @md:grid-cols-4').children(
       field(h, {
         htmlFor: h.id('jobs', 'search'),
         label: 'Search jobs',
-        className: 'col-span-2 @md:col-span-1',
+        className: 'col-span-2 @md:col-span-2',
         children: input(h)
           .attrs({ type: 'search', placeholder: 'Company, title or place', autocomplete: 'off' })
           .value(filters.q)
           .on('input', ({ value }) => Message.FiltersChanged({ patch: { q: value } })),
       }),
-      selectField(
+      SelectField.selectField(
         h,
         'Recommendation',
         filters.pick,
@@ -258,91 +243,52 @@ function jobFilters(h: Html.H<Msg>, filters: ReturnType<typeof filtersOf>) {
         ],
         (pick) => Message.FiltersChanged({ patch: { pick } }),
       ),
-      selectField(h, 'Sort by', filters.sort, sortOptions, (order) =>
+      SelectField.selectField(h, 'Sort by', filters.sort, sortOptions, (order) =>
         Message.FiltersChanged({ patch: { order } }),
       ),
     ),
-    h.div.class('grid grid-cols-2 items-end gap-2 @md:grid-cols-3 @xl:grid-cols-4').children(
-      field(h, {
-        htmlFor: h.id('jobs', 'place'),
-        label: 'City',
-        children: input(h)
-          .attrs({ type: 'search', placeholder: 'Austin, New York, NYC…', autocomplete: 'off' })
-          .value(filters.place)
-          .on('input', ({ value }) => Message.FiltersChanged({ patch: { place: value } })),
-      }),
-      selectField(
-        h,
-        'Workplace',
-        filters.workplace,
-        [
-          { value: '', label: 'Any workplace' },
-          { value: 'Remote', label: 'Remote' },
-          { value: 'Hybrid', label: 'Hybrid' },
-          { value: 'On-site', label: 'On-site' },
-          { value: 'remote-us', label: 'Remote in the US' },
-        ],
-        (workplace) => Message.FiltersChanged({ patch: { workplace } }),
-      ),
-      field(h, {
-        htmlFor: h.id('jobs', 'role'),
-        label: 'Role',
-        children: input(h)
-          .attrs({ type: 'search', placeholder: 'Backend, Platform…', autocomplete: 'off' })
-          .value(filters.role)
-          .on('input', ({ value }) => Message.FiltersChanged({ patch: { role: value } })),
-      }),
-      field(h, {
-        htmlFor: h.id('jobs', 'skill'),
-        label: 'Skill required',
-        children: input(h)
-          .attrs({ type: 'search', placeholder: 'TypeScript, Rust…', autocomplete: 'off' })
-          .value(filters.skill)
-          .on('input', ({ value }) => Message.FiltersChanged({ patch: { skill: value } })),
-      }),
-      field(h, {
-        htmlFor: h.id('jobs', 'pay-min'),
-        label: 'Salary min (USD/year)',
-        children: input(h)
-          .attrs({ type: 'number', min: '0', step: '1000', placeholder: '120,000' })
-          .value(filters.payMin === undefined ? '' : String(filters.payMin))
-          .on('input', ({ value }) => Message.FiltersChanged({ patch: { payMin: value } })),
-      }),
-      field(h, {
-        htmlFor: h.id('jobs', 'pay-max'),
-        label: 'Salary max (USD/year)',
-        children: input(h)
-          .attrs({ type: 'number', min: '0', step: '1000', placeholder: '180,000' })
-          .value(filters.payMax === undefined ? '' : String(filters.payMax))
-          .on('input', ({ value }) => Message.FiltersChanged({ patch: { payMax: value } })),
-      }),
-      selectField(
-        h,
-        'Fit score min',
-        filters.scoreMin === undefined ? '' : String(filters.scoreMin),
-        [
-          { value: '', label: 'Any fit score' },
-          ...globalThis.Array.from({ length: 10 }, (_, i) => ({
-            value: String(i + 1),
-            label: `${i + 1}+`,
-          })),
-        ],
-        (scoreMin) => Message.FiltersChanged({ patch: { scoreMin } }),
-      ),
-      selectField(
-        h,
-        'Fit score max',
-        filters.scoreMax === undefined ? '' : String(filters.scoreMax),
-        [
-          { value: '', label: 'Any fit score' },
-          ...globalThis.Array.from({ length: 10 }, (_, i) => ({
-            value: String(i + 1),
-            label: `Up to ${i + 1}`,
-          })),
-        ],
-        (scoreMax) => Message.FiltersChanged({ patch: { scoreMax } }),
-      ),
-    ),
+    active.length > 0 &&
+      h.div
+        .class('flex min-w-0 flex-wrap items-center gap-2')
+        .attrs({ role: 'group', 'aria-label': 'Active filters' })
+        .children(
+          active.map((filter) =>
+            button(h, {
+              variant: 'secondary',
+              label: `${filter.label} ✕`,
+              className: 'shrink-0',
+              onPress: Message.FiltersChanged({
+                patch: filter.clear,
+              }),
+            }).key(filter.id),
+          ),
+          button(h, {
+            variant: 'ghost',
+            label: 'Clear filters',
+            className: 'shrink-0',
+            onPress: Message.FiltersChanged({ patch: JobFilters.clearAllPatch }),
+          }),
+        ),
+    collapsible(h, {
+      key: 'jobs-quality-filters',
+      defaultOpen: active.length > 0,
+      view: ({ root, trigger, content, open }) =>
+        root().children(
+          trigger()
+            .class(
+              'inline-flex min-h-11 items-center gap-2 self-start text-label underline underline-offset-4',
+            )
+            .children(
+              'Filters',
+              active.length > 0 &&
+                h.span
+                  .class('rounded-full bg-accent px-2 py-0.5 text-accent-text')
+                  .children(String(active.length)),
+              open ? 'Hide' : 'Show',
+            ),
+          content().children(JobFilters.filterPanel(h, filters, facets)),
+        ),
+    }),
   );
 }
 
@@ -377,7 +323,7 @@ export const JobsScreen = Html.component(ScreenModel.definition)
               label: 'Add job',
             }),
           ),
-        filters: jobFilters(h, filters),
+        filters: jobFilters(h, filters, state.facets),
         children: [
           problem &&
             emptyState(h, {
@@ -404,10 +350,17 @@ export const JobsScreen = Html.component(ScreenModel.definition)
             state.jobs.length === 0 &&
             emptyState(h, {
               title: 'No jobs match these filters',
-              action: h.a
-                .attr('href', Studio.studioPaths.watching)
-                .class(linkStyle)
-                .children('Watch a company'),
+              action:
+                JobFilters.activeFiltersOf(filters).length > 0
+                  ? button(h, {
+                      variant: 'secondary',
+                      label: 'Show all jobs',
+                      onPress: Message.FiltersChanged({ patch: JobFilters.clearAllPatch }),
+                    })
+                  : h.a
+                      .attr('href', Studio.studioPaths.watching)
+                      .class(linkStyle)
+                      .children('Watch a company'),
             }).key('jobs-empty'),
           ready &&
             InfiniteScroll.loadMoreFooter(h, {

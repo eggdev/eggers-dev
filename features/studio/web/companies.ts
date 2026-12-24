@@ -4,6 +4,7 @@ import * as ScreenModel from '@features/studio/model/companies-screen';
 import * as Parts from '@features/studio/web/companies-parts';
 import * as Infinite from '@features/studio/web/infinite-scroll';
 import * as Work from '@features/studio/web/jobs';
+import * as SelectField from '@features/studio/web/select-field';
 import { button } from '@repo/design-system/ui/web/button';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { field } from '@repo/design-system/ui/web/field';
@@ -97,7 +98,7 @@ function searchText(
 }
 
 function yesNo(h: Html.H<Msg>, name: 'watched' | 'hasOpenings', label: string, current: string) {
-  return Work.selectField(
+  return SelectField.selectField(
     h,
     label,
     current,
@@ -116,14 +117,22 @@ function yesNo(h: Html.H<Msg>, name: 'watched' | 'hasOpenings', label: string, c
 function openingFilters(h: Html.H<Msg>, state: Expand.BrowseFilters) {
   return h.div.class('flex flex-wrap items-end gap-3').children(
     searchText(h, 'place', 'Place', state.place),
-    Work.selectField(h, 'Workplace', state.workplace, Filters.workplaceFilterOptions, (value) =>
-      Message.OpeningFiltered({ field: 'workplace', value }),
+    SelectField.selectField(
+      h,
+      'Workplace',
+      state.workplace,
+      Filters.workplaceFilterOptions,
+      (value) => Message.OpeningFiltered({ field: 'workplace', value }),
     ),
-    Work.selectField(h, 'Posted', state.posted, Filters.postedFilterOptions, (value) =>
+    SelectField.selectField(h, 'Posted', state.posted, Filters.postedFilterOptions, (value) =>
       Message.OpeningFiltered({ field: 'posted', value }),
     ),
-    Work.selectField(h, 'Sort openings', state.openingSort, Filters.openingSortOptions, (value) =>
-      Message.OpeningFiltered({ field: 'openingSort', value }),
+    SelectField.selectField(
+      h,
+      'Sort openings',
+      state.openingSort,
+      Filters.openingSortOptions,
+      (value) => Message.OpeningFiltered({ field: 'openingSort', value }),
     ),
     switchControl(h, {
       key: 'softwareOnly',
@@ -144,7 +153,7 @@ function directoryFilters(h: Html.H<Msg>, state: Expand.BrowseFilters) {
   return h.div.class('flex flex-wrap items-end gap-3').children(
     yesNo(h, 'watched', 'Watched', state.watched),
     searchText(h, 'sector', 'Sector', state.sector),
-    Work.selectField(
+    SelectField.selectField(
       h,
       'Company size',
       state.size,
@@ -158,7 +167,7 @@ function directoryFilters(h: Html.H<Msg>, state: Expand.BrowseFilters) {
       },
     ),
     yesNo(h, 'hasOpenings', 'Has openings', state.hasOpenings),
-    Work.selectField(
+    SelectField.selectField(
       h,
       'Sort companies',
       state.sort,

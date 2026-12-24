@@ -4,6 +4,7 @@ import * as Screen from '@features/studio/model/company-screen';
 import * as Parts from '@features/studio/web/companies-parts';
 import * as Infinite from '@features/studio/web/infinite-scroll';
 import * as Work from '@features/studio/web/jobs';
+import * as SelectField from '@features/studio/web/select-field';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
@@ -167,8 +168,12 @@ function openingFilters(
     if (value && !choices.some((item) => item.value === value)) {
       choices.unshift({ value, label: value });
     }
-    return Work.selectField(h, label, value, [{ value: '', label: 'Any' }, ...choices], (next) =>
-      Message.Filtered({ field: name, value: next }),
+    return SelectField.selectField(
+      h,
+      label,
+      value,
+      [{ value: '', label: 'Any' }, ...choices],
+      (next) => Message.Filtered({ field: name, value: next }),
     );
   };
   return h.div
@@ -191,11 +196,17 @@ function openingFilters(
         h.div.class('flex flex-wrap items-end gap-3').children(
           options('department', 'Department'),
           options('workplace', 'Workplace'),
-          Work.selectField(h, 'Sort openings', filters.order, Openings.openingOrders, (value) => {
-            const order = Openings.openingOrders.find((item) => item.value === value)?.value;
-            return order ? Message.Sorted({ order }) : undefined;
-          }),
-          Work.selectField(h, 'Listed', filters.listed, Openings.listedPeriods, (value) => {
+          SelectField.selectField(
+            h,
+            'Sort openings',
+            filters.order,
+            Openings.openingOrders,
+            (value) => {
+              const order = Openings.openingOrders.find((item) => item.value === value)?.value;
+              return order ? Message.Sorted({ order }) : undefined;
+            },
+          ),
+          SelectField.selectField(h, 'Listed', filters.listed, Openings.listedPeriods, (value) => {
             const listed = Openings.listedPeriods.find((item) => item.value === value)?.value;
             return listed === undefined ? undefined : Message.Listed({ listed });
           }),

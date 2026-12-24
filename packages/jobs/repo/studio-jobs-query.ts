@@ -4,7 +4,6 @@ import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Pay from '@repo/jobs/contract/pay';
 import * as Places from '@repo/jobs/contract/places';
 import * as Sources from '@repo/jobs/contract/sources';
-import * as Contacts from '@repo/jobs/repo/contacts';
 import { ftsTokens } from '@repo/jobs/repo/fts';
 import * as JobsModule from '@repo/jobs/repo/jobs';
 import type * as Query from '@repo/jobs/types/studio-query';
@@ -136,17 +135,33 @@ function likeEscape(value: string) {
   return value.replaceAll(/[\\%_]/gu, (char) => `\\${char}`);
 }
 
-/** Padded `LIKE` patterns for a phrase, word-bounded when it is short ("la", "dc") so it cannot match inside another word. */
-function paddedPatterns(phrase: string): ReadonlyArray<string> {
-  const term = likeEscape(phrase.trim().toLowerCase());
-  return phrase.trim().length <= 3 ? [`% ${term} %`] : [`%${term}%`];
+/** A `LIKE` pattern for a whole-word phrase, matched against a place whose punctuation was normalized to spaces. */
+function paddedPattern(phrase: string): string {
+  const term = likeEscape(
+    phrase
+      .toLowerCase()
+      .replaceAll(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .replaceAll(/\s+/gu, ' '),
+  );
+  return `% ${term} %`;
+}
+
+/** SQL that normalizes a place to lowercase words separated by single spaces, so punctuation ("NYC, NY", "(NYC)", "Remote/NYC") is a word boundary, not part of a token. */
+function normalizedPlaceSql(column: string): string {
+  let expr = `lower(${column})`;
+  for (const punct of [',', '.', '/', '-', '(', ')', ':', ';']) {
+    expr = `replace(${expr}, '${punct}', ' ')`;
+  }
+  expr = `replace(replace(${expr}, '  ', ' '), '  ', ' ')`;
+  return `(' ' || ${expr} || ' ')`;
 }
 
 function ftsClause() {
   return `j.rowid IN (SELECT rowid FROM jobs_jobs_fts WHERE jobs_jobs_fts MATCH ? AND organization_id = ?)`;
 }
 
-function readSalaryCursor(value: string | undefined): number {
+function readSalaryCursor(value: string | undefined, sort: keyof typeof sortKeys): number {
   if (!value) {
     return 0;
   }
@@ -155,9 +170,10 @@ function readSalaryCursor(value: string | undefined): number {
     if (
       globalThis.Array.isArray(parsed) &&
       parsed[0] === 'salary' &&
-      typeof parsed[1] === 'number'
+      parsed[1] === sort &&
+      typeof parsed[2] === 'number'
     ) {
-      return Math.max(0, Math.trunc(parsed[1]));
+      return Math.max(0, Math.trunc(parsed[2]));
     }
   } catch {
     // Fall through to the first page.
@@ -227,7 +243,7 @@ export function readPage(
     );
 }
 
-function readCounts(db: SyncDb.SqlDatabase, scope: Scope, joinFits = true) {
+export function readCounts(db: SyncDb.SqlDatabase, scope: Scope, joinFits = true) {
   return db.unsafe<{ stage: string; total: number; alerts: number }>(
     `SELECT j.stage, count(*) AS total, coalesce(sum(${alertLength} > 0), 0) AS alerts
      ${joinFits ? jobJoin : 'FROM jobs_jobs j'} WHERE ${scope.sql} GROUP BY j.stage`,
@@ -271,7 +287,7 @@ function queryJobsBySalary(
       }
       return query.hasAlerts === undefined || row.alert_count > 0 === query.hasAlerts;
     });
-    const offset = readSalaryCursor(query.cursor);
+    const offset = readSalaryCursor(query.cursor, query.sort ?? 'newest');
     const limit = pageLimit(query.limit);
     const pageRows = filtered.slice(offset, offset + limit);
     const last = pageRows.at(-1);
@@ -279,13 +295,36 @@ function queryJobsBySalary(
       jobs: pageRows.map(summaryOf),
       nextCursor:
         last && offset + limit < filtered.length
-          ? JSON.stringify(['salary', offset + limit, last.id])
+          ? JSON.stringify(['salary', query.sort ?? 'newest', offset + limit, last.id])
           : null,
       total: filtered.length,
       stageCounts,
       alertCount,
     } satisfies Query.JobsPage;
   });
+}
+
+/** The skill filter: posting FTS (long, word-only skills) or the rated fit's technologies/skills. */
+function skillClause(
+  skill: string,
+  organizationId: string,
+  clauses: string[],
+  params: (string | number)[],
+) {
+  // Short or symbol-heavy skills (C++, C#, Go, R) must not become FTS
+  // prefix wildcards ("c"*, "go"*, "r"*), which match nearly every job:
+  // they match only the structured fit skills and technologies below.
+  const useFts = skill.length >= 3 && /^[\p{L}\p{N} ]+$/u.test(skill);
+  const skillTokens = useFts ? ftsTokens(skill) : [];
+  const compact = skill.toLowerCase().replaceAll(/[^a-z0-9]/gu, '');
+  const lower = skill.toLowerCase();
+  clauses.push(
+    `(${skillTokens.length > 0 ? ftsClause() : ''}${skillTokens.length > 0 ? ' OR ' : ''}EXISTS (SELECT 1 FROM json_each(coalesce(f.technologies, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR lower(json_extract(value, '$.key')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?) OR EXISTS (SELECT 1 FROM json_each(coalesce(f.skills, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?))`,
+  );
+  if (skillTokens.length > 0) {
+    params.push(skillTokens.join(' AND '), organizationId);
+  }
+  params.push(lower, lower, compact, compact, lower, compact);
 }
 
 /** The quality filters (place, workplace, role, skill, fit score) as SQL clauses. */
@@ -299,29 +338,34 @@ function qualityClauses(
   if (place) {
     const terms = Places.placeSearchTerms(place).filter(Boolean);
     if (terms.length > 0) {
+      const exclusions = Places.placeStateExclusions(place);
+      const positive = `(${terms
+        .map(
+          () =>
+            `${normalizedPlaceSql('j.place')} LIKE ? ESCAPE '\\' OR ${normalizedPlaceSql('j.workplace')} LIKE ? ESCAPE '\\'`,
+        )
+        .join(' OR ')})`;
       clauses.push(
-        `(${terms
-          .flatMap((term) => paddedPatterns(term))
-          .map(
-            () =>
-              "(' ' || lower(j.place) || ' ') LIKE ? ESCAPE '\\' OR (' ' || lower(j.workplace) || ' ') LIKE ? ESCAPE '\\'",
-          )
-          .join(' OR ')})`,
+        exclusions.length > 0
+          ? `${positive} AND NOT EXISTS (SELECT 1 FROM json_each(?) AS excluded WHERE ${normalizedPlaceSql('j.place')} LIKE excluded.value ESCAPE '\\')`
+          : positive,
       );
       for (const term of terms) {
-        for (const pattern of paddedPatterns(term)) {
-          params.push(pattern, pattern);
-        }
+        const pattern = paddedPattern(term);
+        params.push(pattern, pattern);
+      }
+      if (exclusions.length > 0) {
+        params.push(SyncDb.jsonListParam(exclusions.map((exclusion) => paddedPattern(exclusion))));
       }
     }
   }
   if (query.workplace === 'remote-us') {
-    // One JSON parameter of LIKE patterns, not one bind per state.
+    // One JSON parameter of whole-word patterns, not one bind per state.
     clauses.push(
-      `(j.workplace = 'Remote' OR lower(j.place) LIKE '%remote%') AND EXISTS (SELECT 1 FROM json_each(?) AS us WHERE lower(j.place) LIKE us.value ESCAPE '\\')`,
+      `(j.workplace = 'Remote' OR lower(j.place) LIKE '%remote%') AND EXISTS (SELECT 1 FROM json_each(?) AS us WHERE ${normalizedPlaceSql('j.place')} LIKE us.value ESCAPE '\\')`,
     );
     params.push(
-      SyncDb.jsonListParam(Places.usPlacePatterns().map((pattern) => `%${likeEscape(pattern)}%`)),
+      SyncDb.jsonListParam(Places.usPlacePatterns().map((token) => paddedPattern(token))),
     );
   } else if (query.workplace) {
     clauses.push('j.workplace = ?');
@@ -332,17 +376,12 @@ function qualityClauses(
     clauses.push("(lower(j.title) LIKE ? ESCAPE '\\' OR lower(j.department) LIKE ? ESCAPE '\\')");
     params.push(`%${likeEscape(role.toLowerCase())}%`, `%${likeEscape(role.toLowerCase())}%`);
   }
-  const skill = query.skill?.trim();
-  if (skill) {
-    const skillTokens = ftsTokens(skill);
-    const compact = skill.toLowerCase().replaceAll(/[^a-z0-9]/gu, '');
-    clauses.push(
-      `(${skillTokens.length > 0 ? ftsClause() : ''}${skillTokens.length > 0 ? ' OR ' : ''}EXISTS (SELECT 1 FROM json_each(coalesce(f.technologies, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR lower(json_extract(value, '$.key')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?))`,
-    );
-    if (skillTokens.length > 0) {
-      params.push(skillTokens.join(' AND '), organizationId);
-    }
-    params.push(skill.toLowerCase(), skill.toLowerCase(), compact);
+  if (query.skill?.trim()) {
+    skillClause(query.skill.trim(), organizationId, clauses, params);
+  }
+  if (query.scoreMin !== undefined || query.scoreMax !== undefined) {
+    // Unrated rows default to score 0; only a rated fit may match a bound.
+    clauses.push("f.state = 'rated' AND f.score > 0");
   }
   if (query.scoreMin !== undefined) {
     clauses.push('f.score >= ?');
@@ -376,6 +415,8 @@ export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query:
   const countsScope = { sql: clauses.join(' AND '), params: [...params] };
   const { payMin, payMax } = query;
   if (payMin !== undefined || payMax !== undefined) {
+    // Unpriced jobs cannot match a salary bound; keep them out of the scan.
+    countsScope.sql += " AND j.pay != ''";
     return queryJobsBySalary(db, countsScope, query, payMin, payMax);
   }
   if (query.stage) {
@@ -392,7 +433,10 @@ export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query:
     counts: readCounts(
       db,
       countsScope,
-      Boolean(query.recommendation || query.skill || query.scoreMin || query.scoreMax),
+      query.recommendation !== undefined ||
+        query.skill !== undefined ||
+        query.scoreMin !== undefined ||
+        query.scoreMax !== undefined,
     ),
     page: readPage(db, pageScope, query),
   }).pipe(
@@ -423,64 +467,4 @@ export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query:
       };
     }),
   );
-}
-
-const activePredicate = "j.stage IN ('Applied', 'Interviewing', 'Offer')";
-const archivedPredicate = `(j.stage = 'Closed' AND (j.applied_at IS NOT NULL OR EXISTS (
-  SELECT 1 FROM json_each(j.stage_history) WHERE json_extract(value, '$.stage') IN ('Applied', 'Interviewing', 'Offer')
-)))`;
-const applicationScopes = {
-  active: activePredicate,
-  applied: "j.stage = 'Applied'",
-  interviewing: "j.stage = 'Interviewing'",
-  offer: "j.stage = 'Offer'",
-  archived: archivedPredicate,
-  all: `(${activePredicate} OR ${archivedPredicate})`,
-};
-
-export function queryApplications(
-  db: SyncDb.SqlDatabase,
-  organizationId: string,
-  query: Query.ApplicationsQuery,
-) {
-  const status = query.status ?? 'active';
-  const scope = (predicate: string) => ({
-    sql: `j.organization_id = ? AND ${predicate}`,
-    params: [organizationId],
-  });
-  return Effect.gen(function* () {
-    const [page, byStage] = yield* Effect.all([
-      readPage(
-        db,
-        scope(applicationScopes[status]),
-        { ...query, sort: query.sort ?? 'updated' },
-        true,
-      ),
-      readCounts(db, scope(applicationScopes.all), false),
-    ]);
-    const totals = new Map(byStage.map((row) => [row.stage, row.total]));
-    const applied = totals.get('Applied') ?? 0;
-    const interviewing = totals.get('Interviewing') ?? 0;
-    const offer = totals.get('Offer') ?? 0;
-    const archived = totals.get('Closed') ?? 0;
-    const active = applied + interviewing + offer;
-    const counts = { active, applied, interviewing, offer, archived, all: active + archived };
-    const contacts = yield* Contacts.contactsForJobs(
-      db,
-      organizationId,
-      page.rows.map((row) => row.id),
-    );
-    const byJob = Map.groupBy(contacts, (contact) => contact.jobId);
-    const result: Query.ApplicationsPage = {
-      applications: page.rows.map((row) => ({
-        ...summaryOf(row),
-        notes: row.notes,
-        contacts: byJob.get(row.id) ?? [],
-      })),
-      counts,
-      total: counts[status],
-      nextCursor: page.nextCursor,
-    };
-    return result;
-  });
 }

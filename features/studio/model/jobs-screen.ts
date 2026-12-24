@@ -242,6 +242,7 @@ export const Message = UiSchema.TaggedEnum({
     page: Schema.NullOr(Query.jobsPage),
     problem: Schema.String,
   },
+  FacetsReceived: { facets: Schema.NullOr(Query.jobsFacets) },
   Staged: { id: Schema.String, stage: stageSchema },
   Saved: { problem: Schema.String },
   ClockRead: { now: Schema.Number },
@@ -259,6 +260,7 @@ const model = Schema.Struct({
   problem: Schema.String,
   moreProblem: Schema.String,
   revision: Schema.Int,
+  facets: Schema.NullOr(Query.jobsFacets),
   pending: Schema.Boolean,
   saveStatus: Schema.String,
   now: Schema.Number,
@@ -303,6 +305,17 @@ function readPage(query: Query.JobsQuery, key: string, cursor: string | null) {
   );
 }
 
+function readFacets() {
+  return Stream.fromEffect(
+    JobsHttp.queryJobFacets().pipe(
+      Effect.match({
+        onSuccess: (facets) => Message.FacetsReceived({ facets }),
+        onFailure: () => Message.FacetsReceived({ facets: null }),
+      }),
+    ),
+  );
+}
+
 export const logic = {
   init: component.init((): typeof model.Type => ({
     jobs: [],
@@ -315,6 +328,7 @@ export const logic = {
     problem: '',
     moreProblem: '',
     revision: 0,
+    facets: null,
     pending: false,
     saveStatus: '',
     now: 0,
@@ -322,6 +336,10 @@ export const logic = {
   update: {
     ClockRead: ($: Update<typeof component>, { now }: typeof Message.cases.ClockRead.Type) =>
       $.evolve({ now }),
+    FacetsReceived: (
+      $: Update<typeof component>,
+      { facets }: typeof Message.cases.FacetsReceived.Type,
+    ) => $.evolve({ facets }),
     FiltersChanged: (
       $: Update<typeof component>,
       { patch }: typeof Message.cases.FiltersChanged.Type,
@@ -403,6 +421,7 @@ export const logic = {
         'studio-jobs-clock',
         minuteClock.pipe(Stream.map((now) => Message.ClockRead({ now }))),
       ),
+      Subscription.make('studio-jobs-facets', ['facets'], () => readFacets()),
       Subscription.make('studio-jobs-page', [key], () => readPage(query, key, null)),
       ...(cursor === null
         ? []

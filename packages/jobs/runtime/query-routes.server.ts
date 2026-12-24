@@ -5,6 +5,8 @@ import * as Metadata from '@repo/jobs/contract/company-metadata';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Routes from '@repo/jobs/contract/query-routes';
 import * as Resume from '@repo/jobs/contract/resume';
+import * as JobApplications from '@repo/jobs/repo/studio-jobs-applications';
+import * as JobFacets from '@repo/jobs/repo/studio-jobs-facets';
 import * as JobQuery from '@repo/jobs/repo/studio-jobs-query';
 import * as Companies from '@repo/jobs/service/query-companies.server';
 import * as Studio from '@repo/jobs/service/studio-jobs';
@@ -108,10 +110,12 @@ const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
   }),
 );
 
+const jobFacets = ownerRoute(Routes.queryJobFacets, (db, org) => JobFacets.queryJobFacets(db, org));
+
 const job = ownerRoute(Routes.queryJob, (db, org, url) => Studio.readStudioJob(db, org, idOf(url)));
 
 const applications = ownerRoute(Routes.queryApplications, (db, org, { searchParams: params }) =>
-  JobQuery.queryApplications(db, org, {
+  JobApplications.queryApplications(db, org, {
     ...pageOf(params),
     status: Query.applicationFilters.find(
       (value) => value === (params.get('status') ?? params.get('stage'))?.toLowerCase(),
@@ -145,4 +149,12 @@ const generalResume = ownerRoute(Routes.queryGeneralResume, (db, org) =>
   }),
 );
 
-export const studioQueryRoutes = [jobs, job, applications, companies, company, generalResume];
+export const studioQueryRoutes = [
+  jobs,
+  jobFacets,
+  job,
+  applications,
+  companies,
+  company,
+  generalResume,
+];

@@ -7,6 +7,13 @@ export const queryJobs = route('jobs/query-jobs', {
   says: 'The owner reads a filtered page of jobs and ratings.',
 });
 
+export const queryJobFacets = route('jobs/query-job-facets', {
+  method: 'GET',
+  path: '/studio/query/jobs/facets',
+  body: 'none',
+  says: 'The owner reads the distinct places, roles, and skills behind the jobs filter pickers.',
+});
+
 export const queryJob = route('jobs/query-job', {
   method: 'GET',
   path: '/studio/query/jobs/:id',
@@ -44,6 +51,7 @@ export const queryGeneralResume = route('jobs/query-general-resume', {
 
 export const queryRoutes = [
   queryJobs,
+  queryJobFacets,
   queryJob,
   queryApplications,
   queryCompanies,

@@ -4,6 +4,7 @@ import * as ApplicationsView from '@features/studio/web/applications';
 import * as Panels from '@features/studio/web/job-panels';
 import * as Work from '@features/studio/web/jobs';
 import * as Resume from '@features/studio/web/resume-workbench';
+import * as SelectField from '@features/studio/web/select-field';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { collapsible } from '@repo/design-system/ui/web/collapsible';
@@ -54,7 +55,7 @@ function contactForm(
           }),
         ),
       ),
-      Work.selectField(
+      SelectField.selectField(
         h,
         'Contact type',
         contact.kind,
@@ -364,7 +365,7 @@ export const JobScreen = Html.component(Screen.definition)
                 h.section.class(panel).children(
                   heading(h, 'Notes'),
                   Work.liveStatus(h, state.status.notes, true),
-                  h.div.class(Work.fieldLayout).children(
+                  h.div.class(SelectField.fieldLayout).children(
                     h.div
                       .class('sr-only')
                       .children(

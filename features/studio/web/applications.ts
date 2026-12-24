@@ -2,6 +2,7 @@ import * as Studio from '@features/studio/gate';
 import * as ScreenModel from '@features/studio/model/applications-screen';
 import * as InfiniteScroll from '@features/studio/web/infinite-scroll';
 import * as Work from '@features/studio/web/jobs';
+import * as SelectField from '@features/studio/web/select-field';
 import { button } from '@repo/design-system/ui/web/button';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { heading } from '@repo/design-system/ui/web/heading';
@@ -102,7 +103,7 @@ export function applicationPanel<M>(
   const emailHref = guide.mailtoHref?.startsWith('mailto:') ? guide.mailtoHref : undefined;
   return h.section.class('flex flex-col gap-3 border-t border-line pt-5').children(
     heading(h, 2).children('Application'),
-    Work.selectField(h, 'How I applied', job.appliedVia ?? '', viaOptions, (value) => {
+    SelectField.selectField(h, 'How I applied', job.appliedVia ?? '', viaOptions, (value) => {
       const appliedVia = Applications.howApplied.find((item) => item === value) ?? '';
       return appliedVia === job.appliedVia ? undefined : messages.via(appliedVia);
     }),

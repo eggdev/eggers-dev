@@ -1,6 +1,7 @@
 import * as Studio from '@features/studio/gate';
 import * as ScreenModel from '@features/studio/model/watching-screen';
 import * as Work from '@features/studio/web/jobs';
+import * as SelectField from '@features/studio/web/select-field';
 import { button } from '@repo/design-system/ui/web/button';
 import * as Checkbox from '@repo/design-system/ui/web/checkbox';
 import { collapsible } from '@repo/design-system/ui/web/collapsible';
@@ -283,7 +284,7 @@ export const WatchingScreen = Html.component(ScreenModel.definition)
                   ),
                   h.div.class('flex flex-wrap gap-3').children(
                     prefField('payFloor', 'Lowest yearly pay'),
-                    Work.selectField(
+                    SelectField.selectField(
                       h,
                       'Currency',
                       preferences.payCurrency,
