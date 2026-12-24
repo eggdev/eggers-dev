@@ -242,3 +242,53 @@ export function matchesPlace(postingPlace: string, preferredPlace: string): bool
 export function matchesAnyPlace(postingPlace: string, places: ReadonlyArray<string>): boolean {
   return places.some((place) => matchesPlace(postingPlace, place));
 }
+
+const aliasesByCanonical = new Map<string, ReadonlyArray<string>>();
+for (const [canonical, aliases] of metroAliases) {
+  aliasesByCanonical.set(canonical, aliases);
+}
+
+/**
+ * The lowercased phrases a SQL `LIKE` search should accept for a city the
+ * owner picked, so "NYC" also finds "Brooklyn, NY" and "New York, NY"
+ * finds "New York City". A place with a state only accepts phrases of its
+ * own canonical metro, so "Austin, TX" never matches "Austin, MN"; a place
+ * with no state accepts the bare city and its aliases. Unknown places fall
+ * back to the phrase as typed.
+ */
+export function placeSearchTerms(place: string): ReadonlyArray<string> {
+  const parsed = parsePlace(place);
+  if (!parsed) {
+    return [place.trim().toLowerCase()];
+  }
+  const aliases = aliasesByCanonical.get(parsed.canonical) ?? [];
+  if (parsed.state !== '') {
+    const terms = new Set<string>([parsed.canonical]);
+    for (const alias of aliases) {
+      // The bare city name does not pin the state ("Austin" may be MN), so
+      // only metro-specific aliases (NYC, ATX, Brooklyn) are kept.
+      if (alias !== parsed.city) {
+        terms.add(alias);
+      }
+    }
+    const stateName = Object.keys(usStates).find((name) => usStates[name] === parsed.state);
+    if (stateName) {
+      terms.add(`${parsed.city}, ${stateName}`);
+    }
+    return [...terms];
+  }
+  return [...new Set([parsed.city, ...aliases])];
+}
+
+/**
+ * Lowercased `LIKE` patterns that evidence a US place in free text: the
+ * country, and each state as a `, xx` code or a full name. Used to keep
+ * "remote in the US" from matching a remote posting in another country.
+ */
+export function usPlacePatterns(): ReadonlyArray<string> {
+  const patterns = ['united states', 'usa', 'u.s.', ', us', ' us', ' usa'];
+  for (const [name, code] of Object.entries(usStates)) {
+    patterns.push(name, `, ${code}`);
+  }
+  return patterns;
+}

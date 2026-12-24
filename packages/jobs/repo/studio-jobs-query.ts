@@ -1,6 +1,8 @@
 import * as Applications from '@repo/jobs/contract/applications';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Jobs from '@repo/jobs/contract/jobs';
+import * as Pay from '@repo/jobs/contract/pay';
+import * as Places from '@repo/jobs/contract/places';
 import * as Sources from '@repo/jobs/contract/sources';
 import * as Contacts from '@repo/jobs/repo/contacts';
 import { ftsTokens } from '@repo/jobs/repo/fts';
@@ -130,6 +132,48 @@ export function pageLimit(value: number | undefined) {
     : 25;
 }
 
+function likeEscape(value: string) {
+  return value.replaceAll(/[\\%_]/gu, (char) => `\\${char}`);
+}
+
+/** Padded `LIKE` patterns for a phrase, word-bounded when it is short ("la", "dc") so it cannot match inside another word. */
+function paddedPatterns(phrase: string): ReadonlyArray<string> {
+  const term = likeEscape(phrase.trim().toLowerCase());
+  return phrase.trim().length <= 3 ? [`% ${term} %`] : [`%${term}%`];
+}
+
+function ftsClause() {
+  return `j.rowid IN (SELECT rowid FROM jobs_jobs_fts WHERE jobs_jobs_fts MATCH ? AND organization_id = ?)`;
+}
+
+function readSalaryCursor(value: string | undefined): number {
+  if (!value) {
+    return 0;
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      globalThis.Array.isArray(parsed) &&
+      parsed[0] === 'salary' &&
+      typeof parsed[1] === 'number'
+    ) {
+      return Math.max(0, Math.trunc(parsed[1]));
+    }
+  } catch {
+    // Fall through to the first page.
+  }
+  return 0;
+}
+
+/** Every row of a scope in sort order, without a page limit: the salary filter parses pay in TypeScript, so it must see every candidate. */
+function readAllRows(db: SyncDb.SqlDatabase, scope: Scope, sort: keyof typeof sortKeys) {
+  const { key, desc } = sortKeys[sort];
+  return db.unsafe<SummaryRow>(
+    `SELECT ${jobColumns}, ${key} AS sort_key ${jobJoin} WHERE ${scope.sql} ORDER BY sort_key ${desc ? 'DESC' : 'ASC'}, j.id ASC`,
+    [...scope.params],
+  );
+}
+
 function readCursor(value: string | undefined, sort: keyof typeof sortKeys) {
   if (!value || value.length > 2000) {
     return null;
@@ -191,9 +235,128 @@ function readCounts(db: SyncDb.SqlDatabase, scope: Scope, joinFits = true) {
   );
 }
 
+/** Salary-bounded jobs: pay is free text, so candidates are read in full and the yearly USD top is parsed in TypeScript. */
+function queryJobsBySalary(
+  db: SyncDb.SqlDatabase,
+  scope: Scope,
+  query: Query.JobsQuery,
+  payMin: number | undefined,
+  payMax: number | undefined,
+) {
+  return Effect.gen(function* () {
+    const rows = yield* readAllRows(db, scope, query.sort ?? 'newest');
+    const priced = rows.filter((row) => {
+      const top = Pay.yearlyUsdTopOf(row.pay);
+      return (
+        top !== undefined &&
+        (payMin === undefined || top >= payMin) &&
+        (payMax === undefined || top <= payMax)
+      );
+    });
+    const stageCounts = { Found: 0, Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 };
+    let alertCount = 0;
+    for (const row of priced) {
+      stageCounts[stageOf(row.stage)] += 1;
+      if (row.stage !== 'Closed' && row.alert_count > 0) {
+        alertCount += 1;
+      }
+    }
+    const filtered = priced.filter((row) => {
+      if (query.stage) {
+        if (row.stage !== query.stage) {
+          return false;
+        }
+      } else if (query.excludeClosed && row.stage === 'Closed') {
+        return false;
+      }
+      return query.hasAlerts === undefined || row.alert_count > 0 === query.hasAlerts;
+    });
+    const offset = readSalaryCursor(query.cursor);
+    const limit = pageLimit(query.limit);
+    const pageRows = filtered.slice(offset, offset + limit);
+    const last = pageRows.at(-1);
+    return {
+      jobs: pageRows.map(summaryOf),
+      nextCursor:
+        last && offset + limit < filtered.length
+          ? JSON.stringify(['salary', offset + limit, last.id])
+          : null,
+      total: filtered.length,
+      stageCounts,
+      alertCount,
+    } satisfies Query.JobsPage;
+  });
+}
+
+/** The quality filters (place, workplace, role, skill, fit score) as SQL clauses. */
+function qualityClauses(
+  query: Query.JobsQuery,
+  organizationId: string,
+  clauses: string[],
+  params: (string | number)[],
+) {
+  const place = query.place?.trim();
+  if (place) {
+    const terms = Places.placeSearchTerms(place).filter(Boolean);
+    if (terms.length > 0) {
+      clauses.push(
+        `(${terms
+          .flatMap((term) => paddedPatterns(term))
+          .map(
+            () =>
+              "(' ' || lower(j.place) || ' ') LIKE ? ESCAPE '\\' OR (' ' || lower(j.workplace) || ' ') LIKE ? ESCAPE '\\'",
+          )
+          .join(' OR ')})`,
+      );
+      for (const term of terms) {
+        for (const pattern of paddedPatterns(term)) {
+          params.push(pattern, pattern);
+        }
+      }
+    }
+  }
+  if (query.workplace === 'remote-us') {
+    // One JSON parameter of LIKE patterns, not one bind per state.
+    clauses.push(
+      `(j.workplace = 'Remote' OR lower(j.place) LIKE '%remote%') AND EXISTS (SELECT 1 FROM json_each(?) AS us WHERE lower(j.place) LIKE us.value ESCAPE '\\')`,
+    );
+    params.push(
+      SyncDb.jsonListParam(Places.usPlacePatterns().map((pattern) => `%${likeEscape(pattern)}%`)),
+    );
+  } else if (query.workplace) {
+    clauses.push('j.workplace = ?');
+    params.push(query.workplace);
+  }
+  const role = query.role?.trim();
+  if (role) {
+    clauses.push("(lower(j.title) LIKE ? ESCAPE '\\' OR lower(j.department) LIKE ? ESCAPE '\\')");
+    params.push(`%${likeEscape(role.toLowerCase())}%`, `%${likeEscape(role.toLowerCase())}%`);
+  }
+  const skill = query.skill?.trim();
+  if (skill) {
+    const skillTokens = ftsTokens(skill);
+    const compact = skill.toLowerCase().replaceAll(/[^a-z0-9]/gu, '');
+    clauses.push(
+      `(${skillTokens.length > 0 ? ftsClause() : ''}${skillTokens.length > 0 ? ' OR ' : ''}EXISTS (SELECT 1 FROM json_each(coalesce(f.technologies, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR lower(json_extract(value, '$.key')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?))`,
+    );
+    if (skillTokens.length > 0) {
+      params.push(skillTokens.join(' AND '), organizationId);
+    }
+    params.push(skill.toLowerCase(), skill.toLowerCase(), compact);
+  }
+  if (query.scoreMin !== undefined) {
+    clauses.push('f.score >= ?');
+    params.push(query.scoreMin);
+  }
+  if (query.scoreMax !== undefined) {
+    clauses.push('f.score <= ?');
+    params.push(query.scoreMax);
+  }
+}
+
 export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query: Query.JobsQuery) {
   const clauses = ['j.organization_id = ?'];
-  const params = [organizationId];
+  const params: (string | number)[] = [organizationId];
   const tokens = ftsTokens(query.q ?? '');
   if (tokens.length > 0) {
     clauses.push(`j.rowid IN (
@@ -209,7 +372,12 @@ export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query:
     clauses.push('f.recommendation = ?');
     params.push(query.recommendation);
   }
+  qualityClauses(query, organizationId, clauses, params);
   const countsScope = { sql: clauses.join(' AND '), params: [...params] };
+  const { payMin, payMax } = query;
+  if (payMin !== undefined || payMax !== undefined) {
+    return queryJobsBySalary(db, countsScope, query, payMin, payMax);
+  }
   if (query.stage) {
     clauses.push('j.stage = ?');
     params.push(query.stage);
@@ -221,7 +389,11 @@ export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query:
   }
   const pageScope = { sql: clauses.join(' AND '), params };
   return Effect.all({
-    counts: readCounts(db, countsScope, Boolean(query.recommendation)),
+    counts: readCounts(
+      db,
+      countsScope,
+      Boolean(query.recommendation || query.skill || query.scoreMin || query.scoreMax),
+    ),
     page: readPage(db, pageScope, query),
   }).pipe(
     Effect.map(({ counts, page }): Query.JobsPage => {

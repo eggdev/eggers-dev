@@ -74,6 +74,15 @@ function pageOf(params: URLSearchParams) {
   return { limit: limit ? Number(limit) : undefined, cursor: params.get('cursor') ?? undefined };
 }
 
+function numberOf(params: URLSearchParams, field: string, minimum: number, maximum: number) {
+  const raw = params.get(field);
+  if (raw === null || raw.trim() === '') {
+    return;
+  }
+  const value = Number(raw);
+  return Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : undefined;
+}
+
 const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
   JobQuery.queryJobs(db, org, {
     ...pageOf(params),
@@ -88,6 +97,14 @@ const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
     companyId: params.get('companyId') ?? undefined,
     hasAlerts: booleanOf(params, 'hasAlerts'),
     sort: Query.jobSorts.find((sort) => sort === params.get('sort')),
+    place: params.get('place') ?? undefined,
+    workplace: Query.workplaceFilters.find((value) => value === params.get('workplace')),
+    role: params.get('role') ?? undefined,
+    skill: params.get('skill') ?? undefined,
+    payMin: numberOf(params, 'payMin', 0, 10_000_000),
+    payMax: numberOf(params, 'payMax', 0, 10_000_000),
+    scoreMin: numberOf(params, 'scoreMin', 1, 10),
+    scoreMax: numberOf(params, 'scoreMax', 1, 10),
   }),
 );
 
