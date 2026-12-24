@@ -106,10 +106,20 @@ async function stableShot(page: Page, options: SnapOptions) {
 async function setScheme(page: Page, scheme: Scheme) {
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
   // A string runs in the page, which has the DOM that this file's types lack.
-  await page.evaluate(
-    `document.documentElement.classList.toggle('dark', ${scheme === 'dark'});
-     document.documentElement.style.colorScheme = '${scheme}';`,
-  );
+  const apply = () =>
+    page.evaluate(
+      `document.documentElement.classList.toggle('dark', ${scheme === 'dark'});
+       document.documentElement.style.colorScheme = '${scheme}';`,
+    );
+  try {
+    await apply();
+  } catch (error) {
+    // The page navigated mid-shot; re-apply on the settled page.
+    if (!String(error).includes('Execution context was destroyed')) {
+      throw error;
+    }
+    await apply();
+  }
 }
 
 /**
