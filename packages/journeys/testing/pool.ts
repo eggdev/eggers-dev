@@ -25,7 +25,13 @@ export type PoolState = {
 
 /** Reads the page's cached sync state from `localStorage`, or `undefined` when absent. */
 export async function poolState(page: Page): Promise<PoolState | undefined> {
-  const raw = await page.evaluate((key) => window.localStorage.getItem(key), syncCacheKey);
+  let raw: string | null;
+  try {
+    raw = await page.evaluate((key) => window.localStorage.getItem(key), syncCacheKey);
+  } catch {
+    // The page navigated while reading; the next poll tick reads again.
+    return undefined;
+  }
   if (!raw) {
     return undefined;
   }
