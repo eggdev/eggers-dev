@@ -262,6 +262,87 @@ function jobFilters(h: Html.H<Msg>, filters: ReturnType<typeof filtersOf>) {
         Message.FiltersChanged({ patch: { order } }),
       ),
     ),
+    h.div.class('grid grid-cols-2 items-end gap-2 @md:grid-cols-3 @xl:grid-cols-4').children(
+      field(h, {
+        htmlFor: h.id('jobs', 'place'),
+        label: 'City',
+        children: input(h)
+          .attrs({ type: 'search', placeholder: 'Austin, New York, NYC…', autocomplete: 'off' })
+          .value(filters.place)
+          .on('input', ({ value }) => Message.FiltersChanged({ patch: { place: value } })),
+      }),
+      selectField(
+        h,
+        'Workplace',
+        filters.workplace,
+        [
+          { value: '', label: 'Any workplace' },
+          { value: 'Remote', label: 'Remote' },
+          { value: 'Hybrid', label: 'Hybrid' },
+          { value: 'On-site', label: 'On-site' },
+          { value: 'remote-us', label: 'Remote in the US' },
+        ],
+        (workplace) => Message.FiltersChanged({ patch: { workplace } }),
+      ),
+      field(h, {
+        htmlFor: h.id('jobs', 'role'),
+        label: 'Role',
+        children: input(h)
+          .attrs({ type: 'search', placeholder: 'Backend, Platform…', autocomplete: 'off' })
+          .value(filters.role)
+          .on('input', ({ value }) => Message.FiltersChanged({ patch: { role: value } })),
+      }),
+      field(h, {
+        htmlFor: h.id('jobs', 'skill'),
+        label: 'Skill required',
+        children: input(h)
+          .attrs({ type: 'search', placeholder: 'TypeScript, Rust…', autocomplete: 'off' })
+          .value(filters.skill)
+          .on('input', ({ value }) => Message.FiltersChanged({ patch: { skill: value } })),
+      }),
+      field(h, {
+        htmlFor: h.id('jobs', 'pay-min'),
+        label: 'Salary min (USD/year)',
+        children: input(h)
+          .attrs({ type: 'number', min: '0', step: '1000', placeholder: '120,000' })
+          .value(filters.payMin === undefined ? '' : String(filters.payMin))
+          .on('input', ({ value }) => Message.FiltersChanged({ patch: { payMin: value } })),
+      }),
+      field(h, {
+        htmlFor: h.id('jobs', 'pay-max'),
+        label: 'Salary max (USD/year)',
+        children: input(h)
+          .attrs({ type: 'number', min: '0', step: '1000', placeholder: '180,000' })
+          .value(filters.payMax === undefined ? '' : String(filters.payMax))
+          .on('input', ({ value }) => Message.FiltersChanged({ patch: { payMax: value } })),
+      }),
+      selectField(
+        h,
+        'Fit score min',
+        filters.scoreMin === undefined ? '' : String(filters.scoreMin),
+        [
+          { value: '', label: 'Any fit score' },
+          ...globalThis.Array.from({ length: 10 }, (_, i) => ({
+            value: String(i + 1),
+            label: `${i + 1}+`,
+          })),
+        ],
+        (scoreMin) => Message.FiltersChanged({ patch: { scoreMin } }),
+      ),
+      selectField(
+        h,
+        'Fit score max',
+        filters.scoreMax === undefined ? '' : String(filters.scoreMax),
+        [
+          { value: '', label: 'Any fit score' },
+          ...globalThis.Array.from({ length: 10 }, (_, i) => ({
+            value: String(i + 1),
+            label: `Up to ${i + 1}`,
+          })),
+        ],
+        (scoreMax) => Message.FiltersChanged({ patch: { scoreMax } }),
+      ),
+    ),
   );
 }
 

@@ -172,6 +172,10 @@ export type PageQuery = {
   readonly cursor?: string | undefined;
 };
 
+/** Workplace filter of the jobs page: a board workplace, or `remote-us`, a remote job whose place evidences the US. */
+export const workplaceFilters = ['Remote', 'Hybrid', 'On-site', 'remote-us'] as const;
+type WorkplaceFilter = (typeof workplaceFilters)[number];
+
 export type JobsQuery = PageQuery & {
   readonly q?: string | undefined;
   readonly stage?: Applications.Stage | undefined;
@@ -180,6 +184,19 @@ export type JobsQuery = PageQuery & {
   readonly companyId?: string | undefined;
   readonly hasAlerts?: boolean | undefined;
   readonly sort?: (typeof jobSorts)[number] | undefined;
+  /** City or metro to find, such as "Austin" or "New York, NY". */
+  readonly place?: string | undefined;
+  readonly workplace?: WorkplaceFilter | undefined;
+  /** Title or department text, such as "Backend" or "Platform". */
+  readonly role?: string | undefined;
+  /** A skill a posting asks for, or a technology a fit rating matched. */
+  readonly skill?: string | undefined;
+  /** Yearly USD salary bounds on the top of the pay range; unparseable pay is excluded. */
+  readonly payMin?: number | undefined;
+  readonly payMax?: number | undefined;
+  /** Fit score bounds, 1–10; unrated jobs are excluded. */
+  readonly scoreMin?: number | undefined;
+  readonly scoreMax?: number | undefined;
 };
 
 export type ApplicationsQuery = PageQuery & {

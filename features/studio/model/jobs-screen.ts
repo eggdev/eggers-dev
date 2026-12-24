@@ -80,18 +80,42 @@ const searchFields = {
   order: Schema.optionalKey(Schema.String),
   q: Schema.optionalKey(Schema.String),
   pick: Schema.optionalKey(Schema.String),
+  place: Schema.optionalKey(Schema.String),
+  workplace: Schema.optionalKey(Schema.String),
+  role: Schema.optionalKey(Schema.String),
+  skill: Schema.optionalKey(Schema.String),
+  payMin: Schema.optionalKey(Schema.String),
+  payMax: Schema.optionalKey(Schema.String),
+  scoreMin: Schema.optionalKey(Schema.String),
+  scoreMax: Schema.optionalKey(Schema.String),
 };
 const search = Schema.Struct(searchFields);
 
-function jobsHref({ stage, order, q, pick }: typeof search.Type) {
+function jobsHref(input: typeof search.Type) {
   return Routes.WebRoute.Jobs.href({
     search: {
-      ...(stage && stage !== 'all' ? { stage } : {}),
-      ...(order && order !== 'fit' ? { order } : {}),
-      ...(q?.trim() ? { q: q.trim() } : {}),
-      ...(pick ? { pick } : {}),
+      ...(input.stage && input.stage !== 'all' ? { stage: input.stage } : {}),
+      ...(input.order && input.order !== 'fit' ? { order: input.order } : {}),
+      ...(input.q?.trim() ? { q: input.q.trim() } : {}),
+      ...(input.pick ? { pick: input.pick } : {}),
+      ...(input.place?.trim() ? { place: input.place.trim() } : {}),
+      ...(input.workplace ? { workplace: input.workplace } : {}),
+      ...(input.role?.trim() ? { role: input.role.trim() } : {}),
+      ...(input.skill?.trim() ? { skill: input.skill.trim() } : {}),
+      ...(input.payMin ? { payMin: input.payMin } : {}),
+      ...(input.payMax ? { payMax: input.payMax } : {}),
+      ...(input.scoreMin ? { scoreMin: input.scoreMin } : {}),
+      ...(input.scoreMax ? { scoreMax: input.scoreMax } : {}),
     },
   });
+}
+
+function numberOf(value: string | undefined, minimum: number, maximum: number): number | undefined {
+  if (value === undefined || value.trim() === '') {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.min(maximum, Math.max(minimum, parsed)) : undefined;
 }
 
 export const action = UiSchema.TaggedEnum({
@@ -168,14 +192,26 @@ export function isOpenFilter(stage: string | undefined) {
   return !stage || stage === 'all' || stage === 'flagged';
 }
 
-export function jobQueryOf(
-  stage: string | undefined,
-  order: string | undefined,
-  q: string,
-  pick: '' | Jobs.Recommendation,
-  cursor?: string,
-): Query.JobsQuery {
+export type JobFilterInput = {
+  readonly stage: string | undefined;
+  readonly order: string | undefined;
+  readonly q: string;
+  readonly pick: '' | Jobs.Recommendation;
+  readonly cursor?: string | undefined;
+  readonly place?: string | undefined;
+  readonly workplace?: string | undefined;
+  readonly role?: string | undefined;
+  readonly skill?: string | undefined;
+  readonly payMin?: number | undefined;
+  readonly payMax?: number | undefined;
+  readonly scoreMin?: number | undefined;
+  readonly scoreMax?: number | undefined;
+};
+
+export function jobQueryOf(input: JobFilterInput): Query.JobsQuery {
+  const { stage, order, q, pick, cursor } = input;
   const filter = stages.find((item) => item.id === stage?.toLowerCase());
+  const workplace = Query.workplaceFilters.find((value) => value === input.workplace);
   return {
     limit: pageSize,
     cursor,
@@ -185,6 +221,14 @@ export function jobQueryOf(
     recommendation: pick || undefined,
     hasAlerts: filter?.id === 'flagged' ? true : undefined,
     sort: Query.jobSorts.find((sort) => sort === order) ?? 'fit',
+    place: input.place?.trim() || undefined,
+    workplace,
+    role: input.role?.trim() || undefined,
+    skill: input.skill?.trim() || undefined,
+    payMin: input.payMin,
+    payMax: input.payMax,
+    scoreMin: input.scoreMin,
+    scoreMax: input.scoreMax,
   };
 }
 
@@ -226,12 +270,20 @@ export function filtersOf(p: typeof props.Type) {
     sort: sortSchema.literals.find((item) => item === p.order) ?? 'fit',
     q: p.q ?? '',
     pick: recommendation.literals.find((item) => item === p.pick) ?? '',
+    place: p.place ?? '',
+    workplace: Query.workplaceFilters.find((value) => value === p.workplace) ?? '',
+    role: p.role ?? '',
+    skill: p.skill ?? '',
+    payMin: numberOf(p.payMin, 0, 10_000_000),
+    payMax: numberOf(p.payMax, 0, 10_000_000),
+    scoreMin: numberOf(p.scoreMin, 1, 10),
+    scoreMax: numberOf(p.scoreMax, 1, 10),
   };
 }
 
 export function requestOf(p: typeof props.Type, state: typeof model.Type) {
-  const { stage, sort, q, pick } = filtersOf(p);
-  const query = jobQueryOf(stage, sort, q, pick);
+  const filters = filtersOf(p);
+  const query = jobQueryOf({ ...filters, order: filters.sort });
   return { query, key: JSON.stringify([query, p.pulseVersion, state.revision]) };
 }
 

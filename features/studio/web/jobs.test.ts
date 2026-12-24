@@ -7,7 +7,15 @@ import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
 
 test('only requests a bounded page with search, stage and recommendation applied', () => {
-  expect(Screen.jobQueryOf('applied', 'newest', '  maps  ', 'Apply', 'next')).toEqual({
+  expect(
+    Screen.jobQueryOf({
+      stage: 'applied',
+      order: 'newest',
+      q: '  maps  ',
+      pick: 'Apply',
+      cursor: 'next',
+    }),
+  ).toEqual({
     limit: 25,
     cursor: 'next',
     q: 'maps',
@@ -16,13 +24,56 @@ test('only requests a bounded page with search, stage and recommendation applied
     recommendation: 'Apply',
     hasAlerts: undefined,
     sort: 'newest',
+    place: undefined,
+    workplace: undefined,
+    role: undefined,
+    skill: undefined,
+    payMin: undefined,
+    payMax: undefined,
+    scoreMin: undefined,
+    scoreMax: undefined,
   });
 });
 
+test('carries the quality filters into the query', () => {
+  const query = Screen.jobQueryOf({
+    stage: 'all',
+    order: 'fit',
+    q: '',
+    pick: '',
+    place: ' NYC ',
+    workplace: 'remote-us',
+    role: 'Backend',
+    skill: 'TypeScript',
+    payMin: 120_000,
+    payMax: 180_000,
+    scoreMin: 6,
+    scoreMax: 9,
+  });
+  expect(query).toMatchObject({
+    place: 'NYC',
+    workplace: 'remote-us',
+    role: 'Backend',
+    skill: 'TypeScript',
+    payMin: 120_000,
+    payMax: 180_000,
+    scoreMin: 6,
+    scoreMax: 9,
+  });
+  expect(
+    Screen.jobQueryOf({ stage: 'all', order: 'fit', q: '', pick: '', workplace: 'Anywhere' })
+      .workplace,
+  ).toBeUndefined();
+});
+
 test('keeps flagged jobs and unknown route values queryable', () => {
-  expect(Screen.jobQueryOf('flagged', 'invalid', '', '').hasAlerts).toBe(true);
-  expect(Screen.jobQueryOf('flagged', 'invalid', '', '').sort).toBe('fit');
-  expect(Screen.jobQueryOf('offer', 'fit', '', '').stage).toBe('Offer');
+  expect(Screen.jobQueryOf({ stage: 'flagged', order: 'invalid', q: '', pick: '' }).hasAlerts).toBe(
+    true,
+  );
+  expect(Screen.jobQueryOf({ stage: 'flagged', order: 'invalid', q: '', pick: '' }).sort).toBe(
+    'fit',
+  );
+  expect(Screen.jobQueryOf({ stage: 'offer', order: 'fit', q: '', pick: '' }).stage).toBe('Offer');
   expect(Screen.isOpenFilter('closed')).toBe(false);
 });
 
