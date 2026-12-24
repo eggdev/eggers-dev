@@ -2,4 +2,4 @@
 'eggers-dev': patch
 ---
 
-fix(journeys): retry scheme set across navigation
+test(journeys): give the cold bank load a 45s window
