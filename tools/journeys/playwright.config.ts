@@ -68,7 +68,10 @@ export default defineConfig({
   outputDir: path.resolve(import.meta.dirname, '../../test-results/journeys'),
   fullyParallel: false,
   workers: workerCount(),
-  retries: 0,
+  // One retry in CI only: parallel journeys racing a navigation throw
+  // "Execution context was destroyed" in page.evaluate; a fresh attempt
+  // lands on a settled page. Local runs stay strict.
+  retries: process.env['CI'] ? 1 : 0,
   forbidOnly: true,
   // `snap` in @repo/journeys/testing/visual compares with these baselines in
   // CI. A missing baseline fails, so `visual pull` adds it from the CI shots.
