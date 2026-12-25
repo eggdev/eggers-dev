@@ -333,6 +333,31 @@ async function offlineControl(context: BrowserContext) {
 }
 
 /**
+ * Awaits a teardown close, but never wedges the worker on one that stalls:
+ * Playwright owns the browser, so a close that does not finish within the
+ * bound is abandoned and the next test still runs. A rejected close is
+ * likewise swallowed, since teardown must not mask the steps' result.
+ */
+export async function closeBounded(closing: Promise<unknown>, timeoutMs = 10_000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      closing,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('The teardown close took too long.')), timeoutMs);
+      }),
+    ]);
+  } catch {
+    // The browser owns the context; leaving it open changes nothing the
+    // next test sees, and the steps already reported their own result.
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
  * Runs the steps in order. The second device is made only when a step names
  * it, in the organization of the first device, and it is closed at the end.
  */
@@ -399,8 +424,10 @@ export async function runSteps(steps: ReadonlyArray<Step>, devices: Devices): Pr
     }
   } finally {
     try {
-      await Promise.all([...networks.values()].map((control) => control.close()));
-      await second?.close();
+      await closeBounded(Promise.all([...networks.values()].map((control) => control.close())));
+      if (second !== undefined) {
+        await closeBounded(second.close());
+      }
     } finally {
       if (identity.email && (identity.inboxUsed || hasInboxCommand())) {
         Inbox.cleanInbox(identity.email);
