@@ -14,6 +14,7 @@ import * as Measures from '@tools/journeys/measures';
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
 import * as ProductionProof from '@tools/journeys/production-proof';
+import * as Warm from '@tools/journeys/warm';
 import { webAppOf } from '@tools/journeys/web-app';
 import type { Platform } from '@tools/native/device-host';
 import { parse } from 'yaml';
@@ -365,6 +366,11 @@ async function runWithServers(
   const started = (await allUp(apps, urls)) ? null : await startServers(root, apps, urls);
   try {
     const url = urls.get(web.name) ?? '';
+    // Compile the studio client graph once, before the device projects
+    // cold-start the same routes at once against the dev server.
+    if (url) {
+      await Warm.warmWeb(url);
+    }
     const api = apps.find((app) => app.folder === 'apps/api');
     const apiUrl = api ? urls.get(api.name) : undefined;
     return id === '--hunt'
