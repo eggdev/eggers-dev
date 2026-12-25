@@ -255,7 +255,7 @@ export const LinkedInScreen = Html.component(Screen.definition)
               Typography.muted(h)
                 .attrs({ role: 'status', 'aria-live': 'polite' })
                 .children(model.error ? `Not saved. ${model.error}` : model.edited && saveStatus),
-              SlopSans.SlopSansToggle(h, { props: {} }),
+              model.copy && SlopSans.SlopSansToggle(h, { props: {} }),
             ),
             sections(h, model, { ...copy, skills, blocks }, writing || pending),
             topSkills(h, skills),

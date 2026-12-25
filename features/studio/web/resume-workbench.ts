@@ -160,6 +160,7 @@ function resumeEditor(
       ? `${hiddenLabel} hidden because their facts changed. Write the resume again to use the current bank.`
       : '';
   return h.div.class('grid gap-5').children(
+    SlopSans.SlopSansToggle(h, { props: {} }),
     Typography.muted(h).attr('role', 'status').children(hiddenNotice),
     h.div
       .class('grid gap-1')
@@ -416,7 +417,6 @@ function writingControls(
           'Refused lines stay off the public PDF until you edit or rewrite them.',
         ),
       actionRow(h, general, resume, writable, downloadable, flagged),
-      SlopSans.SlopSansToggle(h, { props: {} }),
       model.actionError &&
         Alert.alert(h, { variant: 'destructive', size: 'sm', description: model.actionError }),
     );
