@@ -163,6 +163,9 @@ async function runPlaywright(
   {
     args = [] as ReadonlyArray<string>,
     tries = Journeys.activeWebDevices(env).length as number,
+    // Each test gets the largest single journey budget, not the sum: a hung
+    // test then fails on its own budget instead of eating the whole run.
+    testBudgetSeconds = budgetSeconds,
   } = {},
 ) {
   const run = Bun.spawn(
@@ -180,7 +183,7 @@ async function runPlaywright(
         ...process.env,
         ...env,
         JOURNEY_BASE_URL: baseUrl,
-        JOURNEY_BUDGET_MS: String(budgetSeconds * 1000),
+        JOURNEY_BUDGET_MS: String(testBudgetSeconds * 1000),
       },
       stdout: 'inherit',
       stderr: 'inherit',
@@ -263,6 +266,15 @@ function select(
 const budgetSum = (root: string, selected: ReadonlyArray<Journey>) =>
   selected.reduce((sum, journey) => sum + Journeys.budgetOf(root, journey), 0);
 
+/** The largest single journey budget, in seconds: the cap on one test. */
+function budgetMax(root: string, selected: ReadonlyArray<Journey>): number {
+  let max = 0;
+  for (const journey of selected) {
+    max = Math.max(max, Journeys.budgetOf(root, journey));
+  }
+  return max;
+}
+
 type Budgets = Exclude<ReturnType<typeof Measures.budgetsOf>, string>;
 
 function deployUrlOf(root: string): string | undefined {
@@ -296,6 +308,7 @@ async function runJourneys(
       JOURNEY_BUDGETS: JSON.stringify(budgets),
       JOURNEY_INBOX: JSON.stringify(Journeys.inboxCommandOf(root) ?? []),
     },
+    { testBudgetSeconds: budgetMax(root, selected) },
   );
   const { runsOf, failed } = collect(root, selected, dir, sink.env);
   for (const line of failed) {
@@ -385,7 +398,7 @@ async function runWithServers(
               ...(apiUrl ? { JOURNEY_API_URL: apiUrl } : {}),
               JOURNEY_BUDGETS: JSON.stringify(budgets),
             },
-            { args, tries },
+            { args, tries, testBudgetSeconds: budgetMax(root, selected) },
           ),
         )
       : await runJourneys(root, selected, url, budgets, sink, apiUrl);
