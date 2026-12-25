@@ -325,8 +325,15 @@ export const BankImportReport = Html.component(ScreenModel.reportDefinition)
         shown &&
           h.section.class('flex flex-col gap-2 border-b border-line pb-4').children(
             heading(h, 2).children(shown.source ? `Imported from ${shown.source}` : 'Import'),
-            shown.added && text(h).children(`Added ${shown.added}.`),
-            shown.sending && text(h).children(`Sending ${shown.sending}…`),
+            (shown.added || shown.sending) &&
+              text(h).children(
+                [
+                  shown.added ? `Added ${shown.added}.` : '',
+                  shown.sending ? `Sending ${shown.sending}…` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+              ),
             shown.missing &&
               text(h).children(`Not added: ${shown.missing}. Your pasted text is kept in Import.`),
             Array.isReadonlyArrayNonEmpty(shown.items) &&
