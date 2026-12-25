@@ -143,25 +143,28 @@ function projectSkeleton<M>(h: Html.H<M>) {
 }
 
 function storyPanel(h: Html.H<Msg>, model: Model, project: Bank.Project) {
-  return h.div.class('flex flex-col gap-4 pt-2').children(
-    Suggestions.carlParts.map((part) =>
-      h.div
-        .key(part)
-        .class('flex flex-col gap-2')
-        .children(
-          projectField(
-            h,
-            project,
-            part,
-            Coach.partLabels[part],
-            Limits.bankLimits.part,
-            storyHints[part],
-            true,
+  return h.div
+    .attr('data-outward-copy', 'true')
+    .class('flex flex-col gap-4 pt-2')
+    .children(
+      Suggestions.carlParts.map((part) =>
+        h.div
+          .key(part)
+          .class('flex flex-col gap-2')
+          .children(
+            projectField(
+              h,
+              project,
+              part,
+              Coach.partLabels[part],
+              Limits.bankLimits.part,
+              storyHints[part],
+              true,
+            ),
+            Parts.wording(h, model, part, project.id, project[part], Coach.partLabels[part]),
           ),
-          Parts.wording(h, model, part, project.id, project[part], Coach.partLabels[part]),
-        ),
-    ),
-  );
+      ),
+    );
 }
 
 export const ProjectScreen = Html.component(ScreenModel.definition)

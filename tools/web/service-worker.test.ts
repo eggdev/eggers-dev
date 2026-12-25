@@ -109,3 +109,13 @@ test('assets-only mode excludes HTML pages and sends all navigations to the netw
   expect(worker).not.toContain('/index.html');
   expect(worker).not.toContain('"/"');
 });
+
+test('precacheList excludes opt-in Slop Sans font files', () => {
+  const urls = ServiceWorker.precacheList([
+    'assets/app.js',
+    'fonts/InterVariable.woff2',
+    'fonts/SlopSans.woff2',
+    'fonts/SlopSans-OFL.txt',
+  ]);
+  expect(urls).toEqual(['/assets/app.js', '/fonts/InterVariable.woff2']);
+});

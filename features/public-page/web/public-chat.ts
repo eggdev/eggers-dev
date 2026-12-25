@@ -59,6 +59,7 @@ function answerBody(h: Html.H<ChatScreen.ChatMessage>, turn: Turn, page: PublicP
   }
   return h.div
     .key('streamed-answer')
+    .attr('data-outward-copy', 'true')
     .class('flex flex-col gap-3')
     .children(
       renderPublicMarkdown(h, turn.answer, { streaming: turn.state === 'streaming' }),

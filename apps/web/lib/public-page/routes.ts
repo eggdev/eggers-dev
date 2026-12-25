@@ -17,7 +17,7 @@ export type PublicPageAssets = {
   readonly preloads: ReadonlyArray<string>;
 };
 
-const schemeBoot = `<script>(function(){try{var d=document.documentElement,c=localStorage.getItem('eggers-dev:scheme'),q=matchMedia('(prefers-color-scheme: dark)');d.classList.toggle('dark',c==='dark'||(c!=='light'&&q.matches));}catch(e){}})();</script>`;
+const schemeBoot = `<script>(function(){try{var d=document.documentElement,c=localStorage.getItem('eggers-dev:scheme'),q=matchMedia('(prefers-color-scheme: dark)');d.classList.toggle('dark',c==='dark'||(c!=='light'&&q.matches));var s=new URLSearchParams(location.search).get('slop');if(s==='1'||s==='0')localStorage.setItem('eggers-dev:slop-sans',s==='1'?'on':'off');if(localStorage.getItem('eggers-dev:slop-sans')==='on')d.dataset.slopSans='on';}catch(e){}})();</script>`;
 
 function renderPublicDocument(
   page: Parameters<typeof Seo.seoOf>[0],

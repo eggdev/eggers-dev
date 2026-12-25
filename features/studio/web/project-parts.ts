@@ -114,18 +114,20 @@ function factRow(h: Html.H<Msg>, model: Model, fact: Bank.Fact, number: number) 
               text(h).children(fact.text),
               Typography.muted(h).children('Updated automatically from usage'),
             )
-        : Shared.bankField(
-            h,
-            {
-              id: `fact-${fact.id}`,
-              label: `Fact ${number}`,
-              value: fact.text,
-              max: Limits.bankLimits.fact,
-              placeholder: 'Write one true sentence',
-              enter: true,
-            },
-            (factText) => edit(factText, false),
-            (factText) => edit(factText, true),
+        : h.div.attr('data-outward-copy', 'true').children(
+            Shared.bankField(
+              h,
+              {
+                id: `fact-${fact.id}`,
+                label: `Fact ${number}`,
+                value: fact.text,
+                max: Limits.bankLimits.fact,
+                placeholder: 'Write one true sentence',
+                enter: true,
+              },
+              (factText) => edit(factText, false),
+              (factText) => edit(factText, true),
+            ),
           ),
       h.div.class('flex flex-wrap items-center gap-3').children(
         button(h, {

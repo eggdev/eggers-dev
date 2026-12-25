@@ -26,4 +26,22 @@ try {
   const scheme = localStorage.getItem('scheme');
   const dark = scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   document.documentElement.classList.toggle('dark', dark);
-} catch (error) {}`;
+  const slopParam = new URLSearchParams(location.search).get('slop');
+  if (slopParam === '1' || slopParam === '0') {
+    localStorage.setItem('eggers-dev:slop-sans', slopParam === '1' ? 'on' : 'off');
+  }
+  if (localStorage.getItem('eggers-dev:slop-sans') === 'on') {
+    document.documentElement.setAttribute('data-slop-sans', 'on');
+  }
+} catch (error) {}
+addEventListener('eggers-dev:slop-sans', (event) => {
+  const on = Boolean(event && event.detail);
+  if (on) {
+    document.documentElement.setAttribute('data-slop-sans', 'on');
+  } else {
+    document.documentElement.removeAttribute('data-slop-sans');
+  }
+  try {
+    localStorage.setItem('eggers-dev:slop-sans', on ? 'on' : 'off');
+  } catch (error) {}
+});`;

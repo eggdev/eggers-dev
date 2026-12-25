@@ -33,6 +33,23 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Slop Sans';
+  src: url('/fonts/SlopSans.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root[data-slop-sans='on'] [data-outward-copy],
+:root[data-slop-sans='on']
+  [data-outward-copy]
+  :is(p, li, h1, h2, h3, span, textarea, input[type='text'], input:not([type])) {
+  font-family: 'Slop Sans', var(--font-sans);
+  font-feature-settings: 'calt' 1;
+  letter-spacing: normal;
+}
+
 @layer base {
   html {
     background: var(--bg);
