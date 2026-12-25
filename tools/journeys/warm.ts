@@ -13,7 +13,7 @@ export const warmRoutes = ['/studio', '/studio/bank', '/studio/jobs', '/studio/c
 const routeTimeoutMs = 120_000;
 
 /** The slice of a Playwright browser the warm-up drives. */
-export type WarmCookie = { name: string; value: string; url?: string };
+type WarmCookie = { name: string; value: string; url?: string };
 export type WarmLocator = {
   first: () => WarmLocator;
   waitFor: (options?: {
@@ -21,14 +21,14 @@ export type WarmLocator = {
     timeout?: number;
   }) => Promise<void>;
 };
-export type WarmPage = {
+type WarmPage = {
   goto: (
     url: string,
     options?: { waitUntil?: 'domcontentloaded'; timeout?: number },
   ) => Promise<unknown>;
   getByRole: (role: 'main') => WarmLocator;
 };
-export type WarmContext = {
+type WarmContext = {
   addCookies: (cookies: ReadonlyArray<WarmCookie>) => Promise<void>;
   newPage: () => Promise<WarmPage>;
 };
