@@ -55,16 +55,16 @@ export function renderPublicPageBodyHtml(page: PublicPage | null): string {
   if (!page.chat) {
     const contact = renderContactListHtml(page);
     const headline = page.headline
-      ? `<p class="font-sans text-body text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
+      ? `<p data-outward-copy="true" class="font-sans text-body text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
       : '';
     const pitch = page.pitch
-      ? `<p class="font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
+      ? `<p data-outward-copy="true" class="font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
       : '';
     return `<div class="public-spotlight min-h-dvh bg-bg text-fg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-12 px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-5"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">${escapeHtml(page.name)}</h1>${headline}</div>${contact}${pitch}</div></main></div>`;
   }
   const topLinks = renderQuietTopLinks(page);
   const subtitle = page.headline
-    ? `<p class="font-sans text-label text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
+    ? `<p data-outward-copy="true" class="font-sans text-label text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
     : '';
   return `<div class="public-spotlight flex min-h-dvh flex-col bg-bg text-fg"><header class="mx-auto flex w-full max-w-xl flex-wrap items-baseline justify-between gap-x-6 gap-y-2 px-5 pt-6 pb-4"><h1 class="font-sans text-label font-semibold tracking-tight text-fg">${escapeHtml(page.name)}</h1>${topLinks}</header><main class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pb-6"><div id="public-chat-root" class="flex flex-1 flex-col"><div class="flex flex-1 flex-col items-center justify-center gap-5 py-16 text-center"><div class="flex flex-col gap-1.5"><h2 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">Ask ${escapeHtml(page.first)} anything.</h2>${subtitle}</div></div><p class="text-center font-sans text-caption text-fg-muted">AI answering from public work only</p></div></main></div>`;
 }

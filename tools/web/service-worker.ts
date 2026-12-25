@@ -36,13 +36,21 @@ export function builtFiles(dist: string, folder = ''): string[] {
   });
 }
 
-/** Every URL of the build: static assets, and optionally each HTML page and `/` for the home page. */
+/** Every URL of the build: static assets (excluding opt-in fonts), and optionally each HTML page and `/` for the home page. */
 export function precacheList(
   files: ReadonlyArray<string>,
   options?: { readonly includePages?: boolean },
 ): string[] {
   const includePages = options?.includePages ?? true;
-  const kept = includePages ? files : files.filter((file) => !file.endsWith('.html'));
+  const kept = files.filter((file) => {
+    if (!includePages && file.endsWith('.html')) {
+      return false;
+    }
+    if (file === 'fonts/SlopSans.woff2' || file === 'fonts/SlopSans-OFL.txt') {
+      return false;
+    }
+    return true;
+  });
   const urls = kept.map((file) => `/${file}`);
   return [
     ...new Set(includePages && urls.includes('/index.html') ? ['/', ...urls] : urls),

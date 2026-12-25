@@ -284,7 +284,7 @@ function prepQuestionBody(
   return h.div
     .class('flex flex-col gap-2')
     .children(
-      bodyText(h).children(item.answer),
+      h.div.attr('data-outward-copy', 'true').children(bodyText(h).children(item.answer)),
       citedFacts(h, item.factIds, grounding.evidenceMap),
     );
 }
@@ -321,7 +321,10 @@ function hiringManagerCard(
         onPress: Message.CopyNoteRequested({ note: prep.hiringManagerNote }),
       }),
     ),
-    h.div.class('whitespace-pre-wrap').children(bodyText(h).children(prep.hiringManagerNote)),
+    h.div
+      .attr('data-outward-copy', 'true')
+      .class('whitespace-pre-wrap')
+      .children(bodyText(h).children(prep.hiringManagerNote)),
     Work.liveStatus(h, copiedNote),
     citedFacts(h, prep.hiringManagerFactIds, grounding.evidenceMap),
   );

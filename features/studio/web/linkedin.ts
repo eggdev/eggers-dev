@@ -2,6 +2,7 @@ import * as StudioGate from '@features/studio/gate';
 import * as Screen from '@features/studio/model/linkedin-screen';
 import * as Workbench from '@features/studio/model/resume-workbench-screen';
 import * as BankParts from '@features/studio/web/bank-parts';
+import * as SlopSans from '@features/studio/web/slop-sans';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { field as dsField } from '@repo/design-system/ui/web/field';
@@ -67,15 +68,18 @@ function copyField(
           .on('blur', blurred);
   const count = `${shown.length.toLocaleString('en-US')} / ${LinkedIn.linkedinLimits[section].toLocaleString('en-US')}`;
   return h.div.class('grid justify-items-start gap-2').children(
-    h.div.class('w-full').children(
-      dsField(h, {
-        label,
-        htmlFor: id,
-        count,
-        ...(problem ? { error: problem } : {}),
-        children: fieldInput,
-      }),
-    ),
+    h.div
+      .attr('data-outward-copy', 'true')
+      .class('w-full')
+      .children(
+        dsField(h, {
+          label,
+          htmlFor: id,
+          count,
+          ...(problem ? { error: problem } : {}),
+          children: fieldInput,
+        }),
+      ),
     copyButton(h, copyLabel, label, problem ? '' : shown.trim(), `Copy ${label}`),
   );
 }
@@ -251,6 +255,7 @@ export const LinkedInScreen = Html.component(Screen.definition)
               Typography.muted(h)
                 .attrs({ role: 'status', 'aria-live': 'polite' })
                 .children(model.error ? `Not saved. ${model.error}` : model.edited && saveStatus),
+              model.copy && SlopSans.SlopSansToggle(h, { props: {} }),
             ),
             sections(h, model, { ...copy, skills, blocks }, writing || pending),
             topSkills(h, skills),

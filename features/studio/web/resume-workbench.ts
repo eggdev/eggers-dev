@@ -1,6 +1,7 @@
 import * as StudioGate from '@features/studio/gate';
 import * as Screen from '@features/studio/model/resume-workbench-screen';
 import * as Parts from '@features/studio/web/resume-workbench-parts';
+import * as SlopSans from '@features/studio/web/slop-sans';
 import * as Tree from '@repo/bank/contract/tree';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
@@ -78,30 +79,33 @@ function resumeEditor(
             .class('grid justify-items-start gap-2')
             .children(
               canEdit
-                ? h.div.class('w-full').children(
-                    dsField(h, {
-                      label: `${line.part} ${numbers.get(index) ?? ''}`.trim(),
-                      htmlFor: id,
-                      ...(problem ? { error: problem } : {}),
-                      children: textarea(h)
-                        .attrs({ maxlength: String(Resume.resumeLimits.line) })
-                        .value(shown)
-                        .on('input', ({ value }) =>
-                          Message.Edited({ index, text: value, original: line.text }),
-                        )
-                        .on(
-                          'blur',
-                          () =>
-                            current &&
-                            Message.Commit({
-                              index,
-                              original: line.text,
-                              revision: current.revision,
-                            }),
-                        ),
-                    }),
-                  )
-                : text(h).children(line.text),
+                ? h.div
+                    .attr('data-outward-copy', 'true')
+                    .class('w-full')
+                    .children(
+                      dsField(h, {
+                        label: `${line.part} ${numbers.get(index) ?? ''}`.trim(),
+                        htmlFor: id,
+                        ...(problem ? { error: problem } : {}),
+                        children: textarea(h)
+                          .attrs({ maxlength: String(Resume.resumeLimits.line) })
+                          .value(shown)
+                          .on('input', ({ value }) =>
+                            Message.Edited({ index, text: value, original: line.text }),
+                          )
+                          .on(
+                            'blur',
+                            () =>
+                              current &&
+                              Message.Commit({
+                                index,
+                                original: line.text,
+                                revision: current.revision,
+                              }),
+                          ),
+                      }),
+                    )
+                : h.div.attr('data-outward-copy', 'true').children(text(h).children(line.text)),
               line.refused &&
                 Typography.muted(h).children(
                   `The check refused “${line.refused.text}”: ${line.refused.reason} This line is your fact as you wrote it.`,
@@ -156,6 +160,7 @@ function resumeEditor(
       ? `${hiddenLabel} hidden because their facts changed. Write the resume again to use the current bank.`
       : '';
   return h.div.class('grid gap-5').children(
+    SlopSans.SlopSansToggle(h, { props: {} }),
     Typography.muted(h).attr('role', 'status').children(hiddenNotice),
     h.div
       .class('grid gap-1')

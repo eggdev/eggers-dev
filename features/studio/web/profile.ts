@@ -1,6 +1,7 @@
 import * as StudioGate from '@features/studio/gate';
 import * as Screen from '@features/studio/model/profile-screen';
 import * as BankParts from '@features/studio/web/bank-parts';
+import * as SlopSans from '@features/studio/web/slop-sans';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { field as dsField } from '@repo/design-system/ui/web/field';
@@ -30,20 +31,22 @@ type FieldOptions = {
   readonly autocomplete?: string;
   readonly inputmode?: 'email' | 'tel' | 'url';
   readonly multiline?: boolean;
+  readonly outwardCopy?: boolean;
 };
 
 const shortAboutFields: ReadonlyArray<FieldOptions> = [
   { field: 'name', label: 'Name', autocomplete: 'name' },
-  { field: 'headline', label: 'Headline' },
+  { field: 'headline', label: 'Headline', outwardCopy: true },
 ];
 const longAboutFields: ReadonlyArray<FieldOptions> = [
-  { field: 'pitch', label: 'Pitch', multiline: true },
+  { field: 'pitch', label: 'Pitch', multiline: true, outwardCopy: true },
   {
     field: 'howIWork',
     label: 'Work style summary',
     tooltip:
       'One concise statement (up to 220 characters) included word-for-word in generated resume summaries.',
     multiline: true,
+    outwardCopy: true,
   },
   {
     field: 'voice',
@@ -51,6 +54,7 @@ const longAboutFields: ReadonlyArray<FieldOptions> = [
     tooltip:
       'Guides the tone of your public chat. Visitors do not see it directly, though the chat reads it.',
     multiline: true,
+    outwardCopy: true,
   },
 ];
 const contactFields: ReadonlyArray<FieldOptions> = [
@@ -66,7 +70,8 @@ const contactFields: ReadonlyArray<FieldOptions> = [
 ];
 
 function profileField(h: H, model: Screen.Model, profile: Profile.Profile, config: FieldOptions) {
-  const { field, label, tooltip, placeholder, autocomplete, inputmode, multiline } = config;
+  const { field, label, tooltip, placeholder, autocomplete, inputmode, multiline, outwardCopy } =
+    config;
   const value = Screen.shownText(profile, model, field);
   const problem = model.checked.includes(field) ? Checks.fieldProblem(field, value) : undefined;
   const id = `profile-${field}`;
@@ -82,15 +87,18 @@ function profileField(h: H, model: Screen.Model, profile: Profile.Profile, confi
   const editor = multiline
     ? textarea(h).attrs(attrs).value(value).on('input', changed).on('blur', blurred)
     : input(h).attrs(attrs).value(value).on('input', changed).on('blur', blurred);
-  return h.div.key(field).children(
-    dsField(h, {
-      label,
-      htmlFor: id,
-      ...(tooltip ? { tooltip } : {}),
-      ...(problem ? { error: problem } : {}),
-      children: editor,
-    }),
-  );
+  return h.div
+    .key(field)
+    .attr('data-outward-copy', outwardCopy ? 'true' : undefined)
+    .children(
+      dsField(h, {
+        label,
+        htmlFor: id,
+        ...(tooltip ? { tooltip } : {}),
+        ...(problem ? { error: problem } : {}),
+        children: editor,
+      }),
+    );
 }
 
 function section(
@@ -373,6 +381,7 @@ export const ProfileScreen = Html.component(Screen.definition).make({
                   : {}),
               }),
             ),
+            SlopSans.SlopSansToggle(h, { props: {} }),
           ),
           search(h, model, profile),
         ),
