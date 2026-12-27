@@ -179,3 +179,79 @@ test('LinkedIn generation rejects upgrading an award nomination into a win', asy
   expect(copy.entries[0]?.text).not.toContain('Emmy-winning');
   expect(copy.entries[0]?.text).toContain('Sports Emmy–nominated');
 });
+
+test.each(['headline', 'about'])(
+  'LinkedIn repairs an entry and the %s while keeping names from the bank',
+  async (section) => {
+    const owner = role('current', '2024-02', { employer: 'Delve' });
+    const queue = { ...project(owner), name: 'Elevate' };
+    const bank: BankRecords = {
+      roles: [owner],
+      projects: [queue],
+      facts: [
+        {
+          ...stamp,
+          id: 'f-queue',
+          projectId: queue.id,
+          text: 'Built a queue for Elevate at Delve.',
+        },
+      ],
+      technologies: [],
+      education: [],
+      certifications: [],
+    };
+    const questions: string[] = [];
+    const headline = 'Engineer at Delve';
+    const about = 'I built a queue for Elevate.\nI work at Delve.\nI build release tools.';
+    const model = Layer.succeed(Model2.Model)({
+      connected: true,
+      chat: () => Stream.empty,
+      ask: (request) =>
+        Effect.sync(() => {
+          questions.push(request.question);
+          const repairing = request.question.includes('Rewrite the answer');
+          const response = request.question.includes('first-person About')
+            ? {
+                headline:
+                  !repairing && section === 'headline' ? 'Engineer at Delve — Elevate' : headline,
+                about:
+                  !repairing && section === 'about'
+                    ? 'I built not just a queue but a tool for releases.\nI work at Delve.\nI build release tools.'
+                    : about,
+              }
+            : {
+                overview: 'I work at Delve.',
+                bullets: [
+                  repairing
+                    ? 'Built a queue for Elevate at Delve.'
+                    : 'Built a seamless queue at Delve.',
+                ],
+                factIds: ['f-queue'],
+              };
+          return {
+            output: Option.getOrThrow(request.decode(response)),
+            usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+          };
+        }),
+    });
+    const copy = await Effect.runPromise(
+      writeLinkedInCopy(bank, { headline, pitch: about }).pipe(Effect.provide(model)),
+    );
+    expect(questions).toHaveLength(4);
+    expect(questions[1]).toContain('Replace “seamless”');
+    expect(questions[3]).toContain(
+      section === 'headline' ? 'comma or period' : 'State the point directly',
+    );
+    expect(copy).toEqual({
+      headline,
+      about,
+      entries: [
+        {
+          roleId: owner.id,
+          text: 'I work at Delve.\n• Built a queue for Elevate at Delve.',
+          factIds: ['f-queue'],
+        },
+      ],
+    });
+  },
+);

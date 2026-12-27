@@ -9,6 +9,7 @@ import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
 import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Discovery from '@repo/jobs/testing/discovery';
+import * as Batch from '@repo/jobs/testing/interview-prep-batch';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
@@ -83,18 +84,7 @@ function assertPrepCase(
 
 async function runPrepBatch(prefix: string, bankFact: string, cases: ReadonlyArray<PrepCase>) {
   const model = Model.fakeModel();
-  model.answer(
-    ...cases
-      .filter((c) => c.expectCall)
-      .map((c) => ({
-        json: {
-          roleProblems: [{ problem: c.claim, evidence: c.claim }],
-          questions: [{ question: 'Describe this.', answer: c.claim, facts: ['F1'], gap: '' }],
-          hiringManagerNote: c.claim,
-          hiringManagerFacts: ['F1'],
-        },
-      })),
-  );
+  Batch.queueBatchModelAnswers(model, cases);
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
       const db = yield* Database2.Database;
@@ -326,9 +316,12 @@ test('SQLite writeInterviewPrep enforces Round-41 read traps, non-over-redaction
     `Built our APIs. I also built APIs. I improved throughput. ${metricSources}`,
     cases,
   );
-  expect(requests).toHaveLength(cases.filter((c) => c.expectCall).length);
+  expect(requests).toHaveLength(cases.filter((c) => c.expectCall).length + 1);
   let reqIdx = 0;
   for (const [idx, item] of cases.entries()) {
     assertPrepCase(item, rows[idx], item.expectCall ? requests[reqIdx++] : undefined);
+    if (item.id === 'r41-dash-ok') {
+      expect(requests[reqIdx++]?.question).toContain('Replace the em dash');
+    }
   }
 });

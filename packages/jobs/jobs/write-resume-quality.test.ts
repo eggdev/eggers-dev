@@ -361,3 +361,87 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
   expect(archLine?.factIds).toEqual(['f-4-arch']);
   expect(bullets.some((line) => line.factIds.includes('f-5-dr'))).toBe(true);
 });
+
+test.each([
+  [
+    'Responsible for building the release queue',
+    'Start with the action taken',
+    'Built the release queue',
+  ],
+  ['Leveraged a release queue', 'Replace “Leveraged”', 'Built the release queue'],
+  [
+    'Built a release queue — for deploys',
+    'Replace the em dash',
+    'Built a release queue — for deploys',
+  ],
+])(
+  'resume rewrites %s and preserves a verbatim fact when repair fails',
+  async (draft, reason, retry) => {
+    const model = Model.fakeModel();
+    const fact = 'Built the release queue — for deploys.';
+    const cleanSummary = 'Platform Engineer at Delve. Built the release queue.';
+    const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+    model.answer(
+      {
+        json: {
+          score: 8,
+          recommendation: 'Apply',
+          summary: 'Release queue experience.',
+          strengths: [{ text: 'Release queue', facts: ['F1'] }],
+          gaps: [],
+          qualifications: [
+            { kind: 'required', text: 'Release queue', status: 'found', facts: ['F1'] },
+          ],
+        },
+      },
+      { json: { slots: [{ slotId: 'S1', part: 'Action', text: draft }] } },
+      { json: { slots: [{ slotId: 'S1', part: 'Action', text: retry }] } },
+      ...(retry === draft ? [] : [supported]),
+      {
+        json: {
+          summary: [
+            {
+              text: 'Platform Engineer at Delve. Built not just a queue but a release queue.',
+              bullets: ['B1'],
+            },
+          ],
+        },
+      },
+      { json: { summary: [{ text: cleanSummary, bullets: ['B1'] }] } },
+      supported,
+    );
+
+    const resume = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* act(addRoleServer, {
+          id: 'r1',
+          employer: 'Delve',
+          title: 'Platform Engineer',
+          start: '2022-03',
+        });
+        yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Release queue' });
+        yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: fact });
+        yield* act(addJobServer, {
+          id: 'j-prose',
+          url: '',
+          read: false,
+          company: 'Courtview',
+          title: 'Staff Engineer',
+          place: 'Oslo',
+          posting: 'Build and maintain the release queue.',
+        });
+        yield* runJobs;
+        yield* act(writeResumeServer, { id: 'j-prose' });
+        yield* runJobs;
+        return yield* Resumes.findResume(yield* Database2.Database, org, 'j-prose');
+      }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
+    );
+
+    expect(model.requests[2]?.question).toContain(reason);
+    expect(model.requests[retry === draft ? 4 : 5]?.question).toContain('State the point directly');
+    expect(resume?.lines.find(({ part }) => part === 'Summary')?.text).toBe(cleanSummary);
+    const bullet = resume?.lines.find(({ part }) => part === 'Action');
+    expect(bullet?.text).toBe(retry === draft ? fact : retry);
+    expect(bullet?.factIds).toEqual(['f1']);
+  },
+);

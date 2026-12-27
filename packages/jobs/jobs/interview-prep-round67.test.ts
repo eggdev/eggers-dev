@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { test } from 'bun:test';
 
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
 import * as InterviewPrepBatch from '@repo/jobs/testing/interview-prep-batch';
@@ -70,7 +70,6 @@ test('SQLite writeInterviewPrep enforces Round-67 restrictive modifiers, hyphens
     }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 
-  expect(model.requests).toHaveLength(cases.length + canaries.length);
-  assertBatchPrepRows(out.rows, cases);
+  assertBatchPrepRows(out.rows, cases, model.requests.slice(0, -canaries.length));
   assertCanaryResults(out.canaryResults, model.requests);
 });

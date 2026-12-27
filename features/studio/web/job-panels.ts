@@ -2,6 +2,7 @@ import * as Studio from '@features/studio/gate';
 import * as Evidence from '@features/studio/model/job-evidence';
 import * as Screen from '@features/studio/model/job-screen';
 import * as Work from '@features/studio/web/jobs';
+import * as SlopSans from '@features/studio/web/slop-sans';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { collapsible } from '@repo/design-system/ui/web/collapsible';
@@ -315,11 +316,14 @@ function hiringManagerCard(
   return h.div.class('flex flex-col gap-2').children(
     h.div.class('flex flex-wrap items-center justify-between gap-2').children(
       Typography.h3(h).children('Hiring manager note'),
-      button(h, {
-        variant: 'secondary',
-        label: 'Copy note',
-        onPress: Message.CopyNoteRequested({ note: prep.hiringManagerNote }),
-      }),
+      h.div.class('flex flex-wrap items-center gap-2').children(
+        SlopSans.SlopSansToggle(h, { props: {} }),
+        button(h, {
+          variant: 'secondary',
+          label: 'Copy note',
+          onPress: Message.CopyNoteRequested({ note: prep.hiringManagerNote }),
+        }),
+      ),
     ),
     h.div
       .attr('data-outward-copy', 'true')

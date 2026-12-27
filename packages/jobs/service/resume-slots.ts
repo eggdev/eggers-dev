@@ -1,5 +1,6 @@
 import type { Project, Role } from '@repo/bank/contract/bank';
 import * as RoleKind from '@repo/bank/contract/role-kind';
+import * as ProseSlop from '@repo/jobs/contract/prose-slop';
 import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
 import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
@@ -245,8 +246,10 @@ export const summaryInstructionsOf = (general: boolean) => `${
 
 Answer with summary: 1 entry, with text (1 or 2 crisp sentences on a single line with no line breaks, at most 45 words and 360 characters in total), and bullets: the IDs of the bullets it draws on, such as ["B2"], or [].
 
+- ${ProseSlop.plainProseInstruction}
+- Open with the person's role or work itself. Skip "Served as", "Responsible for", and other stock openers. Punctuate complete summary sentences consistently.
 ${general ? '- Open with a standard title and career focus supported by the Work history. Then use 1 or 2 standout outcomes from the bullets to make that career focus concrete.' : '- Open with one crisp standard title and career focus from Work history (e.g. "Senior Software Engineer building… since Jan 2019", never stacked titles like "Lead and Senior…"), front-loading verified technologies and domains the target job asks for. Follow with a second sentence highlighting 1 or 2 standout outcomes from the bullets that fit the target role (for Staff/Principal IC targets, foreground hands-on architecture, production scale, AI/verification systems, and cross-team technical leadership; for Director/Head targets, foreground business/revenue outcomes, org-wide AI engineering/enablement/governance, and team/cross-functional delivery). Never upgrade an award nomination into a win.'}
-- Draw only on Work history, Earliest job start, headline, pitch, how they work, education and the bullets. Name only titles, employers, technologies and numbers that they hold.
+- Draw claims only from Work history, Earliest job start, headline, pitch, education and the bullets. Name only titles, employers, technologies and numbers that they hold. Use "How the person works" as tone and work-style context. Avoid lifting its wording or adding a label such as "Plain writing".
 - Never count years or work out a number, such as "8+ years". You may name Earliest job start as given, such as "since Jan 2019".
 - Cite each bullet whose number, name or result the summary uses. Never cite a [side project] bullet alongside a job bullet or employer.
 - No pronoun, heading, name or contact detail, no line breaks, and no aspirational filler or buzzwords ("proven", "dedicated", "passionate", "synergy", "detail-oriented", "results-driven", "team player"). ${general ? '' : "Never claim the target job's title or echo words from the posting that are not in Work history or the bullets. "}Do not repeat a bullet word for word.
@@ -335,7 +338,7 @@ export type SummaryDraft = {
 };
 
 /** Joins sentence fragments onto one continuous line with no line breaks. */
-export function joinSummaryText(parts: ReadonlyArray<string>): string {
+function joinSummaryText(parts: ReadonlyArray<string>): string {
   let out = '';
   for (const raw of parts) {
     const part = ResumeClaims.normalized(raw);
