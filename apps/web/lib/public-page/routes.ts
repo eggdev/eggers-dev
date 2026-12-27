@@ -3,7 +3,7 @@ import { publicLlmsTxtOf } from '@repo/chat/contract/llms-txt';
 import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import { resumePdf } from '@repo/jobs/contract/resume-pdf';
 
-import { schemeBoot } from '@/lib/boot-script';
+import * as Boot from '@/lib/boot-script';
 import * as Crawl from '@/lib/public-page/crawl';
 import * as ReadPublic from '@/lib/public-page/read-public';
 import type { ApiEnv } from '@/lib/public-page/read-public';
@@ -34,7 +34,7 @@ function renderPublicDocument(
           .map((src) => `<script type="module" src="${src}"></script>`)
           .join('')}`
       : '';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}<script>${schemeBoot}</script>${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicPageHtml.renderPublicPageBodyHtml(page)}${bootstrap}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}<script>${Boot.schemeBoot}</script>${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicPageHtml.renderPublicPageBodyHtml(page)}${bootstrap}</body></html>`;
 }
 
 function maybeHead(

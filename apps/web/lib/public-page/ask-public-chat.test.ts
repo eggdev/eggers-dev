@@ -43,18 +43,21 @@ describe('public chat NDJSON stream reader', () => {
   });
 
   test('delivers final events without a newline, including failure text', async () => {
-    expect(await readAnswer(streamOf(['{"type":"do', 'ne","known":true}']), () => null)).toEqual({
+    expect(
+      await AskPublicChat.readAnswer(streamOf(['{"type":"do', 'ne","known":true}']), () => null),
+    ).toEqual({
       known: true,
     });
     expect(
-      await readAnswer(
+      await AskPublicChat.readAnswer(
         streamOf(['{"type":"failed","reason":"Réponse indisponible."}']),
         () => null,
       ),
     ).toEqual({ failed: 'Réponse indisponible.' });
     const text: string[] = [];
-    const end = await readAnswer(streamOf(['{"type":"text","text":"Fin"}']), (piece) =>
-      text.push(piece),
+    const end = await AskPublicChat.readAnswer(
+      streamOf(['{"type":"text","text":"Fin"}']),
+      (piece) => text.push(piece),
     );
     expect(text).toEqual(['Fin']);
     expect(end).toHaveProperty('failed');
