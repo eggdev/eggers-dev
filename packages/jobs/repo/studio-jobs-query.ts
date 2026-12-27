@@ -1,11 +1,11 @@
 import * as Applications from '@repo/jobs/contract/applications';
-import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Pay from '@repo/jobs/contract/pay';
 import * as Places from '@repo/jobs/contract/places';
 import * as Sources from '@repo/jobs/contract/sources';
 import { ftsTokens } from '@repo/jobs/repo/fts';
 import * as JobsModule from '@repo/jobs/repo/jobs';
+import * as RowsFits from '@repo/jobs/repo/rows-fits';
 import type * as Query from '@repo/jobs/types/studio-query';
 import * as SyncDb from '@repo/sync/service/database';
 import { Clock, Effect } from 'effect';
@@ -15,24 +15,13 @@ type Scope = { readonly sql: string; readonly params: ReadonlyArray<string | num
 export const jobJoin = `FROM jobs_jobs j
   LEFT JOIN jobs_fits f ON f.organization_id = j.organization_id AND f.id = j.id`;
 const alertLength = 'coalesce(json_array_length(j.prompt_alerts), 0)';
-export const stopLength = 'coalesce(json_array_length(f.stops), 0)';
 const jobColumns = `j.id, j.company, j.company_id, j.title, j.place, j.url, j.source, j.stage,
   j.listed, j.read_state, j.read_problem, j.pay, j.workplace, j.department, j.found_at, j.updated_at,
   j.posted_at, j.closes_at, j.applied_at, j.applied_via, j.follow_up_at,
-  ${alertLength} AS alert_count, f.state AS fit_state, f.score, f.grade, f.recommendation, f.depth, ${stopLength} AS stop_count, f.rated_at,
+  ${alertLength} AS alert_count, ${RowsFits.fitSummarySelectSql},
   (SELECT count(*) FROM jobs_contacts c WHERE c.organization_id = j.organization_id AND c.job_id = j.id) AS contact_count`;
 
-export type FitColumns = {
-  readonly fit_state: string | null;
-  readonly score: number | null;
-  readonly grade: string | null;
-  readonly recommendation: string | null;
-  readonly depth: string | null;
-  readonly stop_count: number | null;
-  readonly rated_at: number | null;
-};
-
-type SummaryRow = FitColumns & {
+type SummaryRow = RowsFits.FitColumns & {
   readonly id: string;
   readonly company: string;
   readonly company_id: string;
@@ -68,21 +57,6 @@ function stageOf(stage: string): Applications.Stage {
   return Applications.stages.find((item) => item === stage) ?? 'Found';
 }
 
-export function fitOf(row: FitColumns): Query.JobSummary['fit'] {
-  if (row.fit_state === null) {
-    return null;
-  }
-  return {
-    state: Jobs.fitStates.find((state) => state === row.fit_state) ?? 'rating',
-    score: row.score ?? 0,
-    grade: FitChecks.fitGrades.find((grade) => grade === row.grade) ?? '',
-    recommendation: Jobs.recommendations.find((item) => item === row.recommendation) ?? '',
-    depth: FitChecks.fitDepths.find((depth) => depth === row.depth) ?? 'deep',
-    stopCount: row.stop_count ?? 0,
-    ratedAt: iso(row.rated_at),
-  };
-}
-
 export function summaryOf(row: SummaryRow): Query.JobSummary {
   return {
     id: row.id,
@@ -110,16 +84,19 @@ export function summaryOf(row: SummaryRow): Query.JobSummary {
     followUpAt: iso(row.follow_up_at),
     promptAlertCount: row.alert_count,
     contactCount: row.contact_count,
-    fit: fitOf(row),
+    fit: RowsFits.fitSummaryOf(row),
   };
 }
+
+const fitRankKey =
+  "(coalesce(f.score, -1) * 2 + CASE WHEN f.state = 'rated' AND f.depth = 'deep' THEN 1 ELSE 0 END)";
 
 const sortKeys = {
   newest: { key: 'j.found_at', desc: true },
   oldest: { key: 'j.found_at', desc: false },
   updated: { key: 'j.updated_at', desc: true },
-  score: { key: 'coalesce(f.score, -1)', desc: true },
-  fit: { key: 'coalesce(f.score, -1)', desc: true },
+  score: { key: fitRankKey, desc: true },
+  fit: { key: fitRankKey, desc: true },
   title: { key: 'lower(j.title)', desc: false },
   company: { key: 'lower(j.company)', desc: false },
   followUp: { key: 'coalesce(j.follow_up_at, 9007199254740991)', desc: false },

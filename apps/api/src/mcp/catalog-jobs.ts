@@ -118,7 +118,7 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
   {
     name: 'list_jobs',
     description:
-      'List jobs with fit summaries, contact counts, resume/prep states, board pull status, sources, and general resume summary.',
+      'List jobs with fit summaries (depth, confidence, and what was checked), contact counts, resume/prep states, board pull status, sources, and general resume summary.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -133,7 +133,7 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
   {
     name: 'get_job',
     description:
-      'Read one job in full, including posting text, merged applyGuide (email/form/artifacts/mailtoHref from posting + company careers page), prompt alerts, fit rating, contacts, tailored resume, and interview prep.',
+      'Read one job in full, including posting text, merged applyGuide (email/form/artifacts/mailtoHref from posting + company careers page), prompt alerts, fit rating with fitChecked summary, contacts, tailored resume, and interview prep.',
     inputSchema: {
       type: 'object',
       properties: { jobId: stringSchema },

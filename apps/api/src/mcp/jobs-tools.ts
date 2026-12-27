@@ -1,4 +1,5 @@
 import type { Actor } from '@repo/identity/types/actor';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Resume from '@repo/jobs/contract/resume';
 import * as StudioJobs from '@repo/jobs/service/studio-jobs';
 import * as Database2 from '@repo/sync/service/database';
@@ -208,7 +209,12 @@ export function runJobsTool<R>(
           organizationId,
           jobId,
         );
-        return detail ? Helpers.toolOk(detail) : Helpers.toolErr('Job not found.', { jobId });
+        return detail
+          ? Helpers.toolOk({
+              ...detail,
+              fitChecked: detail.fit ? FitChecks.checkedSummaryOf(detail.fit) : null,
+            })
+          : Helpers.toolErr('Job not found.', { jobId });
       }),
     get_resume: () =>
       Effect.gen(function* () {

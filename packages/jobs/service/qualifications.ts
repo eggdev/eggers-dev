@@ -1,3 +1,4 @@
+import * as Technologies from '@repo/bank/contract/technologies';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type {
   EvidenceStatus,
@@ -5,6 +6,10 @@ import type {
   FitQualification,
   QualificationKind,
 } from '@repo/jobs/contract/fit-checks';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import type { BankRecords } from '@repo/jobs/service/fit';
+import type { TechnologyEvidence } from '@repo/jobs/service/fit-technologies';
+import * as Level from '@repo/jobs/service/level';
 
 /**
  * The required and the preferred qualifications of a posting, and its
@@ -240,4 +245,168 @@ export function scoreCapOf(qualifications: ReadonlyArray<FitQualification>): num
     return 10;
   }
   return missing > required.length / 2 ? 4 : 6;
+}
+
+const highProficiencyRe =
+  /\b(?:strong|deep|expert(?:ise)?|mastery|proficient|proficiency|extensive|advanced|production|principal|staff|architect(?:ure|ing)?|lead(?:ing)?|senior)\b/iu;
+
+const yearsInQualRe = /\b(\d{1,2})\s*\+?\s*(?:-\s*\d{1,2}\s*)?(?:or more\s+)?years?\b/giu;
+
+const inlineRequiredRe =
+  /\b(?:requires?|required|must\s+have|needs?|minimum\s+of|at\s+least\s+\d+\+?\s+years?|strong\s+\w+\s+proficiency|proficiency\s+(?:in|with)|expertise\s+(?:in|with))\b/iu;
+
+const techAlternativeCueRe = /\b(?:or|either|such\s+as|e\.g\.|for\s+example)\b|\/(?=\s*[A-Za-z])/iu;
+
+const pureTechFillerWords = new Set(
+  [
+    'a an and any as at ability advanced app application applications apps backend background',
+    'bonus build building code codebase comfortable deep demonstrated design developing',
+    'development ecosystem engineer engineering experience experienced expert expertise extensive',
+    'familiar familiarity for framework frameworks frontend full hands have high in including is',
+    'knowledge language languages level libraries library maintain maintaining management mastery',
+    'minimum modern monorepo must nice of on or plus preferred production proficiency proficient',
+    'proven required requires senior shipping skill skills solid stack state strong such suite',
+    'test testing the to tool tooling tools using web with work working write writing year years',
+  ]
+    .join(' ')
+    .split(' '),
+);
+
+function yearsAskedInLine(line: string): number | undefined {
+  const values = [...line.matchAll(yearsInQualRe)]
+    .map((match) => Number(match[1]))
+    .filter((value) => value > 0 && value <= 30);
+  return values.length > 0 ? Math.max(...values) : undefined;
+}
+
+function isAlternativeTechLine(line: string, techs: ReadonlyArray<Technologies.TechnologyMatch>) {
+  if (techs.length < 2) {
+    return false;
+  }
+  const lower = line.toLowerCase();
+  const indexes = techs
+    .map((tech) => lower.indexOf(tech.name.toLowerCase()))
+    .filter((index) => index >= 0);
+  if (indexes.length < 2) {
+    return techAlternativeCueRe.test(line);
+  }
+  const span = line.slice(Math.min(...indexes), Math.max(...indexes) + 20);
+  return techAlternativeCueRe.test(span);
+}
+
+function isPureTechLine(line: string, techs: ReadonlyArray<Technologies.TechnologyMatch>): boolean {
+  let remaining = line;
+  for (const tech of techs) {
+    const escaped = tech.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+    remaining = remaining.replaceAll(new RegExp(escaped, 'giu'), ' ');
+  }
+  const leftover = remaining
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter((word) => word.length > 1 && !pureTechFillerWords.has(word));
+  return leftover.length === 0;
+}
+
+function inlineRequirementLines(posting: string): ReadonlyArray<string> {
+  const out: string[] = [];
+  for (const chunk of posting.split(/(?<=[.!?])\s+|\n+/u)) {
+    const line = cleanLine(chunk);
+    if (
+      line === '' ||
+      preferredInline.test(line) ||
+      !inlineRequiredRe.test(line) ||
+      (Technologies.findTechnologies([line]).length === 0 && yearsAskedInLine(line) === undefined)
+    ) {
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+function evaluateQuickLine(
+  line: string,
+  kind: QualificationKind,
+  evidenceByKey: ReadonlyMap<string, TechnologyEvidence>,
+  careerYears: number | undefined,
+): FitQualification {
+  const text = line.slice(0, Jobs.jobsLimits.fitLine).trim();
+  const askedYears = yearsAskedInLine(text);
+  const lineTechs = Technologies.findTechnologies([text]);
+  const matchedEvidence = lineTechs.map((match) => evidenceByKey.get(match.key));
+  const alternative = isAlternativeTechLine(text, lineTechs);
+  const missingTech =
+    lineTechs.length > 0 &&
+    (alternative
+      ? matchedEvidence.every((item) => !item || item.level === 'missing')
+      : matchedEvidence.some((item) => !item || item.level === 'missing'));
+  const missingYears =
+    askedYears !== undefined && careerYears !== undefined && careerYears < askedYears;
+
+  if (missingTech || missingYears) {
+    return { kind, text, status: 'missing', factIds: [] };
+  }
+
+  const needsDeep = highProficiencyRe.test(text) || askedYears !== undefined;
+  const satisfiedTech = (item: TechnologyEvidence | undefined) =>
+    item !== undefined &&
+    item.proficiencyFactIds.length > 0 &&
+    (needsDeep ? item.level === 'deep' : item.level === 'deep' || item.level === 'working');
+
+  const techsProven =
+    lineTechs.length > 0 &&
+    (alternative ? matchedEvidence.some(satisfiedTech) : matchedEvidence.every(satisfiedTech));
+
+  if (techsProven && isPureTechLine(text, lineTechs)) {
+    const factIds = [
+      ...new Set(
+        matchedEvidence.filter(satisfiedTech).flatMap((item) => item?.proficiencyFactIds ?? []),
+      ),
+    ].slice(0, 3);
+    if (factIds.length > 0) {
+      return { kind, text, status: 'found', factIds };
+    }
+  }
+
+  return { kind, text, status: 'unclear', factIds: [] };
+}
+
+/**
+ * Deterministic preliminary qualification checks for quick screens, without an
+ * LLM call. Extracts required and preferred lines from posting headings (or
+ * explicit requirement sentences when no heading exists), marks missing
+ * required technologies or years as `'missing'`, marks proven technology-only
+ * lines as `'found'` with real bank fact IDs, and leaves unverified prose or
+ * mention-only technologies as `'unclear'`.
+ */
+export function quickQualificationsOf(
+  posting: string,
+  evidence: ReadonlyArray<TechnologyEvidence>,
+  bank: BankRecords,
+  at: Date,
+): ReadonlyArray<FitQualification> {
+  const sections = postingSectionsOf(posting);
+  const requiredLines =
+    sections.required.length > 0 ? sections.required : inlineRequirementLines(posting);
+  const evidenceByKey = new Map(evidence.map((item) => [item.key, item]));
+  const careerYears = Level.careerYearsOf(bank.roles, at);
+  const seen = new Set<string>();
+  const out: FitQualification[] = [];
+  const push = (kind: QualificationKind, lines: ReadonlyArray<string>) => {
+    for (const raw of lines) {
+      const text = raw.slice(0, Jobs.jobsLimits.fitLine).trim();
+      const key = text.toLowerCase();
+      if (text === '' || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      out.push(evaluateQuickLine(text, kind, evidenceByKey, careerYears));
+      if (out.length >= FitChecks.fitCheckLimits.qualifications) {
+        return;
+      }
+    }
+  };
+  push('required', requiredLines);
+  push('preferred', sections.preferred);
+  return out;
 }

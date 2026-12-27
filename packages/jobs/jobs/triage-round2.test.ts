@@ -213,17 +213,18 @@ test('evaluateTriage differentiates opposite company stage and work pace prefere
     prefs,
   );
 
-  expect(aligned.score).toBe(9);
-  expect(aligned.recommendation).toBe('Apply');
+  expect(aligned.score).toBe(7);
+  expect(aligned.recommendation).toBe('Maybe');
   expect(aligned.gaps).toEqual([]);
 
-  expect(oppositeBoth.score).toBeLessThanOrEqual(5);
-  expect(oppositeBoth.recommendation).toBe('Maybe');
+  expect(oppositeBoth.score).toBeLessThanOrEqual(4);
+  expect(oppositeBoth.recommendation).toBe('Skip');
   expect(oppositeBoth.gaps).toHaveLength(2);
   expect(oppositeBoth.summary).toContain('outside preferred company stage');
 
   expect(oppositeStageOnly.score).toBeLessThan(aligned.score);
-  expect(oppositeStageOnly.recommendation).toBe('Maybe');
+  expect(oppositeStageOnly.score).toBe(4);
+  expect(oppositeStageOnly.recommendation).toBe('Skip');
 });
 
 test('evaluateTriage reads negated intense pace as sustainable and handles hyphenated 40-hour vs 60-hour workweeks', () => {
@@ -260,8 +261,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     prefs,
   );
   expect(noWeekends.gaps).toEqual([]);
-  expect(noWeekends.recommendation).toBe('Apply');
-  expect(noWeekends.score).toBe(9);
+  expect(noWeekends.recommendation).toBe('Maybe');
+  expect(noWeekends.score).toBe(7);
 
   const negatedCalm = Triage.evaluateTriage(
     sweChoice,
@@ -274,7 +275,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     at,
     prefs,
   );
-  expect(negatedCalm.score).toBe(8);
+  expect(negatedCalm.score).toBe(6);
 
   const intense = Triage.evaluateTriage(
     sweChoice,
@@ -288,8 +289,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     prefs,
   );
   expect(intense.gaps).toContain('Work pace signals conflict with your preferred work pace.');
-  expect(intense.recommendation).toBe('Maybe');
-  expect(intense.score).toBe(6);
+  expect(intense.recommendation).toBe('Skip');
+  expect(intense.score).toBe(4);
 
   for (const phrase of [
     'Small startup; not a 4-day workweek.',
@@ -307,7 +308,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       at,
       prefs,
     );
-    expect(res.score).toBe(8);
+    expect(res.score).toBe(6);
     expect(res.gaps).toEqual([]);
   }
 
@@ -340,7 +341,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
         at,
         localPrefs,
       );
-      expect(res.score).toBe(8);
+      expect(res.score).toBe(6);
       expect(res.gaps).toEqual([]);
     }
   }
@@ -355,7 +356,7 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     at,
     { ...Preferences.noPreferences, targetStages: ['growth'] },
   );
-  expect(mixedSeriesC.score).toBe(9);
+  expect(mixedSeriesC.score).toBe(7);
   expect(mixedSeriesC.gaps).toEqual([]);
   const commaSpliceSeriesC = Triage.evaluateTriage(
     sweChoice,
@@ -368,6 +369,6 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     at,
     { ...Preferences.noPreferences, targetStages: ['growth'] },
   );
-  expect(commaSpliceSeriesC.score).toBe(9);
+  expect(commaSpliceSeriesC.score).toBe(7);
   expect(commaSpliceSeriesC.gaps).toEqual([]);
 });

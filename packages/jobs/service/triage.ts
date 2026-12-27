@@ -2,7 +2,12 @@ import * as RoleKind from '@repo/bank/contract/role-kind';
 import * as Technologies from '@repo/bank/contract/technologies';
 import * as TechnologyRollup from '@repo/bank/contract/technology-rollup';
 import * as CareerDirection from '@repo/jobs/contract/career-direction';
-import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
+import type {
+  FitQualification,
+  FitSkill,
+  GapType,
+  LevelVerdict,
+} from '@repo/jobs/contract/fit-checks';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import * as Preferences from '@repo/jobs/contract/preferences';
@@ -12,6 +17,7 @@ import type { FitTechnology, JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import * as FitTechnologies from '@repo/jobs/service/fit-technologies';
 import * as Level from '@repo/jobs/service/level';
+import * as Qualifications from '@repo/jobs/service/qualifications';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
 import type { TriagePreferences } from '@repo/jobs/service/triage-scoring';
 import type { DecisionQuestion, DecisionResult } from '@repo/model/service/decision-model';
@@ -97,6 +103,8 @@ export type TriageVerdict = {
   readonly alignment: number;
   readonly summary: string;
   readonly technologies: ReadonlyArray<FitTechnology>;
+  readonly qualifications: ReadonlyArray<FitQualification>;
+  readonly skills: ReadonlyArray<FitSkill>;
   readonly level: LevelVerdict | '';
   readonly gaps: ReadonlyArray<string>;
   readonly gapTypes: ReadonlyArray<GapType>;
@@ -279,6 +287,35 @@ function offTargetFamilyOf(
   return highestFamily(probabilities, nonTarget, fallback, 0);
 }
 
+const cleanPostingLine = (raw: string) =>
+  raw
+    .replaceAll(/[‘’]/gu, "'")
+    .replace(/^\s*(?:[-*•·▪◦–—]|\d+[.)])\s*/u, '')
+    .replaceAll(/\s+/gu, ' ')
+    .trim()
+    .toLowerCase();
+
+function preferredOnlyKeysOf(
+  posting: Pick<JobRow, 'title' | 'posting'>,
+  sections: Qualifications.PostingSections,
+): ReadonlySet<string> {
+  const preferredKeys = new Set(
+    Technologies.findTechnologies(sections.preferred).map((match) => match.key),
+  );
+  if (preferredKeys.size === 0) {
+    return preferredKeys;
+  }
+  const preferredLines = new Set(sections.preferred.map((line) => line.toLowerCase()));
+  const nonPreferredTexts = [
+    posting.title,
+    ...posting.posting.split('\n').filter((line) => !preferredLines.has(cleanPostingLine(line))),
+  ];
+  const coreKeys = new Set(
+    Technologies.findTechnologies(nonPreferredTexts).map((match) => match.key),
+  );
+  return new Set([...preferredKeys].filter((key) => !coreKeys.has(key)));
+}
+
 /** Evaluates one scrubbed posting's Laya result against target families, career direction, and the bank. */
 export function evaluateTriage(
   result: DecisionResult,
@@ -293,22 +330,41 @@ export function evaluateTriage(
     Technologies.findTechnologies(FitTechnologies.postingTextsOf(scrubbedPosting)),
     bank,
   );
+  const evidence = FitTechnologies.technologyEvidenceOf(technologies, bank, at);
+  const sections = Qualifications.postingSectionsOf(scrubbedPosting.posting);
+  const preferredTechKeys = preferredOnlyKeysOf(scrubbedPosting, sections);
+  const qualifications = Qualifications.quickQualificationsOf(
+    scrubbedPosting.posting,
+    evidence,
+    bank,
+    at,
+  );
+  const skills = FitTechnologies.quickSkillEvidenceOf(evidence);
   const studio = Level.studioGapsOf(scrubbedPosting, bank.roles, at);
   const direction = TriageScoring.directionAdjustmentsOf(scrubbedPosting, preferences);
-  const gaps = [...studio.gaps.map((gap) => gap.text), ...direction.gaps].map((gap) =>
-    clip(gap, Jobs.jobsLimits.fitLine),
-  );
-  const gapTypes = [...studio.gaps.map((gap) => gap.type), ...direction.gapTypes];
+  const quickGaps = TriageScoring.quickGapsOf(evidence, qualifications);
+  const allGaps = [
+    ...studio.gaps,
+    ...quickGaps,
+    ...direction.gaps.map((text, index) => ({
+      text,
+      type: direction.gapTypes[index] ?? ('other' as const),
+    })),
+  ].slice(0, Jobs.jobsLimits.fitLines);
+  const gaps = allGaps.map((gap) => clip(gap.text, Jobs.jobsLimits.fitLine));
+  const gapTypes = allGaps.map((gap) => gap.type);
   const totalMass =
     answer?.type === 'choice'
       ? jobFamilies.reduce((sum, family) => sum + Math.max(0, answer.probabilities[family] ?? 0), 0)
       : 0;
   if (!answer || answer.type !== 'choice' || totalMass <= 0) {
+    const fallbackCap = Qualifications.scoreCapOf(qualifications);
+    const score = Math.min(fallbackCap, 5);
     return {
       keep: true,
-      score: 5,
+      score,
       confidence: 50,
-      recommendation: 'Maybe',
+      recommendation: TriageScoring.recommendationOf(score, true),
       family: 'other',
       alignment: 0.5,
       summary: clip(
@@ -316,6 +372,8 @@ export function evaluateTriage(
         Jobs.jobsLimits.fitSummary,
       ),
       technologies,
+      qualifications,
+      skills,
       level: studio.level,
       gaps,
       gapTypes,
@@ -335,33 +393,37 @@ export function evaluateTriage(
   const family = keep
     ? highestFamily(answer.probabilities, targetFamilies, answer.choice, -1)
     : offTargetFamilyOf(answer.probabilities, targetFamilies, answer.choice);
-  const score = TriageScoring.clampInt(
-    TriageScoring.scoreOf(alignment, technologies, studio.level, direction.delta),
-    1,
-    9,
-  );
+  const scoreResult = TriageScoring.scoreOf({
+    keep,
+    alignment,
+    evidence,
+    preferredTechKeys,
+    qualifications,
+    level: studio.level,
+    directionDelta: direction.delta,
+    directionConflict: direction.conflict,
+  });
   return {
     keep,
-    score,
+    score: scoreResult.score,
     confidence,
-    recommendation: TriageScoring.recommendationOf(
-      score,
-      alignment,
-      studio.level,
-      direction.conflict,
-    ),
+    recommendation: TriageScoring.recommendationOf(scoreResult.score, keep),
     family,
     alignment,
-    summary: TriageScoring.triageSummaryOf(
+    summary: TriageScoring.triageSummaryOf({
       keep,
       confidence,
       alignment,
-      familyLabels[family],
-      answer.probabilities[family] ?? 0,
-      technologies,
-      direction.note,
-    ),
+      familyLabel: familyLabels[family],
+      altProb: answer.probabilities[family] ?? 0,
+      evidence,
+      qualifications,
+      scoreResult,
+      directionNote: direction.note,
+    }),
     technologies,
+    qualifications,
+    skills,
     level: studio.level,
     gaps,
     gapTypes,
@@ -389,8 +451,8 @@ export function quickFitRowOf(
     technologies: verdict.technologies,
     stops: [],
     grade: '',
-    qualifications: [],
-    skills: [],
+    qualifications: verdict.qualifications,
+    skills: verdict.skills,
     level: verdict.level,
     gapTypes: verdict.gapTypes,
     roleProblem: '',

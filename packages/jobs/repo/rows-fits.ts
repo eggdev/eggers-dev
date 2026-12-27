@@ -15,6 +15,7 @@ import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumeSnapshot } from '@repo/jobs/contract/resume';
 import type { FitStrength, FitTechnology } from '@repo/jobs/repo/rows-jobs';
+import type * as Query from '@repo/jobs/types/studio-query';
 import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 
@@ -311,6 +312,47 @@ export function decodeContactRow(row: RawContactRow): ContactRow {
     lastContactedAt: SyncDb.fromNullableMs(row.last_contacted_at),
     createdAt: SyncDb.fromMs(row.created_at),
     updatedAt: SyncDb.fromMs(row.updated_at),
+  };
+}
+
+const stopLengthSql = 'coalesce(json_array_length(f.stops), 0)';
+
+const validQualsSql = "json_valid(f.qualifications) AND json_type(f.qualifications) = 'array'";
+
+const qualificationCountSql = `CASE WHEN ${validQualsSql} AND f.qualifications != '[]' THEN (SELECT count(*) FROM json_each(f.qualifications) WHERE json_extract(value, '$.kind') IN ('required', 'preferred')) ELSE 0 END`;
+
+const missingRequiredCountSql = `CASE WHEN ${validQualsSql} AND f.qualifications != '[]' THEN (SELECT count(*) FROM json_each(f.qualifications) WHERE json_extract(value, '$.kind') = 'required' AND json_extract(value, '$.status') = 'missing') ELSE 0 END`;
+
+export const fitSummarySelectSql = `f.state AS fit_state, f.score, f.grade, f.recommendation, f.depth, f.confidence, ${stopLengthSql} AS stop_count, ${qualificationCountSql} AS qualification_count, ${missingRequiredCountSql} AS missing_required_count, f.rated_at`;
+
+export type FitColumns = {
+  readonly fit_state: string | null;
+  readonly score: number | null;
+  readonly grade: string | null;
+  readonly recommendation: string | null;
+  readonly depth: string | null;
+  readonly confidence: number | null;
+  readonly stop_count: number | null;
+  readonly qualification_count: number | null;
+  readonly missing_required_count: number | null;
+  readonly rated_at: number | null;
+};
+
+export function fitSummaryOf(row: FitColumns): Query.JobSummary['fit'] {
+  if (row.fit_state === null) {
+    return null;
+  }
+  return {
+    state: Jobs.fitStates.find((state) => state === row.fit_state) ?? 'rating',
+    score: row.score ?? 0,
+    grade: Checks.fitGrades.find((grade) => grade === row.grade) ?? '',
+    recommendation: Jobs.recommendations.find((item) => item === row.recommendation) ?? '',
+    depth: Checks.fitDepths.find((depth) => depth === row.depth) ?? 'deep',
+    confidence: row.confidence ?? 0,
+    stopCount: row.stop_count ?? 0,
+    qualificationCount: row.qualification_count ?? 0,
+    missingRequiredCount: row.missing_required_count ?? 0,
+    ratedAt: SyncDb.fromNullableMs(row.rated_at)?.toISOString() ?? '',
   };
 }
 

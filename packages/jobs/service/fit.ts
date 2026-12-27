@@ -70,6 +70,7 @@ Answer with:
 Rules:
 - Say only what the bank says. Never invent a number, a title, a date, an employer or a skill. A side project is not an employer: its months are not years of employment, and its part is not a job title.
 - Judge by meaning, not by counting words.
+- Distinguish deep, recent proficiency from passing mentions: a technology mentioned on a few projects without substantive proficiency facts does not satisfy a strong-proficiency requirement.
 - A technology counts only when the studio marks it in the bank or a project lists it under Technologies.
 - Each strength, found qualification, found duty and found skill cites valid bank fact IDs; never invent an ID.
 - A number in a strength must stand in a cited fact. A number in roleProblem, a qualification or a duty must stand in the posting or board context. Put no number about the person in summary unless a fact holds it. Use plain words.`;

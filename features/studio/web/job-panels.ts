@@ -91,9 +91,10 @@ function citedFacts(
 
 function fitEvidence(h: Html.H<Msg>, fit: Jobs.Fit, bank: Evidence.BankEvidenceInput) {
   const points = FitChecks.pointsOf(fit);
+  const skills = fit.skills ?? [];
   const strengths = Evidence.citedStrengths(fit, bank.facts);
   return h.div.class('flex flex-col gap-3').children(
-    Array.isReadonlyArrayNonEmpty(points) &&
+    (points.length > 0 || skills.length > 0) &&
       collapsible(h, {
         key: 'fit-checks',
         view: ({ root, trigger, content }) =>
@@ -107,13 +108,25 @@ function fitEvidence(h: Html.H<Msg>, fit: Jobs.Fit, bank: Evidence.BankEvidenceI
                 .children(
                   points.map((point, index) =>
                     List.listItem(h)
-                      .key(String(index))
+                      .key(`point-${index}`)
                       .children(
                         h.div
                           .class('flex flex-wrap gap-x-3 gap-y-1')
                           .children(
                             bodyText(h).children(point.text),
                             Typography.muted(h).children(`${point.kind}, ${point.status}`),
+                          ),
+                      ),
+                  ),
+                  skills.map((skill, index) =>
+                    List.listItem(h)
+                      .key(`skill-${index}`)
+                      .children(
+                        h.div
+                          .class('flex flex-wrap gap-x-3 gap-y-1')
+                          .children(
+                            bodyText(h).children(skill.name),
+                            Typography.muted(h).children(`skill, ${skill.status}`),
                           ),
                       ),
                   ),
@@ -203,24 +216,6 @@ function fitFailureMessage(job: Jobs.Job, fit: Jobs.Fit) {
   return `The studio could not rate this job. ${reason}`;
 }
 
-function fitStatusLines(fit: Jobs.Fit | null, bank: Evidence.BankEvidenceInput) {
-  const stops = fit?.stops ?? [];
-  const stopped = Array.isReadonlyArrayNonEmpty(stops);
-  const rated = fit?.state === 'rated' && !stopped;
-  const hasFacts = bank.facts.some((fact) => fact.text.trim() !== '');
-  const summary = rated
-    ? [fit.recommendation, `${fit.score}/10`, fit.grade && `Grade ${fit.grade}`]
-    : [];
-  return {
-    stops,
-    stopped,
-    rated,
-    summary,
-    quick: rated && fit.depth === 'quick',
-    stale: rated && hasFacts && fit.bankVersion !== Evidence.bankVersionForFit(bank),
-  };
-}
-
 export function fitPanel(
   h: Html.H<Msg>,
   { job, fit }: Detail,
@@ -229,7 +224,7 @@ export function fitPanel(
   busy: boolean,
   status = '',
 ) {
-  const { stops, stopped, rated, summary, quick, stale } = fitStatusLines(fit, bank);
+  const { stops, stopped, rated, summary, checkNote, stale } = Evidence.fitStatusLines(fit, bank);
   const failure = fit ? fitFailureMessage(job, fit) : '';
   return h.section
     .class(`${panel} min-h-52`)
@@ -241,10 +236,7 @@ export function fitPanel(
           .class('flex flex-wrap gap-2 font-semibold')
           .children(summary.map((item, index) => item && h.span.key(String(index)).children(item))),
       fit?.summary && bodyText(h).children(fit.summary),
-      quick &&
-        Typography.muted(h).children(
-          'Initial review. Run deep analysis for qualifications, strengths, and gaps.',
-        ),
+      checkNote && Typography.muted(h).children(checkNote),
       stale && Typography.muted(h).children('Your knowledge bank changed after this rating.'),
       failure && Alert.alert(h, { variant: 'destructive', description: failure }),
       !fit && bodyText(h).children('This job has no rating yet'),

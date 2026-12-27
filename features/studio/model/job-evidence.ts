@@ -1,5 +1,6 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import * as Tree from '@repo/bank/contract/tree';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Interview from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
 import * as Grounding from '@repo/jobs/contract/interview-prep-grounding';
@@ -169,10 +170,65 @@ export function prepButtonLabel(flagged: boolean, hasPrep: boolean): string {
   return hasPrep ? 'Regenerate interview prep' : 'Prepare for interview';
 }
 
-export function bankVersionForFit(bank: BankEvidenceInput): string {
+function bankVersionForFit(bank: BankEvidenceInput): string {
   return Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
 }
 
 export function bankHasEvidence(bank: BankEvidenceInput): boolean {
   return buildEvidenceMap(bank.facts, bank.projects).size > 0;
+}
+
+const fitBasisLabels: Readonly<globalThis.Record<string, string>> = {
+  'job-family': 'job family',
+  'technology-evidence': 'technology evidence',
+  'preliminary-qualifications': 'preliminary qualifications',
+  'full-qualifications': 'full qualifications',
+  'cited-strengths': 'cited strengths',
+  skills: 'skills',
+  level: 'level',
+};
+
+function fitCheckNote(checked: FitChecks.FitCheckedSummary): string {
+  const names = checked.basis.map((item) => fitBasisLabels[item] ?? item).join(', ');
+  if (checked.depth === 'quick') {
+    if (checked.qualificationChecks === 'none') {
+      return 'Checked job family only. Qualifications, strengths, and grade are not verified yet. Run deep analysis before applying.';
+    }
+    if (checked.requiredMissing > 0) {
+      return `Checked ${names} (${checked.requiredMissing} required missing). Score and recommendation stay capped until deep analysis runs.`;
+    }
+    const reqTotal = checked.requiredFound + checked.requiredUnclear;
+    if (reqTotal === 0) {
+      return `Checked ${names} (${checked.qualificationsChecked} preferred only). Run deep analysis for full qualification checks and grade.`;
+    }
+    return `Checked ${names} (${checked.requiredFound} of ${reqTotal} required preliminarily matched). Run deep analysis for full qualification checks and grade.`;
+  }
+  return names ? `Deep analysis checked ${names}.` : '';
+}
+
+export function fitStatusLines(fit: Fit | null, bank: BankEvidenceInput) {
+  const stops = fit?.stops ?? [];
+  const stopped = stops.length > 0;
+  const rated = fit?.state === 'rated' && !stopped;
+  const hasFacts = bank.facts.some((fact) => fact.text.trim() !== '');
+  const checked = rated ? FitChecks.checkedSummaryOf(fit) : null;
+  let summary: ReadonlyArray<string | false | null | undefined> = [];
+  if (rated) {
+    summary =
+      fit.depth === 'quick'
+        ? [
+            fit.recommendation,
+            `Quick screen ${fit.score}/10`,
+            fit.confidence ? `${fit.confidence}% confidence` : '',
+          ]
+        : [fit.recommendation, `${fit.score}/10`, fit.grade && `Grade ${fit.grade}`];
+  }
+  return {
+    stops,
+    stopped,
+    rated,
+    summary,
+    checkNote: checked ? fitCheckNote(checked) : '',
+    stale: rated && hasFacts && fit.bankVersion !== bankVersionForFit(bank),
+  };
 }

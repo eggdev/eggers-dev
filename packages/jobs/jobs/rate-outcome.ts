@@ -191,6 +191,8 @@ export function runQuickFit(params: QuickFitParams) {
       strengths: [],
       gaps: verdict.gaps,
       technologies: verdict.technologies,
+      qualifications: verdict.qualifications,
+      skills: verdict.skills,
       level: verdict.level,
       gapTypes: verdict.gapTypes,
     };

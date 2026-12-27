@@ -261,8 +261,8 @@ function enqueueQuickContinuation(
 
 /**
  * Rates newly found jobs: quick Laya screens run first without consuming the
- * daily LLM cap, then qualifying `'Apply'` candidates escalate to deep analysis
- * within `ratedPerPull` and `ratedPerDay`.
+ * daily LLM cap, then clean high-signal quick candidates escalate to deep
+ * analysis within `ratedPerPull` and `ratedPerDay`.
  */
 export const rateNewJobs = JobsModule.defineJob(FitJobs.rateNewJobsJob, ({ since }, context) =>
   Effect.gen(function* () {

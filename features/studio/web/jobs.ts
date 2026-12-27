@@ -134,10 +134,28 @@ function jobAge(job: Query.JobSummary, now: number) {
 type Msg = typeof Message.Type;
 type State = typeof ScreenModel.definition.model.Type;
 
+function quickFitMeta(fit: NonNullable<Query.JobSummary['fit']>) {
+  let checkStatus = 'Qualifications unchecked';
+  if (fit.missingRequiredCount > 0) {
+    checkStatus = `${fit.missingRequiredCount} required missing`;
+  } else if (fit.qualificationCount > 0) {
+    checkStatus = 'Preliminary checks';
+  }
+  return [
+    `Quick screen ${fit.score}/10`,
+    fit.confidence > 0 && `${fit.confidence}% confidence`,
+    checkStatus,
+  ];
+}
+
 function jobMeta(job: Query.JobSummary, now: number) {
   const fit = job.fit?.state === 'rated' ? job.fit : null;
   const fitLabel =
     fit?.stopCount && fit.recommendation === 'Skip' ? 'Skip (hard stop)' : fit?.recommendation;
+  let fitDetails: ReadonlyArray<string | false | undefined> = [];
+  if (fit && !fit.stopCount) {
+    fitDetails = fit.depth === 'quick' ? quickFitMeta(fit) : [`${fit.score}/10`, fit.grade];
+  }
   const distinctWorkplace =
     job.workplace && job.workplace.trim().toLowerCase() !== job.place.trim().toLowerCase()
       ? job.workplace
@@ -155,8 +173,7 @@ function jobMeta(job: Query.JobSummary, now: number) {
     distinctWorkplace,
     job.pay,
     fitLabel,
-    fit && !fit.stopCount && `${fit.score}/10`,
-    fit && !fit.stopCount && fit.grade,
+    ...fitDetails,
     job.foundBy && Sources.sourceLabels[job.foundBy],
     job.promptAlertCount > 0 && 'Suspicious instructions found',
     followUp,

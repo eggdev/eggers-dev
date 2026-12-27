@@ -106,6 +106,12 @@ function yearsSince(month: string, now: Date): number {
   return Math.floor(now.getUTCFullYear() - year + (now.getUTCMonth() + 1 - monthOf) / 12);
 }
 
+/** Whole years of employment since the owner's earliest job role, excluding side roles. */
+export function careerYearsOf(roles: ReadonlyArray<Role>, now: Date): number | undefined {
+  const since = firstMonth(jobsOf(roles));
+  return since ? Math.max(0, yearsSince(since, now)) : undefined;
+}
+
 type BankLevel = { readonly level: Level; readonly title: string; readonly since: string };
 
 /** The level of the bank: its highest titled role, else the years since its first role. */

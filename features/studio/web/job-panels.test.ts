@@ -316,3 +316,103 @@ test('a job contact email link preserves the address separator and escapes the l
       }),
     ),
   ));
+
+function renderFit(detail: typeof Query.jobDetail.Type) {
+  const Fixture = Html.component({
+    name: 'FitPanelFixture',
+    model: Schema.Null,
+    message: Screen.Message,
+  }).make({
+    init: () => null,
+    update: noopUpdate,
+    view: (h) => Panels.fitPanel(h, detail, bank, true, false),
+  });
+  return Effect.runPromise(HtmlServer.renderToHtml(Fixture, {}));
+}
+
+test('fitPanel distinguishes unverified quick screens, capped preliminary screens, and deep ratings', async () => {
+  const base = makeDetail('writing', nowIso);
+  const baseFit = {
+    id: 'job-1',
+    state: 'rated' as const,
+    problem: '' as const,
+    summary: '',
+    strengths: [],
+    gaps: [],
+    technologies: [],
+    stops: [],
+    grade: '' as const,
+    qualifications: [],
+    duties: [],
+    skills: [],
+    level: '' as const,
+    gapTypes: [],
+    roleProblem: '',
+    hiringContext: '',
+    bankVersion: '1',
+    requestedAt: nowIso,
+    ratedAt: nowIso,
+  };
+
+  const legacyQuick = await renderFit({
+    ...base,
+    fit: {
+      ...baseFit,
+      score: 9,
+      recommendation: 'Apply',
+      depth: 'quick',
+      confidence: 91,
+      summary: 'Quick screen (91% confidence): aligns with software engineering.',
+    },
+  });
+  expect(legacyQuick.html).toContain('Quick screen 9/10');
+  expect(legacyQuick.html).toContain('91% confidence');
+  expect(legacyQuick.html).toContain('Qualifications, strengths, and grade are not verified yet.');
+
+  const prelimQuick = await renderFit({
+    ...base,
+    fit: {
+      ...baseFit,
+      score: 5,
+      recommendation: 'Maybe',
+      depth: 'quick',
+      confidence: 94,
+      level: 'match',
+      qualifications: [
+        { kind: 'required', text: 'Production Datadog monitoring', status: 'missing', factIds: [] },
+      ],
+      skills: [
+        { name: 'Python', status: 'unclear', factIds: [], projectIds: ['proj-1'] },
+        { name: 'Datadog', status: 'missing', factIds: [], projectIds: [] },
+      ],
+    },
+  });
+  expect(prelimQuick.html).toContain('Quick screen 5/10');
+  expect(prelimQuick.html).toContain('94% confidence');
+  expect(prelimQuick.html).toContain('1 required missing');
+  expect(prelimQuick.html).toContain('Python');
+  expect(prelimQuick.html).toContain('skill, unclear');
+  expect(prelimQuick.html).toContain('Datadog');
+  expect(prelimQuick.html).toContain('skill, missing');
+
+  const deepFit = await renderFit({
+    ...base,
+    fit: {
+      ...baseFit,
+      score: 9,
+      recommendation: 'Apply',
+      grade: 'A',
+      depth: 'deep',
+      confidence: 0,
+      level: 'match',
+      qualifications: [
+        { kind: 'required', text: 'SQLite FTS5', status: 'found', factIds: ['fact-1'] },
+      ],
+      strengths: [{ text: 'Reduced search latency by 90%.', factIds: ['fact-1'] }],
+    },
+  });
+  expect(deepFit.html).toContain('>9/10<');
+  expect(deepFit.html).toContain('Grade A');
+  expect(deepFit.html).toContain('Deep analysis checked');
+  expect(deepFit.html).not.toContain('Quick screen');
+});

@@ -20,7 +20,10 @@ const fit = Schema.Struct({
   grade: Schema.Literals(['', ...FitChecks.fitGrades]),
   recommendation: Schema.Literals(['', ...Jobs.recommendations]),
   depth: Schema.Literals(FitChecks.fitDepths),
+  confidence: Schema.Int,
   stopCount: Schema.Int,
+  qualificationCount: Schema.Int,
+  missingRequiredCount: Schema.Int,
   ratedAt: Schema.String,
 });
 

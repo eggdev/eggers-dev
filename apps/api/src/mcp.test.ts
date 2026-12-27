@@ -299,6 +299,8 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
       const sourceSet = yield* Mcp.callTool(send, 57, 'set_source', { id: 'hn', enabled: false });
       const pull = yield* Mcp.callTool(send, 58, 'pull_jobs_now');
       const rate = yield* Mcp.callTool(send, 59, 'rate_job', { jobId });
+      const ratedJobList = yield* Mcp.callTool(send, 591, 'list_jobs', { stage: 'Applied' });
+      const ratedJobGet = yield* Mcp.callTool(send, 592, 'get_job', { jobId });
       const resumeGen = yield* Mcp.callTool(send, 60, 'generate_resume');
       const resumeRead = yield* Mcp.callTool(send, 601, 'get_resume');
       const resumeEditBlocked = yield* Mcp.callTool(send, 602, 'edit_resume', {
@@ -345,6 +347,8 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
         contactDel,
         jobList,
         jobGet,
+        ratedJobList,
+        ratedJobGet,
         sourceSet,
         pull,
         rate,
@@ -383,6 +387,21 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
   expect(out.sourceSet.isError).toBe(false);
   expect(out.pull.isError).toBe(false);
   expect(out.rate.isError).toBe(false);
+  const listedFit = (
+    out.ratedJobList.data['jobs'] as ReadonlyArray<{
+      fit: { depth: string; confidence: number; checked: { qualificationChecks: string } } | null;
+    }>
+  )[0]?.fit;
+  expect(listedFit).toMatchObject({
+    depth: 'deep',
+    confidence: 0,
+    checked: { depth: 'deep', qualificationChecks: 'none' },
+  });
+  expect(out.ratedJobGet.data['fitChecked']).toMatchObject({
+    depth: 'deep',
+    confidence: 0,
+    qualificationChecks: 'none',
+  });
   expect(out.resumeGen.isError).toBe(false);
   expect((out.resumeRead.data['resume'] as { state: string }).state).toBe('writing');
   expect(out.resumeEditBlocked.isError).toBe(true);

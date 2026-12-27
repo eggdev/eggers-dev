@@ -11,7 +11,7 @@ import * as Sources from '@repo/jobs/contract/sources';
 export type CompanyBoard = NonNullable<ReturnType<typeof directoryBoard>>;
 
 export type JobIdentity = Pick<Job, 'id' | 'company' | 'companyId' | 'url' | 'postingKey'>;
-export type FitIdentity = Pick<Fit, 'id' | 'state' | 'score' | 'ratedAt'>;
+export type FitIdentity = Pick<Fit, 'id' | 'state' | 'score' | 'ratedAt' | 'depth'>;
 
 export type BaseCompanyTemplate = {
   readonly id: string;
@@ -76,6 +76,11 @@ function betterFit<F extends FitIdentity>(current: F | null, candidate: F): F | 
   }
   if (candidate.score !== current.score) {
     return candidate.score > current.score ? candidate : current;
+  }
+  const candDeep = candidate.depth !== 'quick';
+  const curDeep = current.depth !== 'quick';
+  if (candDeep !== curDeep) {
+    return candDeep ? candidate : current;
   }
   return candidate.ratedAt > current.ratedAt ? candidate : current;
 }

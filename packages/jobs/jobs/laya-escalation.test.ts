@@ -319,3 +319,47 @@ test('Saved upgrades clean quick fit to deep before auto-writing resume, while f
   expect(out.cleanResume?.state).toBe('ready');
   expect(out.flaggedResume).toBeUndefined();
 });
+
+test('quick screens with missing required qualifications do not auto-escalate while clean matches do', async () => {
+  const boards = Jobs.fakeBoards();
+  const board = 'https://job-boards.greenhouse.io/ottermile';
+  boards.answer(
+    board,
+    Fixtures.greenhouseJson('ottermile', [
+      {
+        id: '51',
+        title: 'Apply-Fit Principal Python Engineer',
+        place: 'Remote',
+        html: '<p>Requirements:</p><ul><li>12+ years distributed systems</li><li>Strong Python proficiency</li><li>Production Datadog monitoring</li></ul>',
+      },
+      {
+        id: '52',
+        title: 'Apply-Fit Software Engineer',
+        place: 'Remote',
+        html: '<p>Build reliable backend services.</p>',
+      },
+    ]),
+  );
+  const decision = Decision.fakeDecisionModel(escalationEvaluator);
+  const model = Model.fakeModel();
+  model.answer(deepFitJson);
+
+  const out = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* SyncDb.Database;
+      yield* seedBank;
+      yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
+      yield* drainJobs;
+      return {
+        missingReq: yield* Fits.findFit(db, org, 'pull:greenhouse:ottermile:51'),
+        clean: yield* Fits.findFit(db, org, 'pull:greenhouse:ottermile:52'),
+      };
+    }).pipe(Effect.provide(Jobs.JobsTest(boards, model.layer, Jobs.noSources(), decision.layer))),
+  );
+
+  expect(model.requests).toHaveLength(1);
+  expect(out.missingReq?.depth).toBe('quick');
+  expect(out.missingReq?.score).toBeLessThanOrEqual(4);
+  expect(out.missingReq?.recommendation).not.toBe('Apply');
+  expect(out.clean?.depth).toBe('deep');
+});

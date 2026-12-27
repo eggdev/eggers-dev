@@ -1,9 +1,10 @@
+import * as RowsFits from '@repo/jobs/repo/rows-fits';
 import * as JobQuery from '@repo/jobs/repo/studio-jobs-query';
 import type * as Query from '@repo/jobs/types/studio-query';
 import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
-export type CompanyJobRow = JobQuery.FitColumns & {
+export type CompanyJobRow = RowsFits.FitColumns & {
   readonly id: string;
   readonly company_id: string;
   readonly company: string;
@@ -22,13 +23,7 @@ export function companyJobRows(
        j.company,
        j.url,
        j.posting_key,
-       f.state AS fit_state,
-       f.score,
-       f.grade,
-       f.recommendation,
-       f.depth,
-       ${JobQuery.stopLength} AS stop_count,
-       f.rated_at
+       ${RowsFits.fitSummarySelectSql}
      ${JobQuery.jobJoin}
      WHERE j.organization_id = ?
      ORDER BY j.found_at DESC, j.id ASC`,
