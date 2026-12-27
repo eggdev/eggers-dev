@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import * as Github from '@tools/github/github';
 import type { Run } from '@tools/github/stack';
+import { Schema } from 'effect';
 
 /**
  * What the promoter remembers between ticks, in `sprig/state.json` under the
@@ -45,13 +46,41 @@ export async function stateFile(run: Run, root: string) {
   return path.join(path.resolve(root, common), 'sprig', 'state.json');
 }
 
+const isState = Schema.is(
+  Schema.Struct({
+    reruns: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+    redSince: Schema.optionalKey(Schema.Number),
+    halt: Schema.optionalKey(
+      Schema.Struct({ red: Schema.String, reason: Schema.String, asked: Schema.String }),
+    ),
+    bisect: Schema.optionalKey(
+      Schema.Struct({
+        red: Schema.String,
+        jobs: Schema.Array(Schema.String),
+        good: Schema.String,
+        bad: Schema.String,
+        probe: Schema.optionalKey(Schema.String),
+        since: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+);
+
 /** The state in `file`, or an empty state when the file is missing. */
 export async function readState(file: string): Promise<State> {
   try {
-    const parsed = JSON.parse(await readFile(file, 'utf-8')) as Partial<State>;
-    return { ...parsed, reruns: parsed.reruns ?? {} };
+    const parsed: unknown = JSON.parse(await readFile(file, 'utf-8'));
+    if (!isState(parsed)) {
+      throw new Error(`Invalid Sprig state in ${file}.`);
+    }
+    const { bisect, ...state } = parsed;
+    return {
+      ...state,
+      reruns: state.reruns ?? {},
+      ...(bisect ? { bisect: { ...bisect, jobs: [...bisect.jobs] } } : {}),
+    };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return { reruns: {} };
     }
     throw error;

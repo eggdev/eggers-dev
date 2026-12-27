@@ -5,6 +5,7 @@ import type {
   GithubMonth,
   GithubStats,
 } from '@repo/bank/contract/agent-stats';
+import { Schema } from 'effect';
 
 /*
  * GitHub attribution: the owner's commits that carry an agent's
@@ -154,23 +155,25 @@ export const ghSearch: Search = async (kind, query, oldest) => {
 };
 
 /** The cache of the searches: per query, its first day and each month read. */
-export type GithubCache = {
-  readonly version: 1;
-  readonly queries: Readonly<
-    Record<
-      string,
-      {
-        readonly first: string;
-        readonly months: Readonly<
-          Record<
-            string,
-            { readonly count: number; readonly readAt: string; readonly incomplete?: boolean }
-          >
-        >;
-      }
-    >
-  >;
-};
+const githubCache = Schema.Struct({
+  version: Schema.Literal(1),
+  queries: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      first: Schema.String,
+      months: Schema.Record(
+        Schema.String,
+        Schema.Struct({
+          count: Schema.Number,
+          readAt: Schema.String,
+          incomplete: Schema.optionalKey(Schema.Boolean),
+        }),
+      ),
+    }),
+  ),
+});
+export type GithubCache = typeof githubCache.Type;
+export const isGithubCache = Schema.is(githubCache);
 
 export const emptyGithubCache: GithubCache = { version: 1, queries: {} };
 

@@ -310,17 +310,6 @@ A known limit: a native lane records only the result and the time of each try.
 It does not measure a layout shift, clicks or axe. The device host also does
 not record outcomes yet. So the budgets on this page hold on web only.
 
-The native jobs run on a PR that reaches native, and on each push to `main`.
-`tools/journeys/reach.ts` is the one place that states the reach rule:
-
-- Every change reaches web.
-- A change reaches native when it touches a native app, a native journey,
-  `tools/native/` or a shared runtime package.
-- A shared runtime package is a `type:package` package, or a feature that a
-  native app depends on.
-- A sensitive path alone reaches web only. A sensitive path is auth, billing,
-  roles and access, a migration that can lose data, or credentials.
-
 A repository with no native app runs no native job. CI starts a platform's
 lane only when a native app declares that platform's app ID. The ID is
 `expo.ios.bundleIdentifier` for iOS, or `expo.android.package` for Android,

@@ -57,7 +57,7 @@ async function isIssue(root: string, number: string) {
 /**
  * The PR that `target` names: a number, a branch, an issue id such as CL-117,
  * SHOP-101 or CL-1002, or a ticket id such as CL-1000. An id's branch is the
- * prefix and the id's number, as `idBranch` makes it.
+ * prefix and the id's number.
  */
 async function resolve(run: Run, root: string, target: string) {
   if (/^\d+$/u.test(target)) {
@@ -108,12 +108,6 @@ async function conflicts(run: Run) {
   return out.split('\n').filter(Boolean);
 }
 
-/**
- * Rebases the PR's branch on its base. A PR never commits the tracker, which
- * the release generates on the default branch, so a conflict in it comes from
- * an older branch: the base's copy wins. Any other conflict stops, with the
- * rebase left in progress for the author to finish.
- */
 /** Whether `commit` is an ancestor of `of`. */
 async function contains(run: Run, commit: string, of: string) {
   const result = await run(['git', 'merge-base', '--is-ancestor', commit, of]);
@@ -168,6 +162,12 @@ async function forkPoint(run: Run, branch: string, base: string) {
   return '';
 }
 
+/**
+ * Rebases the PR's branch on its base. A PR never commits the tracker, which
+ * the release generates on the default branch, so a conflict in it comes from
+ * an older branch: the base's copy wins. Any other conflict stops, with the
+ * rebase left in progress for the author to finish.
+ */
 async function rebase(run: Run, branch: string, base: string) {
   const point = await forkPoint(run, branch, base);
   // A fork point that the new base does not contain means the base moved under
@@ -190,6 +190,11 @@ async function rebase(run: Run, branch: string, base: string) {
     await Github.must(run, ['git', 'checkout', '--ours', '--', tracker]);
     await Github.must(run, ['git', 'add', tracker]);
     step = await run(['git', '-c', 'core.editor=true', 'rebase', '--continue']);
+  }
+  if (!step.ok) {
+    throw new Error(
+      'Rebase stopped after 100 tracker conflicts. Resolve the conflict and run git rebase --continue before syncing again.',
+    );
   }
 }
 

@@ -24,7 +24,7 @@ Docs follow ASD-STE100 Simplified Technical English, but not every rule.
 | App              | A runnable program in `apps/`. It holds routes, the composition root and runtime configuration. Nothing imports an app.                               | application package                |
 | Feature          | One folder in `features/` with the gate, the screens and the components of one area of the product.                                                   | page module                        |
 | Package          | One folder in `packages/` that owns one area of the product, with its records and vendors.                                                            | library, domain, module (for this) |
-| Tool             | A package or an app that is template tooling, such as `packages/runtime`. The product rules for Effect do not apply to it.                            | utility package                    |
+| Tool             | A package or an app that is template tooling. The product rules for Effect do not apply to it.                                                        | utility package                    |
 | Section          | One folder in a package, such as `types/` or `repo/`, with a fixed role. See [package sections](./architecture/index.md#package-sections).            | layer                              |
 | Public section   | A section that code outside its package can import.                                                                                                   | exported layer                     |
 | Private section  | A section that only its own package can import.                                                                                                       | internal layer                     |

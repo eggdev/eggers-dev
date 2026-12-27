@@ -21,8 +21,9 @@ const deleteCommands: ReadonlyArray<ReadonlyArray<string>> = [
 const shellDeletePattern =
   /\b(?:neon\s+(?:branches|functions)\s+delete|wrangler\s+(?:r2\s+bucket|kv\s+namespace|d1)?\s*delete)\b/gu;
 const shellGuardPattern = /\bcase\s+|=~|\[\[[^\]]*==|\bgrep\s+-[a-zA-Z]*E/u;
-const tsGuardPattern =
-  /\b(?:guard\w*|dryRunBranch|previewSlug|isPreviewOf|isDefault|checked\w*|assert\w*)\s*\(|\.startsWith\s*\(|\.test\s*\(|\.match\s*\(/u;
+const guardName =
+  /^(?:guard\w*|dryRunBranch|previewSlug|isPreviewOf|isDefault|checked\w*|assert\w*)$/u;
+const guardMethod = /^(?:startsWith|test|match)$/u;
 
 const skipPath = /(?:^|\/)(?:node_modules|out-tsc|dist)\//u;
 const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
@@ -74,24 +75,51 @@ function checkShell(file: string, content: string): string[] {
   return problems;
 }
 
-function enclosingScopeText(node: ts.Node, sourceFile: ts.SourceFile): string {
-  let current: ts.Node | undefined = node.parent;
-  while (current) {
+function containsGuard(part: ts.Node): boolean {
+  if (ts.isFunctionLike(part) || ts.isBlock(part)) {
+    return false;
+  }
+  if (ts.isCallExpression(part)) {
+    const callee = part.expression;
+    if (ts.isIdentifier(callee) && guardName.test(callee.text)) {
+      return true;
+    }
     if (
-      ts.isFunctionDeclaration(current) ||
-      ts.isFunctionExpression(current) ||
-      ts.isArrowFunction(current) ||
-      ts.isMethodDeclaration(current)
+      ts.isPropertyAccessExpression(callee) &&
+      (guardName.test(callee.name.text) || guardMethod.test(callee.name.text))
     ) {
-      // Skip tiny wrapper callbacks like `attempt = async () => ...` when checking outer owner.
-      const text = current.getText(sourceFile);
-      if (tsGuardPattern.test(text)) {
-        return text;
+      return true;
+    }
+  }
+  return ts.forEachChild(part, containsGuard) ?? false;
+}
+
+function hasGuard(node: ts.Node): boolean {
+  // Inspect preceding statements in this scope, never a sibling function or block.
+  for (let current = node; current.parent; current = current.parent) {
+    const { parent } = current;
+    if (
+      ts.isIfStatement(parent) &&
+      parent.thenStatement === current &&
+      containsGuard(parent.expression)
+    ) {
+      return true;
+    }
+    if (ts.isBlock(parent) || ts.isSourceFile(parent)) {
+      for (const statement of parent.statements) {
+        if (statement === current) {
+          break;
+        }
+        if (containsGuard(statement)) {
+          return true;
+        }
       }
     }
-    current = current.parent;
+    if (ts.isFunctionLike(parent)) {
+      break;
+    }
   }
-  return sourceFile.getText();
+  return false;
 }
 
 function checkTypeScript(file: string, content: string): string[] {
@@ -103,7 +131,7 @@ function checkTypeScript(file: string, content: string): string[] {
         .slice(0, 4)
         .map((el) => (ts.isStringLiteralLike(el) ? el.text : ''));
       const matched = matchesDeleteArray(strings);
-      if (matched && !tsGuardPattern.test(enclosingScopeText(node, sourceFile))) {
+      if (matched && !hasGuard(node)) {
         const line = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
         problems.push(
           `${file}:${line}: runs \`${matched}\` without a name guard in the enclosing function.`,
@@ -111,8 +139,7 @@ function checkTypeScript(file: string, content: string): string[] {
       }
     } else if (ts.isStringLiteralLike(node) && shellDeletePattern.test(node.text)) {
       shellDeletePattern.lastIndex = 0;
-      const scopeText = enclosingScopeText(node, sourceFile);
-      if (!tsGuardPattern.test(scopeText)) {
+      if (!hasGuard(node)) {
         const line = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
         problems.push(
           `${file}:${line}: invokes a cloud delete command without a name guard in the enclosing function.`,

@@ -206,9 +206,6 @@
         "effect": "4.2.0",
       },
     },
-    "packages/runtime": {
-      "name": "@repo/runtime",
-    },
     "packages/sync": {
       "name": "@repo/sync",
       "dependencies": {
@@ -901,8 +898,6 @@
     "@repo/model": ["@repo/model@workspace:packages/model"],
 
     "@repo/profile": ["@repo/profile@workspace:packages/profile"],
-
-    "@repo/runtime": ["@repo/runtime@workspace:packages/runtime"],
 
     "@repo/sync": ["@repo/sync@workspace:packages/sync"],
 

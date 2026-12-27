@@ -2,6 +2,7 @@ import * as AutoMergeChecks from '@tools/github/auto-merge-checks';
 import type { Conclusion } from '@tools/github/auto-merge-checks';
 import * as Github from '@tools/github/github';
 import type { Run as Runner } from '@tools/github/stack';
+import { Schema } from 'effect';
 
 /**
  * The checks of the commits that the promoter judges. GitHub Actions reports
@@ -30,24 +31,38 @@ export type Checks = Record<string, Check>;
 /** A commit is green when each required check passed, and red when one failed. */
 export type Verdict = 'green' | 'red' | 'pending';
 
-type Context = {
-  __typename?: 'StatusContext';
-  context: string;
-  state: string;
-  description?: string | null;
-  createdAt: string;
-  creator: { login: string } | null;
-};
-
-type Run = {
-  __typename: 'CheckRun';
-  name: string;
-  status: string;
-  conclusion: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  checkSuite: { app: { slug: string } | null } | null;
-};
+const statusContext = Schema.Struct({
+  __typename: Schema.optionalKey(Schema.Literal('StatusContext')),
+  context: Schema.String,
+  state: Schema.String,
+  createdAt: Schema.String,
+  creator: Schema.NullOr(Schema.Struct({ login: Schema.String })),
+});
+const checkRun = Schema.Struct({
+  __typename: Schema.Literal('CheckRun'),
+  name: Schema.String,
+  status: Schema.String,
+  conclusion: Schema.NullOr(Schema.String),
+  startedAt: Schema.NullOr(Schema.String),
+  completedAt: Schema.NullOr(Schema.String),
+  checkSuite: Schema.NullOr(
+    Schema.Struct({ app: Schema.NullOr(Schema.Struct({ slug: Schema.String })) }),
+  ),
+});
+type Context = typeof statusContext.Type;
+type Run = typeof checkRun.Type;
+const commit = Schema.Struct({
+  statusCheckRollup: Schema.NullOr(
+    Schema.Struct({
+      contexts: Schema.Struct({ nodes: Schema.Array(Schema.Union([statusContext, checkRun])) }),
+    }),
+  ),
+});
+const readResponse = Schema.decodeUnknownSync(
+  Schema.Struct({
+    data: Schema.Struct({ repository: Schema.Record(Schema.String, Schema.NullOr(commit)) }),
+  }),
+);
 
 /**
  * The state of a check for the promoter. Only a failure is red: the job ran
@@ -77,7 +92,7 @@ function query(repo: string, shas: string[]) {
  * One check of a commit: the latest status of its context when `login` posted
  * it, or the latest check run of the GitHub Actions app, whichever is newer.
  */
-function checkOf(nodes: (Context | Run)[], name: string, login: string): Check {
+function checkOf(nodes: ReadonlyArray<Context | Run>, name: string, login: string): Check {
   const status = nodes.findLast(
     (node): node is Context =>
       node.__typename !== 'CheckRun' && 'context' in node && node.context === name,
@@ -118,14 +133,7 @@ export async function readChecks(
   for (let start = 0; start < shas.length; start += batch) {
     const part = shas.slice(start, start + batch);
     const out = await Github.gh(run, 'api', 'graphql', '-f', `query=${query(repo, part)}`);
-    const { data } = JSON.parse(out) as {
-      data: {
-        repository: Record<
-          string,
-          { statusCheckRollup: { contexts: { nodes: (Context | Run)[] } } | null } | null
-        >;
-      };
-    };
+    const { data } = readResponse(JSON.parse(out));
     const { repository } = data;
     for (const [index, sha] of part.entries()) {
       const nodes = repository[`c${index}`]?.statusCheckRollup?.contexts.nodes ?? [];

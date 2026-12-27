@@ -4,6 +4,7 @@ import * as AutoMerge from '@tools/github/auto-merge';
 import * as AutoMergeRules from '@tools/github/auto-merge-rules';
 import * as ContractBreaks from '@tools/github/contract-breaks';
 import * as Github from '@tools/github/github';
+import * as MainChecks from '@tools/github/main-checks';
 import * as MajorChange from '@tools/github/major-change';
 import type { Run } from '@tools/github/stack';
 import { visibleChange } from '@tools/github/visible-change';
@@ -56,11 +57,9 @@ const root = path.resolve(import.meta.dir, '../..');
  * main after the merge, shows in `pr status` and holds nothing.
  */
 export function gateChecks(checks: ReadonlyArray<Check>, required: ReadonlyArray<string>) {
-  const listed = required.map(
-    (name) =>
-      checks.find((check) => check.name === name) ?? { name, state: 'pending' as State, url: '' },
+  return required.map<Check>(
+    (name) => checks.find((check) => check.name === name) ?? { name, state: 'pending', url: '' },
   );
-  return { required: listed, gate: listed };
 }
 
 /** The default owner in CODEOWNERS: the owner of the `*` rule, else the login that the file names most. */
@@ -102,18 +101,6 @@ export async function ownerLogin(): Promise<string | undefined> {
   }
   const codeowners = Bun.file(path.join(root, '.github/CODEOWNERS'));
   return (await codeowners.exists()) ? codeownersDefault(await codeowners.text()) : undefined;
-}
-
-/** The status checks that the rules of `branch` require. None when the token cannot read them. */
-async function requiredChecks(run: Run, branch: string) {
-  const result = await run([
-    'gh',
-    'api',
-    `repos/{owner}/{repo}/rules/branches/${branch}`,
-    '--jq',
-    '[.[] | .parameters.required_status_checks[]?.context]',
-  ]);
-  return result.ok ? (JSON.parse(result.out || '[]') as string[]) : [];
 }
 
 /** The verdict of a dry-run comment. */
@@ -162,15 +149,15 @@ export async function prStatus(run: Run, number: string) {
     body?: string;
   };
   const checks = (pr.statusCheckRollup ?? []).map(checkOf);
-  const names = await requiredChecks(run, pr.baseRefName);
+  const names = await MainChecks.requiredChecks(run, '{owner}/{repo}', pr.baseRefName);
   // A required check that has not started yet is pending.
-  const { required, gate } = gateChecks(checks, names);
+  const required = gateChecks(checks, names);
   const all = [...checks, ...required.filter((check) => !checks.includes(check))];
   const posted = await issueComments(run, number);
   const dryRun = posted.findLast((note) =>
     note.body.includes(AutoMergeRules.marker(pr.headRefOid)),
   );
-  const count = (state: State) => gate.filter((check) => check.state === state).length;
+  const count = (state: State) => required.filter((check) => check.state === state).length;
   // A rule such as a code-owner review can still hold the merge after every check passes.
   // A ruleset's code-owner review leaves reviewDecision empty, but GitHub
   // still reports the merge state as BLOCKED.
@@ -216,7 +203,7 @@ export async function prStatus(run: Run, number: string) {
     /** The required checks: what `pr wait` waits for and `pr merge` needs green. */
     counts: { pass: count('pass'), fail: count('fail'), pending: count('pending') },
     /** The checks that hold nothing, such as the checks that run on main after the merge. */
-    others: all.filter((check) => !gate.includes(check)),
+    others: all.filter((check) => !required.includes(check)),
     review: review || 'none required',
     contractBreaks: breaks,
     major,

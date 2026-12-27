@@ -53,7 +53,7 @@ export function propVal(object, name) {
   return held.properties.find((property) => keyOf(property) === name)?.value;
 }
 
-function collectStrings(node, found = [], includeTemplates = false) {
+export function collectStrings(node, found = [], includeTemplates = false) {
   const held = unwrap(node);
   if (!held || typeof held !== 'object') {
     return found;

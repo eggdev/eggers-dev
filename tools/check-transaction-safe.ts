@@ -28,6 +28,37 @@ function ownerOf(primitives: Primitive[], file: string): Primitive | undefined {
     .toSorted((a, b) => b.root.length - a.root.length)[0]?.primitive;
 }
 
+async function checkFile(
+  root: string,
+  file: string,
+  primitives: Primitive[],
+  problems: string[],
+  declared?: Set<string>,
+) {
+  const text = await Bun.file(path.join(root, file)).text();
+  if (!text.includes(mark)) {
+    return;
+  }
+  const granted = ownerOf(primitives, file)?.transactionSafe ?? [];
+  const marked = [...text.matchAll(service)].filter((match) =>
+    Option.getOrThrow(Option.fromUndefinedOr(match[1])).includes(mark),
+  );
+  if (!marked.length) {
+    problems.push(
+      `${file}: it uses the transaction-safe mark outside a Context.Service shape. Put the mark in the service shape, and list the service key in ${ImportPolicyMjs.registryFile}.`,
+    );
+  }
+  for (const match of marked) {
+    const key = Option.getOrThrow(Option.fromUndefinedOr(match[3]));
+    declared?.add(key);
+    if (!granted.includes(key)) {
+      problems.push(
+        `${file}: \`${key}\` marks itself transaction-safe, but ${ImportPolicyMjs.registryFile} does not list it under \`transactionSafe\` of its package. Add it there for a person to review, or remove the mark and call the service from a job.`,
+      );
+    }
+  }
+}
+
 export async function checkTransactionSafeForFiles(
   root: string,
   files: ReadonlyArray<string>,
@@ -43,27 +74,7 @@ export async function checkTransactionSafeForFiles(
     ) {
       continue;
     }
-    const text = await Bun.file(path.join(root, file)).text();
-    if (!text.includes(mark)) {
-      continue;
-    }
-    const granted = ownerOf(primitives, file)?.transactionSafe ?? [];
-    const marked = [...text.matchAll(service)].filter((match) =>
-      Option.getOrThrow(Option.fromUndefinedOr(match[1])).includes(mark),
-    );
-    if (!marked.length) {
-      problems.push(
-        `${file}: it uses the transaction-safe mark outside a Context.Service shape. Put the mark in the service shape, and list the service key in ${ImportPolicyMjs.registryFile}.`,
-      );
-    }
-    for (const match of marked) {
-      const key = Option.getOrThrow(Option.fromUndefinedOr(match[3]));
-      if (!granted.includes(key)) {
-        problems.push(
-          `${file}: \`${key}\` marks itself transaction-safe, but ${ImportPolicyMjs.registryFile} does not list it under \`transactionSafe\` of its package. Add it there for a person to review, or remove the mark and call the service from a job.`,
-        );
-      }
-    }
+    await checkFile(root, file, primitives, problems);
   }
   return problems.toSorted();
 }
@@ -78,28 +89,7 @@ export async function checkTransactionSafe(root: string): Promise<string[]> {
     if (skip || file === markFile) {
       continue;
     }
-    const text = await Bun.file(path.join(root, file)).text();
-    if (!text.includes(mark)) {
-      continue;
-    }
-    const granted = ownerOf(primitives, file)?.transactionSafe ?? [];
-    const marked = [...text.matchAll(service)].filter((match) =>
-      Option.getOrThrow(Option.fromUndefinedOr(match[1])).includes(mark),
-    );
-    if (!marked.length) {
-      problems.push(
-        `${file}: it uses the transaction-safe mark outside a Context.Service shape. Put the mark in the service shape, and list the service key in ${ImportPolicyMjs.registryFile}.`,
-      );
-    }
-    for (const match of marked) {
-      const key = Option.getOrThrow(Option.fromUndefinedOr(match[3]));
-      declared.add(key);
-      if (!granted.includes(key)) {
-        problems.push(
-          `${file}: \`${key}\` marks itself transaction-safe, but ${ImportPolicyMjs.registryFile} does not list it under \`transactionSafe\` of its package. Add it there for a person to review, or remove the mark and call the service from a job.`,
-        );
-      }
-    }
+    await checkFile(root, file, primitives, problems, declared);
   }
   for (const primitive of primitives) {
     for (const key of (primitive.transactionSafe ?? []).filter((item) => !declared.has(item))) {

@@ -3,20 +3,15 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import * as FakeRun from '@tools/github/fake-run';
 import * as LocalGates from '@tools/github/local-gates';
-import type { Result, Run } from '@tools/github/stack';
+import type { Result } from '@tools/github/stack';
 
 let root = '';
 const logs: string[] = [];
 const originalLog = console.log;
 
-function fake(answers: [string, Partial<Result>][]): Run {
-  return (command) => {
-    const line = command.join(' ');
-    const answer = answers.find(([prefix]) => line.startsWith(prefix))?.[1] ?? {};
-    return Promise.resolve({ ok: true, out: '', err: '', ...answer });
-  };
-}
+const fake = (answers: [string, Partial<Result>][]) => FakeRun.fake(answers).run;
 
 async function write(file: string, content: string) {
   await mkdir(path.join(root, path.dirname(file)), { recursive: true });

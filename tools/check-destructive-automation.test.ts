@@ -47,3 +47,29 @@ test('flags unguarded workflow, shell, and TypeScript cloud deletes and accepts 
 test('the repository passes checkDestructiveAutomation', async () => {
   expect(await CheckDestructiveAutomation.checkDestructiveAutomation(repo)).toEqual([]);
 });
+
+test('a guard applies only in its own scope and before the delete', () => {
+  const drop = "run(['neon','branches','delete',name]);";
+  expect(
+    CheckDestructiveAutomation.findUnguardedDeletes(
+      'tools/example.ts',
+      `if (isPreviewOf(name)) { ${drop} }`,
+    ),
+  ).toEqual([]);
+  for (const source of [
+    `function guarded(){ guard(name); } function unsafe(){ ${drop} }`,
+    `const guarded = () => guard(name); ${drop}`,
+    `(() => { guard(name); })(); ${drop}`,
+    `function unsafe(){ { guard(name); } ${drop} }`,
+    `function unsafe(){ function nested(){ guard(name); } ${drop} }`,
+    `function unsafe(){ ${drop} guard(name); }`,
+    "function safe(){ guard(name); } const unsafe = () => run('wrangler delete app');",
+  ]) {
+    expect(
+      CheckDestructiveAutomation.findUnguardedDeletes('tools/example.ts', source),
+    ).toHaveLength(1);
+  }
+  expect(
+    CheckDestructiveAutomation.findUnguardedDeletes('tools/example.ts', `guard(name); ${drop}`),
+  ).toEqual([]);
+});

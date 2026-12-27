@@ -3,7 +3,6 @@ import path from 'node:path';
 
 import * as Budget from '@repo/journeys/types/budget';
 import type { Budgets } from '@repo/journeys/types/budget';
-import type { JourneyData } from '@repo/journeys/types/steps';
 import * as Apps from '@tools/apps';
 import * as Dev from '@tools/dev';
 import * as DevProxy from '@tools/dev-proxy';
@@ -17,12 +16,14 @@ import * as Measures from '@tools/journeys/measures';
 import { deviceBuildProblem } from '@tools/journeys/native-build';
 import * as NativeParts from '@tools/journeys/native-parts';
 import type { Network } from '@tools/journeys/native-parts';
+import * as ProductionProof from '@tools/journeys/production-proof';
 import * as Build from '@tools/native/build';
 import type { FingerprintTool } from '@tools/native/build';
 import * as BuildMachine from '@tools/native/build-machine';
 import type { DevServer, LinkOptions } from '@tools/native/dev-link';
 import * as NativeDeviceHost from '@tools/native/device-host';
 import type { DeviceHost, Platform } from '@tools/native/device-host';
+import * as NativeFingerprint from '@tools/native/fingerprint';
 
 /** The outcome of a compiled journey, with the activations before it from the start of the flow. */
 type Outcome = { name: string; clicks: number; steps: number };
@@ -64,25 +65,15 @@ function schemeOf(root: string): string | undefined {
   return typeof scheme === 'string' ? scheme : undefined;
 }
 
-/** Whether a loaded export is the data of a journey: a title and a list of steps. */
-function isJourneyData(value: unknown): value is JourneyData {
-  return (
-    typeof value === 'object' && value !== null && 'steps' in value && Array.isArray(value.steps)
-  );
-}
-
 /** Imports a journey in data form with `JOURNEY_COMPILE=1`, so it registers no test, and compiles it. */
-async function compileJourney(
+function compileJourney(
   root: string,
   journey: Journey,
   appId: string,
   options: FlowOptions,
 ): Promise<MaestroFlow> {
-  const previous = process.env['JOURNEY_COMPILE'];
-  process.env['JOURNEY_COMPILE'] = '1';
-  try {
-    const loaded = (await import(path.join(root, journey.file))) as Record<string, unknown>;
-    const found = Object.values(loaded).filter(isJourneyData);
+  return ProductionProof.compileMode(async () => {
+    const found = await ProductionProof.loadJourneys(root, journey);
     const [only] = found;
     if (found.length !== 1 || only === undefined) {
       throw new Error(
@@ -90,13 +81,7 @@ async function compileJourney(
       );
     }
     return toMaestro(only, appId, options);
-  } finally {
-    if (previous === undefined) {
-      delete process.env['JOURNEY_COMPILE'];
-    } else {
-      process.env['JOURNEY_COMPILE'] = previous;
-    }
-  }
+  });
 }
 
 /** The first click budget that the outcomes go over, as the web run checks it, or none. */
@@ -255,7 +240,7 @@ async function readyToRun(
     root,
     platform,
     host,
-    options.tool ?? Build.expoFingerprint,
+    options.tool ?? NativeFingerprint.expoFingerprint,
   );
   if (problem !== null) {
     return `::error title=No build of the sources on the device::${problem}`;

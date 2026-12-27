@@ -5,6 +5,7 @@ import * as CoreProof from '@tools/journeys/core-proof';
 import type { DeviceRun } from '@tools/journeys/measures';
 import * as Run from '@tools/journeys/run';
 import type { Sink } from '@tools/journeys/run';
+import * as Verify from '@tools/journeys/verify';
 import { inRepo } from '@tools/testing/in-repo';
 
 test('a clean server exit cancels its deadline and only a stuck server gets SIGKILL', async () => {
@@ -303,11 +304,16 @@ test('a passed core journey run that did not record each catalog outcome, signed
     const at = 'features/account/journeys/sign-in.journey.ts on Desktop';
     // The phone proves each outcome on its retry. The desktop never records signed-up first.
     expect(
-      CoreProof.unprovenCore(root, [signInJourney], () => [
-        run('Phone', ['signed-up'], proven),
-        run('Tablet', proven),
-        run('Desktop', ['signed-in', 'signed-up', 'signed-out']),
-      ]),
+      CoreProof.unprovenCore(
+        root,
+        [signInJourney],
+        () => [
+          run('Phone', ['signed-up'], proven),
+          run('Tablet', proven),
+          run('Desktop', ['signed-in', 'signed-up', 'signed-out']),
+        ],
+        { JOURNEY_ALL_DEVICES: '1' },
+      ),
     ).toEqual([
       `${at}: the run did not record \`signed-up\` first, so it did not prove a new account. See docs/contributing/journeys/core.md.`,
       `${at}: the run passed, but recorded no \`session-kept\`, \`wrong-password-refused\`. Each catalog outcome must hold in the run. See docs/contributing/journeys/core.md.`,
@@ -319,9 +325,19 @@ test('a passed core journey run that did not record each catalog outcome, signed
         run('Desktop', proven),
       ]),
     ).toEqual([]);
+    expect(CoreProof.unprovenCore(root, [signInJourney], () => [run('Phone', proven)], {})).toEqual(
+      [],
+    );
+    expect(
+      CoreProof.unprovenCore(root, [signInJourney], () => [run('Tablet', proven)], {
+        JOURNEY_DEVICES: 'Tablet',
+      }),
+    ).toEqual([]);
     // A device with no run proves nothing: the tablet and the desktop each fail twice.
     expect(
-      CoreProof.unprovenCore(root, [signInJourney], () => [run('Phone', proven)]),
+      CoreProof.unprovenCore(root, [signInJourney], () => [run('Phone', proven)], {
+        JOURNEY_ALL_DEVICES: '1',
+      }),
     ).toHaveLength(4);
   });
 });
@@ -388,6 +404,7 @@ test('--all omits Production: only journeys and warns when nothing else exists',
     async (root) => {
       const { sink, lines } = capture({});
       expect(await Run.main(root, '--all', sink)).toBe(0);
+      expect(await Verify.verifyMain(root, [])).toBe(0);
       expect(lines[0]).toBe('No web journey exists yet. Nothing ran.');
       const missingUrl = capture({});
       expect(await Run.main(root, 'live-only', missingUrl.sink)).toBe(1);

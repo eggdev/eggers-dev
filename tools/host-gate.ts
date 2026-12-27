@@ -82,7 +82,7 @@ function removeFile(file: string) {
   try {
     unlinkSync(file);
   } catch {
-    // Already removed by cleanup or signal handler.
+    // The slot may already have been removed.
   }
 }
 
@@ -125,19 +125,12 @@ export async function withHostSlot<T>(
     }
   }
 
-  const cleanup = () => {
-    if (acquired) {
-      removeFile(acquired);
-    }
-  };
-  process.once('SIGINT', cleanup);
-  process.once('SIGTERM', cleanup);
+  // Let signals terminate normally. If another listener keeps us alive, the
+  // slot stays held until fn settles. Dead owners are reclaimed by tryAcquireSlot.
   try {
     return await fn();
   } finally {
-    process.off('SIGINT', cleanup);
-    process.off('SIGTERM', cleanup);
-    cleanup();
+    removeFile(acquired);
   }
 }
 

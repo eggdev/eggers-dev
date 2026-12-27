@@ -237,3 +237,11 @@ test('a proposal PR changes its record and only its prototype folder', async () 
     'changes visible files outside its prototype folder apps/web/src/proposals/: features/notes/web/notes-screen.ts.',
   );
 });
+
+test('a failed branch rules read cannot mark a failing PR ready', async () => {
+  const gh = FakeRun.fake([
+    ['gh pr view 7', view(head170, [local('validate', 'FAILURE')])],
+    [rules[0], { ok: false, err: 'HTTP 403' }],
+  ]);
+  await expect(Status.prStatus(gh.run, '7')).rejects.toThrow('HTTP 403');
+});

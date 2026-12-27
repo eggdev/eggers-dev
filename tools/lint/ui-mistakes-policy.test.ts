@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { isExempt } from '@tools/lint/ui-mistakes-policy.mjs';
+import * as LintImports from '@tools/testing/lint-imports';
 
 const root = path.resolve(import.meta.dir, '../..');
 const rules = [
@@ -27,47 +26,24 @@ async function lint(
   files: Record<string, string>,
   env: Record<string, string> = {},
 ): Promise<string[]> {
-  const directory = await mkdtemp(path.join(tmpdir(), 'ui-rule-'));
-  try {
-    for (const [name, source] of Object.entries({
-      'package.json': '{ "workspaces": ["apps/*", "features/*", "packages/*"] }',
-      ...files,
-    })) {
-      await mkdir(path.dirname(path.join(directory, name)), { recursive: true });
-      await writeFile(path.join(directory, name), source);
-    }
-    await writeFile(
-      path.join(directory, 'oxlint.json'),
-      JSON.stringify({
+  const diagnostics = await LintImports.runOxlint(
+    {
+      'package.json': '{"workspaces":["apps/*","features/*","packages/*"]}',
+      'oxlint.json': JSON.stringify({
         plugins: [],
         jsPlugins: [
           { name: 'repo-ui', specifier: path.resolve(root, 'tools/lint/ui-mistakes-policy.mjs') },
         ],
         rules: Object.fromEntries(rules.map((rule) => [`repo-ui/${rule}`, 'error'])),
       }),
-    );
-    const run = Bun.spawnSync(
-      [
-        path.resolve(root, 'node_modules/.bin/oxlint'),
-        '-c',
-        'oxlint.json',
-        '--format',
-        'json',
-        '.',
-      ],
-      { cwd: directory, env: { ...process.env, REPO_LINT_ALL: undefined, ...env } },
-    );
-    const result = JSON.parse(run.stdout.toString());
-    return result.diagnostics
-      .filter((item: { code: string }) => item.code.startsWith('repo-ui('))
-      .map(
-        (item: { code: string; filename: string; labels: { span: { line: number } }[] }) =>
-          `${item.code.slice(8, -1)} ${item.filename}:${item.labels[0]?.span.line}`,
-      )
-      .toSorted();
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+      ...files,
+    },
+    { cwd: true, config: 'oxlint.json', env: { REPO_LINT_ALL: undefined, ...env } },
+  );
+  return diagnostics
+    .filter((item) => item.code.startsWith('repo-ui('))
+    .map((item) => `${item.code.slice(8, -1)} ${item.filename}:${item.labels[0]?.span.line}`)
+    .toSorted();
 }
 
 const screen = 'features/notes/web/notes-screen.ts';

@@ -222,3 +222,14 @@ test('namespace-imports requires namespace imports for multi-export project modu
     }),
   ).toEqual(['features/notes/model/bad.ts namespace-imports']);
 });
+
+test('web aliases resolve at the app root and a directory is never read as a module', async () => {
+  expect(
+    await LintImports.lint({
+      'apps/web/lib/names.ts': 'export const first = 1;\nexport const second = 2;',
+      'apps/web/bad.ts':
+        "import { first, second } from '@/lib/names'; export const pair = [first, second];",
+      'apps/web/dir.ts': "import { first } from '@/lib'; export const x = first;",
+    }),
+  ).toEqual(['apps/web/bad.ts namespace-imports']);
+});

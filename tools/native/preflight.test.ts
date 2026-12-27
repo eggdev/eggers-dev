@@ -364,3 +364,27 @@ test('corrupt native-fingerprint.json returns fail check and --json always print
     },
   );
 });
+
+test('a throwing device probe produces an actionable failed check', async () => {
+  const check = await PreflightChecks.checkDeviceHost(
+    { strategy: 'local-mac', minFreeGb: 6, deviceHostKind: 't3-code' },
+    'ios',
+    {
+      root: '.',
+      requireDevice: true,
+      host: () => ({
+        name: 'pool',
+        id: () => '',
+        device: () => {
+          throw new Error('probe failed');
+        },
+      }),
+    },
+  );
+  expect(check).toMatchObject({
+    id: 'device-host',
+    status: 'fail',
+    detail: 'probe failed',
+    fix: expect.stringContaining('device_open'),
+  });
+});

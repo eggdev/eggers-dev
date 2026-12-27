@@ -3,7 +3,6 @@ import path from 'node:path';
 import type { Tree } from '@nx/devkit';
 import { generateFiles, names, readJson } from '@nx/devkit';
 import * as Apps from '@tools/apps';
-import * as Home from '@tools/generators/feature/home.ts';
 import * as GatesTs from '@tools/generators/shared/gates.ts';
 import * as RegistryTs from '@tools/generators/shared/registry.ts';
 import * as WorkspaceTs from '@tools/generators/shared/workspace.ts';
@@ -15,9 +14,6 @@ const destinations = /^(?:export )?const destinations(?:\s*:[^=]+)?\s*=\s*\[/mu;
 /** Launch with the Debug bundle URL and actor arguments, then use the starter's navigation. */
 function journeyEntry(tree: Tree, apps: ReadonlyArray<string>, feature: string) {
   const hosts = apps.map((app) => tree.read(`${app}/src/app.ts`, 'utf-8') ?? '');
-  if (hosts.length > 0 && hosts.every((app) => app.includes('// kickoffHome'))) {
-    return { entry: '/', viaLink: false };
-  }
   const viaLink = hosts.length > 0 && hosts.every((app) => destinations.test(app));
   return { entry: viaLink ? '/' : `/${feature}`, viaLink };
 }
@@ -205,16 +201,13 @@ export function addFeature(tree: Tree, options: FeatureOptions) {
         );
     }
     // Older hosts may own their navigation. Register only in the starter's destinations array.
-    // A native root is already on screen. Only later features need a push from that root.
-    const nativeRoot = platform === 'native' && source.includes('// kickoffHome');
-    if (!nativeRoot && destinations.test(wired)) {
+    if (destinations.test(wired)) {
       wired = RegistryTs.addToArray(
         wired,
         { variable: 'destinations' },
         `{ label: '${substitutions.heading}', href: Routes.WebRoute.${name.className}.href() }`,
       );
     }
-    wired = Home.registerHome(tree, appFile, platform, wired, call, substitutions.heading);
     // The lazy screen's fallback holds the space of the screen while its code loads.
     const skeletonImport = "import { skeleton } from '@repo/design-system/ui/web/skeleton';";
     const withSkeleton = wired.includes(skeletonImport) ? wired : `${skeletonImport}\n${wired}`;

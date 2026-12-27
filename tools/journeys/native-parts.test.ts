@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { symlinkSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import * as NativeParts from '@tools/journeys/native-parts';
@@ -72,24 +72,34 @@ test('a cut that fails at the end only logs, so it never hides the result of the
   expect(lines).toEqual(['Could not stop the forward of port 1355: denied']);
 });
 
-test('a debug run reaches its dev servers at their names and the device port, and a release run holds its own', () => {
-  const root = path.join(import.meta.dir, '../..');
-  if (!existsSync(path.join(root, 'apps/native'))) {
-    return;
-  }
-  const debug = NativeParts.runSettings(root, 11_355, false);
-  const api = new URL(debug.tools?.url ?? '');
-  // The tool calls run on this machine, so they keep the dev proxy port.
-  expect(api.port).not.toBe('11355');
-  expect(debug.arguments).toMatchObject({
-    devApiOrigin: `${api.protocol}//${api.hostname}:11355`,
-    RCT_packager_scheme: api.protocol.slice(0, -1),
-    devOrganization: expect.stringMatching(/^journey-/u),
-  });
-  // The dev servers take their names from the root manifest, which kickoff renames.
-  const { name } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8'));
-  expect(debug.arguments.RCT_jsLocation).toEndWith(`native.${name}.localhost:11355`);
-  const release = NativeParts.runSettings(root, undefined, true);
-  expect(release.arguments).toEqual({});
-  expect(release.tools?.headers).toEqual({});
+test('a debug run reaches its dev servers at their names and the device port, and a release run holds its own', async () => {
+  const targets = { dev: { options: { command: 'bun dev' } } };
+  await inRepo(
+    {
+      'package.json': '{"name":"shop"}',
+      'apps/native/package.json': JSON.stringify({ dependencies: { expo: '55' }, nx: { targets } }),
+      'apps/api/package.json': JSON.stringify({ nx: { targets, tags: ['platform:server'] } }),
+    },
+    (root) => {
+      symlinkSync(
+        path.resolve(import.meta.dir, '../../node_modules'),
+        path.join(root, 'node_modules'),
+        'dir',
+      );
+      const debug = NativeParts.runSettings(root, 11_355, false);
+      const api = new URL(debug.tools?.url ?? '');
+      // The tool calls run on this machine, so they keep the dev proxy port.
+      expect(api.port).not.toBe('11355');
+      expect(debug.arguments).toMatchObject({
+        devApiOrigin: `${api.protocol}//${api.hostname}:11355`,
+        RCT_packager_scheme: api.protocol.slice(0, -1),
+        devOrganization: expect.stringMatching(/^journey-/u),
+      });
+      // The dev servers take their names from the root manifest, which kickoff renames.
+      expect(debug.arguments.RCT_jsLocation).toEndWith('native.shop.localhost:11355');
+      const release = NativeParts.runSettings(root, undefined, true);
+      expect(release.arguments).toEqual({});
+      expect(release.tools?.headers).toEqual({});
+    },
+  );
 });

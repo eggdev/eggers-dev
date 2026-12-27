@@ -3,6 +3,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 import * as Github from '@tools/github/github';
+import * as ScreensGate from '@tools/github/screens-gate';
+import type { GateMode } from '@tools/github/screens-gate';
 import type { Run } from '@tools/github/stack';
 import { Option } from 'effect';
 
@@ -24,8 +26,7 @@ export type VerificationRecord = {
 };
 
 /** What the gate does with a change that has a missing flow, from the weakest to the strictest. */
-const gateModes = ['off', 'observe', 'enforce'] as const;
-export type GateMode = (typeof gateModes)[number];
+const { gateModes } = ScreensGate;
 
 /** Each line of a PR body that starts with this is a record. */
 const recordPrefix = 'Verified: ';
@@ -245,13 +246,7 @@ async function gateAt(run: Run, ref: string): Promise<GateMode> {
     verification?: { gate?: unknown };
   } | null;
   const gate = parsed?.verification?.gate ?? 'enforce';
-  const mode = gateModes.find((each) => each === gate);
-  if (!mode) {
-    throw new Error(
-      `verification.gate in clutch.yaml is ${JSON.stringify(gate)}. Use ${gateModes.join(', ')}.`,
-    );
-  }
-  return mode;
+  return ScreensGate.gateMode('verification', gate);
 }
 
 /**

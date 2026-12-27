@@ -1,29 +1,13 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { expect, test } from 'bun:test';
 
 import * as AutoMergeFake from '@tools/github/auto-merge-fake';
 import * as FakeRun from '@tools/github/fake-run';
 import * as MergeFake from '@tools/github/merge-fake';
 import * as Pr from '@tools/github/pr';
 import type { Result } from '@tools/github/stack';
+import { useStateHome } from '@tools/testing/state-home';
 
-/** An empty local CI state folder, so no test reads this machine's job logs. */
-let stateDir = '';
-const saved = process.env['XDG_STATE_HOME'];
-beforeEach(async () => {
-  stateDir = await mkdtemp(path.join(tmpdir(), 'local-ci-state-'));
-  process.env['XDG_STATE_HOME'] = stateDir;
-});
-afterEach(async () => {
-  if (saved === undefined) {
-    delete process.env['XDG_STATE_HOME'];
-  } else {
-    process.env['XDG_STATE_HOME'] = saved;
-  }
-  await rm(stateDir, { recursive: true, force: true });
-});
+useStateHome();
 
 test('merge on the owner word pins the judged head, and needs trusted green statuses', async () => {
   const me = await FakeRun.repoOwner();
@@ -123,6 +107,7 @@ const inSession = (config: string, answers: [string, Partial<Result> | Partial<R
       `gh api --paginate repos/eggdev/clutch/commits/${AutoMergeFake.head}/statuses`,
       { out: MergeFake.statusesOf('success') },
     ],
+    ['gh api repos/{owner}/{repo}/rules/branches/main', { out: '["validate"]' }],
     FakeRun.commentsOf('7'),
     MergeFake.openPr('7', AutoMergeFake.head, {
       number: 7,

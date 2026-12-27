@@ -1,18 +1,9 @@
-import { afterEach, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { expect, test } from 'bun:test';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import * as RepoEvidence from '@tools/repo-evidence';
+import * as GitFixture from '@tools/repo-evidence-git-fixture';
 import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
 import * as RepoEvidenceReuse from '@tools/repo-evidence-reuse';
 import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
@@ -21,23 +12,6 @@ import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
  * Offline codebase scanning, path-aware secret exclusions, safe report output,
  * module reuse resolution, and telemetry/offline hygiene checks.
  */
-
-const temps: string[] = [];
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'repo-evidence-'));
-  temps.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (temps.length > 0) {
-    const dir = temps.pop();
-    if (dir !== undefined) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-});
 
 test('isSecretPath blocks credential directories, key files, and secret envs', () => {
   expect(RepoEvidencePatterns.isSecretPath('.env')).toBe(true);
@@ -70,7 +44,7 @@ test('isSecretPath blocks credential directories, key files, and secret envs', (
 });
 
 test('collectRepoEvidence skips secret directories, secret files, skipped dirs, and symlinks', () => {
-  const root = makeTempDir();
+  const root = GitFixture.makeTempDir();
   mkdirSync(path.join(root, 'src'), { recursive: true });
   mkdirSync(path.join(root, 'node_modules/pkg'), { recursive: true });
   mkdirSync(path.join(root, '.github/workflows'), { recursive: true });
@@ -151,7 +125,7 @@ test('addedLinesFromPatch ignores secret files and short/comment lines', () => {
 });
 
 test('countModuleReuse resolves relative, index, JSONC tsconfig aliases, and Python imports without bare guesses', () => {
-  const root = makeTempDir();
+  const root = GitFixture.makeTempDir();
   // Valid JSONC tsconfig with comments, trailing commas, wildcard alias, and exact alias.
   writeFileSync(
     path.join(root, 'tsconfig.json'),
@@ -193,7 +167,7 @@ test('countModuleReuse resolves relative, index, JSONC tsconfig aliases, and Pyt
 });
 
 test('countModuleReuse preserves quoted comma and bracket in a JSONC alias target', () => {
-  const root = makeTempDir();
+  const root = GitFixture.makeTempDir();
   writeFileSync(
     path.join(root, 'tsconfig.json'),
     '{"compilerOptions": {"paths": {"@tool": ["dir,]/tool.ts",],},},}',
@@ -206,8 +180,8 @@ test('countModuleReuse preserves quoted comma and bracket in a JSONC alias targe
 });
 
 test('countModuleReuse ignores symlinked tsconfig.json', () => {
-  const root = makeTempDir();
-  const outside = makeTempDir();
+  const root = GitFixture.makeTempDir();
+  const outside = GitFixture.makeTempDir();
   writeFileSync(
     path.join(outside, 'secret-tsconfig.json'),
     JSON.stringify({ compilerOptions: { paths: { '@leak/*': ['src/*'] } } }),
@@ -221,7 +195,7 @@ test('countModuleReuse ignores symlinked tsconfig.json', () => {
 });
 
 test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites, and .git writes', () => {
-  const root = makeTempDir();
+  const root = GitFixture.makeTempDir();
   const report = path.join(root, 'output/nested/out.json');
   RepoEvidence.writeReportSafely(report, '{"ok":true}\n');
   expect(readFileSync(report, 'utf-8')).toBe('{"ok":true}\n');

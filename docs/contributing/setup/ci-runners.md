@@ -82,8 +82,7 @@ with `~/.local/share/local-ci/local-ci rerun eggdev/eggers-dev#<number> [job]`.
 
 ## The runners
 
-[`tools/ci-runner/`](../../../tools/ci-runner/) holds the runner image and the
-scripts. Each runner slot is a systemd user unit on the CI machine.
+Each runner slot is a systemd user unit on the CI machine.
 
 - A slot asks GitHub for a just-in-time runner config, then starts one
   container from the image.
@@ -134,11 +133,7 @@ The two repositories ask for 30 CPUs when every slot is busy. Neighborhood ran
 six slots of 6 CPUs once, and the load reached 85.
 
 Before you add a slot, count the slots of both repositories. Keep the CPUs in
-all near the 20 cores, or make each slot smaller:
-
-```sh
-RUNNER_CPUS=4 RUNNER_MEMORY=12g tools/ci-runner/install.sh 3
-```
+all near the 20 cores, or make each slot smaller.
 
 The units, containers, images and runner names of the two repositories differ.
 Neither install touches the other's slots.
@@ -192,43 +187,7 @@ A pin in the repository can move ahead of the image. The job still passes,
 because each step installs the pinned version itself. It runs slower until the
 next rebuild.
 
-`pins.test.ts` runs in validate. It fails when `pins.json` differs from
-`mise.toml` or `bun.lock`. Write it again with
-`bun tools/ci-runner/pins.ts --write`.
-
-The Clutch CLI pin of `mise.toml` is `latest`. So the image holds the Clutch
-release of its build day, and a job installs a newer one.
-
-### When to rebuild
-
-Run `install.sh` from a checkout of `main` after a merge that changes any of
-these:
-
-- `tools/ci-runner/`, `pins.json` included.
-- `mise.toml`, `bun.lock` or a `package.json`, to refresh the tools and the
-  package cache.
-
-Docker's layer cache rebuilds only the layers that a changed input reaches. A
-change to `bun.lock` rebuilds only the package cache.
-
-## Install and update
-
-Install or update the slots on the CI machine. The script builds the image with
-`build.sh` and needs no `sudo`:
-
-```sh
-tools/ci-runner/install.sh 2
-```
-
-`RUNNER_CPUS` and `RUNNER_MEMORY` set the size of each slot. The defaults are 2
-slots of 6 CPUs and 16 GB.
-
-A running slot finishes its job, then takes the image and size of the last
-install. A slot above the count stops at once, with the job that it runs. The
-script removes the image that it replaced, unless a slot still runs it.
-
-`tools/ci-runner/build.sh eggers-dev-runner:test` builds the image under
-another tag, and changes no slot.
+The runner image and installer are maintained outside this checkout.
 
 The slots call GitHub with the `gh` sign-in of the user that runs them. That
 sign-in needs the admin role on the repository.

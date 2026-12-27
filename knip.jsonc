@@ -85,9 +85,5 @@
       "entry": ["**/*.test.{ts,tsx}"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
-    "packages/runtime": {
-      "entry": ["**/*.test.{ts,tsx}"],
-      "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
-    },
   },
 }

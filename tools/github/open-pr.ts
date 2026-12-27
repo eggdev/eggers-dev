@@ -135,6 +135,24 @@ async function createPr(
   return Github.prWithHead(run, branch);
 }
 
+async function resolveBranches(run: Run, requestedBase: string | undefined) {
+  const trunk = await Github.defaultBranch(run);
+  const branch = await Github.must(run, ['git', 'branch', '--show-current']);
+  if (!branch || branch === trunk) {
+    throw new Error(
+      `Switch to the branch for this PR. The current branch is ${branch || 'detached'}.`,
+    );
+  }
+  // The PR's link is known only once the PR exists, so a first open marks the issue done without it.
+  const existing = await Github.prWithHead(run, branch);
+  const base = requestedBase ?? existing?.base ?? trunk;
+  // A sync keeps the PR's base, even one whose PR has merged since.
+  if (base !== trunk && existing?.base !== base) {
+    await checkStackBase(run, { branch, base, trunk });
+  }
+  return { branch, base, trunk, existing };
+}
+
 /**
  * Opens the PR, or replaces its body. `usage` is the CLI's usage text, and
  * `camera` takes the screens of a user-visible change. Returns the exit code.
@@ -153,20 +171,7 @@ export async function open(
   if (problem) {
     throw new Error(`The PR title must be a conventional commit. ${problem}`);
   }
-  const trunk = await Github.defaultBranch(run);
-  const branch = await Github.must(run, ['git', 'branch', '--show-current']);
-  const base = options.base ?? trunk;
-  if (!branch || branch === trunk) {
-    throw new Error(
-      `Switch to the branch for this PR. The current branch is ${branch || 'detached'}.`,
-    );
-  }
-  // The PR's link is known only once the PR exists, so a first open marks the issue done without it.
-  const existing = await Github.prWithHead(run, branch);
-  // A sync keeps the PR's base, even one whose PR has merged since.
-  if (base !== trunk && existing?.base !== base) {
-    await checkStackBase(run, { branch, base, trunk });
-  }
+  const { branch, base, trunk, existing } = await resolveBranches(run, options.base);
   await VerificationRecord.recordVerification(run, root, {
     base,
     bodyFile,

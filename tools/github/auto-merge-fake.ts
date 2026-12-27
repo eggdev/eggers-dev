@@ -2,7 +2,8 @@ import { expect } from 'bun:test';
 
 import * as AutoMerge from '@tools/github/auto-merge';
 import type { Config, Facts } from '@tools/github/auto-merge-rules';
-import type { Result, Run } from '@tools/github/stack';
+import * as FakeRun from '@tools/github/fake-run';
+import type { Result } from '@tools/github/stack';
 
 /** The fixtures of the auto-merge tests: a green agent PR on a green main, and a runner that answers its `gh` calls. */
 
@@ -53,8 +54,6 @@ export function fake(
   answers: [string, Partial<Result> | Partial<Result>[]][] = [],
   pr: Partial<Facts['pr']> = {},
 ) {
-  const calls: string[] = [];
-  const used = new Map<string, number>();
   const defaults: [string, Partial<Result>][] = [
     ['gh repo view --json nameWithOwner', { out: 'eggdev/clutch\n' }],
     ['gh repo view --json defaultBranchRef', { out: 'main\n' }],
@@ -74,21 +73,7 @@ export function fake(
       { out: JSON.stringify({ filename: 'bun.lock', patch: '-a\n+b' }) },
     ],
   ];
-  const run: Run = (command) => {
-    const line = command.join(' ');
-    calls.push(line);
-    const found = [...answers, ...defaults].find(([prefix]) => line.startsWith(prefix));
-    // A list of answers is used in turn, and its last answer repeats.
-    let answer: Partial<Result> | undefined;
-    if (found) {
-      const [prefix, value] = found;
-      const index = used.get(prefix) ?? 0;
-      used.set(prefix, index + 1);
-      answer = Array.isArray(value) ? value[Math.min(index, value.length - 1)] : value;
-    }
-    return Promise.resolve({ ok: true, out: '', err: '', ...answer });
-  };
-  return { run, calls };
+  return FakeRun.fake([...answers, ...defaults]);
 }
 
 const target = { pr: '7', head };

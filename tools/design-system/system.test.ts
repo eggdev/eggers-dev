@@ -1,24 +1,9 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import * as Props from '@tools/design-system/props';
 import * as System from '@tools/design-system/system';
-
-/** A scratch repository with `files`, removed after `use`. */
-async function withRepository<T>(files: Record<string, string>, use: (root: string) => T) {
-  const root = await mkdtemp(path.join(tmpdir(), 'design-system-'));
-  try {
-    for (const [name, source] of Object.entries(files)) {
-      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
-      await writeFile(path.join(root, name), source);
-    }
-    return use(root);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-}
+import { inRepo } from '@tools/testing/in-repo';
 
 test('the Components section of DESIGN.md names the folders and the modules outside the system', async () => {
   const design = [
@@ -30,18 +15,18 @@ test('the Components section of DESIGN.md names the folders and the modules outs
     '## Tokens',
     '- Folders: `elsewhere`',
   ].join('\n');
-  expect(await withRepository({ 'DESIGN.md': design }, System.componentsSection)).toEqual({
+  expect(await inRepo({ 'DESIGN.md': design }, System.componentsSection)).toEqual({
     folders: ['components/ui', 'packages/kit/web'],
     outside: ['block-*', 'ix-*'],
   });
-  expect(await withRepository({ 'DESIGN.md': '# Design\n' }, System.componentsSection)).toEqual({
+  expect(await inRepo({ 'DESIGN.md': '# Design\n' }, System.componentsSection)).toEqual({
     folders: System.defaultFolders,
     outside: [],
   });
 });
 
 test('systemModules groups the hosts of a module, finds its meta and marks modules outside the system', async () => {
-  const modules = await withRepository(
+  const modules = await inRepo(
     {
       'DESIGN.md': [
         '## Components',
@@ -108,7 +93,7 @@ test('systemModules groups the hosts of a module, finds its meta and marks modul
 });
 
 test('readMetas reads literal metas and names each value that is not a literal', async () => {
-  const read = await withRepository(
+  const read = await inRepo(
     {
       'button.meta.ts': [
         "import type { ComponentMeta } from '@repo/design-system/ui/component-meta';",
@@ -141,7 +126,7 @@ test('readMetas reads literal metas and names each value that is not a literal',
 });
 
 test('propReader reads literal unions through aliases and imports, and booleans that are not states', async () => {
-  const props = await withRepository(
+  const props = await inRepo(
     {
       'packages/kit/ui/options.ts': [
         "export type Tone = 'neutral' | 'danger';",
@@ -172,7 +157,7 @@ test('propReader reads literal unions through aliases and imports, and booleans 
 });
 
 test('propReader reads the options of an overloaded component from its implementation', async () => {
-  const props = await withRepository(
+  const props = await inRepo(
     {
       'packages/kit/ui/options.ts':
         "export type IconOptions = { readonly size?: 'sm' | 'lg'; readonly href?: string };",
@@ -193,7 +178,7 @@ test('propReader reads the options of an overloaded component from its implement
 });
 
 test('systemIndex maps each import path to its module, host and components, with the lint fields of each meta', async () => {
-  const index = await withRepository(
+  const index = await inRepo(
     {
       'packages/design-system/package.json': '{ "name": "@repo/design-system" }',
       'packages/design-system/ui/web/badge.ts':

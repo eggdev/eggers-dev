@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { parse } from 'yaml';
@@ -250,13 +250,13 @@ export function parseRegistry(data) {
 }
 
 const registries = new Map();
-/** The parsed registry at the repository root, read once per lint run. */
 /** The registry under `root` as written, or null when the file is missing. */
 export function readRegistry(root) {
   const file = path.join(root, registryFile);
   return existsSync(file) ? (parse(readFileSync(file, 'utf-8')) ?? {}) : null;
 }
 
+/** The parsed registry at the repository root, read once per lint run. */
 export function registryOf(root) {
   if (!registries.has(root)) {
     registries.set(root, parseRegistry(readRegistry(root) ?? {}));
@@ -293,18 +293,24 @@ function resolveProjectFile(file, specifier) {
   } else if (specifier.startsWith('@tools/')) {
     base = path.join(file.root, 'tools', specifier.slice('@tools/'.length));
   } else if (specifier.startsWith('@/') && file.tier === 'apps' && file.name) {
-    base = path.join(file.root, 'apps', file.name, 'src', specifier.slice(2));
+    base = path.join(
+      file.root,
+      'apps',
+      file.name,
+      file.name === 'web' ? '' : 'src',
+      specifier.slice(2),
+    );
   }
   if (!base) {
     return null;
   }
-  for (const ext of ['.ts', '.tsx', '.mjs', '.js']) {
+  for (const ext of ['.ts', '.tsx', '.mjs', '.js', '']) {
     const candidate = `${base}${ext}`;
-    if (existsSync(candidate)) {
+    if (statSync(candidate, { throwIfNoEntry: false })?.isFile()) {
       return candidate;
     }
   }
-  return existsSync(base) ? base : null;
+  return null;
 }
 
 /** Counts distinct runtime value exports declared in `targetFile`, cached per lint run. */

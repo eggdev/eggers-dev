@@ -64,7 +64,7 @@ async function lightRead(run: Run, number: string, required: ReadonlyArray<strin
   ]);
   const pr = (JSON.parse(out) as Light).data.repository.pullRequest;
   const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
-  const { gate } = Status.gateChecks(rollup.map(Status.checkOf), required);
+  const gate = Status.gateChecks(rollup.map(Status.checkOf), required);
   return {
     head: pr.headRefOid,
     headRef: pr.headRefName,

@@ -3,17 +3,11 @@
  * width of the window. Only the app shell switches layout on the window
  * width. The `shell` option lists the shell files, from the repository root.
  * See docs/principles/mobile-first.md.
- *
- * `repositoryOf` below copies the one in `component-policy.mjs`. A plugin
- * imports no other file of this repository, because `repo-imports/aliases-only`
- * bans a relative path and Node does not resolve the `@tools/` alias. Keep the
- * copies in step.
  */
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** The ratchet in `.clutch/ratchets.json` that holds old call sites. */
-export const ratchetName = 'no-viewport-reads';
+import { repositoryOf } from './component-policy.mjs';
+import { staticText } from './effect-ui-ast.mjs';
 
 /** The global objects that hold the window's fields: `window.innerWidth`, `globalThis.matchMedia`. */
 const globals = new Set(['window', 'globalThis', 'self']);
@@ -29,17 +23,6 @@ const screenFields = new Set(['width', 'availWidth']);
  */
 export function readsWidth(query) {
   return /(?:^|[^\w-])(?:(?:min|max)-)?(?:device-)?width\b/iu.test(query);
-}
-
-/** The text of a string literal or a template literal with no expressions, or null. */
-function staticText(node) {
-  if (node?.type === 'Literal' && typeof node.value === 'string') {
-    return node.value;
-  }
-  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
-    return node.quasis.map((quasi) => quasi.value.cooked).join('');
-  }
-  return null;
 }
 
 /** The name a member expression reads: `innerWidth` for `window.innerWidth` and `window['innerWidth']`, or null. */
@@ -63,23 +46,6 @@ export function isExempt(file) {
     /(?:^|\/)(?:test|testing)\//u.test(file) ||
     /\.(?:test|spec|pw|journey)\.[cm]?[jt]sx?$/u.test(file)
   );
-}
-
-const roots = new Map();
-/**
- * The repository that holds a file: the nearest folder whose `package.json`
- * declares workspaces. See `repositoryOf` in `component-policy.mjs`.
- */
-function repositoryOf(file) {
-  const folder = path.dirname(file);
-  if (!roots.has(folder)) {
-    const manifest = path.join(folder, 'package.json');
-    const isRoot =
-      existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf-8')).workspaces !== undefined;
-    const parent = path.dirname(folder);
-    roots.set(folder, isRoot || parent === folder ? folder : repositoryOf(folder));
-  }
-  return roots.get(folder);
 }
 
 const isCallee = (node) => node.parent?.type === 'CallExpression' && node.parent.callee === node;
@@ -169,27 +135,6 @@ function fieldReads(reference, owner) {
   return [];
 }
 
-const ratchets = new Map();
-/**
- * The files of a repository that the ratchet holds, read once a run. Their
- * old call sites stay counted by `clutch ratchet check`, which runs this rule
- * with `REPO_LINT_ALL=1`. See
- * docs/contributing/setup/lint-rules.md#ratchet-a-rule.
- */
-function ratchetedFiles(repositoryRoot) {
-  if (process.env.REPO_LINT_ALL === '1') {
-    return new Set();
-  }
-  if (!ratchets.has(repositoryRoot)) {
-    const file = path.join(repositoryRoot, '.clutch/ratchets.json');
-    const counts = existsSync(file)
-      ? (JSON.parse(readFileSync(file, 'utf-8')).ratchets?.[ratchetName]?.counts ?? {})
-      : {};
-    ratchets.set(repositoryRoot, new Set(Object.keys(counts)));
-  }
-  return ratchets.get(repositoryRoot);
-}
-
 const noViewportReads = {
   meta: {
     type: 'problem',
@@ -214,7 +159,7 @@ const noViewportReads = {
     const repositoryRoot = repositoryOf(filename);
     const file = path.relative(repositoryRoot, filename).split(path.sep).join('/');
     const shell = new Set(context.options[0]?.shell);
-    if (shell.has(file) || isExempt(file) || ratchetedFiles(repositoryRoot).has(file)) {
+    if (shell.has(file) || isExempt(file)) {
       return {};
     }
     const report = (node, read) => context.report({ node, messageId: 'width', data: { read } });
@@ -239,45 +184,7 @@ const noViewportReads = {
         }
       }
     };
-    /** Local names of `useWindowDimensions` and `Dimensions` from React Native, and namespace imports of it. */
-    const native = new Map();
-    const namespaces = new Set();
-    /** The React Native export that `node` names: `useWindowDimensions`, `RN.Dimensions`, or null. */
-    const nativeExport = (node) => {
-      if (node.type === 'Identifier') {
-        return native.get(node.name) ?? null;
-      }
-      return node.type === 'MemberExpression' &&
-        node.object.type === 'Identifier' &&
-        namespaces.has(node.object.name)
-        ? propertyOf(node)
-        : null;
-    };
     return {
-      ImportDeclaration(node) {
-        if (node.source.value !== 'react-native' || node.importKind === 'type') {
-          return;
-        }
-        for (const specifier of node.specifiers) {
-          if (specifier.type === 'ImportNamespaceSpecifier') {
-            namespaces.add(specifier.local.name);
-          } else if (specifier.type === 'ImportSpecifier' && specifier.importKind !== 'type') {
-            native.set(specifier.local.name, specifier.imported.name ?? specifier.imported.value);
-          }
-        }
-      },
-      CallExpression(node) {
-        const { callee } = node;
-        if (nativeExport(callee) === 'useWindowDimensions') {
-          report(node, 'useWindowDimensions()');
-        } else if (
-          callee.type === 'MemberExpression' &&
-          nativeExport(callee.object) === 'Dimensions' &&
-          propertyOf(callee) === 'get'
-        ) {
-          report(node, 'Dimensions.get()');
-        }
-      },
       'Program:exit'(program) {
         // Only the references that no local name holds: the real globals. A
         // global that the parser knows, such as `globalThis`, has a variable

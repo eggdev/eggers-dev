@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { readAnswer } from '@/lib/public-page/ask-public-chat';
+import * as AskPublicChat from '@/lib/public-page/ask-public-chat';
 
 function streamOf(chunks: ReadonlyArray<string>): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -17,7 +17,7 @@ function streamOf(chunks: ReadonlyArray<string>): ReadableStream<Uint8Array> {
 describe('public chat NDJSON stream reader', () => {
   test('reassembles split lines and reports known end', async () => {
     const seen: string[] = [];
-    const end = await readAnswer(
+    const end = await AskPublicChat.readAnswer(
       streamOf([
         '{"type":"text","text":"Hel',
         'lo "}\n{"type":"text","text":"world"}\n{"type":"done","known":true}\n',
@@ -29,10 +29,13 @@ describe('public chat NDJSON stream reader', () => {
   });
 
   test('reports unknown and failed events', async () => {
-    const unknown = await readAnswer(streamOf(['{"type":"done","known":false}\n']), () => null);
+    const unknown = await AskPublicChat.readAnswer(
+      streamOf(['{"type":"done","known":false}\n']),
+      () => null,
+    );
     expect(unknown).toEqual({ known: false });
 
-    const failed = await readAnswer(
+    const failed = await AskPublicChat.readAnswer(
       streamOf(['{"type":"failed","reason":"Limit reached."}\n']),
       () => null,
     );
@@ -58,7 +61,10 @@ describe('public chat NDJSON stream reader', () => {
   });
 
   test('reports cut-off streams gracefully', async () => {
-    const end = await readAnswer(streamOf(['{"type":"text","text":"partial"}\n']), () => null);
+    const end = await AskPublicChat.readAnswer(
+      streamOf(['{"type":"text","text":"partial"}\n']),
+      () => null,
+    );
     expect('failed' in end).toBe(true);
   });
 });

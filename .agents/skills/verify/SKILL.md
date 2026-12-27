@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Execute this repository's verify flows - the web journeys of the studio and the public page, the SQLite session queue and the review helpers - with real subprocesses, retained transcripts and owned cleanup. Use for verifying changes in this repository; use setup-verification to add or maintain journeys.
+description: Execute this repository's verify flows - the web journeys of the studio and the public page, and the review helpers - with real subprocesses, retained transcripts and owned cleanup. Use for verifying changes in this repository; use setup-verification to add or maintain journeys.
 ---
 
 # Verify eggers.dev
@@ -10,14 +10,13 @@ description: Execute this repository's verify flows - the web journeys of the st
 This executor is committed with its configuration and feature map; the runner
 lives in `tools/verification` and works without the authoring skill. The web
 journeys need Chromium and the dev servers; no simulator or account sign-in is
-needed. The session-queue and review-tools flows need no service or browser.
+needed. The review-tools flow needs no service or browser.
 
 ## Select
 
 Read [features](./features/README.md). A flow is due when a changed file matches
 its `paths` in [`verification.json`](./verification.json). A change to a feature,
-its packages or the web app runs that feature's journeys. A change to
-`packages/runtime` runs session-queue, and a change to `tools/verification` runs
+its packages or the web app runs that feature's journeys. A change to `tools/verification` runs
 review-tools. Run each due flow once. For a missing assertion invoke
 setup-verification's authoring operation, then return here. Do not create
 another verify skill or run an unrelated passing flow.
@@ -53,7 +52,7 @@ proves its named assertions; the gate is not native or deployed-app proof.
 ## Cleanup and limits
 
 The runner checks process identity and cleans its command groups. The tests own
-and remove their disposable SQLite files and fixture processes; evidence remains.
+and remove their fixture processes; evidence remains.
 Success requires a stable source fingerprint before and after execution.
 Graceful interruption finalizes a failed receipt. After abrupt loss, `stop`
 reconciles persisted command ownership; uncertain cleanup fails closed.

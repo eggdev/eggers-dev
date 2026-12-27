@@ -1,33 +1,17 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { expect, test } from 'bun:test';
 
 import * as FakeRun from '@tools/github/fake-run';
 import * as MergeFake from '@tools/github/merge-fake';
 import * as Pr from '@tools/github/pr';
 import type { Result } from '@tools/github/stack';
+import { useStateHome } from '@tools/testing/state-home';
 
 /**
  * The gates that `pr merge` names on their own: the screens and the direction
  * of a change that a user can see.
  */
 
-/** An empty local CI state folder, so no test reads this machine's job logs. */
-let stateDir = '';
-const saved = process.env['XDG_STATE_HOME'];
-beforeEach(async () => {
-  stateDir = await mkdtemp(path.join(tmpdir(), 'local-ci-state-'));
-  process.env['XDG_STATE_HOME'] = stateDir;
-});
-afterEach(async () => {
-  if (saved === undefined) {
-    delete process.env['XDG_STATE_HOME'];
-  } else {
-    process.env['XDG_STATE_HOME'] = saved;
-  }
-  await rm(stateDir, { recursive: true, force: true });
-});
+useStateHome();
 
 /** The files of PR 17: one that a user sees, under a feature's web folder. */
 const visibleFiles: [string, Partial<Result>] = [

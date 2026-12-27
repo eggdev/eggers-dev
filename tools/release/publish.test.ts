@@ -3,7 +3,6 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { checkChangeset } from '@tools/check-changeset';
 import * as Changeset from '@tools/release/changeset';
 import * as Publish from '@tools/release/publish';
 
@@ -152,7 +151,6 @@ test('a release consumes the changesets, pushes the commit and the tag, and publ
     },
     'feat: add the cart',
   );
-  const before = remoteRef('main');
   const userHead = git(root, 'rev-parse', 'HEAD');
   const result = await Publish.release({ root, log: quiet });
 
@@ -179,10 +177,6 @@ test('a release consumes the changesets, pushes the commit and the tag, and publ
   expect(git(root, 'rev-parse', 'HEAD')).toBe(userHead);
   expect(git(root, 'status', '--porcelain')).toBe('');
   expect(git(root, 'worktree', 'list').split('\n')).toHaveLength(1);
-
-  // check-changeset takes the release commit on main, though the owner pushed it.
-  git(root, 'pull', '--quiet', '--ff-only');
-  expect(await checkChangeset(root, before)).toEqual([]);
 });
 
 test('the push carries only the release tag, even with push.followTags', async () => {

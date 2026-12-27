@@ -34,7 +34,7 @@ other packages.
 
 - Nothing imports an app. An app imports its own files through `@/`.
 - A feature never imports another feature.
-- A package of kind `tool` is template tooling, such as `packages/runtime`.
+- A package of kind `tool` is template tooling.
   The product rules for Effect do not apply to it.
 - `tools/` holds repository automation, checks and the generators.
 

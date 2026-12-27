@@ -119,3 +119,32 @@ test('localNxCacheEnv reads token when healthy and falls back cleanly otherwise'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a handled signal cannot release a slot while its owner is working', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'host-gate-signal-'));
+  try {
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+      const proc = Bun.spawn(
+        [
+          process.execPath,
+          '-e',
+          `
+        import { withHostSlot } from './tools/host-gate';
+        import { existsSync } from 'node:fs';
+        process.on('${signal}', () => {});
+        await withHostSlot('job', 1, async () => {
+          process.emit('${signal}', '${signal}');
+          process.stdout.write(String(existsSync('${dir}/job-0.lock')));
+        }, { dir: '${dir}', env: {} });
+      `,
+        ],
+        { cwd: path.resolve(import.meta.dir, '..'), stdout: 'pipe' },
+      );
+      expect(await new Response(proc.stdout).text()).toBe('true');
+      expect(await proc.exited).toBe(0);
+      expect(existsSync(path.join(dir, 'job-0.lock'))).toBe(false);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

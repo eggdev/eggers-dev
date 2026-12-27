@@ -1,8 +1,7 @@
 {
-  "description": "Files that configure a check, a lint rule, a budget, a test rule or an agent hook. After kickoff, an agent edit to one of them needs a person's approval in the session. This list itself is not held: a change to it merges as any other change, see decision record 0005. check-guardrail-coverage fails when a file that a check, a lint plugin or a hook reads matches no pattern here. `exempt` lists files that tooling reads but that set no rule. See docs/contributing/harness-engineering.md#guardrail-files.",
+  "description": "Files that configure a check, a lint rule, a budget, a test rule or an agent hook. After kickoff, an agent edit to one of them needs a person's approval in the session. This list itself is not held: a change to it merges as any other change, see decision record 0005. `exempt` lists files that tooling reads but that set no rule. See docs/contributing/harness-engineering.md#guardrail-files.",
   "patterns": [
     "tools/deploy.ts",
-    "tools/flake-hunt.ts",
     "tools/deploy-lock.ts",
     "tools/sprig/**",
     "apps/cli/src/risk-command.ts",
@@ -18,8 +17,6 @@
     "tools/check-*.ts",
     "tools/sast-local.ts",
     "tools/task-timings.ts",
-    "tools/tsrs/**",
-    "tools/ci-runner/**",
     "packages/design-system/contract/**",
     "tools/file-size-budgets.json",
     "tools/dependency-overrides.yaml",
@@ -125,7 +122,6 @@
   "exempt": {
     "tools/port-effect-styles.ts": "An author-invoked source converter. It runs outside validation and sets no repository rule.",
     "AGENTS.md": "check-file-size measures the length of each AGENTS.md file, check-structure allows one in a package and checks the links of the root one, and the doc checks read it as a doc. It sets no rule.",
-    "docs/contributing/project-intent.md": "tools/check-scope.ts reads its user goals. It sets no rule. No guard holds this page yet: .clutch/risk.yaml puts it in the low tier with docs/**, so a change merges as any doc. CL-916 adds the guard that asks the owner before a change to a hard invariant.",
     "CLAUDE.md": "It holds one line that includes AGENTS.md. check-structure allows it in a package. It sets no rule.",
     "README.md": "check-structure allows it in a package, and the doc checks read it as a doc. It sets no rule.",
     "docs/contributing/documentation.md": "check-docs-temporal skips it because it quotes the changelog phrases. It sets no rule.",

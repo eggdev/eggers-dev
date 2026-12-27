@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import { Schema } from 'effect';
 import { parse } from 'yaml';
 
 /**
@@ -11,11 +12,22 @@ import { parse } from 'yaml';
 export const acceptedFile = 'tools/accepted-advisories.yaml';
 const blocking = new Set(['high', 'critical']);
 
-type Advisory = { url: string; title: string; severity: string; vulnerable_versions: string };
-export type Report = Record<string, Advisory[]>;
+const reportSchema = Schema.Record(
+  Schema.String,
+  Schema.Array(
+    Schema.Struct({
+      url: Schema.String,
+      title: Schema.String,
+      severity: Schema.String,
+      vulnerable_versions: Schema.String,
+    }),
+  ),
+);
+export type Report = typeof reportSchema.Type;
 export type Accepted = { id?: string; package?: string; reason?: string; revisit?: string };
 
-const ghsaOf = (advisory: Advisory) => advisory.url.match(/GHSA(?:-[a-z0-9]{4}){3}/u)?.[0] ?? '';
+const ghsaOf = (advisory: Report[string][number]) =>
+  advisory.url.match(/GHSA(?:-[a-z0-9]{4}){3}/u)?.[0] ?? '';
 
 /** The problems with the accepted list, then with the audit report. */
 export function auditProblems(report: Report, accepted: Accepted[]): string[] {
@@ -69,7 +81,7 @@ if (import.meta.main) {
     );
     process.exit(1);
   }
-  const report = JSON.parse(output) as Report;
+  const report = Schema.decodeUnknownSync(reportSchema)(JSON.parse(output));
   for (const warning of auditWarnings(report)) {
     console.warn(`Warning: ${warning}`);
   }

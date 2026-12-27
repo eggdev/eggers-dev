@@ -1,47 +1,30 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+import * as LintImports from '@tools/testing/lint-imports';
 
 const root = path.resolve(import.meta.dir, '../..');
 
 /** Lints a fake repository with `repo-components/no-fixtures` alone, and lists `file` for each finding. */
 async function lint(files: Record<string, string>): Promise<string[]> {
-  const directory = await mkdtemp(path.join(tmpdir(), 'no-fixtures-'));
-  try {
-    for (const [name, source] of Object.entries({
-      'package.json': '{ "workspaces": ["apps/*", "features/*", "packages/*"] }',
-      '.oxlintrc.json': JSON.stringify({
+  const diagnostics = await LintImports.runOxlint(
+    {
+      'package.json': '{"workspaces":["apps/*","features/*","packages/*"]}',
+      'oxlint.json': JSON.stringify({
         plugins: [],
         jsPlugins: [
           {
             name: 'repo-components',
-            specifier: path.join(import.meta.dir, 'component-policy.mjs'),
+            specifier: path.resolve(root, 'tools/lint/component-policy.mjs'),
           },
         ],
         rules: { 'repo-components/no-fixtures': 'error' },
       }),
       ...files,
-    })) {
-      await mkdir(path.dirname(path.join(directory, name)), { recursive: true });
-      await writeFile(path.join(directory, name), source);
-    }
-    const run = Bun.spawnSync([
-      path.resolve(root, 'node_modules/.bin/oxlint'),
-      '-c',
-      path.join(directory, '.oxlintrc.json'),
-      '--format',
-      'json',
-      ...['apps', 'features', 'packages'].map((folder) => path.join(directory, folder)),
-    ]);
-    return JSON.parse(run.stdout.toString())
-      .diagnostics.map((item: { filename: string }) =>
-        path.relative(directory, path.resolve(item.filename)),
-      )
-      .toSorted();
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+    },
+    { cwd: true, config: 'oxlint.json' },
+  );
+  return diagnostics.map((item) => item.filename).toSorted();
 }
 
 test('no-fixtures lets tests, the gallery, journeys and fixtures load sample data, and nothing else', async () => {
