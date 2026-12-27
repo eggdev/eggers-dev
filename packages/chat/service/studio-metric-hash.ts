@@ -1,4 +1,4 @@
-import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
@@ -250,7 +250,7 @@ function countChatBucket<T>(index: ChatBucketIndex<T>, digits: string, stem: str
     return hit;
   }
   let count = index.byDigitOwnStem.get(key)?.length ?? 0;
-  StudioMetricRel.forChatExtraBucketMatches(index, digits, stem, (arr) => {
+  PrepGroundingRel.forExtraBucketMatches(index, digits, stem, (arr) => {
     count += arr.length;
   });
   index.countCache.set(key, count);
@@ -275,7 +275,7 @@ function getChatExtraRepForDigit<T>(
   }
   let best: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
-  for (const s of StudioMetricRel.rarestChatExtraStems(extra, knownStems, index)) {
+  for (const s of PrepGroundingRel.rarestExtraStems(extra, knownStems, index)) {
     const count = countChatBucket(index, digits, s);
     if (count < bestCount) {
       best = s;
@@ -295,7 +295,7 @@ function materializeChatBucket<T>(index: ChatBucketIndex<T>, digits: string, ste
   if (own && own.length > 0) {
     arrays.push(own);
   }
-  StudioMetricRel.forChatExtraBucketMatches(index, digits, stem, (arr) => {
+  PrepGroundingRel.forExtraBucketMatches(index, digits, stem, (arr) => {
     arrays.push(arr);
   });
   if (arrays.length <= 1) {

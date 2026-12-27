@@ -21,12 +21,12 @@ export const trailingCopulaNegRe = new RegExp(
   'giu',
 );
 
-const subordinatorRe =
+export const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
 
-type Span = readonly [number, number];
+export type Span = readonly [number, number];
 
-function withinWordLimit(
+export function withinWordLimit(
   runs: ReadonlyArray<Span>,
   cursor: { i: number },
   from: number,
@@ -47,18 +47,9 @@ function withinWordLimit(
 }
 
 const andOrGlobalRe = /\b(?:and|or)\b/giu;
-const andOrRe = /\b(?:and|or)\b/iu;
+export const andOrRe = /\b(?:and|or)\b/iu;
 
-export type NegMatcherSpec = {
-  readonly negRe: RegExp;
-  readonly trailRe: RegExp;
-  readonly subordRe: RegExp;
-  readonly maxWords: number;
-  readonly stickyImmediateRe?: RegExp;
-  readonly posVerbGlobalRe?: RegExp;
-};
-
-type NegTailState = {
+export type NegTailState = {
   readonly conjEnds: ReadonlyArray<number>;
   readonly posSpans: ReadonlyArray<Span>;
   cIdx: number;
@@ -67,7 +58,22 @@ type NegTailState = {
   latestPosStart: number;
 };
 
-function advanceTailPos(s: NegTailState, start: number): boolean {
+export type NegMatcherSpec = {
+  readonly negRe: RegExp;
+  readonly trailRe: RegExp;
+  readonly subordRe: RegExp;
+  readonly maxWords: number;
+  readonly stickyImmediateRe?: RegExp;
+  readonly posVerbGlobalRe?: RegExp;
+  readonly needsExtraCheck?: (seg: string, firstNeg: RegExpExecArray | null) => boolean;
+  readonly buildExtraCheck?: (
+    seg: string,
+    tail: NegTailState,
+    runs: ReadonlyArray<Span>,
+  ) => (start: number, end: number) => boolean;
+};
+
+export function advanceTailPos(s: NegTailState, start: number): boolean {
   while (s.cIdx < s.conjEnds.length && (s.conjEnds[s.cIdx] ?? 0) <= start) {
     s.lastConjEnd = s.conjEnds[s.cIdx++] ?? 0;
   }
@@ -95,7 +101,8 @@ export function createClauseNegMatcher(
     spec.stickyImmediateRe.lastIndex = end;
     return spec.stickyImmediateRe.test(seg);
   };
-  if (trailStarts.length === 0) {
+  const needsExtra = spec.needsExtraCheck?.(seg, firstNeg) ?? false;
+  if (trailStarts.length === 0 && !needsExtra) {
     return (start, end) => checkLead(start) || checkImm(end);
   }
   const runs: Span[] = [...seg.matchAll(/\S+/gu)].map((m) => [m.index, m.index + m[0].length]);
@@ -112,10 +119,11 @@ export function createClauseNegMatcher(
         latestPosStart: -1,
       }
     : undefined;
+  const checkExtra = needsExtra && tail ? spec.buildExtraCheck?.(seg, tail, runs) : undefined;
   const cursor = { i: 0 };
   let tIdx = 0;
   return (start, end) => {
-    if (checkLead(start) || checkImm(end)) {
+    if (checkLead(start) || checkImm(end) || checkExtra?.(start, end)) {
       return true;
     }
     while (tIdx < trailStarts.length && (trailStarts[tIdx] ?? 0) < end) {
@@ -166,7 +174,7 @@ const prepDirectNegBeforePartRe =
 const prepCoordPosVpBeforePartRe =
   /\band\s+(?:live|stay|work|move|travel|relocate|settle|consult|freelance|operate|remain|continue|focus|plan|build|run)\b(?:\s+(?!(?:and|or|but|not|never|no|without|avoid\w*|skip\w*|hate\w*|dislike\w*|refuse\w*|reject\w*|oppose\w*)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+$/iu;
 const prepPrevWordBeforePartRe = /([\p{L}\p{N}]+)\s+$/u;
-const isPrepUnnegatedActionPartObj = (seg: string, index: number): boolean => {
+export const isPrepUnnegatedActionPartObj = (seg: string, index: number): boolean => {
   const tailStart = Math.max(0, index - 96);
   const m = prepActionPartObjRe.exec(seg.slice(tailStart, index));
   if (!m) {
@@ -219,22 +227,26 @@ function recordPairAdjacency(
   st.ppe = item.neg ? st.ppe : item.end;
 }
 
-function recordPrepClauseTokens(
+export type PolarityTokenOpts = {
+  readonly isStop: (tok: string) => boolean;
+  readonly isNegToken: (tok: string) => boolean;
+  readonly isTopic: (tok: string) => boolean;
+  readonly stemToken: (
+    token: string,
+  ) => { readonly main: string; readonly parts: ReadonlyArray<string> } | undefined;
+  readonly isNegated: (start: number, end: number) => boolean;
+};
+
+/** Records clause polarity tokens and compound-pair adjacencies into `positive`/`negated` sets. */
+export function recordPolarityTokens(
   seg: string,
-  spec: NegMatcherSpec,
-  tokenize: (text: string) => ReadonlyArray<string>,
   positive: Set<string>,
   negated: Set<string>,
   expandCompounds: boolean,
+  opts: PolarityTokenOpts,
 ): { readonly clausePos: string[]; readonly hasNegTopic: boolean } {
   const clausePos: string[] = [];
   let hasNegTopic = false;
-  const negCache: { fn?: (start: number, end: number) => boolean } = {};
-  const checkNeg = (start: number, end: number) =>
-    (negCache.fn ??= createClauseNegMatcher(PrepGroundingParen.maskPrepCancelledNeg(seg), spec))(
-      start,
-      end,
-    );
   const st: PrepPairState = { pns: '', pne: -1, pps: '', ppe: -1 };
   const sets = { positive, negated, clausePos };
   const apply = (s: string, neg: boolean, keep: boolean): void => {
@@ -246,11 +258,11 @@ function recordPrepClauseTokens(
   for (const match of seg.matchAll(prepCompoundTokenRe)) {
     const token = match[0];
     const end = match.index + token.length;
-    if (token.length < 2 || prepPronounStopRe.test(token) || negationWordRe.test(token)) {
+    if (token.length < 2 || opts.isStop(token) || opts.isNegToken(token)) {
       continue;
     }
-    const stemmed = stemPrepPolarityToken(token, tokenize);
-    if (!stemmed) {
+    const stemmed = opts.stemToken(token);
+    if (!stemmed || stemmed.main === '') {
       continue;
     }
     const { main, parts } = stemmed;
@@ -260,17 +272,16 @@ function recordPrepClauseTokens(
         seg,
         match.index,
         end,
-        PrepGroundingParen.isPrepTopicToken,
-        (tok) => negationWordRe.test(tok),
+        opts.isTopic,
+        opts.isNegToken,
       );
-    const neg = checkNeg(match.index, end);
+    const neg = opts.isNegated(match.index, end);
     if (neg && isPrepUnnegatedActionPartObj(seg, match.index)) {
       st.pns = '';
       continue;
     }
     const topicHit =
-      PrepGroundingParen.isPrepTopicToken(token) ||
-      (parts.length > 0 && token.split(prepHyphenRe).some(PrepGroundingParen.isPrepTopicToken));
+      opts.isTopic(token) || (parts.length > 0 && token.split(prepHyphenRe).some(opts.isTopic));
     const stems = expandCompounds && parts.length > 0 ? [main, ...parts] : [main];
     for (const s of stems) {
       apply(s, neg, keep);
@@ -291,6 +302,28 @@ function recordPrepClauseTokens(
     });
   }
   return { clausePos, hasNegTopic };
+}
+
+function recordPrepClauseTokens(
+  seg: string,
+  spec: NegMatcherSpec,
+  tokenize: (text: string) => ReadonlyArray<string>,
+  positive: Set<string>,
+  negated: Set<string>,
+  expandCompounds: boolean,
+): { readonly clausePos: string[]; readonly hasNegTopic: boolean } {
+  const negCache: { fn?: (start: number, end: number) => boolean } = {};
+  return recordPolarityTokens(seg, positive, negated, expandCompounds, {
+    isStop: (tok) => prepPronounStopRe.test(tok),
+    isNegToken: (tok) => negationWordRe.test(tok),
+    isTopic: PrepGroundingParen.isPrepTopicToken,
+    stemToken: (tok) => stemPrepPolarityToken(tok, tokenize),
+    isNegated: (start, end) =>
+      (negCache.fn ??= createClauseNegMatcher(PrepGroundingParen.maskPrepCancelledNeg(seg), spec))(
+        start,
+        end,
+      ),
+  });
 }
 
 function polarityStemsOf(

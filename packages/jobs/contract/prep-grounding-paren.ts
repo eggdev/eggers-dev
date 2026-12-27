@@ -221,7 +221,7 @@ const advYetNegWordRe =
 const advYetBeforeEndRe =
   /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as(?:\s+of)?|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less|as(?:\s+of)?)){0,2}\s*$/iu;
 
-function isAdverbialYet(text: string, index: number): boolean {
+export function isAdverbialYet(text: string, index: number): boolean {
   const windowBefore = text.slice(Math.max(0, index - 80), index);
   if (advYetBreakBeforeRe.test(windowBefore)) {
     return false;
@@ -291,11 +291,11 @@ const prepSubordLeadRe =
 const prepAttrOnlyRe =
   /\b(?:benefits|perks|salaries|hours|days|offices|schedules|cultures|environments|teams|offers)\b/iu;
 const anaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
-const optGap2 = "(?:[a-z'’-]+\\s+){0,2}";
+export const optGap2 = "(?:[a-z'’-]+\\s+){0,2}";
 export const directRejectVerbExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
 const phrasalRejectPreObjExpr = `(?:pass(?:es|ed|ing)?\\s+${optGap2}on|opt(?:s|ed|ing)?\\s+${optGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${optGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${optGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${optGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
-const phrasalRejectPostObjExpr = `(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing))\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out|pass(?:es|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?(?:up|over)|turn(?:s|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?aside|(?:leav(?:e|es|ing)|left)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out`;
+export const phrasalRejectPostObjExpr = `(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing))\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out|pass(?:es|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?(?:up|over)|turn(?:s|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?aside|(?:leav(?:e|es|ing)|left)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out`;
 const negAuxLeadExpr =
   "(?:don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|(?:(?:do|does|did|am|is|are|was|were|have|has|had|will|would|can|could|should|may|might)\\s+|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\\s+)?(?:not|rather\\s+not|never|no\\s+longer|hardly|barely|rarely|seldom))";
 const negPrefBridgeExpr =
@@ -306,25 +306,26 @@ export const cessativePrefVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
 const stativeNegExpr =
   "(?:against|averse\\s+to|opposed\\s+to|done\\s+with|finished\\s+with|through\\s+with|tired\\s+of|sick\\s+of|fed\\s+up\\s+with|(?:uninterested|disinterested)\\s+in|(?:not|no\\s+longer|never)\\s+(?:[a-z'’-]+\\s+)?(?:interested\\s+in|keen\\s+on|open\\s+to|into|looking\\s+(?:at|for|into)))";
-const prepAnaphoricNegRe = new RegExp(
+export const prepAnaphoricNegRe = new RegExp(
   String.raw`\b(?:(?:${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|${negAuxLeadExpr}\s+${negPrefBridgeExpr}${negPrefVerbExpr}|${cessativePrefVerbExpr}|${stativeNegExpr})\s+${anaphorExpr}|${phrasalRejectPostObjExpr})\b`,
   'iu',
 );
-const prepIntransitiveNegRe =
+export const prepIntransitiveNegRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
 export const parenGap8 = (stop: string) =>
   `(?:(?!(?:${stop}|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although)(?=\\s))[\\p{L}\\p{N}/&+#'’\\u2010\\u2011-]+\\s+){0,8}?`;
+export const phrasalRejectAnyExpr = `(?:pass(?:es|ed|ing)?\\s+${parenGap8('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\\s+${parenGap8('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+${parenGap8('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${parenGap8('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${parenGap8('aside')}aside|(?:leav(?:e|es|ing)|left)\\s+${parenGap8('out')}out|steer(?:s|ed|ing)?\\s+${parenGap8('clear')}clear\\s+of|opt(?:s|ed|ing)?\\s+${parenGap8('out')}out\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${parenGap8('away')}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${parenGap8('away')}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off)`;
 const prepNegatedNegRe = new RegExp(
   String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${optGap2}(?:${directRejectVerbExpr}|${cessativePrefVerbExpr}|${phrasalRejectPreObjExpr}|${phrasalRejectPostObjExpr}|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing)|leav(?:e|es|ing)|left)\s+${parenGap8('out')}out|pass(?:es|ed|ing)?\s+${parenGap8('up|over')}(?:up|over)|turn(?:s|ed|ing)?\s+${parenGap8('down')}down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${parenGap8('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${parenGap8('aside')}aside))\b|\bnot\s+(?:just|only|merely|simply|solely)\b`,
   'iu',
 );
-const prepNotJustOnlyRe = /\bnot\s+(?:just|only|merely|simply|solely)\b/iu;
+export const prepNotJustOnlyRe = /\bnot\s+(?:just|only|merely|simply|solely)\b/iu;
 const prepNegatedNegGlobalRe = new RegExp(prepNegatedNegRe.source, 'giu');
 export const maskPrepCancelledNeg = (seg: string): string =>
   prepNegatedNegRe.test(seg)
     ? seg.replaceAll(prepNegatedNegGlobalRe, (m) => ' '.repeat(m.length))
     : seg;
-const prepPositivePrefRe =
+export const prepPositivePrefRe =
   /\b(?:prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|prioriti[sz](?:e|es|ed|ing)|focus(?:es|ed|ing)?|valu(?:e|es|ed|ing)|target(?:s|ed|ing)?)\b/iu;
 const prepAnyNegCueRe = new RegExp(
   String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not(?!\s+(?:(?:more|less|fewer|greater|higher|lower)\s+than|exceeding)\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost)\s+)?(?:[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)|never|neither|nor|without|zero|none|${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:isn|aren|wasn|weren)['’]t(?!\s+(?:(?:more|less|fewer|greater|higher|lower)\s+than|exceeding)\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost)\s+)?(?:[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)|haven['’]t|hasn['’]t|hadn['’]t)\b`,

@@ -4,47 +4,13 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import * as Chat from '@repo/chat/contract/chat';
-import * as RoutesServer from '@repo/chat/runtime/routes.server';
-import { ChatTest } from '@repo/chat/testing/chat';
+import * as StudioChatTest from '@repo/chat/testing/studio-chat';
 import * as Actor from '@repo/identity/testing/actor';
-import type { Model } from '@repo/model/service/model';
 import * as Model2 from '@repo/model/testing/model';
 import * as Database2 from '@repo/sync/service/database';
-import { Effect, Layer } from 'effect';
-import { HttpServerRequest, HttpServerResponse } from 'effect/http';
+import { Effect } from 'effect';
 
-function postStudio(body: unknown) {
-  return RoutesServer.askStudioRoute
-    .handle(
-      HttpServerRequest.fromWeb(
-        new Request('http://api.test/studio/chat', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
-      ),
-    )
-    .pipe(
-      Effect.map((response) => HttpServerResponse.toWeb(response)),
-      Effect.flatMap((response) =>
-        Effect.promise(async () => ({
-          status: response.status,
-          body: (await response.json()) as unknown,
-        })),
-      ),
-    );
-}
-
-function run<A, E>(
-  model: Layer.Layer<Model>,
-  effect: Effect.Effect<
-    A,
-    E,
-    Model | Database2.Database | Layer.Success<ReturnType<typeof ChatTest>>
-  >,
-) {
-  return Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
-}
+const { postStudio, runChat: run } = StudioChatTest;
 
 test('studio route accepts interview mode, returns validated updates, and refuses excessive coachGaps', async () => {
   const model = Model2.fakeModel();
