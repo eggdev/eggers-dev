@@ -46,6 +46,9 @@ export const privateStaysPrivate = Journey.journey(
     Steps.see(saved),
     Steps.tap(Steps.button('Add a project')),
     Steps.fill(Steps.field('Name'), project),
+    // Finish the name edit before the click that adds a fact.
+    Steps.tap(Steps.heading('Project', 2)),
+    Steps.serverText('/public/bank', { api: true, holds: [project] }),
     Steps.tap(Steps.button('Add a fact')),
     Steps.fill(Steps.field('Fact 1'), publicFact),
     // Confirm the first row before Enter inserts another one. An acknowledgment
