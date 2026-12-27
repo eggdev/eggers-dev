@@ -80,6 +80,11 @@ export const dayPattern = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u;
 export const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u;
 export const timePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
 
+function validCalendarDay(value: string): boolean {
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 /** A day from `earliest` to the day of `asOf`, or '' where `empty` allows it. */
 export function day(value: unknown, path: string, asOf: string, empty = false): string {
   if (empty && value === '') {
@@ -88,7 +93,7 @@ export function day(value: unknown, path: string, asOf: string, empty = false): 
   if (
     typeof value !== 'string' ||
     !dayPattern.test(value) ||
-    Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ||
+    !validCalendarDay(value) ||
     value < AgentStats.agentStatsLimits.earliest ||
     value > asOf.slice(0, 10)
   ) {
@@ -111,7 +116,12 @@ export function month(value: unknown, path: string, asOf: string): string {
 
 /** An ISO time, such as `2026-12-08T20:00:00.000Z`. */
 export function time(value: unknown, path: string): string {
-  if (typeof value !== 'string' || !timePattern.test(value) || Number.isNaN(Date.parse(value))) {
+  if (
+    typeof value !== 'string' ||
+    !timePattern.test(value) ||
+    !validCalendarDay(value.slice(0, 10)) ||
+    Number.isNaN(Date.parse(value))
+  ) {
     return refuse(path, 'is not a time such as 2026-12-08T20:00:00.000Z.');
   }
   return value;

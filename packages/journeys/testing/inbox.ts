@@ -1,18 +1,10 @@
 import { spawnSync } from 'node:child_process';
 
-import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 /**
  * Reads the email that a core journey needs, through the command that
- * `journeys.inbox` in clutch.yaml names. A journey calls:
- *
- * ```ts
- * await enterEmailCode(page, { to: email, into: 'Sign-in code' });
- * await openEmailLink(page, { to: email });
- * ```
- *
- * The runner passes the command in `JOURNEY_INBOX`. See the inbox contract in
+ * `journeys.inbox` in clutch.yaml names. The runner passes the command in `JOURNEY_INBOX`. See the inbox contract in
  * https://github.com/eggdev/clutch/blob/main/docs/contributing/journeys/core.md.
  */
 
@@ -53,20 +45,6 @@ export async function arrived(to: string, field: keyof InboxMessage) {
   return value ?? '';
 }
 
-/** Types the code from the newest email to `to` into the field labelled `into`. */
-export async function enterEmailCode(page: Page, where: { to: string; into: string }) {
-  await test.step(`enter the code emailed to ${where.to}`, async () => {
-    await page.getByLabel(where.into).fill(await arrived(where.to, 'code'));
-  });
-}
-
-/** Opens the link in the newest email to `to`, as a person who taps it. */
-export async function openEmailLink(page: Page, where: { to: string }) {
-  await test.step(`open the link emailed to ${where.to}`, async () => {
-    await page.goto(await arrived(where.to, 'link'));
-  });
-}
-
 /** Resolve an inbox link without leaving the HTTP app or deployment under test. */
 export function appInboxLink(value: string, appURL: string): string {
   const app = new URL(appURL);
@@ -74,7 +52,7 @@ export function appInboxLink(value: string, appURL: string): string {
     throw new Error('Inbox links need an HTTP app or deployment origin under test.');
   }
   const link = new URL(value, app);
-  if (link.origin !== app.origin) {
+  if (link.origin !== app.origin || link.protocol !== app.protocol) {
     throw new Error(`Inbox link origin ${link.origin} does not match app origin ${app.origin}.`);
   }
   return link.href;

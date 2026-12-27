@@ -12,14 +12,10 @@ function rejected(transaction: Transaction, code: string, reason: string): Outco
   return { transactionId: transaction.id, status: 'rejected', syncId: null, reason, code };
 }
 
-/**
- * The database codes of a failure that passes: SQLite busy/locked contention,
- * plus Postgres serialization, deadlock, lock-timeout and dropped-connection codes.
- */
-const passingCodes =
-  /^(?:40001|40P01|55P03|08...|57P0[123]|SQLITE_BUSY(?:_.*)?|SQLITE_LOCKED(?:_.*)?)$/u;
+/** SQLite busy and locked errors can pass back to the sync engine for retry. */
+const passingCodes = /^(?:SQLITE_BUSY(?:_.*)?|SQLITE_LOCKED(?:_.*)?)$/u;
 
-/** The reasons of `SqlError` that both drivers give for those codes, and for a dropped connection. */
+/** Transient failures classified by Effect SQL. */
 const passingReasons = new Set([
   'SerializationError',
   'DeadlockError',

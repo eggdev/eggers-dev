@@ -311,3 +311,32 @@ test('email verification repeats cleanly and rejects foreign inbox links before 
     rmSync(folder, { recursive: true, force: true });
   }
 }, 60_000);
+
+test('fieldWith matches a live control value and gone accepts both changes and removal', async () => {
+  const first = await browser.newPage();
+  try {
+    await first.setContent(`
+      <label>Amount <input type="number" value="3"></label>
+      <label>Amount <input type="number" value="7"></label>
+      <div id="currency"><label for="currency-select">Currency</label><select id="currency-select"><option>USD</option></select></div>
+      <button onclick="document.getElementById('currency').remove()">Remove currency</button>
+    `);
+    await Journey.runSteps(
+      [
+        Steps.see(Steps.fieldWith('Amount', '7')),
+        Steps.fill(Steps.fieldWith('Amount', '7'), '12'),
+        Steps.gone(Steps.fieldWith('Amount', '7')),
+        Steps.see(Steps.fieldWith('Amount', '3')),
+        Steps.see(Steps.fieldWith('Amount', '12')),
+        Steps.see(Steps.fieldWith('Currency', 'USD')),
+        Steps.tap(Steps.button('Remove currency')),
+        Steps.gone(Steps.fieldWith('Currency', 'USD')),
+      ],
+      { first, browser, core: true },
+    );
+    expect(await first.locator('input').last().inputValue()).toBe('12');
+    expect(await first.getByLabel('Currency').count()).toBe(0);
+  } finally {
+    await first.close();
+  }
+});

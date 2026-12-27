@@ -11,9 +11,10 @@ import { ownOrganization } from '@repo/journeys/testing/organization';
 import { outcomes } from '@repo/journeys/testing/outcome';
 import * as Pool from '@repo/journeys/testing/pool';
 import type { PoolRow } from '@repo/journeys/testing/pool';
+import * as Targets from '@repo/journeys/testing/target';
 import { test } from '@repo/journeys/testing/test';
 import * as Visual from '@repo/journeys/testing/visual';
-import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journeys/types/steps';
+import type { Device, JourneyData, ServerHead, Step } from '@repo/journeys/types/steps';
 
 /**
  * The Playwright runner of a journey in data form. `journey(title, steps)`
@@ -29,32 +30,6 @@ import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journe
 type Devices = { first: Page; browser: Browser; baseURL?: string; core?: boolean };
 
 /** The locator of a target, on one page. */
-function locate(page: Page, target: Target) {
-  if (target.kind === 'button') {
-    return page.getByRole('button', { name: target.name });
-  }
-  if (target.kind === 'option') {
-    return page.getByRole('option', { name: target.name });
-  }
-  if (target.kind === 'link') {
-    return page.getByRole('link', { name: target.name });
-  }
-  if (target.kind === 'heading') {
-    const name = { name: target.name };
-    return page.getByRole(
-      'heading',
-      target.level === undefined ? name : { ...name, level: target.level },
-    );
-  }
-  if (target.kind === 'field') {
-    if (target.value === undefined) {
-      return page.getByLabel(target.label, { exact: true });
-    }
-    return page.getByRole('textbox', { name: target.label, exact: true });
-  }
-  return page.getByText(target.text, { exact: true });
-}
-
 /** A field value of a pool record, as text. */
 function valueText(row: PoolRow, field: string): string {
   const value = row[field];
@@ -150,22 +125,26 @@ async function runEmail(step: EmailStep, page: Page, identity: RunIdentity, appU
   if (step.do === 'email') {
     identity.origin ??= new URL(appURL ?? page.url()).origin;
     identity.email ??= `journey-${randomUUID()}@${step.domain}`;
-    await locate(page, step.target).fill(identity.email);
+    const target = await Targets.locateAction(page, step.target);
+    await target.fill(identity.email);
   } else if (step.do === 'inbox-code' || step.do === 'inbox-link') {
     if (!identity.email) {
       throw new Error('Use email() before an inbox step.');
     }
     identity.inboxUsed = true;
     const value = await Inbox.arrived(identity.email, step.do === 'inbox-code' ? 'code' : 'link');
-    await (step.do === 'inbox-code'
-      ? locate(page, step.target).fill(value)
-      : page.goto(Inbox.appInboxLink(value, identity.origin ?? 'about:blank')));
+    if (step.do === 'inbox-code') {
+      const target = await Targets.locateAction(page, step.target);
+      await target.fill(value);
+    } else {
+      await page.goto(Inbox.appInboxLink(value, identity.origin ?? 'about:blank'));
+    }
   }
 }
 
 /** Proves a motion step, and keeps its numbers in the measures. */
 async function runMotion(step: Extract<Step, { do: 'motion' }>, page: Page) {
-  const element = locate(page, step.target);
+  const element = await Targets.locateAction(page, step.target);
   const report = await Motion.expectMotion(page, {
     name: step.name,
     element,
@@ -196,18 +175,43 @@ async function runAssertionStep(
   organization: string | undefined,
 ): Promise<void> {
   if (step.do === 'see') {
-    const locator = locate(page, step.target);
+    const locator = Targets.locate(page, step.target);
     const timeout = step.within === undefined ? undefined : { timeout: step.within };
-    return step.target.kind === 'field' && step.target.value !== undefined
-      ? expect(locator).toHaveValue(step.target.value, timeout)
-      : expect(locator).toBeVisible(timeout);
+    if (step.target.kind === 'field' && step.target.value !== undefined) {
+      const { label, value } = step.target;
+      return expect
+        .poll(
+          async () => {
+            const matches = await Targets.fieldsWithValue(locator, value);
+            const visible = await Promise.all(
+              matches.map((index) => locator.nth(index).isVisible()),
+            );
+            return visible.some(Boolean);
+          },
+          { ...timeout, message: `a visible field labeled "${label}" with value "${value}"` },
+        )
+        .toBe(true);
+    }
+    return expect(locator).toBeVisible(timeout);
   }
   if (step.do === 'gone') {
-    const locator = locate(page, step.target);
-    await (step.target.kind === 'field' && step.target.value !== undefined
-      ? expect(locator).not.toHaveValue(step.target.value)
-      : expect(locator).toBeHidden());
-    await expect(locate(page, step.target)).toHaveCount(0);
+    const locator = Targets.locate(page, step.target);
+    if (step.target.kind === 'field' && step.target.value !== undefined) {
+      const { label, value } = step.target;
+      await expect
+        .poll(
+          async () => {
+            const matches = await Targets.fieldsWithValue(locator, value);
+            return matches.length;
+          },
+          {
+            message: `no field labeled "${label}" with value "${value}"`,
+          },
+        )
+        .toBe(0);
+    } else {
+      await expect(locator).toHaveCount(0);
+    }
     return;
   }
   if (step.do === 'main-ready') {
@@ -275,13 +279,17 @@ async function runStep(
       await page.goto(step.path);
     }
   } else if (step.do === 'tap') {
-    await locate(page, step.target).click();
+    const target = await Targets.locateAction(page, step.target);
+    await target.click();
   } else if (step.do === 'fill') {
-    await locate(page, step.target).fill(step.text);
+    const target = await Targets.locateAction(page, step.target);
+    await target.fill(step.text);
   } else if (step.do === 'choose') {
-    await locate(page, step.target).selectOption({ label: step.option });
+    const target = await Targets.locateAction(page, step.target);
+    await target.selectOption({ label: step.option });
   } else if (step.do === 'submit') {
-    await locate(page, step.target).press('Enter');
+    const target = await Targets.locateAction(page, step.target);
+    await target.press('Enter');
   } else if (step.do === 'offline') {
     await setOffline(page, step.offline);
   } else if (step.do === 'advance') {

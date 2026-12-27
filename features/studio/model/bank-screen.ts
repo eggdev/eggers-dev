@@ -1,7 +1,7 @@
 import * as Studio from '@features/studio/gate';
-import * as BankFields from '@features/studio/model/bank-fields';
 import * as Blank from '@features/studio/model/blank-records';
 import * as ImportMemory from '@features/studio/model/import-memory';
+import * as Workbench from '@features/studio/model/resume-workbench-screen';
 import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as Bank from '@repo/bank/contract/bank';
@@ -11,7 +11,7 @@ import * as ImportSteps from '@repo/bank/contract/import-steps';
 import * as BankUi from '@repo/bank/ui/bank';
 import * as ImportUi from '@repo/bank/ui/import';
 import * as Client from '@repo/sync/ui/client';
-import { Clock, Effect, Layer, Option, Schema, Stream } from 'effect';
+import { Clock, Effect, Layer, Schema, Stream } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { Command, Component, Router, Subscription, UiSchema } from 'effect/ui';
 
@@ -39,31 +39,9 @@ export const timestamp = Effect.map(Clock.currentTimeMillis, (now) => new Date(n
 export const acknowledged = Effect.fn('Studio.Bank.acknowledged')(function* (
   write: Effect.Effect<string, never, Client.ClientSync>,
 ) {
-  const pool = yield* Client.ClientSync;
   const transactionId = yield* write;
-  function rejection() {
-    const last = pool.lastRejection();
-    return last?.transactionId === transactionId ? last.reason : null;
-  }
-  let reason = rejection();
-  const result = yield* Client.watchSnapshot(
-    () => ({ pending: pool.isPending(transactionId), reason }),
-    (changed) => {
-      const stopPending = pool.onPending(changed);
-      const stopRejection = pool.watchRejection(() => {
-        reason = rejection() ?? reason;
-        changed();
-      });
-      return () => {
-        stopPending();
-        stopRejection();
-      };
-    },
-  ).pipe(
-    Stream.filter((state) => !state.pending),
-    Stream.runHead,
-  );
-  return Option.isSome(result) ? result.value.reason : null;
+  const reason = yield* Workbench.syncResult(transactionId);
+  return reason || null;
 });
 
 type BankNavigate = { readonly service: 'Studio/Bank/Navigate' };
@@ -171,16 +149,6 @@ export function discardBlank(kind: 'role' | 'project', id: string) {
     ),
   );
 }
-
-export const {
-  FieldMessage,
-  fieldDefinition,
-  fieldLogic,
-  MonthMessage,
-  monthDefinition,
-  monthLogic,
-  shownMonth,
-} = BankFields;
 
 function heldOf(pool: Client.SyncClient): ImportRun.HeldOf {
   return (step) => {

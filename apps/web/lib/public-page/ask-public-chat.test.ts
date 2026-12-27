@@ -42,6 +42,27 @@ describe('public chat NDJSON stream reader', () => {
     expect(failed).toEqual({ failed: 'Limit reached.' });
   });
 
+  test('delivers final events without a newline, including failure text', async () => {
+    expect(
+      await AskPublicChat.readAnswer(streamOf(['{"type":"do', 'ne","known":true}']), () => null),
+    ).toEqual({
+      known: true,
+    });
+    expect(
+      await AskPublicChat.readAnswer(
+        streamOf(['{"type":"failed","reason":"Réponse indisponible."}']),
+        () => null,
+      ),
+    ).toEqual({ failed: 'Réponse indisponible.' });
+    const text: string[] = [];
+    const end = await AskPublicChat.readAnswer(
+      streamOf(['{"type":"text","text":"Fin"}']),
+      (piece) => text.push(piece),
+    );
+    expect(text).toEqual(['Fin']);
+    expect(end).toHaveProperty('failed');
+  });
+
   test('reports cut-off streams gracefully', async () => {
     const end = await AskPublicChat.readAnswer(
       streamOf(['{"type":"text","text":"partial"}\n']),

@@ -10,30 +10,14 @@ import type { RpcClientError } from 'effect/rpc/RpcClientError';
 import { Socket } from 'effect/socket';
 
 /**
- * The network side of the sync engine. It loads after the first paint, in its
- * own chunk, because it holds the Effect code. One socket carries three calls:
- * `Pull` streams messages from the last sync ID for the loaded groups, `Push`
- * sends the transactions that wait, in batches, and `Load` asks for a group
- * that a gate needs.
- */
-/** The headers that a native app sends when it opens the socket. */
-type SocketHeaders = Readonly<globalThis.Record<string, string>>;
-
-/**
  * The WebSocket of the platform, watched for the close code of an ended
  * session. The server closes each socket of a signed-out user with code 4401.
- *
- * A browser sends its cookies and can set no header. The WebSocket of React
- * Native takes headers as a third argument, which the type of the browser
- * does not list, so `Reflect.construct` passes it.
  */
-function watchedWebSocket(onSessionEnded: () => void, headers?: SocketHeaders) {
+function watchedWebSocket(onSessionEnded: () => void) {
   return Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
     const protocols =
       typeof options === 'string' || globalThis.Array.isArray(options) ? options : undefined;
-    const socket: WebSocket = headers
-      ? Reflect.construct(WebSocket, [url, protocols, { headers }])
-      : new WebSocket(url, protocols);
+    const socket = new WebSocket(url, protocols);
     socket.addEventListener('close', (event) => {
       if (event.code === SessionEnded.sessionEndedCode) {
         onSessionEnded();
@@ -43,10 +27,10 @@ function watchedWebSocket(onSessionEnded: () => void, headers?: SocketHeaders) {
   });
 }
 
-function protocol(url: string, onSessionEnded: () => void, headers?: SocketHeaders) {
+function protocol(url: string, onSessionEnded: () => void) {
   return RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
     Layer.provide(Socket.layerWebSocket(url)),
-    Layer.provide(watchedWebSocket(onSessionEnded, headers)),
+    Layer.provide(watchedWebSocket(onSessionEnded)),
     Layer.provide(RpcSerialization.layerJson),
   );
 }
@@ -173,8 +157,8 @@ export function engine(
         ),
       ),
     );
-    // One pull, with the load requests that belong to it. It gives `true`
-    // when the engine must pull again. A pull ends when the socket drops or
+    // One pull and its load requests. The result records whether it heard the
+    // server or the session ended. A pull ends when the socket drops or
     // when the server cannot read its log, and the socket then opens again on
     // its own. The next pull names the last sync ID and the loaded groups
     // that the pool holds then, so the client gets each event that it missed.
@@ -284,12 +268,10 @@ export function connect(
     readonly url: string;
     readonly onSessionEnded: () => void;
     readonly contracts: ReadonlyArray<Contract>;
-    /** A native app names its actor here. A browser leaves it out and sends its cookies. */
-    readonly headers?: SocketHeaders;
   },
 ) {
   const contract = Manifest.manifestOf(options.contracts).digest;
   return untilSessionEnded(options.onSessionEnded, (end) =>
-    session(pool, contract, end).pipe(Effect.provide(protocol(options.url, end, options.headers))),
+    session(pool, contract, end).pipe(Effect.provide(protocol(options.url, end))),
   );
 }

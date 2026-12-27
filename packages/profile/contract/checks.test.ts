@@ -33,13 +33,14 @@ test('a web address gets https in front when the owner leaves the scheme out', (
   expect(Checks.webAddress('localhost')).toBeUndefined();
 });
 
-test('the preview image takes an https web address only, and adds https when the scheme is left out', () => {
+test('the preview image accepts both web schemes in any case and adds https when omitted', () => {
   expect(Checks.fieldProblem('previewImage', 'https://example.com/robin.jpg')).toBeUndefined();
   expect(Checks.previewImageAddress('example.com/robin.jpg')).toBe('https://example.com/robin.jpg');
-  expect(Checks.fieldProblem('previewImage', 'http://example.com/robin.jpg')).toBe(
-    'Use an address that starts with https://.',
-  );
-  expect(Checks.previewImageAddress('http://example.com/robin.jpg')).toBeUndefined();
+  for (const scheme of ['HTTPS', 'Https', 'HTTP', 'http']) {
+    const address = `${scheme}://example.com/robin.jpg`;
+    expect(Checks.previewImageAddress(address)).toBe(address);
+    expect(Checks.fieldProblem('previewImage', address)).toBeUndefined();
+  }
   expect(Checks.fieldProblem('previewImage', 'a photo of me')).toContain('web address of an image');
   expect(Checks.fieldProblem('previewImage', 'ftp://example.com/robin.jpg')).toContain(
     'web address of an image',
@@ -54,7 +55,7 @@ test('the search title and the search description are optional, with their own l
   expect(Checks.editProblem({ searchDescription: 'x'.repeat(321) })).toBe(
     'Use at most 320 characters.',
   );
-  expect(Checks.editProblem({ previewImage: 'http://example.com/a.png' })).toContain('https://');
+  expect(Checks.editProblem({ previewImage: 'HTTP://example.com/a.png' })).toBeUndefined();
   expect(Checks.editProblem({ showInSearch: false })).toBeUndefined();
 });
 
@@ -108,10 +109,10 @@ test('the public form holds only what a visitor may see: no voice, no ID, no tim
   expect(Object.keys(shown)).not.toContain('voice');
 });
 
-test('the public form leaves out a preview image that is not an https address', () => {
+test('the public form leaves out a preview image that is not a web address', () => {
   const profile = {
     ...Profile.emptyProfile(at),
-    previewImage: 'http://images.example.com/robin.png',
+    previewImage: 'ftp://images.example.com/robin.png',
   };
   expect(Checks.publicProfileOf(profile).previewImage).toBe('');
   expect(Checks.publicProfileOf(Profile.emptyProfile(at)).showInSearch).toBe(true);

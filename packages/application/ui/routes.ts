@@ -17,7 +17,6 @@ export const WebRoute = Route.union({
     search: { status: optionalString },
   }),
   JobWatching: Route.make('/studio/jobs/watching'),
-  JobCompaniesAlias: Route.make('/studio/jobs/companies'),
   Jobs: Route.make('/studio/jobs', {
     search: {
       stage: optionalString,
@@ -94,7 +93,6 @@ const destinationByTag: Readonly<
   JobWatching: 'jobs',
   Companies: 'companies',
   Company: 'companies',
-  JobCompaniesAlias: 'companies',
   Bank: 'bank',
   BankProject: 'bank',
   BankRole: 'bank',
@@ -107,11 +105,4 @@ const destinationByTag: Readonly<
 
 export function destinationOf(route: WebRoute): StudioDestination {
   return destinationByTag[route._tag] ?? 'home';
-}
-
-export function redirect(route: WebRoute): WebRoute | undefined {
-  if (route._tag === 'JobCompaniesAlias') {
-    return WebRoute.Companies({});
-  }
-  return undefined;
 }

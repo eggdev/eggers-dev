@@ -21,12 +21,6 @@ const laya = Workerd.fakeLaya();
 /** How long the first request after the start took: the object is built and migrates. */
 let coldStartMs = 0;
 
-/** Resolves after `ms`, with a timer, for a deadline. */
-const after = (ms: number) =>
-  new Promise<'late'>((resolve) => {
-    setTimeout(() => resolve('late'), ms);
-  });
-
 /** The state of the object, from its development route. */
 const space = () =>
   fetch(`${runtime.origin}/dev/space`).then(
@@ -124,7 +118,7 @@ function connect() {
       };
       waiting.add(check);
       check();
-      const outcome = await Promise.race([done.promise, after(limit)]);
+      const outcome = await Promise.race([done.promise, Workerd.after(limit)]);
       waiting.delete(check);
       if (outcome === 'late') {
         throw new Error(`Timed out waiting for ${what}.\n${runtime.log().slice(-3000)}`);

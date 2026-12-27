@@ -35,7 +35,6 @@ export const PublicPageSchema = Schema.Struct({
   headline: Schema.String,
   pitch: Schema.String,
   contact: ContactSchema,
-  questions: Schema.Array(Schema.String),
   chat: Schema.Boolean,
   resume: Schema.Boolean,
   updatedAt: Schema.String,

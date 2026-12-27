@@ -11,6 +11,7 @@ import * as Jobs2 from '@repo/sync/service/jobs';
 import type { Job, JobSchedule, RunnableJob } from '@repo/sync/service/jobs';
 import * as Wake2 from '@repo/sync/service/wake';
 import * as Database3 from '@repo/sync/testing/database';
+import { jobsNamed } from '@repo/sync/testing/jobs';
 import { Duration, Effect, Fiber, Layer, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 
@@ -175,7 +176,7 @@ test('run asks for the job of the interval once, and runs every due job', async 
       yield* runAlarm;
       yield* runAlarm;
       const db: SqlDatabase = yield* Database2.Database;
-      const ticks = yield* Jobs.jobsNamed(db, 'test/tick');
+      const ticks = yield* jobsNamed(db, 'test/tick');
       return {
         pending: ticks.filter((job) => job.status === 'pending').map((job) => job.id),
         next: yield* nextAt,

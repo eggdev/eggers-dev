@@ -214,3 +214,21 @@ test('a project deleted before its search gets nothing', async () => {
   expect(ran).toBe(1);
   expect(found).toEqual([]);
 });
+
+test('clearing the final project text removes stale suggestions without calling the model', async () => {
+  const model = ModelTesting.fakeModel();
+  model.answer({ json: { technologies: ['PostgreSQL'] } });
+  const found = await run(
+    Effect.gen(function* () {
+      yield* act(addProjectServer, { id: 'p1', roleId: '', context: 'Ran on PostgreSQL.' });
+      yield* afterThePause;
+      const before = yield* technologies;
+      yield* act(editProjectServer, { id: 'p1', context: '' });
+      yield* afterThePause;
+      return { before, after: yield* technologies };
+    }),
+    model.layer,
+  );
+  expect(found).toEqual({ before: ['postgresql suggested found'], after: [] });
+  expect(model.requests).toHaveLength(1);
+});

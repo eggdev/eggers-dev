@@ -191,20 +191,6 @@ export function deleteDoneJobs(db: SqlDatabase, before: Date) {
   ]);
 }
 
-/** Every job of one name. Tests read it. */
-export function jobsNamed(
-  db: SqlDatabase,
-  name: string,
-): Effect.Effect<ReadonlyArray<JobRow>, unknown> {
-  return db
-    .unsafe<RawJobRow>(
-      `SELECT id, organization_id, name, payload, status, attempts, run_at, locked_until, last_error, created_at, finished_at
-       FROM sync_jobs WHERE name = ?`,
-      [name],
-    )
-    .pipe(Effect.map((rows) => rows.map(mapJobRow)));
-}
-
 /** Whether a job with a strictly later insert order matching `match` exists. */
 export function hasNewerJob(
   db: SqlDatabase,

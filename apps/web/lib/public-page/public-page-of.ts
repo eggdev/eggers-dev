@@ -2,8 +2,6 @@ import type { Contact, PublicPage } from '@features/public-page/model/public-pag
 import type { PublicBank } from '@repo/bank/contract/public';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 
-import { questionsAbout } from '@/lib/public-page/questions';
-
 export type OwnerInformation = {
   readonly profile: PublicProfile;
   readonly bank: PublicBank;
@@ -36,7 +34,6 @@ export function publicPageOf(owner: OwnerInformation): PublicPage | null {
     headline: owner.profile.headline,
     pitch: owner.profile.pitch,
     contact: contactOf(owner.profile),
-    questions: owner.chat ? questionsAbout(owner.bank)(first) : [],
     chat: owner.chat,
     resume: owner.resume,
     updatedAt: owner.profile.updatedAt,

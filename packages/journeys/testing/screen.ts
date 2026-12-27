@@ -72,31 +72,32 @@ function overflowAndClipping(page: Page): Promise<string[]> {
   });
 }
 
-function primaryAndDialogProblems(page: Page): Promise<string[]> {
+function compositionProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const problems: string[] = [];
     const { body } = document;
-    const visibleOf = (selector: string) =>
-      [...body.querySelectorAll(selector)].filter((element) => {
-        if (element.closest('[inert], [aria-hidden="true"]')) {
+    const hidden = '[inert], [aria-hidden="true"]';
+    const visible = (element: Element) => {
+      if (element.closest(hidden)) {
+        return false;
+      }
+      const box = element.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) {
+        return false;
+      }
+      for (let cur: Element | null = element; cur !== null; cur = cur.parentElement) {
+        const style = getComputedStyle(cur);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          Number(style.opacity) === 0
+        ) {
           return false;
         }
-        const box = element.getBoundingClientRect();
-        if (box.width <= 0 || box.height <= 0) {
-          return false;
-        }
-        for (let cur: Element | null = element; cur !== null; cur = cur.parentElement) {
-          const style = getComputedStyle(cur);
-          if (
-            style.display === 'none' ||
-            style.visibility === 'hidden' ||
-            Number(style.opacity) === 0
-          ) {
-            return false;
-          }
-        }
-        return true;
-      });
+      }
+      return true;
+    };
+    const visibleOf = (selector: string) => [...body.querySelectorAll(selector)].filter(visible);
 
     const primaryButtons = visibleOf('[data-variant="primary"]');
     if (primaryButtons.length > 1) {
@@ -127,35 +128,15 @@ function primaryAndDialogProblems(page: Page): Promise<string[]> {
         `The page shows ${dialogs.length} visible modal dialogs at once; dialogs must not stack.`,
       );
     }
-    return problems;
-  });
-}
-
-function controlHeightParityProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const problems: string[] = [];
     const selector =
       'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, button';
     const excludedRoles = new Set(['switch', 'checkbox', 'radio', 'link']);
 
     const parityControl = (element: Element): boolean => {
-      if (!element.matches(selector) || element.closest('[inert], [aria-hidden="true"]')) {
+      if (!element.matches(selector) || !visible(element)) {
         return false;
       }
       const box = element.getBoundingClientRect();
-      if (box.width <= 0 || box.height <= 0) {
-        return false;
-      }
-      for (let cur: Element | null = element; cur !== null; cur = cur.parentElement) {
-        const style = getComputedStyle(cur);
-        if (
-          style.display === 'none' ||
-          style.visibility === 'hidden' ||
-          Number(style.opacity) === 0
-        ) {
-          return false;
-        }
-      }
       const role = element.getAttribute('role');
       if (role !== null && excludedRoles.has(role)) {
         return false;
@@ -213,12 +194,11 @@ function controlHeightParityProblems(page: Page): Promise<string[]> {
 }
 
 export async function screenProblems(page: Page): Promise<string[]> {
-  const [layout, buttonsAndDialogs, parity] = await Promise.all([
+  const [layout, composition] = await Promise.all([
     overflowAndClipping(page),
-    primaryAndDialogProblems(page),
-    controlHeightParityProblems(page),
+    compositionProblems(page),
   ]);
-  return [...layout, ...buttonsAndDialogs, ...parity];
+  return [...layout, ...composition];
 }
 
 /**

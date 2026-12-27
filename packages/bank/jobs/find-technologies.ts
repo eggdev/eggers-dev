@@ -67,7 +67,7 @@ const decodeTechnologyAnswer = Schema.decodeUnknownOption(
 function modelMatches(texts: ReadonlyArray<string>) {
   return Effect.gen(function* () {
     const model = yield* Models.Model;
-    if (!model.connected) {
+    if (texts.length === 0 || !model.connected) {
       return [];
     }
     const answer = yield* model

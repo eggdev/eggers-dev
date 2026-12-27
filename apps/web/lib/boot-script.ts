@@ -1,3 +1,28 @@
+/** Applies the stored or system appearance before paint in both HTML entry points. */
+export const schemeBoot = `try {
+  const scheme = localStorage.getItem('scheme');
+  const dark = scheme === 'dark' || (scheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', dark);
+  const slopParam = new URLSearchParams(location.search).get('slop');
+  if (slopParam === '1' || slopParam === '0') {
+    localStorage.setItem('eggers-dev:slop-sans', slopParam === '1' ? 'on' : 'off');
+  }
+  if (localStorage.getItem('eggers-dev:slop-sans') === 'on') {
+    document.documentElement.setAttribute('data-slop-sans', 'on');
+  }
+} catch (error) {}
+addEventListener('eggers-dev:slop-sans', (event) => {
+  const on = Boolean(event && event.detail);
+  if (on) {
+    document.documentElement.setAttribute('data-slop-sans', 'on');
+  } else {
+    document.documentElement.removeAttribute('data-slop-sans');
+  }
+  try {
+    localStorage.setItem('eggers-dev:slop-sans', on ? 'on' : 'off');
+  } catch (error) {}
+});`;
+
 /**
  * The inline boot script of the root HTML. It runs before the first paint.
  *
@@ -22,26 +47,4 @@ if (navigator.serviceWorker && navigator.serviceWorker.controller) {
     document.head.append(link);
   }
 }
-try {
-  const scheme = localStorage.getItem('scheme');
-  const dark = scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  document.documentElement.classList.toggle('dark', dark);
-  const slopParam = new URLSearchParams(location.search).get('slop');
-  if (slopParam === '1' || slopParam === '0') {
-    localStorage.setItem('eggers-dev:slop-sans', slopParam === '1' ? 'on' : 'off');
-  }
-  if (localStorage.getItem('eggers-dev:slop-sans') === 'on') {
-    document.documentElement.setAttribute('data-slop-sans', 'on');
-  }
-} catch (error) {}
-addEventListener('eggers-dev:slop-sans', (event) => {
-  const on = Boolean(event && event.detail);
-  if (on) {
-    document.documentElement.setAttribute('data-slop-sans', 'on');
-  } else {
-    document.documentElement.removeAttribute('data-slop-sans');
-  }
-  try {
-    localStorage.setItem('eggers-dev:slop-sans', on ? 'on' : 'off');
-  } catch (error) {}
-});`;
+${schemeBoot}`;

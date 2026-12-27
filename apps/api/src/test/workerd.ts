@@ -35,7 +35,7 @@ function groupAlive(pid: number): boolean {
 }
 
 /** Resolves after `ms`, with a timer, for a deadline. */
-const after = (ms: number) =>
+export const after = (ms: number) =>
   new Promise<'late'>((resolve) => {
     setTimeout(() => resolve('late'), ms);
   });

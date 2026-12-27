@@ -171,3 +171,30 @@ test("the local changes show a school, a certification and a role's new fields a
   });
   expect(pool.ids(Credentials.certificationRecord)).toHaveLength(1);
 });
+
+test('certification adds and edits refuse normalized links above 500 characters before writing', async () => {
+  const atLimit = `credly.com/${'a'.repeat(481)}`;
+  const tooLong = `${atLimit}a`;
+  const [add, edit, certifications] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* context;
+      yield* addCertificationServer.run({ id: 'kept', link: atLimit, at }, ctx);
+      const refusedAdd = yield* addCertificationServer
+        .run({ id: 'refused', link: tooLong, at }, ctx)
+        .pipe(Effect.flip);
+      const refusedEdit = yield* editCertificationServer
+        .run({ id: 'kept', link: tooLong, at }, ctx)
+        .pipe(Effect.flip);
+      return [refusedAdd, refusedEdit, (yield* BankRepo.readBank(ctx.db, org)).certifications];
+    }),
+  );
+  for (const refusal of [add, edit]) {
+    expect(refusal).toMatchObject({
+      code: 'invalid-value',
+      reason: expect.stringContaining('500'),
+    });
+  }
+  expect(certifications.map(({ id, link }) => [id, link])).toEqual([
+    ['kept', `https://${atLimit}`],
+  ]);
+});

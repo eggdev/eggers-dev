@@ -168,3 +168,55 @@ describe('withFallback', () => {
     expect(chatRes).toMatchObject({ _tag: 'Failure', failure: { problem: 'no-answer' } });
   });
 });
+
+async function googleStreamSpend(first: object, last: object) {
+  const fetch = asFetch(() =>
+    Promise.resolve(
+      sseResponse([
+        JSON.stringify({ choices: [{ delta: { content: 'Hello ' } }], usage: first }),
+        JSON.stringify({
+          choices: [{ delta: { content: 'there.' }, finish_reason: 'stop' }],
+          usage: last,
+        }),
+        '[DONE]',
+      ]),
+    ),
+  );
+  const ledger = Spend.memorySpend();
+  const provider = GoogleServer.googleProviderOf({
+    apiKey: 'test-key',
+    model: 'gemini-3.8-flash',
+    fetch,
+  });
+  const chunks = await Effect.runPromise(
+    Stream.runCollect(Spend.budgeted(provider, ledger).chat(chatRequest)),
+  );
+  return { chunks, spend: await Effect.runPromise(Spend.thisMonthSpend(ledger)) };
+}
+
+test('a Gemini stream with partial usage keeps the worst-case budget hold', async () => {
+  const { chunks, spend } = await googleStreamSpend(
+    { completion_tokens: 2 },
+    { completion_tokens: 5 },
+  );
+  expect(chunks.join('')).toBe('Hello there.');
+  expect(spend.held).toBeCloseTo(0, 12);
+  expect(spend.spent).toBeCloseTo(
+    Spend.holdOf(
+      Spend.googleHold,
+      [chatRequest.instructions, chatRequest.context, chatRequest.said],
+      chatRequest.maxTokens,
+    ),
+    12,
+  );
+});
+
+test('a Gemini stream settles the final cumulative usage once', async () => {
+  const { chunks, spend } = await googleStreamSpend(
+    { prompt_tokens: 100, completion_tokens: 2 },
+    { prompt_tokens: 100, completion_tokens: 5 },
+  );
+  expect(chunks.join('')).toBe('Hello there.');
+  expect(spend.held).toBeCloseTo(0, 12);
+  expect(spend.spent).toBeCloseTo((100 * 1.5 + 5 * 7.5) / 1e6, 12);
+});

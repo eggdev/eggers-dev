@@ -1,6 +1,6 @@
 import * as SharedModel from '@features/studio/model/bank-screen';
 import * as ScreenModel from '@features/studio/model/credentials-screen';
-import * as Shared from '@features/studio/web/bank';
+import * as Shared from '@features/studio/web/bank-parts';
 import * as Checks from '@repo/bank/contract/checks';
 import type * as Credentials from '@repo/bank/contract/credentials';
 import * as Limits from '@repo/bank/contract/limits';

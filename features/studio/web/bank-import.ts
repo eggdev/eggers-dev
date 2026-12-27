@@ -1,6 +1,7 @@
 import * as Studio from '@features/studio/gate';
 import * as ScreenModel from '@features/studio/model/bank-import-screen';
-import * as Shared from '@features/studio/web/bank';
+import * as BankScreenWeb from '@features/studio/web/bank';
+import * as Shared from '@features/studio/web/bank-parts';
 import * as Checks from '@repo/bank/contract/checks';
 import type * as Coach from '@repo/bank/contract/coach';
 import * as Plan from '@repo/bank/contract/import-plan';
@@ -440,7 +441,7 @@ export const BankImportScreen = Html.component(ScreenModel.definition)
           githubForm(h, model),
           blockForm(h, model),
           preview && h.div.class('flex flex-col gap-4').children(previewPanel(h, preview, model)),
-          model.stats && Shared.agentStatsPanel(h, model.stats),
+          model.stats && BankScreenWeb.agentStatsPanel(h, model.stats),
         ],
         { back },
       );

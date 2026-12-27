@@ -200,13 +200,15 @@ test('a talk settles to its charge when it ends, and stays at its hold when cut 
   expect(monthIn(ledger, '2026-12')?.held).toBeCloseTo(0, 12);
 });
 
-test('a provider that is not connected calls through with no hold', () => {
+test('a provider that is not connected calls through with no hold', async () => {
   const ledger = Spend.memorySpend();
-  const model = Spend.budgeted(
-    { ...providerOf().provider, connected: false, ask: () => Effect.die('unused') },
-    ledger,
-  );
+  const { calls, provider } = providerOf();
+  const model = Spend.budgeted({ ...provider, connected: false }, ledger);
   expect(model.connected).toBe(false);
+  const answer = await Effect.runPromise(model.ask(request));
+  expect(answer.output).toEqual({ score: 1 });
+  expect(await Effect.runPromise(Stream.runCollect(model.chat(talk)))).toEqual(['Hi']);
+  expect(calls).toEqual({ ask: 1, chat: 1 });
   expect(ledger.months.size).toBe(0);
 });
 

@@ -138,8 +138,8 @@ test('each Workers AI error maps to its problem, and the detail holds the code, 
     ['3023: Account blocked', 'key-refused'],
     ['3007: Timeout', 'no-answer'],
     ['The operation was aborted', 'no-answer'],
-  ]) {
-    expect(WorkersAiServer.failureOf(new Error(message)).problem).toBe(problem as never);
+  ] as const) {
+    expect(WorkersAiServer.failureOf(new Error(message)).problem).toBe(problem);
   }
 });
 

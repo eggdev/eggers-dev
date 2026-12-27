@@ -1,6 +1,6 @@
 import * as SharedModel from '@features/studio/model/bank-screen';
 import * as ScreenModel from '@features/studio/model/project-screen';
-import * as Shared from '@features/studio/web/bank';
+import * as Shared from '@features/studio/web/bank-parts';
 import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type * as Bank from '@repo/bank/contract/bank';
 import * as Coach from '@repo/bank/contract/coach';

@@ -31,24 +31,9 @@ export function webAddress(value: string): string | undefined {
   return web && url.hostname.includes('.') && !/\s/u.test(trimmed) ? withScheme : undefined;
 }
 
-/**
- * The address of the preview image, as the profile stores it: with `https://`
- * in front when the owner left the scheme out. Undefined when it is not an
- * https web address. A link preview loads the image from a secure page, so
- * a plain `http` address does not count.
- */
+/** A preview image follows the same address rules as other profile links. */
 export function previewImageAddress(value: string): string | undefined {
-  const address = webAddress(value);
-  return address?.startsWith('https://') ? address : undefined;
-}
-
-function previewImageProblem(value: string): string | undefined {
-  if (previewImageAddress(value) !== undefined) {
-    return undefined;
-  }
-  return webAddress(value) === undefined
-    ? 'Enter the web address of an image, such as https://example.com/photo.jpg.'
-    : 'Use an address that starts with https://.';
+  return webAddress(value);
 }
 
 /** Why a text field does not take a value, as one sentence that says how to fix it, or undefined. */
@@ -61,7 +46,9 @@ export function fieldProblem(field: ProfileTextField, value: string): string | u
     return `Use at most ${ProfileContract.profileLimits[field]} characters.`;
   }
   if (field === 'previewImage') {
-    return previewImageProblem(trimmed);
+    return previewImageAddress(trimmed) === undefined
+      ? 'Enter the web address of an image, such as https://example.com/photo.jpg.'
+      : undefined;
   }
   if (field === 'email' && !emailShape.test(trimmed)) {
     return 'Enter an email address such as name@example.com.';

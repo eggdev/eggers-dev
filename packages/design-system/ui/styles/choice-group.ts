@@ -3,7 +3,6 @@ import * as stylex from '@stylexjs/stylex';
 
 export const choice = stylex.create({
   radios: { display: 'grid', gap: space[2], outlineStyle: 'none' },
-  plans: { gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: space[4] },
   radio: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -47,7 +46,6 @@ export const choice = stylex.create({
     gap: space[1],
     outlineStyle: 'none',
   },
-  fit: { alignSelf: 'flex-start' },
   together: { gap: 0 },
   toggle: {
     position: 'relative',
@@ -93,8 +91,6 @@ export const choice = stylex.create({
     color: color.disabledFg,
     cursor: 'not-allowed',
   },
-  demo: { display: 'flex', flexDirection: 'column', gap: space[6] },
-  demoRadio: { gap: space[8] },
   card: {
     display: 'flex',
     flexDirection: 'row',
@@ -165,7 +161,6 @@ export const choice = stylex.create({
  */
 export const choiceNative = {
   radios: { display: 'flex', flexDirection: 'column' },
-  plans: { gridTemplateColumns: null, flexDirection: 'row' },
   dot: { scale: null },
   checked: { scale: null },
   indicator: { scale: null },

@@ -37,6 +37,7 @@ test('inbox links stay on the app or deployment origin, including its port and s
     'http://app.example/verify',
     'https://app.example:8443/verify',
     'data:text/html,hello',
+    'blob:https://app.example/identifier',
   ]) {
     expect(() => appInboxLink(link, 'https://app.example')).toThrow(
       'does not match app origin https://app.example',

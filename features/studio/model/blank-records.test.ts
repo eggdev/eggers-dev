@@ -73,8 +73,6 @@ test('only a record this visit added is a candidate, until the owner touches it'
   expect(BlankRecords.isUntouched('fresh')).toBe(true);
   BlankRecords.markTouched('fresh');
   expect(BlankRecords.isUntouched('fresh')).toBe(false);
-  // Clearing the field again does not make it a candidate again.
-  expect(BlankRecords.isUntouched('fresh')).toBe(false);
 });
 
 test('a discarded record is no longer a candidate, and its screen can tell it was discarded', () => {

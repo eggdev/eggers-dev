@@ -1,3 +1,4 @@
+import * as Coach from '@repo/bank/contract/coach';
 import * as StudioBank from '@repo/bank/service/studio-bank';
 import type { Actor } from '@repo/identity/types/actor';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
@@ -42,7 +43,7 @@ function addFactTool<R>(
       operation: 'add',
       syncId: res.syncId,
       fact: bankAfter.facts.find((item) => item.id === id) ?? null,
-      coachWarnings: project ? StudioBank.projectCoachWarnings(project, projectFacts) : [],
+      coachWarnings: project ? Coach.projectChecks(project, projectFacts) : [],
     });
   });
 }
@@ -88,7 +89,7 @@ function editFactTool<R>(
       syncId: res.syncId,
       changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
       fact: after,
-      coachWarnings: project ? StudioBank.projectCoachWarnings(project, projectFacts) : [],
+      coachWarnings: project ? Coach.projectChecks(project, projectFacts) : [],
     });
   });
 }
@@ -184,7 +185,9 @@ export function runBankTool<R>(
         const roleIds = new Set(roles.map((role) => role.id));
         const projects = bank.projects.filter(
           (project) =>
-            (!roleId || roleIds.has(project.roleId)) && (includePrivate || !project.private),
+            (roleIds.has(project.roleId) ||
+              (!roleId && (includePrivate || project.roleId === ''))) &&
+            (includePrivate || !project.private),
         );
         const projectIds = new Set(projects.map((project) => project.id));
         const facts = bank.facts.filter(
@@ -207,7 +210,7 @@ export function runBankTool<R>(
           education,
           certifications,
           suggestions,
-          coachWarnings: bank.coachWarnings,
+          coachWarnings: StudioBank.coachWarningsOf(roles, projects, facts),
         });
       }),
     manage_role: () =>
@@ -283,7 +286,7 @@ export function runBankTool<R>(
           syncId: res.syncId,
           changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
           role: after,
-          coachWarnings: after ? StudioBank.roleCoachWarnings(after, bankAfter.roles) : [],
+          coachWarnings: after ? Coach.roleChecks(after, bankAfter.roles) : [],
         });
       }),
     manage_project: () =>
@@ -360,7 +363,7 @@ export function runBankTool<R>(
           syncId: res.syncId,
           changed: Helpers.changedFields(Helpers.recordOf(before), Helpers.recordOf(after)),
           project: after,
-          coachWarnings: after ? StudioBank.projectCoachWarnings(after, projectFacts) : [],
+          coachWarnings: after ? Coach.projectChecks(after, projectFacts) : [],
         });
       }),
     manage_fact: () => handleManageFact(args, commands, actor),

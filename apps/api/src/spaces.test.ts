@@ -39,11 +39,11 @@ test('two users get only the records of their groups, and a space loads once its
         userId: string,
         body: Effect.Effect<A, E, RpcClient.Protocol | Scope.Scope>,
       ) => body.pipe(Effect.scoped, Effect.provide(Socket.socketClient(url, userId)));
-      const push = (userId: string, transaction: object) =>
+      const push = (userId: string, transaction: Protocol2.Transaction) =>
         asUser(
           userId,
           Effect.flatMap(RpcClient.make(Protocol2.SyncRpcs), (rpc) =>
-            rpc.Push({ transactions: [transaction as never] }),
+            rpc.Push({ transactions: [transaction] }),
           ),
         );
       // User A makes a space before user B connects.

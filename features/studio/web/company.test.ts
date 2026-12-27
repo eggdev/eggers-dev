@@ -4,6 +4,7 @@ import * as Browse from '@features/studio/model/companies-expand';
 import * as Openings from '@features/studio/model/company-openings-table.model';
 import * as Screen from '@features/studio/model/company-screen';
 import { CompanyScreen } from '@features/studio/web/company';
+import { preventDoubleSelection } from '@repo/design-system/ui/web/internal/label-selection';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Effect } from 'effect';
 import { HtmlScene } from 'effect/ui/html/testing';
@@ -145,6 +146,28 @@ test('shows only the skeleton while the live board is pending and reveals openin
   });
   expect(Locator.attr('aria-label', 'Company openings').all(loadedScene.root)).toHaveLength(1);
   expect(Locator.text('Staff Systems Engineer').all(loadedScene.root)).toHaveLength(1);
+  for (const field of ['Search openings', 'Department', 'Workplace', 'Sort openings', 'Listed']) {
+    loadedScene.expectMount(
+      Locator.and(Locator.tag('label'), Locator.text(field)),
+      preventDoubleSelection(),
+    );
+  }
+  loadedScene
+    .click(Locator.attr('aria-label', 'Add to Jobs, Staff Systems Engineer'))
+    .expectExact(
+      Screen.SaveCompany.make({
+        action: Screen.action.Track({
+          boardUrl,
+          openingId: 'op-1',
+          company: 'Fernwick',
+          title: 'Staff Systems Engineer',
+          place: 'Remote',
+          url: `${boardUrl}/op-1`,
+          matchByName: true,
+        }),
+      }),
+    )
+    .resolve(Screen.SaveCompany, '');
   expect(
     Locator.attr('aria-label', 'Current openings').all(loadedScene.root)[0]?.attrs?.['class'],
   ).toBe('flex min-h-96 flex-col gap-3');

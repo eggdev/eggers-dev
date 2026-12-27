@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import * as Screen from '@features/studio/model/job-screen';
+import { JobScreen } from '@features/studio/web/job';
 import * as Panels from '@features/studio/web/job-panels';
 import type { Update } from '@repo/application/ui/update';
 import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
@@ -10,6 +11,8 @@ import type * as Query from '@repo/jobs/types/studio-query';
 import { Effect, Schema } from 'effect';
 import { Component } from 'effect/ui';
 import { Html, HtmlServer } from 'effect/ui/html';
+import { HtmlScene } from 'effect/ui/html/testing';
+import { Locator, Story } from 'effect/ui/testing';
 
 const nowIso = '2026-12-22T00:00:00.000Z';
 const nowMs = Date.parse(nowIso);
@@ -249,3 +252,40 @@ test('puts extra interview questions behind a collapsed Show more control', asyn
   expect(html).toContain('aria-expanded="false"');
   expect(html).toContain('Show more interview questions');
 });
+
+test('a job contact email link preserves the address separator and escapes the local part', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const props = { jobId: 'job-1', pulseVersion: 0 };
+        const detail = makeDetail('writing', nowIso);
+        const story = yield* Story.make(JobScreen, props);
+        story.send(
+          Screen.Message.Received({
+            id: props.jobId,
+            problem: '',
+            data: {
+              ...detail,
+              contacts: [
+                {
+                  id: 'contact-1',
+                  jobId: props.jobId,
+                  name: 'Ada',
+                  email: 'ada+work@example.com',
+                  kind: 'recruiter',
+                  profileUrl: '',
+                  notes: '',
+                  lastContactedAt: '',
+                  createdAt: nowIso,
+                  updatedAt: nowIso,
+                },
+              ],
+            },
+          }),
+        );
+        const scene = HtmlScene.start(JobScreen, props).given(story.model);
+        const link = scene.get(Locator.attr('href', 'mailto:ada%2Bwork@example.com'));
+        expect(Locator.textOf(link)).toBe('ada+work@example.com');
+      }),
+    ),
+  ));

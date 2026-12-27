@@ -4,7 +4,6 @@ import * as Bank from '@repo/bank/contract/bank';
 import * as Credentials from '@repo/bank/contract/credentials';
 import * as Tree from '@repo/bank/contract/tree';
 import * as BankUi from '@repo/bank/ui/bank';
-import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as Resume from '@repo/jobs/contract/resume';
 import * as Claims from '@repo/jobs/contract/resume-claims';
 import * as ResumeDocument from '@repo/jobs/contract/resume-document';
@@ -72,14 +71,15 @@ export const studioBankRecords = Stream.zipLatestAll(
 
 export function syncResult(transactionId: string) {
   return Sync.ClientSync.pipe(
-    Effect.flatMap((pool) =>
-      Sync.watchSnapshot(
+    Effect.flatMap((pool) => {
+      let rejectionReason = '';
+      return Sync.watchSnapshot(
         () => {
           const refusal = pool.lastRejection();
-          return {
-            pending: pool.isPending(transactionId),
-            error: refusal?.transactionId === transactionId ? refusal.reason : '',
-          };
+          if (refusal?.transactionId === transactionId) {
+            rejectionReason = refusal.reason;
+          }
+          return { pending: pool.isPending(transactionId), error: rejectionReason };
         },
         (changed) => {
           const stops = [
@@ -97,23 +97,10 @@ export function syncResult(transactionId: string) {
         Stream.filter(({ pending }) => !pending),
         Stream.runHead,
         Effect.map(Option.match({ onNone: () => '', onSome: ({ error }) => error })),
-      ),
-    ),
+      );
+    }),
   );
 }
-
-export const fitProblemText: globalThis.Record<Exclude<FitProblem, ''>, string> = {
-  'not-connected': "The studio's model is not connected.",
-  'empty-bank': 'Your knowledge bank holds no facts yet.',
-  'no-posting': 'This job has no posting text.',
-  refused: 'The model declined to rate this job.',
-  'too-long': 'The rating ran too long to finish.',
-  busy: 'The model is busy right now.',
-  'no-answer': 'The model did not answer.',
-  'key-refused': "The model refused the studio's key.",
-  rejected: 'The model could not take this request.',
-  unreadable: 'The model sent an answer the studio cannot read.',
-};
 
 export function generalResumeStatus(
   resume: Resume.Resume | undefined,
@@ -268,7 +255,6 @@ export function sourcesOf(
 
 const propsSchema = Schema.Struct({
   resumeId: Schema.String,
-  jobTitle: Schema.optionalKey(Schema.String),
   company: Schema.optionalKey(Schema.String),
   heading: Schema.optionalKey(Schema.String),
   pulseVersion: Schema.Int,

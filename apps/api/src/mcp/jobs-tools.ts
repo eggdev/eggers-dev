@@ -155,7 +155,7 @@ export function runJobsTool<R>(
         }
         const id =
           op === 'add'
-            ? (Helpers.optString(args, 'id') ?? SecureRandom.uuidV4Unsafe())
+            ? Helpers.optString(args, 'id') || SecureRandom.uuidV4Unsafe()
             : Helpers.reqString(args, 'id');
         if (!id) {
           return Helpers.toolErr('`id` is required to edit a company.');

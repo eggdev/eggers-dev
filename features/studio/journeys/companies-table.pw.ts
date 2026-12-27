@@ -7,29 +7,13 @@
  */
 import { readFileSync } from 'node:fs';
 
+import * as Fixtures from '@features/studio/journeys/company-fixtures';
 import { expect } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
 import * as Boards from '@repo/jobs/contract/boards';
 import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
-
-async function loadMoreRows(page: Page, rows: Locator, expectedCount: number) {
-  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toBeVisible();
-  const sentinel = page.locator('[data-infinite-sentinel]');
-  await expect(sentinel).toBeAttached();
-  await sentinel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await expect(rows).toHaveCount(expectedCount);
-}
-
-async function ensureFiltersOpen(page: Page, controlLabel: string) {
-  const control = page.getByLabel(controlLabel, { exact: true });
-  if (!(await control.isVisible())) {
-    await page.getByRole('button', { name: /^Filters/u }).click();
-  }
-  await expect(control).toBeVisible();
-}
 
 const companies = Companies.companiesOf(
   readFileSync('packages/jobs/contract/companies.txt', 'utf-8'),
@@ -58,30 +42,7 @@ const adyenBoardUrl = Boards.boardUrlOf({
   eu: false,
   postingId: '',
 });
-const openings = [
-  {
-    id: 'senior',
-    title: 'Senior Engineer',
-    department: 'Engineering',
-    workplace: 'Remote',
-    postedAt: '2026-12-01T12:00:00Z',
-    pay: '210,000–250,000 USD a year',
-  },
-  {
-    id: 'designer',
-    title: 'Product Designer',
-    department: 'Design',
-    workplace: 'Hybrid',
-    postedAt: '2026-11-10T09:00:00Z',
-  },
-  {
-    id: 'support',
-    title: 'Support Engineer',
-    department: 'Support',
-    workplace: 'Remote',
-    postedAt: '',
-  },
-].map((row) => ({ ...row, place: 'London', url: `${boardUrl}/${row.id}` }));
+const openings = Fixtures.openingsAt(boardUrl);
 
 test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and watch', async ({
   page,
@@ -126,7 +87,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
     .filter({ has: page.locator('a[href^="/studio/companies/"]') });
   await expect(directoryTable).toBeVisible();
 
-  await ensureFiltersOpen(page, 'Company size');
+  await Fixtures.ensureFiltersOpen(page, 'Company size');
   await page.getByLabel('Company size', { exact: true }).selectOption('enterprise');
   await expect(page.getByText(/Showing \d+ of \d+ companies/u)).toBeVisible();
   const sizeHead = directoryTable.getByRole('columnheader', { name: 'Size' });
@@ -151,7 +112,6 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   });
   await expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
   await expandBtn.click();
-  expect(employerReads).toBe(1);
   await expect(
     page.getByRole('button', { name: `Collapse openings for ${employer.name}`, exact: true }),
   ).toHaveAttribute('aria-expanded', 'true');
@@ -159,6 +119,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   const nestedTable = page.getByRole('table', { name: `${employer.name} jobs` });
   const nestedRows = nestedTable.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(nestedRows).toHaveCount(3);
+  expect(employerReads).toBe(1);
   await expect(nestedTable).toContainText('Senior Engineer');
   await expect(nestedTable).toContainText('210,000–250,000 USD a year');
 
@@ -181,7 +142,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
     page.getByRole('button', { name: `Stop watching ${employer.name}`, exact: true }),
   ).toBeVisible();
   await page.getByLabel('Search companies', { exact: true }).fill('');
-  await ensureFiltersOpen(page, 'Watched');
+  await Fixtures.ensureFiltersOpen(page, 'Watched');
   await page.getByLabel('Watched', { exact: true }).selectOption('yes');
   await expect(
     directoryTable.getByRole('button', { name: /^(?:Expand|Collapse) openings for /u }),
@@ -194,15 +155,15 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await expect(companyHead).toHaveAttribute('aria-sort', 'ascending');
   await expect(directoryRows).toHaveCount(25);
   await expect(page.getByText(/Showing 25 of /u)).toBeVisible();
-  await loadMoreRows(page, directoryRows, 50);
+  await Fixtures.loadMoreRows(page, directoryRows, 50);
   await expect(page.getByText(/Showing 50 of /u)).toBeVisible();
   await page
     .getByRole('button', { name: `Expand openings for ${adyen.name}`, exact: true })
     .click();
-  expect(adyenReads).toBe(1);
   await expect(page.getByRole('table', { name: `${adyen.name} jobs` })).toContainText(
     'Senior Software Engineer, Payments',
   );
+  expect(adyenReads).toBe(1);
   await expect(page.getByText(/Showing 50 of /u)).toBeVisible();
 
   const other = companies.find(
@@ -319,7 +280,7 @@ test('search and filter indexed Available jobs across companies, add one to Jobs
   await expect(jobsTable).toContainText(opening.title);
   await expect(jobsTable).toContainText(opening.pay);
 
-  await ensureFiltersOpen(page, 'Workplace');
+  await Fixtures.ensureFiltersOpen(page, 'Workplace');
   await page.getByRole('switch', { name: 'Software roles only', exact: true }).click();
   await page.getByRole('switch', { name: 'Has pay listed', exact: true }).click();
   await page.getByLabel('Workplace', { exact: true }).selectOption('Remote');

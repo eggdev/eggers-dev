@@ -4,17 +4,7 @@ import * as ImportPlan from '@repo/bank/contract/import-plan';
 import * as ImportRun from '@repo/bank/contract/import-run';
 import type { Held, ImportWriters } from '@repo/bank/contract/import-run';
 import type { ImportStep } from '@repo/bank/contract/import-steps';
-import * as Tree from '@repo/bank/contract/tree';
 import * as ImportTesting from '@repo/bank/testing/import';
-
-const empty = Tree.bankTree([], [], []);
-const onBank = { kind: 'bank' } as const;
-
-/** The mined block with some fields changed, read. */
-const blockWith = (fields: globalThis.Record<string, unknown>) =>
-  ImportTesting.blockOf(
-    JSON.stringify({ ...structuredClone(ImportTesting.minedBlock), ...fields }),
-  );
 
 type Input = {
   readonly id?: string;
@@ -74,14 +64,14 @@ function fakeBank(
 }
 
 test('a run leaves the first ID to the pool, adds each private item as private, and skips what is under a refused parent', () => {
-  const block = blockWith({
+  const block = ImportTesting.blockWith({
     role: null,
     projects: [
       { name: 'Kept', private: true, facts: [{ text: 'Secret.', private: true }] },
       { name: 'Refused', facts: [{ text: 'Lost.' }], technologies: ['Kafka'] },
     ],
   });
-  const preview = ImportPlan.previewImport(block, empty, onBank);
+  const preview = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank);
   const bank = fakeBank({ refuse: (input) => input.name === 'Refused' });
   const { steps, failed, sent } = ImportRun.runImport(
     preview,
@@ -109,8 +99,8 @@ test('a run leaves the first ID to the pool, adds each private item as private, 
 test('when the pool refuses the first add, nothing else runs', () => {
   const preview = ImportPlan.previewImport(
     ImportTesting.blockOf(JSON.stringify(ImportTesting.minedBlock)),
-    empty,
-    onBank,
+    ImportTesting.empty,
+    ImportTesting.onBank,
   );
   const bank = fakeBank({
     refuse: (input) => input.name === undefined && input.text === undefined,
@@ -125,11 +115,11 @@ test('when the pool refuses the first add, nothing else runs', () => {
   expect(ImportRun.runImport(preview, new Set(), bank.writers).steps).toEqual([]);
 });
 
-test('a retry after the pool refused the first add asks the pool for a new ID, and never sends an empty ID or parent', () => {
+test('a retry after the pool refused the first add asks the pool for a new ID, and never sends an ImportTesting.empty ID or parent', () => {
   const preview = ImportPlan.previewImport(
     ImportTesting.blockOf(JSON.stringify(ImportTesting.minedBlock)),
-    empty,
-    onBank,
+    ImportTesting.empty,
+    ImportTesting.onBank,
   );
   let refusing = 2;
   let stamps = 0;
@@ -152,15 +142,19 @@ test('a retry after the pool refused the first add asks the pool for a new ID, a
     id: 'stamp-1-001',
     roleId: 'stamp-1',
   });
-  // No input ever named an empty ID or an empty role, and each refused try sent only the role.
+  // No input ever named an ImportTesting.empty ID or an ImportTesting.empty role, and each refused try sent only the role.
   expect(bank.inputs.some((input) => input.id === '' || input.roleId === '')).toBe(false);
   expect(bank.calls.slice(0, 2)).toEqual(['refused role', 'refused role']);
   expect(bank.calls).toContain('project stamp-1-001');
 });
 
 test('a private item goes in "Private" in the one transaction that adds it', () => {
-  const certification = blockWith({ role: null, projects: [], education: [] });
-  const preview = ImportPlan.previewImport(certification, empty, onBank);
+  const certification = ImportTesting.blockWith({ role: null, projects: [], education: [] });
+  const preview = ImportPlan.previewImport(
+    certification,
+    ImportTesting.empty,
+    ImportTesting.onBank,
+  );
   const bank = fakeBank();
   const run = ImportRun.runImport(preview, ImportPlan.defaultTicks(preview), bank.writers);
   const [step] = run.steps;
@@ -176,13 +170,13 @@ test('a private item goes in "Private" in the one transaction that adds it', () 
 });
 
 test('a retry after a partial failure adds only what is missing, under the original parents, and nothing twice', () => {
-  const block = blockWith({
+  const block = ImportTesting.blockWith({
     role: null,
     projects: [
       { name: 'Planner', technologies: ['Kafka'], facts: [{ text: 'A.' }, { text: 'B.' }] },
     ],
   });
-  const preview = ImportPlan.previewImport(block, empty, onBank);
+  const preview = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank);
   const bank = fakeBank();
   const run = ImportRun.runImport(preview, ImportPlan.defaultTicks(preview), bank.writers);
   const project = run.steps.find((step) => step.kind === 'project');
@@ -207,8 +201,8 @@ test('a retry after a partial failure adds only what is missing, under the origi
 });
 
 test('a retry runs no child of a parent that the pool refuses again', () => {
-  const block = blockWith({ role: null, education: [], certifications: [] });
-  const preview = ImportPlan.previewImport(block, empty, onBank);
+  const block = ImportTesting.blockWith({ role: null, education: [], certifications: [] });
+  const preview = ImportPlan.previewImport(block, ImportTesting.empty, ImportTesting.onBank);
   const bank = fakeBank();
   const run = ImportRun.runImport(preview, ImportPlan.defaultTicks(preview), bank.writers);
   bank.held.clear();

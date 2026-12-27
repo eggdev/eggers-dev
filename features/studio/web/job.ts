@@ -109,7 +109,7 @@ function contactRows(
             ),
           contact.email &&
             h.a
-              .attr('href', `mailto:${encodeURIComponent(contact.email)}`)
+              .attr('href', `mailto:${encodeURIComponent(contact.email).replaceAll('%40', '@')}`)
               .class(Work.linkStyle)
               .children(contact.email),
           Work.safeLink(contact.profileUrl) &&
@@ -306,7 +306,6 @@ export const JobScreen = Html.component(Screen.definition)
                   key: data.job.id,
                   props: {
                     resumeId: data.job.id,
-                    jobTitle: data.job.title,
                     company: data.job.company,
                     heading: 'Tailored resume',
                     pulseVersion: h.props.pulseVersion,

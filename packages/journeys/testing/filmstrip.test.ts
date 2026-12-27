@@ -37,23 +37,3 @@ test('evaluateOptics flags overflow, chrome budget, leading-edge drift, and smal
   expect(findings[1]?.message).toContain('25%');
   expect(findings[3]?.message).toContain('Archive');
 });
-
-test('buildFilmstripManifest returns a versioned manifest with ordered frames', () => {
-  const manifest = Filmstrip.buildFilmstripManifest(
-    'sheet-dismissal',
-    { width: 390, height: 844 },
-    [
-      { label: 'before', offsetMs: 0, file: 'before.png', reducedMotion: false },
-      { label: 'at-50ms', offsetMs: 50, file: 'at-50ms.png', reducedMotion: false },
-      { label: 'settled', offsetMs: 260, file: 'settled.png', reducedMotion: false },
-      { label: 'reduced', offsetMs: 0, file: 'reduced.png', reducedMotion: true },
-    ],
-  );
-
-  expect(manifest).toMatchObject({
-    schemaVersion: 1,
-    name: 'sheet-dismissal',
-    viewport: { width: 390, height: 844 },
-  });
-  expect(manifest.frames).toHaveLength(4);
-});

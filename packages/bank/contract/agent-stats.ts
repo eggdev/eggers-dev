@@ -286,13 +286,6 @@ export const uploadAgentStats = route('bank/upload-agent-stats', {
   says: "The agent stats collector on the owner's machine sends the measures of the day.",
 });
 
-/** How many days old the stats may be before the studio flags them. */
-export const staleStatsDays = 3;
-
-/** The whole days from `asOf` to `now`. */
-export const statsAgeDays = (asOf: string, now: number) =>
-  Math.max(0, Math.floor((now - Date.parse(asOf)) / 86_400_000));
-
 /**
  * Who wrote a fact: the owner, or the agent stats (`agent-stats`), which keep
  * their facts up to date, so the server refuses an edit of their text. A

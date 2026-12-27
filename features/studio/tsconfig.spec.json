@@ -11,8 +11,7 @@
     "**/*.test.tsx",
     "testing/**/*.ts",
     "testing/**/*.tsx",
-    "journeys/**/*.pw.ts",
-    "journeys/**/*.journey.ts"
+    "journeys/**/*.ts"
   ],
   "exclude": ["out-tsc/**", "node_modules/**"],
   "references": [

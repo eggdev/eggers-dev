@@ -23,6 +23,10 @@ export const editCertificationServer = serverChange(Credentials.editCertificatio
       if (link === undefined) {
         return yield* refuse('invalid-value', Checks.notALink);
       }
+      const lengthProblem = Checks.linkLengthProblem(link);
+      if (lengthProblem) {
+        return yield* refuse('invalid-value', lengthProblem);
+      }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const next = {
         ...current,

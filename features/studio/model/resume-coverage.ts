@@ -3,8 +3,7 @@ import * as Tree from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import type { FitPoint, PointKind } from '@repo/jobs/contract/fit-checks';
-import type { Fit, Job } from '@repo/jobs/contract/jobs';
-import type { Resume } from '@repo/jobs/contract/resume';
+import type { Fit } from '@repo/jobs/contract/jobs';
 import type { ResumeSections } from '@repo/jobs/contract/resume-document';
 
 /**
@@ -223,35 +222,4 @@ export function pointSummaryOf(coverage: PointCoverage): string {
   }
   const adjacent = coverage.adjacent > 0 ? `, ${String(coverage.adjacent)} adjacent` : '';
   return `${String(coverage.checked)} of ${String(coverage.items.length)} points${adjacent}`;
-}
-
-/** A company name as two jobs compare it: lower case, with marks and a legal suffix dropped. */
-const companyKey = (company: string) =>
-  company
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, ' ')
-    .replaceAll(/\b(?:inc|llc|ltd|co|corp|corporation|gmbh)\b/gu, '')
-    .trim();
-
-/**
- * The other jobs at the same company that have a resume with lines. Amazon
- * and Meta keep one resume per candidate across their roles
- * (big-org-recruiter: `amazon/online-application`, `meta/hiring-process`),
- * so the owner should know before a second application there.
- */
-export function sameCompanyResumes<J extends Pick<Job, 'id' | 'company'>>(
-  job: Pick<Job, 'id' | 'company'>,
-  jobs: ReadonlyArray<J>,
-  resumes: ReadonlyArray<Pick<Resume, 'id' | 'lines'>>,
-): ReadonlyArray<J> {
-  const key = companyKey(job.company);
-  if (key === '') {
-    return [];
-  }
-  const written = new Set(
-    resumes.filter((resume) => resume.lines.length > 0).map((resume) => resume.id),
-  );
-  return jobs.filter(
-    (other) => other.id !== job.id && written.has(other.id) && companyKey(other.company) === key,
-  );
 }

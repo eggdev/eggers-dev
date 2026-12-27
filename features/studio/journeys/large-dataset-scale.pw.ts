@@ -19,18 +19,10 @@
  * Evidence: Playwright list output and trace in `test-results/journeys/` on failure
  * Limits: `/studio/mcp` requires a Cloudflare Access service token even in dev, so the 2,500-job SQLite latency proof runs in `packages/jobs/repo/studio-jobs-query.scale.test.ts` while this journey proves live `/studio/companies`, `/sync` slimness, and browser rendering over 2,000 jobs.
  */
+import * as Fixtures from '@features/studio/journeys/company-fixtures';
 import { expect } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
-
-async function loadMoreRows(page: Page, rows: Locator, expectedCount: number) {
-  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toBeVisible();
-  const sentinel = page.locator('[data-infinite-sentinel]');
-  await expect(sentinel).toBeAttached();
-  await sentinel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await expect(rows).toHaveCount(expectedCount);
-}
 
 const heavyModels = [
   'Job',
@@ -102,7 +94,7 @@ test('large datasets stay bounded, cursor-paginated, FTS-searchable, and off /sy
   await expect(companyRows).toHaveCount(25);
   const firstCompanyHref = await companyRows.first().getByRole('link').first().getAttribute('href');
 
-  await loadMoreRows(page, companyRows, 50);
+  await Fixtures.loadMoreRows(page, companyRows, 50);
   await expect(page.getByText(/Showing 50 of 1,\d{3} compan/u)).toBeVisible();
   expect(await companyRows.first().getByRole('link').first().getAttribute('href')).toBe(
     firstCompanyHref,
@@ -159,7 +151,7 @@ test('large datasets stay bounded, cursor-paginated, FTS-searchable, and off /sy
   await expect(jobRows).toHaveCount(25);
   await expect(page.getByText('Showing 25 of 2,000 jobs')).toBeVisible();
 
-  await loadMoreRows(page, jobRows, 50);
+  await Fixtures.loadMoreRows(page, jobRows, 50);
   await expect(page.getByText('Showing 50 of 2,000 jobs')).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'Principal Distributed Systems Engineer' }),

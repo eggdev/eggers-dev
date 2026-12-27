@@ -65,6 +65,7 @@ export const Message = UiSchema.TaggedEnum({
   ChangedSearchVisibility: { value: Schema.Boolean },
   Sent: transaction.fields,
   Synced: { ...transaction.fields, error: Schema.String },
+  GeneralResumeFailed: {},
   GeneralResumeChanged: { resume: Schema.NullOr(Schema.declare(Resume.resumeRecord.is)) },
   LinkedInChanged: { copy: Schema.NullOr(Schema.declare(LinkedIn.linkedinRecord.is)) },
   BankChanged: { bank: Workbench.bankRecordsSchema },
@@ -74,6 +75,7 @@ export type Message = typeof Message.Type;
 const modelSchema = Schema.Struct({
   hydrated: Schema.Boolean,
   resumeLoaded: Schema.Boolean,
+  resumeFailed: Schema.Boolean,
   edited: Schema.Boolean,
   drafts: Schema.Record(fieldSchema, Schema.optionalKey(textDraft)),
   checked: Schema.Array(fieldSchema),
@@ -191,6 +193,7 @@ export const logic = {
   init: component.init(() => ({
     hydrated: false,
     resumeLoaded: false,
+    resumeFailed: false,
     edited: false,
     drafts: {},
     checked: [],
@@ -214,7 +217,7 @@ export const logic = {
         JobsHttp.queryGeneralResume.pipe(
           Effect.match({
             onSuccess: ({ resume }) => Message.GeneralResumeChanged({ resume }),
-            onFailure: () => Message.GeneralResumeChanged({ resume: null }),
+            onFailure: () => Message.GeneralResumeFailed(),
           }),
         ),
       ),
@@ -392,10 +395,12 @@ export const logic = {
       return $.evolve({ transactions, drafts, error });
     },
 
+    GeneralResumeFailed: ($: Update<typeof component>) =>
+      $.evolve({ resumeLoaded: true, resumeFailed: true }),
     GeneralResumeChanged: (
       $: Update<typeof component>,
       { resume }: typeof Message.cases.GeneralResumeChanged.Type,
-    ) => $.evolve({ resume, resumeLoaded: true }),
+    ) => $.evolve({ resume, resumeLoaded: true, resumeFailed: false }),
 
     LinkedInChanged: (
       $: Update<typeof component>,
@@ -439,11 +444,14 @@ export function profileSaveStatus(model: Model, stored: boolean, running: boolea
 export function summaryStatuses(model: Model, profile: Profile.Profile) {
   const sources = model.bank && Publication.publicResumeSourcesOf(model.bank, profile);
   const linkedIn = LinkedInScreen.sourceState(model.bank, profile, model.linkedin ?? undefined);
+  let generalResume = '';
+  if (model.resumeFailed) {
+    generalResume = 'Could not read the general resume.';
+  } else if (model.resumeLoaded && sources) {
+    generalResume = Workbench.generalResumeStatus(model.resume ?? undefined, sources);
+  }
   return {
-    generalResume:
-      model.resumeLoaded && sources
-        ? Workbench.generalResumeStatus(model.resume ?? undefined, sources)
-        : '',
+    generalResume,
     linkedin: model.bank
       ? LinkedInScreen.linkedInStatus(model.linkedin ?? undefined, linkedIn.removed, linkedIn.stale)
       : '',

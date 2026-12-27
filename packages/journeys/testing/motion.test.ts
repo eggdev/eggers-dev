@@ -87,9 +87,7 @@ const report = (run: Partial<Motion['run']>, reduced: Partial<Motion['reduced']>
 test('each broken rule is one sentence with the numbers that broke it', () => {
   expect(TestingMotion.motionProblems(report({}))).toEqual([]);
   const jump = { between: 0, steps: 1 };
-  expect(
-    TestingMotion.motionProblems(report({ offTargetPx: 3, reversalPx: 4, ...jump }), false),
-  ).toEqual([
+  expect(TestingMotion.motionProblems(report({ offTargetPx: 3, reversalPx: 4, ...jump }))).toEqual([
     'the sheet ends 3px from the box it ends on with no motion.',
     'the sheet moves back 4px on x: an overshoot or a bounce.',
     'the sheet jumps from 0 to 100 on x with no animation.',
@@ -97,7 +95,7 @@ test('each broken rule is one sentence with the numbers that broke it', () => {
   expect(TestingMotion.motionProblems(report({}, { between: 5, steps: 6 }))).toEqual([
     'the sheet still animates with reduced motion (0 transitions, 6 frames that moved). Zero its speed token under prefers-reduced-motion.',
   ]);
-  expect(TestingMotion.motionProblems(report(jump), true)).toEqual([]);
+  expect(TestingMotion.motionProblems(report(jump), { instant: true })).toEqual([]);
   // A busy runner can skip every frame of a short press, and the transition still counts.
   expect(TestingMotion.motionProblems(report({ ...jump, transitions: 1 }))).toEqual([]);
   expect(TestingMotion.motionProblems(report({}, { transitions: 1 }))).toHaveLength(1);

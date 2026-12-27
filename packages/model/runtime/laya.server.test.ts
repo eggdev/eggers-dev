@@ -5,7 +5,11 @@ import { LayaBinding } from '@repo/model/service/decision-binding';
 import type { LayaTransport } from '@repo/model/service/decision-binding';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionQuestion } from '@repo/model/service/decision-model';
-import { ConfigProvider, Effect, Layer } from 'effect';
+import { ConfigProvider, Effect, Layer, Schema } from 'effect';
+
+const decodeStates = Schema.decodeUnknownSync(
+  Schema.Struct({ states: Schema.Array(Schema.String) }),
+);
 
 const sampleQuestions: Readonly<globalThis.Record<string, DecisionQuestion>> = {
   career_relevant: {
@@ -115,7 +119,7 @@ test('decide posts Laya single payload using instructions and decodes calibrated
 
 test('decideBatch chunks states above the batch size and returns empty array for zero states', async () => {
   const { transport, calls } = fakeTransport((_path, body) => {
-    const { states } = body as { states: string[] };
+    const { states } = decodeStates(body);
     return Response.json({
       results: states.map((s, idx) => ({
         ...sampleAnswer,
@@ -136,7 +140,7 @@ test('decideBatch chunks states above the batch size and returns empty array for
     }),
   );
   expect(calls).toHaveLength(3);
-  expect(calls.map((c) => (c.body as { states: string[] }).states)).toEqual([
+  expect(calls.map((c) => decodeStates(c.body).states)).toEqual([
     ['a', 'bb'],
     ['ccc', 'dddd'],
     ['eeeee'],
@@ -199,7 +203,7 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
 
 test('clamps batchSize override, rejects empty choice probabilities, and aborts/cancels stalled response bodies', async () => {
   const { transport: clampTransport, calls: clampCalls } = fakeTransport((_path, body) => {
-    const { states } = body as { states: string[] };
+    const { states } = decodeStates(body);
     return Response.json({ results: states.map(() => sampleAnswer) });
   });
   await Effect.runPromise(
@@ -208,12 +212,10 @@ test('clamps batchSize override, rejects empty choice probabilities, and aborts/
       questions: sampleQuestions,
     }),
   );
-  expect(clampCalls.map((c) => (c.body as { states: string[] }).states.length)).toEqual([
-    16, 16, 1,
-  ]);
+  expect(clampCalls.map((c) => decodeStates(c.body).states.length)).toEqual([16, 16, 1]);
 
   const { transport: lowTransport, calls: lowCalls } = fakeTransport((_path, body) => {
-    const { states } = body as { states: string[] };
+    const { states } = decodeStates(body);
     return Response.json({ results: states.map(() => sampleAnswer) });
   });
   await Effect.runPromise(
@@ -222,7 +224,7 @@ test('clamps batchSize override, rejects empty choice probabilities, and aborts/
       questions: sampleQuestions,
     }),
   );
-  expect(lowCalls.map((c) => (c.body as { states: string[] }).states.length)).toEqual([1, 1]);
+  expect(lowCalls.map((c) => decodeStates(c.body).states.length)).toEqual([1, 1]);
 
   const emptyProbs = fakeTransport(() =>
     Response.json({

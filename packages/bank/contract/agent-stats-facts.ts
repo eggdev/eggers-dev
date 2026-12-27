@@ -147,7 +147,8 @@ function usageFacts(usage: AgentStatsDocument['usage']): StatsFact[] {
   if (!usage) {
     return [];
   }
-  const agents = inOrder(usage.agents).filter((item) => item.last90Days.total > 0);
+  const historical = inOrder(usage.agents).filter((item) => item.allTime.total > 0);
+  const agents = historical.filter((item) => item.last90Days.total > 0);
   const facts: StatsFact[] = [];
   const recent = agents.reduce((sum, item) => sum + item.last90Days.total, 0);
   const names = listText(agents.map((item) => AgentStats.agentNames[item.agent]));
@@ -166,17 +167,18 @@ function usageFacts(usage: AgentStatsDocument['usage']): StatsFact[] {
     }
   }
   // All time says more than the window only once the kept days reach past it.
-  const since = agents.map((item) => item.since).toSorted()[0] ?? '';
+  const since = historical.map((item) => item.since).toSorted()[0] ?? '';
   const windowStart = new Date(
     Date.parse(`${usage.until}T00:00:00Z`) - (AgentStats.usageWindowDays - 1) * 86_400_000,
   )
     .toISOString()
     .slice(0, 10);
-  const allTime = agents.reduce((sum, item) => sum + item.allTime.total, 0);
+  const allTime = historical.reduce((sum, item) => sum + item.allTime.total, 0);
   if (since !== '' && since < windowStart && allTime >= leastTokens) {
+    const historicalNames = listText(historical.map((item) => AgentStats.agentNames[item.agent]));
     facts.push({
       key: 'usage-tokens-all-time',
-      text: `Used ${tokenText(allTime)} tokens with ${names} since ${monthYear(since)}, as T3 Code measures it`,
+      text: `Used ${tokenText(allTime)} tokens with ${historicalNames} since ${monthYear(since)}, as T3 Code measures it`,
     });
   }
   return facts;

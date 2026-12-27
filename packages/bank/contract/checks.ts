@@ -195,9 +195,16 @@ export function linkOf(text: string): string | undefined {
 /** The sentence of a link that `linkOf` refuses. */
 export const notALink = 'This is not a web address. Paste the link, such as credly.com/badges/…';
 
+/** Why a whole link exceeds the bank's stored length limit. */
+export function linkLengthProblem(link: string): string | undefined {
+  const limit = Limits.bankLimits.website;
+  return link.length > limit ? `Use a web address of at most ${limit} characters.` : undefined;
+}
+
 /** Why a text cannot be saved as a link, as a sentence, or undefined. */
 export function linkProblem(text: string): string | undefined {
-  return linkOf(text) === undefined ? notALink : undefined;
+  const link = linkOf(text);
+  return link === undefined ? notALink : linkLengthProblem(link);
 }
 
 /** The sentence of a side project's link that `linkOf` refuses. */

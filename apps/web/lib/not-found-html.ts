@@ -1,0 +1,2 @@
+export const notFoundHtml =
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Not found</title></head><body style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 0 auto; padding: 3rem 1rem"><h1>Page not found</h1><p><a href="/">Back to the public page</a></p></body></html>';

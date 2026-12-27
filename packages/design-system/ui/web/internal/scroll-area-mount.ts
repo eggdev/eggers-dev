@@ -2,29 +2,13 @@ import * as ScrollAreaGeometry from '@repo/design-system/ui/scroll-area-geometry
 import type { ScrollSignal, ScrollVisibility } from '@repo/design-system/ui/scroll-area-geometry';
 import { makeBar } from '@repo/design-system/ui/web/internal/scroll-area-bar';
 import type { Bar } from '@repo/design-system/ui/web/internal/scroll-area-bar';
+import { waiter } from '@repo/design-system/ui/web/internal/waiter';
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 
 const types = Schema.Literals(['hover', 'scroll', 'auto', 'always']);
 /** Radix polls the viewport every frame until the scroll has been still this long, since momentum scrolling fires no event. */
 const settleMs = 100;
-
-/** A wait that a new one replaces, as `clearTimeout` and `setTimeout` pair up, run on the effect clock. */
-function waiter(fork: (effect: Effect.Effect<void>, options: { signal: AbortSignal }) => unknown) {
-  let pending: AbortController | undefined;
-  const cancel = () => {
-    pending?.abort();
-    pending = undefined;
-  };
-  return {
-    start: (ms: number, action: () => void) => {
-      cancel();
-      pending = new AbortController();
-      fork(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(action))), { signal: pending.signal });
-    },
-    cancel,
-  };
-}
 
 /** Runs `measure` after the next frame of a resize of the element. */
 function observer(signal: AbortSignal) {

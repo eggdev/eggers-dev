@@ -252,7 +252,7 @@ const boardOpeningSchema = Schema.declare(
     typeof Reflect.get(value, 'url') === 'string',
 );
 
-const boardOpeningsPayload = Schema.declare((value): value is BoardOpenings.BoardOpenings =>
+export const boardOpeningsPayload = Schema.declare((value): value is BoardOpenings.BoardOpenings =>
   Fields.matches(BoardOpenings.boardOpeningsFields, value),
 );
 
@@ -269,12 +269,17 @@ export const boardEntrySchema = Schema.Struct({
 
 export type BoardEntry = typeof boardEntrySchema.Type;
 
-export function fetchCompanyBoard(boardUrl: string) {
+export function readCompanyBoard(boardUrl: string) {
   const query = new URLSearchParams({ url: boardUrl });
   return StudioHttp.StudioHttp.pipe(
     Effect.flatMap((http) =>
       http.getJson(`${BoardOpenings.readBoardOpenings.path}?${query}`, boardOpeningsPayload),
     ),
+  );
+}
+
+export function fetchCompanyBoard(boardUrl: string) {
+  return readCompanyBoard(boardUrl).pipe(
     Effect.match({
       onSuccess: (data): BoardEntry => ({
         status: 'ready',
@@ -360,7 +365,13 @@ export function toggleCompany(input: typeof watchChange.Type) {
   });
 }
 
-function trackOpening(opening: Search.IndexedOpening, id: string) {
+export function trackOpening(
+  opening: Pick<
+    Search.IndexedOpening,
+    'boardUrl' | 'id' | 'url' | 'uniqueName' | 'companyName' | 'title' | 'place'
+  >,
+  id: string,
+) {
   const board = Boards.boardOf(opening.boardUrl);
   return Work.runStudioCommand(Jobs.addJob, {
     id,
