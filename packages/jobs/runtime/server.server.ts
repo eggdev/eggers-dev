@@ -38,6 +38,7 @@ import { migrations } from '@repo/jobs/repo/migrations';
 import { searchBoardOpeningsRoute } from '@repo/jobs/runtime/board-search-route.server';
 import { studioQueryRoutes } from '@repo/jobs/runtime/query-routes.server';
 import * as Routes from '@repo/jobs/runtime/routes.server';
+import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 import type { SqlDatabase } from '@repo/sync/service/database';
 import * as Migrations from '@repo/sync/service/migrations';
@@ -102,21 +103,21 @@ function backfillPromptAlerts(db: SqlDatabase) {
             ? undefined
             : {
                 summary: row.summary,
-                strengths: SyncDb.fromJson<ReadonlyArray<{ readonly text: string }>>(
+                strengths: SyncDb.fromJson(
                   row.strengths,
-                  [],
+                  Fields.list(Fields.shape({ text: 'string' })),
                 ),
-                qualifications: SyncDb.fromJson<ReadonlyArray<{ readonly text: string }>>(
+                qualifications: SyncDb.fromJson(
                   row.qualifications,
-                  [],
+                  Fields.list(Fields.shape({ text: 'string' })),
                 ),
-                gaps: SyncDb.fromJson<ReadonlyArray<string>>(row.gaps, []),
-                skills: SyncDb.fromJson<ReadonlyArray<{ readonly name: string }>>(row.skills, []),
-                technologies: SyncDb.fromJson<ReadonlyArray<{ readonly name: string }>>(
+                gaps: SyncDb.fromJson(row.gaps, Fields.list('string')),
+                skills: SyncDb.fromJson(row.skills, Fields.list(Fields.shape({ name: 'string' }))),
+                technologies: SyncDb.fromJson(
                   row.technologies,
-                  [],
+                  Fields.list(Fields.shape({ name: 'string' })),
                 ),
-                stops: SyncDb.fromJson<ReadonlyArray<{ readonly text: string }>>(row.stops, []),
+                stops: SyncDb.fromJson(row.stops, Fields.list(Fields.shape({ text: 'string' }))),
               };
         const alerts = PromptGuard.allJobAlertsOf(
           {

@@ -17,6 +17,7 @@ import { parseArgs } from 'node:util';
 import { collectGitEvidence } from '@tools/repo-evidence-git';
 import type { GitEvidence, GitEvidenceOptions } from '@tools/repo-evidence-git';
 import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
+import * as Values from '@tools/values';
 
 /*
  * Local, read-only, zero-telemetry per-project evidence collector.
@@ -162,7 +163,7 @@ export function writeReportSafely(outputPath: string, content: string): string {
     }
     throw new Error(`Output file already exists (refusing to overwrite): ${finalPath}`);
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
+    const code = Values.errorCode(error);
     if (code !== 'ENOENT') {
       throw error;
     }

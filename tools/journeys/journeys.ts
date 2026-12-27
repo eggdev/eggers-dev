@@ -81,7 +81,7 @@ type JourneyConfig = {
 
 function journeyConfig(root: string): JourneyConfig | null {
   const file = path.join(root, 'clutch.yaml');
-  return existsSync(file) ? (parse(readFileSync(file, 'utf-8')) as JourneyConfig | null) : null;
+  return existsSync(file) ? parse(readFileSync(file, 'utf-8')) : null;
 }
 
 /** The failure states that `clutch.yaml` leaves out of the core journey `name`. */

@@ -3,6 +3,8 @@ import { link, mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promi
 import { homedir } from 'node:os';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
+
 /**
  * The lock that runs one deploy of a repository at a time on this machine, so
  * a proof never runs against another deploy's code. It lives in
@@ -37,18 +39,16 @@ function alive(pid: number) {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    return Values.errorCode(error) === 'EPERM';
   }
 }
-
-const code = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
 /** Runs `step`, where a file that is already gone, or already there, is no error. */
 async function quietly(step: Promise<unknown>) {
   try {
     await step;
   } catch (error) {
-    if (code(error) !== 'ENOENT' && code(error) !== 'EEXIST') {
+    if (Values.errorCode(error) !== 'ENOENT' && Values.errorCode(error) !== 'EEXIST') {
       throw error;
     }
   }
@@ -59,7 +59,7 @@ async function read(file: string) {
   try {
     return await readFile(file, 'utf-8');
   } catch (error) {
-    if (code(error) === 'ENOENT') {
+    if (Values.errorCode(error) === 'ENOENT') {
       return '';
     }
     throw error;
@@ -72,7 +72,7 @@ async function age(file: string) {
     const info = await stat(file);
     return Date.now() - info.mtimeMs;
   } catch (error) {
-    if (code(error) === 'ENOENT') {
+    if (Values.errorCode(error) === 'ENOENT') {
       return 0;
     }
     throw error;
@@ -90,7 +90,7 @@ async function create(file: string, holder: string) {
     }
     return true;
   } catch (error) {
-    if (code(error) === 'EEXIST') {
+    if (Values.errorCode(error) === 'EEXIST') {
       return false;
     }
     throw error;
@@ -119,7 +119,7 @@ async function moveAside(file: string, stale: string) {
   try {
     await rename(file, aside);
   } catch (error) {
-    if (code(error) === 'ENOENT') {
+    if (Values.errorCode(error) === 'ENOENT') {
       return;
     }
     throw error;

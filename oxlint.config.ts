@@ -66,6 +66,7 @@ export default defineConfig({
     { name: 'repo-react', specifier: './tools/lint/react-policy.mjs' },
     { name: 'repo-ui', specifier: './tools/lint/ui-mistakes-policy.mjs' },
     { name: 'repo-a11y', specifier: './tools/lint/a11y-policy.mjs' },
+    { name: 'repo-slop', specifier: './tools/lint/slop-policy.mjs' },
     { name: 'repo-craft', specifier: './tools/lint/craft-policy.mjs' },
   ],
   rules: {
@@ -148,6 +149,7 @@ export default defineConfig({
     'repo-a11y/no-paste-block': 'error',
     'repo-a11y/no-redundant-aria-label': 'error',
     'repo-a11y/label-in-name': 'error',
+    'repo-slop/no-silent-catch': 'error',
     'repo-craft/reduced-motion-scroll': 'error',
     'repo-craft/no-press-when-disabled': 'error',
     'repo-craft/prefer-dvh': 'error',
@@ -236,7 +238,9 @@ export default defineConfig({
         '**/apps/*/**/*.{ts,tsx}',
         '**/features/*/**/*.{ts,tsx}',
         '**/packages/*/**/*.{ts,tsx}',
+        '**/tools/**/*.{ts,tsx}',
       ],
+
       rules: { 'typescript/consistent-type-assertions': ['error', { assertionStyle: 'never' }] },
     },
     {
@@ -277,6 +281,7 @@ export default defineConfig({
         'tools/lint/react-policy.mjs',
         'tools/lint/ui-mistakes-policy.mjs',
         'tools/lint/a11y-policy.mjs',
+        'tools/lint/slop-policy.mjs',
         'tools/lint/craft-policy.mjs',
       ],
       rules: {

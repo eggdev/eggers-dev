@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import * as Values from '@tools/values';
 import { Option } from 'effect';
 
 /**
@@ -27,15 +28,17 @@ export function findPageErrors(file: string, content: string): string[] {
   try {
     data = Bun.YAML.parse(Option.getOrThrow(Option.fromUndefinedOr(match[1])));
   } catch (error) {
-    return [`${file}: the frontmatter is not valid YAML (${(error as Error).message}).`];
+    return [
+      `${file}: the frontmatter is not valid YAML (${error instanceof Error ? error.message : String(error)}).`,
+    ];
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+  if (!Values.isRecord(data)) {
     return [`${file}: the frontmatter is not a map of fields.`];
   }
-  const fields = data as Record<string, unknown>;
+  const fields = data;
   const errors: string[] = [];
   for (const field of required) {
-    if (typeof fields[field] !== 'string' || !(fields[field] as string).trim()) {
+    if (typeof fields[field] !== 'string' || !fields[field].trim()) {
       errors.push(`${file}: \`${field}\` is missing or empty.`);
     }
   }

@@ -21,7 +21,7 @@ function configuredWebApp(root: string): string | undefined {
   if (!existsSync(file)) {
     return undefined;
   }
-  const data = parse(readFileSync(file, 'utf-8')) as { journeys?: { webApp?: unknown } } | null;
+  const data: { journeys?: { webApp?: unknown } } | null = parse(readFileSync(file, 'utf-8'));
   const webApp = data?.journeys?.webApp;
   return typeof webApp === 'string' ? webApp : undefined;
 }

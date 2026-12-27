@@ -53,8 +53,8 @@ export class ChangeLinkedIn extends Command.Service<ChangeLinkedIn>()('studio/Ch
   static readonly layer = this.toLayer(
     Effect.map(Sync.ClientSync, (pool) => ({ edit }) => {
       const change = edit
-        ? JobsClient.runCommand(LinkedIn.editLinkedIn, { ...edit.field, text: edit.text })
-        : JobsClient.runCommand(LinkedIn.writeLinkedIn, {});
+        ? Sync.runCommand(LinkedIn.editLinkedIn, { ...edit.field, text: edit.text })
+        : Sync.runCommand(LinkedIn.writeLinkedIn, {});
       return change.pipe(
         Effect.flatMap(Workbench.syncResult),
         Effect.map((error) =>

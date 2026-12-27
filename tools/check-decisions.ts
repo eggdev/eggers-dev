@@ -48,7 +48,7 @@ export function parseStatus(content: string): Status {
   if (!targets.length || rest || (match[1] === 'superseded' && targets.length > 1)) {
     return null;
   }
-  return { kind: match[1] as 'superseded' | 'amended', targets };
+  return { kind: match[1] === 'superseded' ? 'superseded' : 'amended', targets };
 }
 
 const words = (content: string) =>

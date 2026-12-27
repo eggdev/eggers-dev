@@ -70,9 +70,11 @@ function changedGuardrails(root: string, files: ReadonlyArray<string>): string[]
   if (!existsSync(configPath)) {
     return [];
   }
-  const { patterns = [] } = JSON.parse(readFileSync(configPath, 'utf-8')) as {
+  const {
+    patterns = [],
+  }: {
     patterns?: string[];
-  };
+  } = JSON.parse(readFileSync(configPath, 'utf-8'));
   const globs = patterns.map((pattern) => new Bun.Glob(pattern));
   return files.filter((file) => globs.some((glob) => glob.match(file)));
 }

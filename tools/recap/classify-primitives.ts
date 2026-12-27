@@ -89,6 +89,7 @@ function affectedProjects(base: string, head: string): string[] | null {
     ]);
     return JSON.parse(output);
   } catch {
+    // The recap can still use the local diff without PR metadata.
     return null;
   }
 }

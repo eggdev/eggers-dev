@@ -14,6 +14,7 @@ test('product code and repository mappings cannot assert a type, including renam
         'features/notes/screens/notes-screen.tsx': cast,
         'apps/web/src/main.tsx': cast,
         'apps/api/src/server.ts': cast,
+        'tools/check-x.ts': cast,
         'apps/portal/src/app.ts': cast,
         'packages/notes/repo/note.ts': cast,
         'packages/notes/contract/notes.ts': asConst,
@@ -28,6 +29,7 @@ test('product code and repository mappings cannot assert a type, including renam
     'packages/notes/repo/note.ts typescript/consistent-type-assertions',
     'packages/notes/ui/use-notes.ts typescript/consistent-type-assertions',
     'packages/sync/runtime/pool.ts typescript/consistent-type-assertions',
+    'tools/check-x.ts typescript/consistent-type-assertions',
   ]);
 });
 
@@ -37,7 +39,7 @@ test('testing helpers, tests and tooling retain their explicit assertion policy'
       {
         'packages/notes/testing/notes.ts': cast,
         'packages/notes/commands/notes-commands.test.ts': cast,
-        'tools/check-x.ts': cast,
+        'tools/check-x.test.ts': cast,
       },
       ['typescript'],
     ),

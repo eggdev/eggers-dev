@@ -32,9 +32,9 @@ export async function buildBinaries(
 ) {
   await mkdir(out, { recursive: true });
   // The binary has no clone, so it carries Clutch's version and capability registry.
+  const { version }: { version: string } = await Bun.file(path.join(root, 'package.json')).json();
   const built = {
-    version: ((await Bun.file(path.join(root, 'package.json')).json()) as { version: string })
-      .version,
+    version,
     registry: await Bun.file(
       path.join(root, 'docs/contributing/capabilities/registry.yaml'),
     ).text(),

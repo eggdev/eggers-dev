@@ -37,6 +37,7 @@ function parsed(text: string | null): {
     const value: unknown = JSON.parse(text ?? 'null');
     return typeof value === 'object' && value !== null ? value : {};
   } catch {
+    // An invalid optional build cache must be recomputed.
     return {};
   }
 }
@@ -95,9 +96,11 @@ export function deviceUrl(url: string, port: number): string {
 
 /** The name of the project: the `name` of the root package.json, without a scope. */
 export function projectOf(root: string): string {
-  const { name } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8')) as {
+  const {
+    name,
+  }: {
     name?: unknown;
-  };
+  } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8'));
   const project = typeof name === 'string' ? name.replace(/^@[^/]+\//u, '') : '';
   if (!/^[a-z0-9][a-z0-9._-]*$/u.test(project)) {
     throw new DeviceHost.DeviceHostError(

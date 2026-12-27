@@ -79,6 +79,34 @@ const isTest = (node) =>
       argument.type === 'ArrowFunctionExpression' || argument.type === 'FunctionExpression',
   );
 
+function tautology(node, { matcher, negated }) {
+  if (negated || !['toBe', 'toEqual', 'toStrictEqual'].includes(matcher)) {
+    return false;
+  }
+  const expect = node.callee.object;
+  if (expect.type !== 'CallExpression' || expect.callee.name !== 'expect') {
+    return false;
+  }
+  const [left] = expect.arguments;
+  const [right] = node.arguments;
+  if (!left || left.type !== right?.type) {
+    return false;
+  }
+  return (
+    (left.type === 'Identifier' && left.name === right.name) ||
+    (left.type === 'Literal' && !left.regex && Object.is(left.value, right.value))
+  );
+}
+
+function conditional(node, test) {
+  for (let { parent } = node; parent && parent !== test; { parent } = parent) {
+    if (parent.type === 'IfStatement' && !parent.alternate && parent.test !== node) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const message = (text) =>
   `${text} Assert the behavior that a user or a caller sees. See docs/contributing/testing.md#test-rules.`;
 
@@ -196,6 +224,8 @@ export default {
         type: 'problem',
         schema: [],
         messages: {
+          same: message('This assertion compares a value with itself.'),
+          conditional: message('Every assertion can be skipped by an if branch.'),
           none: message('This test asserts nothing, so it passes whatever the code does.'),
           existence: message(
             'This test only checks that something exists or does not throw, so a wrong value passes.',
@@ -207,7 +237,7 @@ export default {
         return {
           CallExpression(node) {
             if (isTest(node)) {
-              open.push({ node, assertions: [], helpers: 0 });
+              open.push({ node, assertions: [], helpers: 0, unconditional: false });
               return;
             }
             const current = open.at(-1);
@@ -216,18 +246,25 @@ export default {
             }
             const assertion = assertionOf(node);
             if (assertion?.matcher) {
+              if (tautology(node, assertion)) {
+                context.report({ node, messageId: 'same' });
+              }
               current.assertions.push(assertion);
+              current.unconditional ||= !conditional(node, current.node);
             } else if (isAssertionHelper(node.callee)) {
               current.helpers += 1;
+              current.unconditional ||= !conditional(node, current.node);
             }
           },
           'CallExpression:exit'(node) {
             if (open.at(-1)?.node !== node) {
               return;
             }
-            const { assertions, helpers } = open.pop();
+            const { assertions, helpers, unconditional } = open.pop();
             if (!assertions.length && !helpers) {
               context.report({ node, messageId: 'none' });
+            } else if (!unconditional) {
+              context.report({ node, messageId: 'conditional' });
             } else if (
               !helpers &&
               assertions.every(({ matcher, negated }) =>

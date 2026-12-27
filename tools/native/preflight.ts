@@ -12,6 +12,7 @@ import type {
   PreflightOptions,
   RunnerNativeConfig,
 } from '@tools/native/preflight-checks';
+import * as Values from '@tools/values';
 
 const defaultMinFreeGb = 10;
 const defaultMetroPort = 8081;
@@ -22,6 +23,7 @@ async function defaultProbeMetro(url: string): Promise<string | null> {
     const response = await fetch(url, { signal: AbortSignal.timeout(1500) });
     return await response.text();
   } catch {
+    // An unreachable Metro is not ready.
     return null;
   }
 }
@@ -80,11 +82,10 @@ function factoryRootOf(root: string): string {
       `clutch.yaml is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const factory =
-    typeof parsed === 'object' && parsed !== null
-      ? (parsed as { factory?: { root?: unknown } }).factory
-      : undefined;
-  return typeof factory?.root === 'string' && factory.root.trim() ? factory.root.trim() : 'factory';
+  const factory = Values.fields(Values.fields(parsed)['factory']);
+  return typeof factory['root'] === 'string' && factory['root'].trim()
+    ? factory['root'].trim()
+    : 'factory';
 }
 
 function resolveRunnerFile(root: string, runnerName?: string): string | null {
@@ -154,37 +155,32 @@ function parseNativeBuild(
   if (raw === undefined || raw === null) {
     return { strategy: 'local-mac', minFreeGb: defaultMinFreeGb };
   }
-  if (typeof raw !== 'object' || Array.isArray(raw)) {
+  if (!Values.isRecord(raw)) {
     throw new DeviceHost.DeviceHostError(`${rel}: native_build must be an object.`);
   }
-  const build = raw as {
-    strategy?: unknown;
-    profile?: unknown;
-    build_volume?: unknown;
-    min_free_gb?: unknown;
-  };
-  if (build.strategy !== 'eas' && build.strategy !== 'local-mac') {
+  const build = raw;
+  if (build['strategy'] !== 'eas' && build['strategy'] !== 'local-mac') {
     throw new DeviceHost.DeviceHostError(
-      `${rel}: invalid native_build.strategy (${String(build.strategy)}). Expected "eas" or "local-mac".`,
+      `${rel}: invalid native_build.strategy (${String(build['strategy'])}). Expected "eas" or "local-mac".`,
     );
   }
   const profile = optionalString(
     rel,
     'native_build.profile',
-    build.profile,
+    build['profile'],
     /\S/u,
     'Expected a non-empty string.',
   );
   const buildVolume = optionalString(
     rel,
     'native_build.build_volume',
-    build.build_volume,
+    build['build_volume'],
     PreflightChecks.safeAbsolutePathPattern,
     'Expected an absolute path using only [A-Za-z0-9._/@-].',
   );
-  const minFreeGb = optionalPositiveInt(rel, 'native_build.min_free_gb', build.min_free_gb);
+  const minFreeGb = optionalPositiveInt(rel, 'native_build.min_free_gb', build['min_free_gb']);
   return {
-    strategy: build.strategy,
+    strategy: build['strategy'],
     ...(profile === undefined ? {} : { profile }),
     ...(buildVolume === undefined ? {} : { buildVolume }),
     minFreeGb: minFreeGb ?? defaultMinFreeGb,
@@ -198,31 +194,31 @@ function parseDeviceHost(
   if (raw === undefined || raw === null) {
     return { deviceHostKind: 't3-code' };
   }
-  if (typeof raw !== 'object' || Array.isArray(raw)) {
+  if (!Values.isRecord(raw)) {
     throw new DeviceHost.DeviceHostError(`${rel}: device_host must be an object.`);
   }
-  const host = raw as { kind?: unknown; min_free_gb?: unknown };
-  if (host.kind !== 'simlock' && host.kind !== 't3-code' && host.kind !== 'local') {
+  const host = raw;
+  if (host['kind'] !== 'simlock' && host['kind'] !== 't3-code' && host['kind'] !== 'local') {
     throw new DeviceHost.DeviceHostError(
-      `${rel}: invalid device_host.kind (${String(host.kind)}). Expected "simlock", "t3-code", or "local".`,
+      `${rel}: invalid device_host.kind (${String(host['kind'])}). Expected "simlock", "t3-code", or "local".`,
     );
   }
   if (
-    host.min_free_gb !== undefined &&
-    host.min_free_gb !== null &&
-    !isPositiveInt(host.min_free_gb)
+    host['min_free_gb'] !== undefined &&
+    host['min_free_gb'] !== null &&
+    !isPositiveInt(host['min_free_gb'])
   ) {
     throw new DeviceHost.DeviceHostError(
       `${rel}: device_host.min_free_gb must be a positive integer.`,
     );
   }
   return {
-    deviceHostKind: host.kind,
-    ...(isPositiveInt(host.min_free_gb) ? { deviceHostMinFreeGb: host.min_free_gb } : {}),
+    deviceHostKind: host['kind'],
+    ...(isPositiveInt(host['min_free_gb']) ? { deviceHostMinFreeGb: host['min_free_gb'] } : {}),
   };
 }
 
-/** Reads `native_build` and `device_host` from `<factory.root>/runners/<name>.yaml` if present. */
+/** Reads `native_build` and `device_host` from `<factory['root']>/runners/<name>.yaml` if present. */
 function readRunnerNativeConfig(root: string, runnerName?: string): RunnerNativeConfig {
   const file = resolveRunnerFile(root, runnerName);
   if (!file) {
@@ -237,13 +233,13 @@ function readRunnerNativeConfig(root: string, runnerName?: string): RunnerNative
       `${rel} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!Values.isRecord(parsed)) {
     throw new DeviceHost.DeviceHostError(`${rel} must be a YAML object.`);
   }
-  const record = parsed as { native_build?: unknown; device_host?: unknown };
+  const record = parsed;
   return {
-    ...parseNativeBuild(rel, record.native_build),
-    ...parseDeviceHost(rel, record.device_host),
+    ...parseNativeBuild(rel, record['native_build']),
+    ...parseDeviceHost(rel, record['device_host']),
   };
 }
 

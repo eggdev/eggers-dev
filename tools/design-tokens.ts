@@ -223,19 +223,23 @@ Bun.plugin({
   },
 });
 
+function isNamespaces(candidate: unknown): candidate is Namespaces {
+  return Predicate.isObject(candidate) && Object.values(candidate).every(Predicate.isObject);
+}
+
 /** The `stylex.create` exports and native overrides of one style file. */
 async function loadStyleModule(file: string): Promise<StyleModule> {
   const loaded: Record<string, unknown> = await import(file);
   const styles: { name: string; namespaces: Namespaces }[] = [];
   const overrides: Record<string, Namespaces> = {};
   for (const [name, exported] of Object.entries(loaded)) {
-    if (!Predicate.isObject(exported)) {
+    if (!isNamespaces(exported)) {
       continue;
     }
     if (created.has(exported)) {
-      styles.push({ name, namespaces: exported as Namespaces });
+      styles.push({ name, namespaces: exported });
     } else if (name.endsWith('Native')) {
-      overrides[name.slice(0, -'Native'.length)] = exported as Namespaces;
+      overrides[name.slice(0, -'Native'.length)] = exported;
     }
   }
   return { styles, overrides };

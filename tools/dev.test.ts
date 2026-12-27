@@ -223,6 +223,7 @@ const alive = (pid: number) => {
     process.kill(pid, 0);
     return true;
   } catch {
+    // The test waits until the process can no longer be probed.
     return false;
   }
 };

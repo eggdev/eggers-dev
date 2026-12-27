@@ -21,7 +21,7 @@ export const themeFile = 'packages/design-system/ui/theme.css';
 
 /** `screens.modes` in the text of a clutch.yaml, or undefined when it is not set. A bad value throws. */
 export function configuredModes(yaml: string): Scheme[] | undefined {
-  const parsed = (yaml.trim() ? parse(yaml) : null) as { screens?: { modes?: unknown } } | null;
+  const parsed: { screens?: { modes?: unknown } } | null = yaml.trim() ? parse(yaml) : null;
   const modes = parsed?.screens?.modes;
   if (modes === undefined) {
     return undefined;

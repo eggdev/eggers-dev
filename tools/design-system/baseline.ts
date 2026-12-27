@@ -35,7 +35,7 @@ export function readBaseline(root: string): Counts {
   if (!existsSync(file)) {
     return {};
   }
-  const data = JSON.parse(readFileSync(file, 'utf-8')) as { findings?: Counts };
+  const data: { findings?: Counts } = JSON.parse(readFileSync(file, 'utf-8'));
   return data.findings ?? {};
 }
 
@@ -193,7 +193,8 @@ export function lintFindings(root: string, files: ReadonlyArray<string>): Locate
   }
   const sources = new Map<string, Buffer>();
   const found: Located[] = [];
-  for (const item of (JSON.parse(output) as { diagnostics: Diagnostic[] }).diagnostics) {
+  const parsedRows: { diagnostics: Diagnostic[] } = JSON.parse(output);
+  for (const item of parsedRows.diagnostics) {
     const match = /^([\w-]+)\((.+)\)$/u.exec(item.code);
     const span = item.labels?.[0]?.span;
     if (!match?.[1] || !designPlugins.has(match[1]) || !span) {

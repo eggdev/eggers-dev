@@ -41,16 +41,6 @@ export function toRecord(row: SpaceRow): Space {
   };
 }
 
-export function toRow(record: Space, organizationId: string): SpaceRow {
-  return {
-    id: record.id,
-    organizationId,
-    name: record.name,
-    createdAt: new Date(record.createdAt),
-    updatedAt: new Date(record.updatedAt),
-  };
-}
-
 export function spaceChange(row: SpaceRow) {
   return Change.upsertChange(Access.spaceRecord, toRecord(row), {
     organizationId: row.organizationId,

@@ -12,6 +12,7 @@ import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Fit } from '@repo/jobs/contract/jobs';
 import * as Places from '@repo/jobs/contract/places';
 import * as Problems from '@repo/jobs/contract/problems';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as Sources from '@repo/jobs/contract/sources';
 import * as DeepAttempts from '@repo/jobs/repo/deep-attempts';
 import * as JobsModule from '@repo/jobs/repo/jobs';
@@ -266,7 +267,10 @@ export function unratedFoundJobs(
             ...queuedFromSql(row),
             company: row.company,
             posting: row.posting,
-            promptAlerts: SyncDb.fromJson<JobRow['promptAlerts']>(row.prompt_alerts, []),
+            promptAlerts: SyncDb.fromJson(
+              row.prompt_alerts,
+              PromptGuard.promptAlertsField.promptAlerts.of,
+            ),
           })),
         ),
       );

@@ -27,7 +27,7 @@ export function duplicateKeys(source: string): string[] {
     while (source[index] !== '"') {
       index += source[index] === '\\' ? 2 : 1;
     }
-    return JSON.parse(source.slice(start, ++index)) as string;
+    return JSON.parse(source.slice(start, ++index));
   };
   const value = (location: string): void => {
     space();

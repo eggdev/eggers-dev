@@ -95,7 +95,7 @@ export type Reverted = {
  * issue's link. `pr revert` and the Sprig promoter file it.
  */
 export async function fileTightenIssue(run: Run, { sha, title, lead }: Reverted) {
-  const risk = JSON.parse(
+  const risk: { files?: RiskFile[] } = JSON.parse(
     await Github.must(run, [
       'bun',
       'tools/clutch.ts',
@@ -106,7 +106,7 @@ export async function fileTightenIssue(run: Run, { sha, title, lead }: Reverted)
       sha,
       '--json',
     ]),
-  ) as { files?: RiskFile[] };
+  );
   await Github.must(run, ['gh', 'label', 'create', tightenLabel, '--force', '--color', 'd93f0b']);
   return Github.must(run, [
     'gh',
@@ -126,7 +126,13 @@ export type Target = { pr: string; sha: string; title: string; base: string; dri
 
 /** The merge commit, title, base and `drill` label of merged PR `pr`. */
 export async function targetOf(run: Run, repo: string, pr: string): Promise<Target> {
-  const view = JSON.parse(
+  const view: {
+    state: string;
+    mergeCommit: { oid: string } | null;
+    title: string;
+    baseRefName: string;
+    labels: { name: string }[];
+  } = JSON.parse(
     await Github.must(run, [
       'gh',
       'pr',
@@ -137,13 +143,7 @@ export async function targetOf(run: Run, repo: string, pr: string): Promise<Targ
       '--json',
       'state,mergeCommit,title,baseRefName,labels',
     ]),
-  ) as {
-    state: string;
-    mergeCommit: { oid: string } | null;
-    title: string;
-    baseRefName: string;
-    labels: { name: string }[];
-  };
+  );
   if (view.state !== 'MERGED' || !view.mergeCommit) {
     throw new Error(
       `#${pr} is ${view.state.toLowerCase()}, not merged, so there is nothing to revert.`,

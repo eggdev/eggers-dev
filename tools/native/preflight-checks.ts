@@ -240,7 +240,7 @@ export async function checkFingerprint(
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       throw new Error('expected a JSON object');
     }
-    recorded = parsed as Partial<Record<Platform, { readonly hash?: unknown }>>;
+    recorded = parsed;
   } catch (error) {
     return result(
       'fingerprint',

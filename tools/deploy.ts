@@ -49,7 +49,7 @@ export function deployOf(root: string) {
   if (!existsSync(file)) {
     return null;
   }
-  return (parse(readFileSync(file, 'utf-8')) as { deploy?: Deploy } | null)?.deploy ?? null;
+  return parse(readFileSync(file, 'utf-8'))?.deploy ?? null;
 }
 
 /** The problem with a project past kickoff that ships an app and names no deploy, or null. */
@@ -65,8 +65,8 @@ export function deployProblem(root: string) {
       if (!existsSync(manifest)) {
         return false;
       }
-      const tags = (JSON.parse(readFileSync(manifest, 'utf-8')) as { nx?: { tags?: string[] } }).nx
-        ?.tags;
+      const parsedData: { nx?: { tags?: string[] } } = JSON.parse(readFileSync(manifest, 'utf-8'));
+      const tags = parsedData.nx?.tags;
       return !tags?.includes('platform:cli') && !tags?.includes('platform:native');
     });
   return shippable
@@ -123,7 +123,7 @@ function extractRevision(text: string): string {
     return trimmed;
   }
   try {
-    const parsed = JSON.parse(trimmed) as { revision?: unknown };
+    const parsed: { revision?: unknown } = JSON.parse(trimmed);
     return typeof parsed?.revision === 'string' ? parsed.revision.trim() : trimmed;
   } catch {
     return trimmed;
@@ -301,8 +301,7 @@ async function runTip(
       `${main}^{commit}`,
     ]);
     const yaml = await clutchYamlAt(run, root, tip);
-    const config =
-      yaml === null ? null : ((parse(yaml) as { deploy?: Deploy } | null)?.deploy ?? null);
+    const config = yaml === null ? null : (parse(yaml)?.deploy ?? null);
     if (!config) {
       log('clutch.yaml names no `deploy:`. Nothing deployed.');
       return 0;
@@ -321,7 +320,7 @@ async function runTip(
     const { commit } = target;
     // The shipped commit names how it ships: an unverified tip cannot change it.
     const own = commit === tip ? yaml : await clutchYamlAt(run, root, commit);
-    const shipped = own && (parse(own) as { deploy?: Deploy } | null)?.deploy;
+    const shipped = own && parse(own)?.deploy;
     if (!shipped) {
       log(`clutch.yaml at ${commit.slice(0, 7)} names no \`deploy:\`. Nothing deployed.`);
       return 0;

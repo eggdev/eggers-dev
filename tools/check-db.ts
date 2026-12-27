@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import * as Migrations from '@repo/sync/service/migrations';
+import ts from 'typescript';
 
 /**
  * Checks every package with a `repo/migrations/` folder:
@@ -102,11 +103,134 @@ export function applyProblems(root: string, folder: string): string[] {
   }
 }
 
+const aggregate = /\b(?:count|sum|avg|min|max)\s*\(/iu;
+const sqlTokens =
+  /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|`[^`]*`|\[[^\]]*\]|[a-z_]\w*|\d+(?:\.\d+)?|[^\s]/giu;
+
+function isAggregate(fn: string, args: string[], next: string | undefined) {
+  if (next === 'over') {
+    return false;
+  }
+  if (fn === 'min' || fn === 'max') {
+    return !args.includes(',');
+  }
+  return ['sum', 'count', 'avg'].includes(fn);
+}
+
+function bareColumn(expression: string) {
+  const value = expression.replace(/\bas\s+\S+\s*$/u, '').trim();
+  if (value.includes('@') || value.includes(' over ')) {
+    return false;
+  }
+  if (value === '*' || value.endsWith('. *')) {
+    return true;
+  }
+  return /[a-z_"[`]/u.test(
+    value.replaceAll(/'(?:''|[^'])*'|\b(?:null|true|false|distinct)\b|\b\w+ (?=\()/gu, ''),
+  );
+}
+
+/** Reduce nested expressions first so GROUP BY cannot leak across subqueries or UNION arms. */
+function mixedProjections(sql: string) {
+  const tokens = Array.from(sql.matchAll(sqlTokens), (m) => m[0])
+    .filter((t) => !t.startsWith('--') && !t.startsWith('/*'))
+    .map((t) => {
+      if (t.startsWith("'")) {
+        return '?';
+      }
+      if (/^["[`]/u.test(t)) {
+        return 'quoted_column';
+      }
+      return t.toLowerCase();
+    });
+  let cursor = 0;
+  let problems = 0;
+  function group(): string[] {
+    const flat: string[] = [];
+    while (cursor < tokens.length) {
+      const token = tokens[cursor++];
+      if (!token || token === ')') {
+        break;
+      }
+      if (token !== '(') {
+        flat.push(token);
+        continue;
+      }
+      const inner = group();
+      const fn = flat.at(-1) ?? '';
+      if (inner.includes('select')) {
+        flat.push('?');
+        continue;
+      }
+      if (isAggregate(fn, inner, tokens[cursor])) {
+        flat.pop();
+        flat.push('@');
+      } else {
+        flat.push('(', ...inner.filter((part) => part !== ','), ')');
+      }
+    }
+    for (const [i, token] of flat.entries()) {
+      if (token !== 'select') {
+        continue;
+      }
+      const arm =
+        flat
+          .slice(i + 1)
+          .join(' ')
+          .split(/\b(?:union|except|intersect)\b|;/u)[0] ?? '';
+      const projection = arm.split(/\bfrom\b/u)[0] ?? '';
+      if (
+        !/\bgroup by\b/u.test(arm) &&
+        projection.includes('@') &&
+        projection.split(',').some(bareColumn)
+      ) {
+        problems++;
+      }
+    }
+    return flat;
+  }
+  group();
+  return problems;
+}
+
+function queryProblems(file: string, source: string) {
+  if (!aggregate.test(source) || !/\bselect\b/iu.test(source)) {
+    return [];
+  }
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const problems: string[] = [];
+  function visit(node: ts.Node) {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+      const sql = ts.isTemplateExpression(node)
+        ? node.head.text + node.templateSpans.map((span) => '?' + span.literal.text).join('')
+        : node.text;
+      if (aggregate.test(sql) && /\bselect\b/iu.test(sql)) {
+        const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+        for (let i = mixedProjections(sql); i > 0; i--) {
+          problems.push(`${file}:${line}: SELECT mixes columns and aggregates without GROUP BY.`);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return problems;
+}
+
 export function checkDb(root: string): string[] {
-  return databasePackages(root).flatMap((folder) => {
+  const problems = databasePackages(root).flatMap((folder) => {
     const layout = layoutProblems(root, folder);
     return layout.length ? layout : applyProblems(root, folder);
   });
+  for (const file of new Bun.Glob('{apps,features,packages,tools}/**/*.ts').scanSync({
+    cwd: root,
+  })) {
+    if (/(?:^|\/)(?:node_modules|out-tsc|dist)\/|\.d\.ts$/u.test(file)) {
+      continue;
+    }
+    problems.push(...queryProblems(file, readFileSync(path.join(root, file), 'utf-8')));
+  }
+  return problems;
 }
 
 if (import.meta.main) {

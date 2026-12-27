@@ -28,10 +28,10 @@ async function view(run: Run, number: string): Promise<Pr> {
     '--json',
     'number,url,title,body,headRefName,baseRefName',
   ]);
-  const pr = JSON.parse(out) as Omit<Pr, 'head' | 'base'> & {
+  const pr: Omit<Pr, 'head' | 'base'> & {
     headRefName: string;
     baseRefName: string;
-  };
+  } = JSON.parse(out);
   return { ...pr, head: pr.headRefName, base: pr.baseRefName };
 }
 
@@ -75,9 +75,8 @@ async function resolve(run: Run, root: string, target: string) {
       '--json',
       'headRefName',
     ]);
-    const heads = (JSON.parse(out || '[]') as { headRefName: string }[])
-      .map((pr) => pr.headRefName)
-      .filter((head) => head.startsWith(prefix));
+    const branches: { headRefName: string }[] = JSON.parse(out || '[]');
+    const heads = branches.map((pr) => pr.headRefName).filter((head) => head.startsWith(prefix));
     if (heads.length !== 1) {
       throw new Error(`${heads.length} open PRs have a branch that starts with ${prefix}.`);
     }
@@ -236,7 +235,8 @@ type Tracked = { id: string; status: string; pr: string; file: string };
 
 async function trackedIssues(run: Run): Promise<Tracked[]> {
   const out = await Github.must(run, Github.clutch('issues', '--json'));
-  return (JSON.parse(out) as { issues: Tracked[] }).issues;
+  const parsedData: { issues: Tracked[] } = JSON.parse(out);
+  return parsedData.issues;
 }
 
 /**

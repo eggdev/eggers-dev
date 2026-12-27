@@ -69,6 +69,8 @@ function isSameJobManualRate(payload: unknown, jobId: string): boolean {
   );
 }
 
+// The persisted jobs/rate contract still accepts manual requests without requestedAt.
+// Their outbox order prevents a replay from taking ownership of a newer rating.
 function resolveLegacyManualFit(
   organizationId: string,
   jobId: string,

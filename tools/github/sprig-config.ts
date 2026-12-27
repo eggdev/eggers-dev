@@ -1,5 +1,6 @@
 import * as Github from '@tools/github/github';
 import type { Run } from '@tools/github/stack';
+import * as Values from '@tools/values';
 
 /**
  * `sprig` in clutch.yaml. With Sprig, an agent lands a verified change on the
@@ -31,20 +32,15 @@ export type SprigConfig = {
 const defaultCheck = ['mise', 'exec', '--', 'bun', 'run', 'validate'];
 
 /** Whether `value` is a list of one or more strings. */
-const words = (value: unknown) =>
+const words = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === 'string');
 
 /** `sprig` of clutch.yaml text. Without the block, `land` is `off`. */
 export function parseSprig(text: string | undefined): SprigConfig {
-  const config = (text ? Bun.YAML.parse(text) : {}) as Record<string, unknown> | null;
-  const sprig = (config?.['sprig'] ?? {}) as {
-    land?: unknown;
-    verified?: unknown;
-    check?: unknown;
-    main_checks?: unknown;
-  };
-  const land = sprig.land ?? 'off';
-  if (!(landTiers as ReadonlyArray<unknown>).includes(land)) {
+  const config = Values.fields(text ? Bun.YAML.parse(text) : {});
+  const sprig = Values.fields(config['sprig']);
+  const land = sprig['land'] ?? 'off';
+  if (!Values.includes(landTiers, land)) {
     throw new Error(`clutch.yaml: sprig.land must be one of ${landTiers.join(', ')}.`);
   }
   const { check, verified, main_checks: mainChecks } = sprig;
@@ -55,10 +51,10 @@ export function parseSprig(text: string | undefined): SprigConfig {
     throw new Error('clutch.yaml: sprig.main_checks must be a list of status check names.');
   }
   return {
-    land: land as LandTier,
+    land,
     verified: typeof verified === 'string' && verified ? verified : 'verified',
-    check: check === undefined ? defaultCheck : (check as string[]),
-    mainChecks: mainChecks === undefined ? [] : (mainChecks as string[]),
+    check: check === undefined ? defaultCheck : check,
+    mainChecks: mainChecks === undefined ? [] : mainChecks,
   };
 }
 

@@ -56,7 +56,7 @@ function extractRequestId(line: string): {
   readonly id: string | number | null;
 } {
   try {
-    const parsed = JSON.parse(line) as unknown;
+    const parsed: unknown = JSON.parse(line);
     if (
       typeof parsed === 'object' &&
       parsed !== null &&
@@ -93,7 +93,7 @@ function parseJsonRpcError(body: string): string | null {
     return null;
   }
   try {
-    const parsed = JSON.parse(body) as unknown;
+    const parsed: unknown = JSON.parse(body);
     if (
       typeof parsed === 'object' &&
       parsed !== null &&
@@ -104,6 +104,7 @@ function parseJsonRpcError(body: string): string | null {
       return JSON.stringify(parsed);
     }
   } catch {
+    // Only JSON protocol frames can cross the bridge.
     return null;
   }
   return null;

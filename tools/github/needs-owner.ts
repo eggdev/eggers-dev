@@ -60,9 +60,8 @@ export async function ask(run: Run, title?: string, bodyFile?: string) {
     '--json',
     'title,url',
   ]);
-  const asked = (JSON.parse(open || '[]') as { title: string; url: string }[]).find(
-    (item) => item.title === title,
-  );
+  const issues: { title: string; url: string }[] = JSON.parse(open || '[]');
+  const asked = issues.find((item) => item.title === title);
   if (asked) {
     console.log(`Already asked: ${asked.url}`);
     return 0;

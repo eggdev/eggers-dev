@@ -60,6 +60,7 @@ function partsOf(link: string) {
       try {
         return decodeURIComponent(segment);
       } catch {
+        // An invalid escape cannot name a board.
         return '';
       }
     });

@@ -68,15 +68,14 @@ function stylexFindings(root: string, files: ReadonlyArray<string>): Located[] {
   if (run.exitCode !== 0) {
     throw new Error(`tools/design-tokens.ts --stylex-problems failed: ${run.stderr.toString()}`);
   }
-  return (JSON.parse(run.stdout.toString()) as { file: string; problem: string }[]).map(
-    ({ file, problem }) => ({
-      file,
-      rule: 'design-system/stylex-tokens',
-      text: `${problem.split(': ')[0]} ${/`[^`]*`/u.exec(problem)?.[0] ?? problem}`,
-      problem,
-      fix: 'Read a token of tokens.stylex.ts, so the value follows theme.css. See docs/principles/design-tokens.md.',
-    }),
-  );
+  const parsedData: { file: string; problem: string }[] = JSON.parse(run.stdout.toString());
+  return parsedData.map(({ file, problem }) => ({
+    file,
+    rule: 'design-system/stylex-tokens',
+    text: `${problem.split(': ')[0]} ${/`[^`]*`/u.exec(problem)?.[0] ?? problem}`,
+    problem,
+    fix: 'Read a token of tokens.stylex.ts, so the value follows theme.css. See docs/principles/design-tokens.md.',
+  }));
 }
 
 /** A finding of the validator itself, in the shape the shared findings use. */

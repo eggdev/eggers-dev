@@ -72,55 +72,6 @@ export type TextFieldOptions<M> = {
 /** The options of `TextArea`, declared with its count helper in text-area-options.ts. */
 export type TextAreaOptions<M> = TextAreaFieldOptions<M>;
 
-export type CheckboxOptions<M> = {
-  readonly key?: string;
-  readonly label: string;
-  readonly checked: boolean;
-  readonly onToggle: (checked: boolean) => M;
-  readonly indeterminate?: boolean;
-  readonly disabled?: boolean;
-  readonly name?: string;
-};
-
-export type SwitchOptions<M> = {
-  readonly label: string;
-  readonly checked: boolean;
-  readonly onToggle: (checked: boolean) => M;
-  readonly disabled?: boolean;
-  readonly name?: string;
-};
-
-export type SelectOption = {
-  readonly value: string;
-  readonly label: string;
-  readonly disabled?: boolean;
-};
-
-export type SelectOptions<M> = {
-  readonly key?: string;
-  readonly label: string;
-  readonly open: boolean;
-  readonly value: string | null;
-  readonly options: ReadonlyArray<SelectOption>;
-  readonly placeholder?: string;
-  readonly disabled?: boolean;
-  readonly onOpenChange: (open: boolean) => M;
-  readonly onSelect: (value: string) => M;
-};
-
-export type DialogOptions<M, Content = undefined> = {
-  readonly key?: string;
-  readonly open: boolean;
-  readonly title: string;
-  readonly description?: string;
-  readonly closeLabel?: string;
-  readonly onClose: M;
-  readonly confirmLabel?: string;
-  readonly onConfirm?: M;
-  readonly destructive?: boolean;
-  readonly content?: Content;
-};
-
 export type TabItem<Content = undefined> = {
   readonly value: string;
   readonly label: string;
@@ -169,11 +120,6 @@ export type CardOptions = {
   /** `flat` keeps the border and drops the elevation. Native never draws elevation. */
   readonly flat?: boolean | undefined;
   /** `sm` is the compact card: the card pads 12px, and its `CardContent` pads 10px with 8px at the top. */
-  readonly size?: 'default' | 'sm' | undefined;
-};
-
-/** An alert title takes the compact size when the alert it sits in does. */
-export type AlertTitleOptions = SurfacePartOptions & {
   readonly size?: 'default' | 'sm' | undefined;
 };
 

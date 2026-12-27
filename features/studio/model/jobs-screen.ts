@@ -5,7 +5,6 @@ import type { Update } from '@repo/application/ui/update';
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Query from '@repo/jobs/types/studio-query';
-import * as JobsClient from '@repo/jobs/ui/client';
 import * as JobsHttp from '@repo/jobs/ui/http';
 import type * as SyncCommand from '@repo/sync/contract/command';
 import type * as Fields from '@repo/sync/contract/fields';
@@ -39,7 +38,7 @@ export function runStudioCommand<F extends Fields.Fields>(
   command: { readonly name: string; readonly input: F; readonly waits: SyncCommand.Waits },
   input: Fields.CallOf<F>,
 ) {
-  return JobsClient.runCommand(command, input).pipe(Effect.flatMap(Workbench.syncResult));
+  return SyncClient.runCommand(command, input).pipe(Effect.flatMap(Workbench.syncResult));
 }
 
 export function withSyncClient<Args, A, R>(

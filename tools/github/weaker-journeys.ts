@@ -212,7 +212,7 @@ function numbers(value: unknown, at = 'budgets'): [string, number][] {
     : [];
 }
 
-const budgetsIn = (text: string) => (parse(text) as { budgets?: unknown } | null)?.budgets;
+const budgetsIn = (text: string) => parse(text)?.budgets;
 
 /** Why `budgets:` of the head `clutch.yaml` is weaker than the base. Each budget is a limit. */
 export function weakerBudgets(base: string, head: string) {
@@ -227,8 +227,7 @@ export function weakerBudgets(base: string, head: string) {
 }
 
 const stepsOf = (text: string) => {
-  const jobs = (parse(text) as { jobs?: Record<string, { steps?: { run?: string }[] }> } | null)
-    ?.jobs;
+  const jobs: Record<string, { steps?: { run?: string }[] }> | undefined = parse(text)?.jobs;
   return JSON.stringify((jobs?.['journeys']?.steps ?? []).flatMap((step) => step.run ?? []));
 };
 
@@ -239,8 +238,7 @@ export function weakerCi(base: string, head: string) {
     : ['.github/workflows/ci.yml: the PR changes the commands of the journeys job.'];
 }
 
-const coreOf = (text: string) =>
-  (parse(text) as { coreJourneys?: Record<string, unknown> } | null)?.coreJourneys ?? {};
+const coreOf = (text: string) => parse(text)?.coreJourneys ?? {};
 
 /** Why the head `clutch.yaml` changes a recorded core journey decision. A new decision may be added. */
 export function weakerCore(base: string, head: string) {

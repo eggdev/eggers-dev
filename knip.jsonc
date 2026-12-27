@@ -16,6 +16,15 @@
         "tools/agent-stats.ts",
         "tools/repo-evidence.ts",
         "tools/clutch.ts",
+        // Spawned directly by the hook, runbooks, release automation or the Sprig service.
+        "tools/check-proofs.ts",
+        "tools/github/review-rules.ts",
+        "tools/port-effect-styles.ts",
+        "tools/recap/classify-primitives.ts",
+        "tools/recap/upsert-recap-block.ts",
+        "tools/release/renovate-changeset.mjs",
+        "tools/run-quarantined.ts",
+        "tools/sprig/sprig.ts",
       ],
       "project": ["tools/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       "ignoreDependencies": ["portless"],
@@ -49,13 +58,7 @@
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
     "packages/sync": {
-      "entry": [
-        "contract/*.ts",
-        "ui/client.ts",
-        "ui/last-rejection.ts",
-        "ui/pending-transaction.ts",
-        "**/*.test.{ts,tsx}",
-      ],
+      "entry": ["contract/*.ts", "ui/client.ts", "**/*.test.{ts,tsx}"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
     "packages/journeys": {

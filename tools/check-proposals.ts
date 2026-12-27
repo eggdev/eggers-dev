@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
 import { Option } from 'effect';
 
 /**
@@ -60,16 +61,15 @@ export function parseProposal(file: string, source: string): Proposal | string {
   }
   let data: Record<string, unknown>;
   try {
-    data = (Bun.YAML.parse(Option.getOrThrow(Option.fromUndefinedOr(header[1]))) ?? {}) as Record<
-      string,
-      unknown
-    >;
+    data = Values.fields(
+      Bun.YAML.parse(Option.getOrThrow(Option.fromUndefinedOr(header[1]))) ?? {},
+    );
   } catch {
     return `${file}: the frontmatter is not valid YAML.`;
   }
   const directions = Array.isArray(data['directions']) ? data['directions'].map(String) : undefined;
   const title = text(data['title']);
-  const status = text(data['status']) as Status | undefined;
+  const status = statuses.find((item) => item === text(data['status']));
   const date = day(data['date']);
   const issue = text(data['issue']);
   const screen = text(data['screen']);

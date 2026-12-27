@@ -86,9 +86,8 @@ async function checkStackBase(run: Run, pr: { branch: string; base: string; trun
     '--json',
     'number,headRefName',
   ]);
-  const other = (JSON.parse(out || '[]') as { number: number; headRefName: string }[]).find(
-    (each) => each.headRefName !== branch,
-  );
+  const pulls: { number: number; headRefName: string }[] = JSON.parse(out || '[]');
+  const other = pulls.find((each) => each.headRefName !== branch);
   if (other) {
     throw new Error(
       `#${other.number} already sits on ${base}. Two open PRs on one base make no linear stack: rebase this branch onto the top branch of that stack, and pass that branch as --base.`,

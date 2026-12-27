@@ -38,15 +38,6 @@ export function toRecord(row: MembershipRow): Membership {
   };
 }
 
-export function toRow(record: Membership, organizationId: string): MembershipRow {
-  return {
-    organizationId,
-    spaceId: record.spaceId,
-    userId: record.userId,
-    joinedAt: new Date(record.joinedAt),
-  };
-}
-
 export function joinedChange(row: MembershipRow) {
   return Change.upsertChange(Access.membershipRecord, toRecord(row), {
     organizationId: row.organizationId,

@@ -344,7 +344,7 @@ export async function merge(
     '--json',
     'baseRefName,headRefName,headRefOid,reviewDecision,mergeStateStatus,reviewRequests,latestReviews,state,url',
   ]);
-  const pr = JSON.parse(out) as OpenPr & { state?: string };
+  const pr: OpenPr & { state?: string } = JSON.parse(out);
   if (pr.state === 'MERGED') {
     console.log(`#${number} is already merged. ${publishByHand}`);
     return 1;

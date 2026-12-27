@@ -1,4 +1,4 @@
-import type { Fingerprint, FingerprintTool } from '@tools/native/build';
+import type { FingerprintTool } from '@tools/native/build';
 import * as NativeDeviceHost from '@tools/native/device-host';
 
 export const recordName = 'native-fingerprint.json';
@@ -39,7 +39,7 @@ export async function expoFingerprint(appRoot: string): Promise<FingerprintTool>
       if (code !== 0) {
         throw new NativeDeviceHost.DeviceHostError(`Fingerprint failed: ${error.trim()}`);
       }
-      return JSON.parse(output.trim().split('\n').at(-1) ?? '') as Fingerprint;
+      return JSON.parse(output.trim().split('\n').at(-1) ?? '');
     },
   };
 }

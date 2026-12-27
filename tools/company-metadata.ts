@@ -83,6 +83,7 @@ async function runSparql(query: string): Promise<Record<string, unknown>[]> {
       continue;
     }
     if (!response.ok) {
+      // Wikidata enrichment is optional. Keep the company without these fields.
       return [];
     }
     const parsed: unknown = await response.json();

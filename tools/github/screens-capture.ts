@@ -57,7 +57,7 @@ export function shotsIn(root: string, features: ReadonlyArray<string>): Shot[] {
                 feature,
                 name: match[1] ?? '',
                 width,
-                scheme: match[3] as Shot['scheme'],
+                scheme: match[3] === 'dark' ? ('dark' as const) : ('light' as const),
                 file: path.join(folder, file),
               },
             ]

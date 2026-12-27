@@ -59,6 +59,7 @@ function idOf(url: URL) {
   try {
     return decodeURIComponent(url.pathname.split('/').at(-1) ?? '');
   } catch {
+    // An invalid path segment cannot identify a job.
     return '';
   }
 }

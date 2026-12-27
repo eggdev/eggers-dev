@@ -1,6 +1,7 @@
 import type { Proposal } from '@tools/check-proposals';
 import * as ScreensGate from '@tools/github/screens-gate';
 import type { GateMode } from '@tools/github/screens-gate';
+import * as Values from '@tools/values';
 
 /**
  * The direction of a PR. A change to a file that a user can see names, in its
@@ -15,8 +16,8 @@ export const defaultProposals: ProposalsConfig = { gate: 'enforce' };
 
 /** `proposals` in the text of a clutch.yaml, with the default gate when it leaves the key out. A bad value throws. */
 export function proposalsConfig(yaml: string): ProposalsConfig {
-  const parsed = (yaml.trim() ? Bun.YAML.parse(yaml) : null) as { proposals?: unknown } | null;
-  const proposals = (parsed?.proposals ?? {}) as Record<string, unknown>;
+  const parsed = Values.fields(yaml.trim() ? Bun.YAML.parse(yaml) : null);
+  const proposals = Values.fields(parsed['proposals']);
   const gate = proposals['gate'] ?? defaultProposals.gate;
   return { gate: ScreensGate.gateMode('proposals', gate) };
 }

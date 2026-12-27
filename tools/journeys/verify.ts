@@ -157,7 +157,7 @@ export function measuredJourney(root: string, id: string, since: number): Measur
   if (!stat || stat.mtimeMs < since) {
     return { journey: id, runs: [] };
   }
-  const data = JSON.parse(readFileSync(file, 'utf-8')) as MeasuredJourney;
+  const data: MeasuredJourney = JSON.parse(readFileSync(file, 'utf-8'));
   return { journey: id, runs: data.runs };
 }
 

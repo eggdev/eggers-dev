@@ -206,6 +206,7 @@ function readCursor(value: string | undefined, sort: keyof typeof sortKeys) {
       ? { key, id }
       : null;
   } catch {
+    // Treat a malformed pagination cursor like an absent cursor.
     return null;
   }
 }

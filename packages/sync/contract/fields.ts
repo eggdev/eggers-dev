@@ -61,7 +61,7 @@ type CanBeMissing = OptionalScalar | OptionalField;
  * kind, such as the kind of "any field", gives `unknown`. That also ends the
  * walk into a list or a shape of any kind.
  */
-type ValueOf<Kind> = [RecordField] extends [Kind]
+export type ValueOf<Kind> = [RecordField] extends [Kind]
   ? unknown
   : Kind extends 'string' | StampKind | TextField
     ? string
@@ -159,7 +159,10 @@ function plainMatches(kind: string, value: unknown): boolean {
   return matcher ? matcher(value) : typeof value === 'string';
 }
 
-function kindMatches(kind: InputField, value: unknown): boolean {
+export function kindMatches<const K extends InputField>(
+  kind: K,
+  value: unknown,
+): value is ValueOf<K> {
   if (typeof kind !== 'object') {
     return plainMatches(kind, value);
   }

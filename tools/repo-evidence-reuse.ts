@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import * as RepoEvidencePatterns from '@tools/repo-evidence-patterns';
 import * as RepoEvidenceShipped from '@tools/repo-evidence-shipped';
+import * as Values from '@tools/values';
 
 /*
  * Accurate local module-reuse counter for `tools/repo-evidence-git.ts`.
@@ -79,14 +80,16 @@ function loadTsPathRules(texts: ReadonlyArray<string>): TsPathRule[] {
   const rules: TsPathRule[] = [];
   for (const text of texts) {
     try {
-      const parsed = parseJsonc(text) as {
-        compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> };
-      };
-      const paths = parsed.compilerOptions?.paths;
-      if (!paths) {
+      const parsed = parseJsonc(text);
+      const options = Values.fields(Values.fields(parsed)['compilerOptions']);
+      const { paths } = options;
+      if (!Values.isRecord(paths)) {
         continue;
       }
-      const baseUrl = (parsed.compilerOptions?.baseUrl ?? '.').replace(/^\.\//u, '');
+      const baseUrl = (typeof options['baseUrl'] === 'string' ? options['baseUrl'] : '.').replace(
+        /^\.\//u,
+        '',
+      );
       for (const [alias, targets] of Object.entries(paths)) {
         if (!Array.isArray(targets)) {
           continue;

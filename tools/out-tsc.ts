@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
+
 /** Workspace parent folders whose child directories can hold TypeScript project `out-tsc/` folders. */
 const workspaceGroups = ['apps', 'features', 'packages', 'addons'] as const;
 
-const isMissing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+const isMissing = (error: unknown) => Values.errorCode(error) === 'ENOENT';
 
 /** Recursively collects files matching `suffix` inside `folder`, skipping folders deleted concurrently. */
 export function filesEndingWith(folder: string, suffix: string): string[] {

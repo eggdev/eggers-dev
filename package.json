@@ -128,6 +128,27 @@
         },
         "cache": false
       },
+      "check-dead-prod": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-dead-prod.ts"
+        },
+        "cache": false
+      },
+      "check-clones": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-clones.ts"
+        },
+        "cache": false
+      },
+      "check-config-paths": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-config-paths.ts"
+        },
+        "cache": false
+      },
       "check-db": {
         "executor": "nx:run-commands",
         "options": {
@@ -373,7 +394,10 @@
           "check-dependency-overrides",
           "check-user-docs",
           "knip",
+          "check-dead-prod",
           "check-migrations",
+          "check-clones",
+          "check-config-paths",
           "check-db",
           "check-lockfile",
           "check-skills",
@@ -405,6 +429,8 @@
           "check-workflows",
           "check-dependency-overrides",
           "check-migrations",
+          "check-clones",
+          "check-config-paths",
           "check-db",
           "check-skills",
           "check-transaction-safe",

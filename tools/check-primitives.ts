@@ -141,11 +141,9 @@ function countProblem(root: string, count: number): string | null {
     return null;
   }
   const file = path.join(root, ratchetsFile);
-  const ratchets = existsSync(file)
-    ? (JSON.parse(readFileSync(file, 'utf-8')) as {
-        ratchets?: Record<string, { counts?: Record<string, number> }>;
-      })
-    : {};
+  const ratchets: {
+    ratchets?: Record<string, { counts?: Record<string, number> }>;
+  } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : {};
   const ratchet = ratchets.ratchets?.[journeyRatchet];
   if (!ratchet) {
     return `${entries(count)}, and ${ratchetsFile} has no \`${journeyRatchet}\` ratchet to hold that count. Add it: ${addRatchet}`;

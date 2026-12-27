@@ -29,7 +29,6 @@ const bodyOf = (manifest: Manifest) =>
     manifest.loads,
     manifest.jobs,
     manifest.routes,
-    manifest.workflows ?? [],
   ]);
 
 /**

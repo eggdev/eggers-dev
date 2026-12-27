@@ -65,7 +65,7 @@ async function changedSince(run: Run, from: string, to: string) {
   if (!result.ok || !result.out.trim()) {
     return null;
   }
-  const compared = JSON.parse(result.out) as { status: string; files: string[] };
+  const compared: { status: string; files: string[] } = JSON.parse(result.out);
   return compared.status === 'ahead' && compared.files.length < 300 ? compared.files : null;
 }
 

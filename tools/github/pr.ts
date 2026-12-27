@@ -115,8 +115,8 @@ export async function runPr(
   }
   const timeout = (fallback: string) => Github.duration(values.timeout ?? fallback);
   const waits = (fallback: string) => ({ timeout: timeout(fallback), interval: 15_000 });
-  const print = (status: object) =>
-    console.log(values.json ? JSON.stringify(status) : Status.renderStatus(status as PrStatus));
+  const print = (status: PrStatus & { timedOut?: boolean }) =>
+    console.log(values.json ? JSON.stringify(status) : Status.renderStatus(status));
   /** Each command, with the count of arguments it takes. */
   const commands: Record<string, [number, (rest: string[]) => Promise<number>]> = {
     doctor: [0, () => prDoctor(run, root)],

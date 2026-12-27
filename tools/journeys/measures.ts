@@ -105,7 +105,7 @@ export function webAttempts(dir: string, journey: Journey): Attempt[] {
   }
   return readdirSync(folder)
     .filter((name) => name.endsWith('.json'))
-    .map((name) => JSON.parse(readFileSync(path.join(folder, name), 'utf-8')) as Attempt);
+    .map((name): Attempt => JSON.parse(readFileSync(path.join(folder, name), 'utf-8')));
 }
 
 /** Writes the measures file of a journey, and returns its repository path. */
@@ -133,11 +133,7 @@ export function budgetsOf(
   root: string,
 ): { layoutShift?: number; clicks?: Record<string, number> } | string {
   const file = path.join(root, 'clutch.yaml');
-  const data = existsSync(file)
-    ? (parse(readFileSync(file, 'utf-8')) as {
-        budgets?: Record<string, unknown>;
-      } | null)
-    : null;
+  const data = existsSync(file) ? parse(readFileSync(file, 'utf-8')) : null;
   const { layoutShift, clicks } = data?.budgets ?? {};
   const counts = Object.values(clicks ?? {});
   if (
@@ -149,6 +145,6 @@ export function budgetsOf(
   }
   return {
     ...(layoutShift === undefined ? {} : { layoutShift }),
-    ...(clicks === undefined ? {} : { clicks: clicks as Record<string, number> }),
+    ...(clicks === undefined ? {} : { clicks }),
   };
 }

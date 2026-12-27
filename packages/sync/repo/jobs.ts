@@ -57,7 +57,7 @@ function mapJobRow(row: RawJobRow): JobRow {
     id: Database.asString(row.id),
     organizationId: Database.asNullableString(row.organization_id),
     name: Database.asString(row.name),
-    payload: Database.fromJson(row.payload, null),
+    payload: Database.fromJson(row.payload, 'json'),
     status: Database.asString(row.status),
     attempts: Database.asNumber(row.attempts),
     runAt: Database.fromMs(row.run_at),
@@ -211,6 +211,6 @@ export function hasNewerJob(
       `SELECT payload FROM sync_jobs WHERE organization_id = ? AND name = ? AND rowid > ?`,
       [organizationId, name, Database.asNumber(current[0].rowid)],
     );
-    return later.some((row) => match(Database.fromJson(row.payload, null)));
+    return later.some((row) => match(Database.fromJson(row.payload, 'json')));
   });
 }

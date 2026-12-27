@@ -1,8 +1,11 @@
+import * as Fields from '@repo/sync/contract/fields';
 import * as Database from '@repo/sync/service/database';
 import type { SqlDatabase } from '@repo/sync/service/database';
+import * as Protocol from '@repo/sync/types/protocol';
 import type { Change, Delta } from '@repo/sync/types/protocol';
-import { Clock, Effect } from 'effect';
+import { Clock, Effect, Schema } from 'effect';
 
+const decodeChanges = Schema.decodeUnknownSync(Schema.Array(Protocol.Change));
 const emptyChanges: ReadonlyArray<Change> = [];
 
 type SyncEventRow = {
@@ -46,7 +49,7 @@ export function findTransactionChanges(
     if (event) {
       return {
         committed: true as const,
-        changes: Database.fromJson<ReadonlyArray<Change>>(event.changes, emptyChanges),
+        changes: decodeChanges(Database.fromJson(event.changes, 'array')),
       };
     }
     const trimmed = yield* findTransaction(db, organizationId, transactionId);
@@ -81,7 +84,7 @@ export function findRecordCommit(
     const data =
       record.data === null || record.data === undefined
         ? null
-        : Database.fromJson(record.data, null);
+        : Database.fromJson(record.data, 'object');
     const live = yield* db.unsafe<{ readonly transaction_id: unknown }>(
       `SELECT transaction_id FROM sync_events WHERE organization_id = ? AND sync_id = ? LIMIT 1`,
       [organizationId, syncId],
@@ -135,7 +138,7 @@ function groupsBefore(db: SqlDatabase, organizationId: string, changes: Readonly
               }),
               Database.fromIntBool(row.deleted)
                 ? []
-                : Database.fromJson<ReadonlyArray<string>>(row.groups, []),
+                : Database.fromJson(row.groups, Fields.list('string')),
             ]),
           ),
       ),
@@ -277,7 +280,7 @@ function deltasOf(rows: ReadonlyArray<SyncEventRow>): ReadonlyArray<Delta> {
   return rows.map((row) => ({
     syncId: Database.asNumber(row.sync_id),
     transactionId: typeof row.transaction_id === 'string' ? row.transaction_id : null,
-    changes: Database.fromJson<ReadonlyArray<Change>>(row.changes, emptyChanges),
+    changes: decodeChanges(Database.fromJson(row.changes, 'array')),
   }));
 }
 

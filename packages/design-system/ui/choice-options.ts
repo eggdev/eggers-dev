@@ -21,7 +21,6 @@ export type SwitchOptions<M> = {
 export type CheckboxOptions<M> = Omit<SwitchOptions<M>, 'checked' | 'defaultChecked'> & {
   readonly checked?: CheckboxValue;
   readonly defaultChecked?: CheckboxValue;
-  readonly indeterminate?: boolean;
   /** The whole bordered row is the hit area: `label` is its title, `description` sits under it. A checked card takes the accent border. */
   readonly card?: boolean;
   readonly description?: string;
