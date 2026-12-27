@@ -17,6 +17,9 @@ export const GeneralResumeScreen = Html.component(Screen.definition).make({
       title: 'General resume',
       back: BankParts.backLink(h, StudioGate.studioPaths.profile, 'Profile'),
       children: h.div.class('grid w-full gap-5 pb-8').children(
+        Workbench.ResumeWorkbench(h, {
+          props: { resumeId: Resume.generalResumeId, pulseVersion: h.props.pulseVersion },
+        }),
         error &&
           h.div.class('flex flex-wrap items-center gap-3').children(
             h.div
@@ -43,9 +46,6 @@ export const GeneralResumeScreen = Html.component(Screen.definition).make({
               element: h.a.attr('href', StudioGate.studioPaths.bank),
             }).children('Open knowledge bank'),
           ),
-        Workbench.ResumeWorkbench(h, {
-          props: { resumeId: Resume.generalResumeId, pulseVersion: h.props.pulseVersion },
-        }),
       ),
     });
   },
