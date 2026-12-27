@@ -180,9 +180,9 @@ export function filterPanel(
       filters.posted,
       [
         { value: '', label: 'Any', accessibleName: 'Any posted date' },
-        { value: '24h', label: 'Last 24h' },
-        { value: '3d', label: 'Last 3 days' },
-        { value: '7d', label: 'Last 7 days' },
+        { value: '24h', label: '24h' },
+        { value: '3d', label: '3d' },
+        { value: '7d', label: '7d' },
       ],
       (posted) => Message.FiltersChanged({ patch: { posted } }),
     ),
