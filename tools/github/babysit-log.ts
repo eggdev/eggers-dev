@@ -71,7 +71,7 @@ export function parseLog(body: string): BabysitLog {
     return emptyLog();
   }
   try {
-    const parsed = JSON.parse(body.slice(start + logMarker.length, end)) as BabysitLog;
+    const parsed: BabysitLog = JSON.parse(body.slice(start + logMarker.length, end));
     return parsed.version === 1 && Array.isArray(parsed.rounds) ? parsed : emptyLog();
   } catch {
     return emptyLog();

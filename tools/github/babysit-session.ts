@@ -75,12 +75,12 @@ async function babysitApply(
   input: { answers?: string; pushed?: string; sync?: string; stuck?: string; now: string },
 ) {
   const { repo, owner, file } = await context(run, number);
-  const kept = JSON.parse(await readFile(file, 'utf-8').catch(() => 'null')) as Plan | null;
+  const kept: Plan | null = JSON.parse(await readFile(file, 'utf-8').catch(() => 'null'));
   if (kept?.number !== Number(number)) {
     throw new Error(`No kept plan for #${number}. Run \`bun run pr babysit ${number}\` first.`);
   }
-  const sync = (input.sync ?? 'none') as Round['sync'];
-  if (!syncs.has(sync)) {
+  const sync = [...syncs].find((item) => item === (input.sync ?? 'none'));
+  if (!sync) {
     throw new Error(`--sync is one of ${[...syncs].join(', ')}.`);
   }
   const common = {
@@ -109,9 +109,10 @@ async function babysitApply(
       `No round for #${number}: ${kept.skip}. Log it with \`bun run pr babysit ${number} --stuck "<why>"\`.`,
     );
   }
-  const answers = input.answers
-    ? ((JSON.parse(await readFile(input.answers, 'utf-8')) as { items?: Answer[] }).items ?? [])
-    : [];
+  const parsedData: { items?: Answer[] } = input.answers
+    ? JSON.parse(await readFile(input.answers, 'utf-8'))
+    : {};
+  const answers = parsedData.items ?? [];
   const round = await BabysitApply.apply(run, {
     repo,
     owner,
@@ -144,10 +145,10 @@ async function babysitApply(
  */
 async function stackOf(run: Run, number: string) {
   const view = ['gh', 'pr', 'view', number, '--json', 'headRefName,baseRefName'];
-  const pr = JSON.parse(await Github.must(run, view)) as {
+  const pr: {
     headRefName: string;
     baseRefName: string;
-  };
+  } = JSON.parse(await Github.must(run, view));
   const trunk = await Github.defaultBranch(run);
   const { below } = await Stack.openBelow(pr.baseRefName, trunk, (head) =>
     Github.prWithHead(run, head),

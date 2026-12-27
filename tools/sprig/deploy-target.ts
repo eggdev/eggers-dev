@@ -26,6 +26,7 @@ async function verifiedTip(run: Run, root: string, yaml: string | null) {
     `+refs/heads/${sprig.verified}:${ref}`,
   ]);
   if (!fetched.ok) {
+    // Without a fetched ref only the default branch tip qualifies as a deploy target.
     return null;
   }
   const sha = await Github.must(run, [

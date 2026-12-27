@@ -1,3 +1,4 @@
+import * as Checks from '@repo/jobs/contract/fit-checks';
 import type {
   FitDepth,
   FitGrade,
@@ -7,10 +8,14 @@ import type {
   LevelVerdict,
 } from '@repo/jobs/contract/fit-checks';
 import type { FitStop } from '@repo/jobs/contract/hard-stops';
+import * as Jobs from '@repo/jobs/contract/jobs';
+import * as LinkedIn from '@repo/jobs/contract/linkedin';
 import type { LinkedInEntry } from '@repo/jobs/contract/linkedin';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumeSnapshot } from '@repo/jobs/contract/resume';
 import type { FitStrength, FitTechnology } from '@repo/jobs/repo/rows-jobs';
+import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 
 export type FitRow = {
@@ -76,15 +81,23 @@ export function decodeFitRow(row: RawFitRow): FitRow {
     score: row.score,
     recommendation: row.recommendation,
     summary: row.summary,
-    strengths: SyncDb.fromJson<ReadonlyArray<FitStrength>>(row.strengths, []),
-    gaps: SyncDb.fromJson<ReadonlyArray<string>>(row.gaps, []),
-    technologies: SyncDb.fromJson<ReadonlyArray<FitTechnology>>(row.technologies, []),
-    stops: SyncDb.fromJson<ReadonlyArray<FitStop>>(row.stops, []),
+    strengths: SyncDb.fromJson(row.strengths, Jobs.fitRecord.fields.strengths),
+    gaps: SyncDb.fromJson(row.gaps, Fields.list('string')),
+    technologies: SyncDb.fromJson(row.technologies, Jobs.fitRecord.fields.technologies.of),
+    stops: SyncDb.fromJson(row.stops, Checks.fitCheckFields.stops.of),
     grade: row.grade,
-    qualifications: SyncDb.fromJson<ReadonlyArray<FitPoint>>(row.qualifications, []),
-    skills: SyncDb.fromJson<ReadonlyArray<FitSkill>>(row.skills, []),
+    qualifications: SyncDb.fromJson(
+      row.qualifications,
+      Fields.list(
+        Fields.shape({
+          ...Checks.fitCheckFields.qualifications.of.of.fields,
+          kind: Fields.oneOf(...Checks.pointKinds),
+        }),
+      ),
+    ),
+    skills: SyncDb.fromJson(row.skills, Checks.fitCheckFields.skills.of),
     level: row.level,
-    gapTypes: SyncDb.fromJson<ReadonlyArray<GapType>>(row.gap_types, []),
+    gapTypes: SyncDb.fromJson(row.gap_types, Checks.fitCheckFields.gapTypes.of),
     roleProblem: row.role_problem,
     hiringContext: row.hiring_context,
     depth: row.depth,
@@ -185,9 +198,9 @@ export function decodeResumeRow(row: RawResumeRow): ResumeRow {
     organizationId: row.organization_id,
     state: row.state,
     problem: row.problem,
-    lines: SyncDb.fromJson<ReadonlyArray<ResumeLine>>(row.lines, []),
+    lines: SyncDb.fromJson(row.lines, Resume.resumeRecord.fields.lines),
     bankVersion: row.bank_version,
-    snapshots: SyncDb.fromJson<ReadonlyArray<ResumeSnapshot>>(row.snapshots, []),
+    snapshots: SyncDb.fromJson(row.snapshots, Resume.resumeRecord.fields.snapshots.of),
     updatedAt: SyncDb.fromMs(row.updated_at),
   };
 }
@@ -237,7 +250,7 @@ export function decodeLinkedInRow(row: RawLinkedInRow): LinkedInRow {
     problem: row.problem,
     headline: row.headline,
     about: row.about,
-    entries: SyncDb.fromJson<ReadonlyArray<LinkedInEntry>>(row.entries, []),
+    entries: SyncDb.fromJson(row.entries, LinkedIn.linkedinRecord.fields.entries),
     bankVersion: row.bank_version,
     updatedAt: SyncDb.fromMs(row.updated_at),
   };

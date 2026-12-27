@@ -169,9 +169,11 @@ export async function readPr(
     '-f',
     `query=${query}`,
   ]);
-  const { data } = JSON.parse(out) as {
+  const {
+    data,
+  }: {
     data: { viewer?: { login: string }; repository: { pullRequest: PrNode } };
-  };
+  } = JSON.parse(out);
   const pr = data.repository.pullRequest;
   const contexts: Context[] = pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
   const failed = contexts

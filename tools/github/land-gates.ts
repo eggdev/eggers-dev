@@ -38,7 +38,7 @@ export async function landingTier(run: Run, dir: string, base: string, head: str
     ['bun', 'tools/clutch.ts', 'risk', '--base', base, '--head', head, '--json'],
     { cwd: dir },
   );
-  const report = JSON.parse(out) as { tier: string; files: RiskFile[] };
+  const report: { tier: string; files: RiskFile[] } = JSON.parse(out);
   return {
     tier: report.tier,
     files: report.files.filter((file) => file.tier === report.tier),

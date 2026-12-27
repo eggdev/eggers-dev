@@ -47,7 +47,7 @@ const log = (line: string) => console.log(line);
 async function cached<T>(name: string, make: () => Promise<T>): Promise<T> {
   const file = Bun.file(`${cache}/${name}.json`);
   if (await file.exists()) {
-    return (await file.json()) as T;
+    return await file.json();
   }
   const value = await make();
   await Bun.write(file, JSON.stringify(value));
@@ -323,7 +323,7 @@ async function main() {
     const known = Bun.file(`${cache}/resolved/${slug}.json`);
     let resolved: Resolved;
     if (await known.exists()) {
-      resolved = (await known.json()) as Resolved;
+      resolved = await known.json();
     } else {
       const result = await resolve(subject, catalog);
       ({ resolved } = result);

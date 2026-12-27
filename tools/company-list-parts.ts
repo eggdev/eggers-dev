@@ -74,6 +74,7 @@ export function domainOf(website: string): string {
     const url = new URL(/^https?:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`);
     return url.hostname.toLowerCase().replace(/^www\./u, '');
   } catch {
+    // An invalid website contributes no hostname to matching.
     return '';
   }
 }

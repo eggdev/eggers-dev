@@ -1,6 +1,7 @@
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
 import { Option } from 'effect';
 
 /**
@@ -52,10 +53,10 @@ export function parseChangeset(file: string, text: string, name: string): Change
     new RegExp(`^["']?${quote(name)}["']?:\\s*(patch|minor|major)\\s*$`, 'mu').exec(
       Option.getOrThrow(Option.fromUndefinedOr(match[1])),
     );
-  return match && bump
+  return match && bump && Values.includes(['patch', 'minor', 'major'] as const, bump[1])
     ? {
         file,
-        bump: bump[1] as Bump,
+        bump: bump[1],
         summary: Option.getOrThrow(Option.fromUndefinedOr(match[2])).trim(),
       }
     : undefined;
@@ -65,7 +66,10 @@ async function readChangesets(root: string, name: string) {
   let entries: string[];
   try {
     entries = await readdir(path.join(root, changesetDir));
-  } catch {
+  } catch (error) {
+    if (Values.errorCode(error) !== 'ENOENT') {
+      throw error;
+    }
     return [];
   }
   const changesets: Changeset[] = [];

@@ -4,6 +4,7 @@ import path from 'node:path';
 import * as Props from '@tools/design-system/props';
 import type { Prop } from '@tools/design-system/props';
 import * as ComponentPolicyMjs from '@tools/lint/component-policy.mjs';
+import * as Values from '@tools/values';
 import ts from 'typescript';
 
 /**
@@ -70,7 +71,7 @@ function packageOf(root: string, folder: string) {
   for (let dir = folder; dir && dir !== '.' && dir !== '/'; dir = path.dirname(dir)) {
     const manifest = path.join(root, dir, 'package.json');
     if (existsSync(manifest)) {
-      const { name } = JSON.parse(readFileSync(manifest, 'utf-8')) as { name?: string };
+      const { name }: { name?: string } = JSON.parse(readFileSync(manifest, 'utf-8'));
       const inside = path.relative(dir, folder).split(path.sep).join('/');
       return {
         root: dir,
@@ -248,11 +249,15 @@ export function readMetas(file: string) {
         if (!declaration.initializer) {
           throw new Error('has no value');
         }
-        metas.push({ line, value: literalValue(declaration.initializer) as Meta });
+        const value = literalValue(declaration.initializer);
+        if (!Values.isRecord(value)) {
+          throw new Error('must be an object');
+        }
+        metas.push({ line, value });
       } catch (error) {
         problems.push({
           line,
-          problem: `\`${declaration.name.getText()}\` ${(error as Error).message}.`,
+          problem: `\`${declaration.name.getText()}\` ${error instanceof Error ? error.message : String(error)}.`,
         });
       }
     }
@@ -265,8 +270,9 @@ const componentFile = /^(?![^.]*\.(?:.*\.)?(?:test|spec|meta|stories|d)\.)[^.].*
 const hostSuffix = /(?:\.(native|ios|android|web))?\.[cm]?[jt]sx?$/u;
 
 function hostOf(folder: string, fileName: string): Host {
-  if (hostFolders.has(path.basename(folder))) {
-    return path.basename(folder) as Host;
+  const host = path.basename(folder);
+  if (host === 'web' || host === 'native') {
+    return host;
   }
   const suffix = hostSuffix.exec(fileName)?.[1];
   if (!suffix) {
@@ -286,7 +292,7 @@ export function systemModules(root: string): SystemModule[] {
   const { folders, outside } = componentsSection(root);
   const outsidePatterns = outside.map((glob) => ({
     glob,
-    pattern: ComponentPolicyMjs.globPattern(glob) as RegExp,
+    pattern: ComponentPolicyMjs.globPattern(glob),
   }));
   const modules = new Map<string, Omit<SystemModule, 'files'> & { files: ModuleFile[] }>();
   for (const folder of folders) {
@@ -343,7 +349,7 @@ const sorted = <T>(record: Record<string, T>) =>
 
 /** The fields of a meta that the lint reads, with each `instead` of `whenNotToUse`. */
 function lintMeta(meta: Meta): Record<string, unknown> {
-  const whenNotToUse = Array.isArray(meta['whenNotToUse']) ? (meta['whenNotToUse'] as Meta[]) : [];
+  const whenNotToUse = Array.isArray(meta['whenNotToUse']) ? meta['whenNotToUse'] : [];
   return {
     component: meta.component,
     instead: whenNotToUse.map((item) => item['instead']).filter((item) => typeof item === 'string'),

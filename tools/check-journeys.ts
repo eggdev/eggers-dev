@@ -5,6 +5,7 @@ import * as Catalog from '@repo/journeys/types/catalog';
 import * as Apps from '@tools/apps';
 import * as Journeys from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
+import * as Values from '@tools/values';
 import ts from 'typescript';
 
 /**
@@ -175,6 +176,10 @@ function coreSeen(
   return seen;
 }
 
+function isLiteralName(node: ts.Node | undefined) {
+  return node !== undefined && ts.isStringLiteral(node);
+}
+
 /** Core proof uses literal steps so the source check and runtime see the same sequence. */
 function sharedCoreProblems(journey: Journey, source: string, root: string): string[] {
   const name = Journeys.fieldOf(Journeys.headerOf(source), 'Core');
@@ -182,7 +187,7 @@ function sharedCoreProblems(journey: Journey, source: string, root: string): str
     return [];
   }
   const fail = (why: string) => [`${journey.file}: ${why}`];
-  if (!(Catalog.coreJourneys as ReadonlyArray<string>).includes(name)) {
+  if (!Values.includes(Catalog.coreJourneys, name)) {
     return fail(`Core: ${name} names no core journey.`);
   }
   const file = ts.createSourceFile(journey.file, source, ts.ScriptTarget.Latest, true);
@@ -214,7 +219,7 @@ function sharedCoreProblems(journey: Journey, source: string, root: string): str
     ts.isCallExpression(call) &&
     called(call) === 'journey' &&
     call.arguments.length === 2 &&
-    ts.isStringLiteral(call.arguments[0] as ts.Node)
+    isLiteralName(call.arguments[0])
       ? call.arguments[1]
       : undefined;
   if (!steps || !ts.isArrayLiteralExpression(steps)) {
@@ -253,18 +258,12 @@ function sharedCoreProblems(journey: Journey, source: string, root: string): str
     return fail(seen);
   }
   const without = Journeys.coreWithout(root, name);
-  if (
-    without.some(
-      (state) =>
-        !Journeys.coreFailureStates[name as (typeof Catalog.coreJourneys)[number]].includes(state),
-    )
-  ) {
+  if (without.some((state) => !Journeys.coreFailureStates[name].includes(state))) {
     return fail('Only catalog failure states may be omitted from a core journey.');
   }
-  const missing = Journeys.requiredOutcomes(
-    name as (typeof Catalog.coreJourneys)[number],
-    without,
-  ).filter((outcome) => !seen.includes(outcome));
+  const missing = Journeys.requiredOutcomes(name, without).filter(
+    (outcome) => !seen.includes(outcome),
+  );
   return seen[0] === 'signed-up' && missing.length === 0
     ? []
     : fail(`Assert signed-up first and every required outcome; missing: ${missing.join(', ')}.`);

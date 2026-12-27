@@ -29,7 +29,8 @@ async function branchTicket(run: Run, branch: string): Promise<Ticket | undefine
     console.log(`Note: ${id} is not in the ticket store, so no pull request is linked to it.`);
     return undefined;
   }
-  return (JSON.parse(shown.out) as { ticket: Ticket }).ticket;
+  const parsedData: { ticket: Ticket } = JSON.parse(shown.out);
+  return parsedData.ticket;
 }
 
 /**

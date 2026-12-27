@@ -15,7 +15,6 @@ export const checkSpec = {
     kind: Schema.Literals(['checkbox', 'switch']),
     checked: Schema.optional(checkedValue),
     defaultChecked: Schema.optional(checkedValue),
-    legacyMixed: Schema.optional(Schema.Boolean),
     disabled: Schema.optional(Schema.Boolean),
     required: Schema.optional(Schema.Boolean),
     label: Schema.optional(Schema.String),
@@ -68,17 +67,14 @@ export const checkState = {
 };
 
 export function checkValue(props: typeof checkSpec.props.Type, checked: CheckboxValue) {
-  if (props.legacyMixed) {
-    return 'indeterminate';
-  }
   return props.kind === 'switch' ? (props.checked ?? checked) : checked;
 }
 
 export function checkOptions<M>(kind: 'checkbox' | 'switch', options: CheckboxOptions<M>) {
-  const { key, onCheckedChange, onToggle, indeterminate: legacyMixed, ...props } = options;
+  const { key, onCheckedChange, onToggle, ...props } = options;
   return {
     key: key ?? props.id ?? props.attrs?.['id'] ?? props.name ?? props.label ?? kind,
-    props: { ...props, kind, legacyMixed },
+    props: { ...props, kind },
     onEmit: {
       Changed: ({ checked }: { checked: boolean }) => (onCheckedChange ?? onToggle)?.(checked),
     },

@@ -126,7 +126,7 @@ export function urlOfCdxLine(line: string): string | undefined {
     return undefined;
   }
   try {
-    const parsed = JSON.parse(line.slice(start)) as { url?: unknown };
+    const parsed: { url?: unknown } = JSON.parse(line.slice(start));
     return typeof parsed.url === 'string' ? parsed.url : undefined;
   } catch {
     return undefined;

@@ -1,7 +1,7 @@
 import * as AutoMergeChecks from '@tools/github/auto-merge-checks';
 import * as AutoMergeEnable from '@tools/github/auto-merge-enable';
 import * as AutoMergeRules from '@tools/github/auto-merge-rules';
-import type { Config, Facts, Mode, Pr, Step } from '@tools/github/auto-merge-rules';
+import type { Config, Facts, Pr } from '@tools/github/auto-merge-rules';
 import * as BotRule from '@tools/github/bot-rule';
 import type { ChangedFile } from '@tools/github/bot-rule';
 import * as BranchPrefix from '@tools/github/branch-prefix';
@@ -12,6 +12,7 @@ import * as MajorChange from '@tools/github/major-change';
 import * as Revert from '@tools/github/revert';
 import * as SprigConfig from '@tools/github/sprig-config';
 import type { Run } from '@tools/github/stack';
+import * as Values from '@tools/values';
 
 /**
  * Decides whether a pull request may merge without a person, and acts on
@@ -43,31 +44,27 @@ async function onTrunk(run: Run, trunk: string, file: string) {
 
 /** `automerge` in clutch.yaml. A project without it is `off`, and the step defaults to `bots`. */
 function parseConfig(text: string | undefined): Config {
-  const config = (text ? Bun.YAML.parse(text) : {}) as Record<string, unknown> | null;
-  const automerge = (config?.['automerge'] ?? {}) as {
-    mode?: unknown;
-    step?: unknown;
-    owner?: unknown;
-  };
-  const mode = automerge.mode ?? 'off';
-  const step = automerge.step ?? 'bots';
-  if (!(AutoMergeRules.modes as ReadonlyArray<unknown>).includes(mode)) {
+  const config = Values.fields(text ? Bun.YAML.parse(text) : {});
+  const automerge = Values.fields(config['automerge']);
+  const mode = automerge['mode'] ?? 'off';
+  const step = automerge['step'] ?? 'bots';
+  if (!Values.includes(AutoMergeRules.modes, mode)) {
     throw new Error(
       `clutch.yaml: automerge.mode must be one of ${AutoMergeRules.modes.join(', ')}.`,
     );
   }
-  if (!(AutoMergeRules.steps as ReadonlyArray<unknown>).includes(step)) {
+  if (!Values.includes(AutoMergeRules.steps, step)) {
     throw new Error(
       `clutch.yaml: automerge.step must be one of ${AutoMergeRules.steps.join(', ')}.`,
     );
   }
   const owner =
-    typeof automerge.owner === 'string' && automerge.owner ? automerge.owner : undefined;
+    typeof automerge['owner'] === 'string' && automerge['owner'] ? automerge['owner'] : undefined;
   const branchPrefix = BranchPrefix.configuredBranchPrefix(config);
   const { mainChecks } = SprigConfig.parseSprig(text);
   return {
-    mode: mode as Mode,
-    step: step as Step,
+    mode,
+    step,
     ...(owner === undefined ? {} : { owner }),
     ...(branchPrefix === undefined ? {} : { branchPrefix }),
     ...(mainChecks.length === 0 ? {} : { mainChecks }),
@@ -118,7 +115,8 @@ async function riskTier(run: Run, defaultBranch: string, sha: string) {
     sha,
     '--json',
   ]);
-  return (JSON.parse(out) as { tier: string }).tier;
+  const parsedData: { tier: string } = JSON.parse(out);
+  return parsedData.tier;
 }
 
 /**
@@ -127,11 +125,11 @@ async function riskTier(run: Run, defaultBranch: string, sha: string) {
  * "no patch" must see none.
  */
 function changedFile(line: string): ChangedFile {
-  const file = JSON.parse(line) as {
+  const file: {
     filename: string;
     patch?: string | null;
     previous_filename?: string | null;
-  };
+  } = JSON.parse(line);
   return {
     filename: file.filename,
     ...(typeof file.patch === 'string' ? { patch: file.patch } : {}),
@@ -158,7 +156,8 @@ export async function changedFiles(run: Run, repo: string, pr: string): Promise<
  */
 async function guardrails(run: Run, trunk: string): Promise<string[]> {
   const text = await onTrunk(run, trunk, 'tools/guardrail-files.json');
-  return text ? (JSON.parse(text) as { patterns: string[] }).patterns : [];
+  const parsedData: { patterns: string[] } = text ? JSON.parse(text) : { patterns: [] };
+  return parsedData.patterns;
 }
 
 /** A conclusion that makes a check red. */
@@ -200,7 +199,7 @@ export async function judge(
     '--jq',
     '.defaultBranchRef.name',
   );
-  const pr = JSON.parse(
+  const pr: Pr = JSON.parse(
     await Github.gh(
       run,
       'pr',
@@ -209,7 +208,7 @@ export async function judge(
       '--json',
       'state,isDraft,baseRefName,headRefName,headRefOid,author',
     ),
-  ) as Pr;
+  );
   if (pr.headRefOid !== target.head) {
     log(`The head moved from ${target.head} to ${pr.headRefOid}. Judge the new head.`);
     return false;

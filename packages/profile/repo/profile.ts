@@ -45,7 +45,7 @@ function profileRow(row: RawProfileRow): ProfileRow {
     email: row.email,
     phone: row.phone,
     place: row.place,
-    links: SyncDb.fromJson<ReadonlyArray<ProfileContract.ProfileLink>>(row.links, []),
+    links: SyncDb.fromJson(row.links, ProfileContract.profileRecord.fields.links),
     searchTitle: row.search_title,
     searchDescription: row.search_description,
     previewImage: row.preview_image,

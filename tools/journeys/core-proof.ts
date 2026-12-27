@@ -5,6 +5,7 @@ import * as Catalog from '@repo/journeys/types/catalog';
 import * as Journeys from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
 import type { DeviceRun } from '@tools/journeys/measures';
+import * as Values from '@tools/values';
 
 /** Whether a journey's `Core:` line names a core journey. */
 export function isCore(root: string, journey: Journey) {
@@ -12,7 +13,7 @@ export function isCore(root: string, journey: Journey) {
     Journeys.headerOf(readFileSync(path.join(root, journey.file), 'utf-8')),
     'Core',
   );
-  return name !== undefined && (Catalog.coreJourneys as ReadonlyArray<string>).includes(name);
+  return name !== undefined && Values.includes(Catalog.coreJourneys, name);
 }
 
 /**
@@ -32,7 +33,7 @@ export function unprovenCore(
       Journeys.headerOf(readFileSync(path.join(root, journey.file), 'utf-8')),
       'Core',
     );
-    if (name === undefined || !(Catalog.coreJourneys as ReadonlyArray<string>).includes(name)) {
+    if (name === undefined || !Values.includes(Catalog.coreJourneys, name)) {
       return [];
     }
     const runs = runsOf(journey);
@@ -40,10 +41,9 @@ export function unprovenCore(
       const at = `${journey.file} on ${device.name}`;
       const last = runs.find((run) => run.device === device.name)?.attempts.at(-1);
       const seen = (last?.outcomes ?? []).map((outcome) => outcome.name);
-      const missing = Journeys.requiredOutcomes(
-        name as (typeof Catalog.coreJourneys)[number],
-        Journeys.coreWithout(root, name),
-      ).filter((outcome) => !seen.includes(outcome));
+      const missing = Journeys.requiredOutcomes(name, Journeys.coreWithout(root, name)).filter(
+        (outcome) => !seen.includes(outcome),
+      );
       const problems: string[] = [];
       if (seen[0] !== 'signed-up') {
         problems.push(

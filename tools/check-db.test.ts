@@ -58,3 +58,42 @@ test('invalid SQL or an empty migration fails against SQLite', async () => {
     'packages/demo/repo/migrations/0001_empty.sql: contains no SQL statements.',
   ]);
 });
+
+test('each SELECT owns its grouping, including UNION branches and nested queries', async () => {
+  const select = 'SELECT';
+  const problems = await inRepo(
+    {
+      'packages/jobs/repo/query.ts': [
+        `const broken = \`${select} json_extract(item.value, '$.name') AS name, count(*) AS total FROM skills`,
+        'UNION ALL SELECT name, count(*) FROM tools GROUP BY name`;',
+        `const nested = '${select} * from (${select} kind, sum(amount) from sales) group by kind';`,
+        `const hidden = '${select} region, coalesce(AVG(price),0) FROM sales /* GROUP BY region */';`,
+      ].join('\n'),
+    },
+    CheckDb.checkDb,
+  );
+  expect(problems).toHaveLength(3);
+  expect(problems[0]).toContain('packages/jobs/repo/query.ts:1');
+  expect(problems[0]).toContain('GROUP BY');
+});
+
+test('aggregates alone, constants, scalar min, windows and subqueries do not need grouping', async () => {
+  const statements = [
+    'SELECT count(*) AS n, max(id), 1 AS version FROM jobs',
+    "SELECT 'all' AS kind, sum(cost) FROM jobs",
+    "SELECT 'from,group by' AS note, sum(cost) FROM jobs",
+    'SELECT name, max(a,b) FROM jobs',
+    'SELECT name, count(*) OVER (PARTITION BY name) FROM jobs',
+    'SELECT name, (SELECT MIN(price) FROM sales) AS low FROM jobs',
+    'SELECT name FROM jobs ORDER BY COUNT(*)',
+    'SELECT name, count(*) FROM jobs GROUP BY name',
+  ];
+  expect(
+    await inRepo(
+      {
+        'apps/api/queries.ts': statements.map((sql) => `read(${JSON.stringify(sql)});`).join('\n'),
+      },
+      CheckDb.checkDb,
+    ),
+  ).toEqual([]);
+});

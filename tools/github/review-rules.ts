@@ -258,7 +258,7 @@ const globMatch = (globs: string[], file: string) =>
 
 function listedGlobs(read: ReadFile, file: string): string[] | undefined {
   try {
-    const { patterns } = JSON.parse(read(file)) as { patterns?: unknown };
+    const { patterns }: { patterns?: unknown } = JSON.parse(read(file));
     const strings = Array.isArray(patterns) && patterns.every((item) => typeof item === 'string');
     return strings ? patterns : undefined;
   } catch {

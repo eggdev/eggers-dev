@@ -6,6 +6,7 @@ import * as Github from '@tools/github/github';
 import * as ScreensGate from '@tools/github/screens-gate';
 import type { GateMode } from '@tools/github/screens-gate';
 import type { Run } from '@tools/github/stack';
+import * as Values from '@tools/values';
 import { Option } from 'effect';
 
 /**
@@ -49,7 +50,7 @@ async function show(run: Run, ref: string, file: string) {
 
 async function readConfig(run: Run, ref: string): Promise<Config> {
   const text = await show(run, ref, verificationFile);
-  return text.trim() ? (JSON.parse(text) as Config) : {};
+  return text.trim() ? JSON.parse(text) : {};
 }
 
 /** The paths of each flow: `paths` in the verify config. A journey flow without them covers its feature folder. */
@@ -100,11 +101,12 @@ async function readReceipts(folder: string): Promise<Receipt[]> {
       try {
         return [JSON.parse(await readFile(path.join(folder, run, 'receipt.json'), 'utf-8'))];
       } catch {
+        // An unreadable receipt cannot count as proof.
         return [];
       }
     }),
   );
-  return found.flat() as Receipt[];
+  return found.flat();
 }
 
 /**
@@ -242,10 +244,8 @@ export function gateDecision(mode: GateMode, record: VerificationRecord) {
 
 /** `verification.gate` in clutch.yaml at a commit. enforce is the default. A value that is not a mode throws. */
 async function gateAt(run: Run, ref: string): Promise<GateMode> {
-  const parsed = Bun.YAML.parse(await show(run, ref, 'clutch.yaml')) as {
-    verification?: { gate?: unknown };
-  } | null;
-  const gate = parsed?.verification?.gate ?? 'enforce';
+  const parsed = Values.fields(Bun.YAML.parse(await show(run, ref, 'clutch.yaml')));
+  const gate = Values.fields(parsed['verification'])['gate'] ?? 'enforce';
   return ScreensGate.gateMode('verification', gate);
 }
 
@@ -304,7 +304,7 @@ export async function recordBody(
   options: { number: string; bodyFile: string; reason?: string },
 ) {
   const view = ['gh', 'pr', 'view', options.number, '--json', 'baseRefName,headRefName'];
-  const pr = JSON.parse(await Github.must(run, view)) as Record<string, string>;
+  const pr: Record<string, string> = JSON.parse(await Github.must(run, view));
   // The record describes the local branch, so it must be the PR's head.
   if (pr['headRefName'] !== (await Github.must(run, ['git', 'branch', '--show-current']))) {
     throw new Error(

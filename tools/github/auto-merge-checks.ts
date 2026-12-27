@@ -77,7 +77,7 @@ const lines = <T>(out: string) =>
   out
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line) as T);
+    .map((line): T => JSON.parse(line));
 
 /**
  * The conclusion of each check in `names` on commit `sha`: the latest status

@@ -1,4 +1,5 @@
 import type { Run } from '@tools/github/stack';
+import * as Values from '@tools/values';
 
 /**
  * A command of the Clutch CLI, through `tools/clutch.ts`. In Clutch that runs
@@ -57,12 +58,12 @@ export async function prWithHead(run: Run, branch: string) {
     '--json',
     'number,baseRefName,url,isDraft',
   ]);
-  const [found] = JSON.parse(out || '[]') as {
+  const [found]: {
     number: number;
     baseRefName: string;
     url: string;
     isDraft: boolean;
-  }[];
+  }[] = JSON.parse(out || '[]');
   return (
     found && {
       number: found.number,
@@ -86,7 +87,7 @@ export async function prWithBase(run: Run, branch: string) {
     '--json',
     'number,headRefName',
   ]);
-  const [found] = JSON.parse(out || '[]') as { number: number; headRefName: string }[];
+  const [found]: { number: number; headRefName: string }[] = JSON.parse(out || '[]');
   return found && { number: found.number, head: found.headRefName };
 }
 
@@ -98,8 +99,8 @@ export const realClock: Clock = { sleep: (ms) => Bun.sleep(ms), now: () => Date.
 /** `30m`, `90s` or `2h` in milliseconds. */
 export function duration(text: string) {
   const match = /^(\d+)(s|m|h)$/u.exec(text);
-  if (!match) {
+  if (!match || !Values.includes(['s', 'm', 'h'] as const, match[2])) {
     throw new Error(`A duration is a number and s, m or h, such as 30m. Got ${text}.`);
   }
-  return Number(match[1]) * { s: 1000, m: 60_000, h: 3_600_000 }[match[2] as 's' | 'm' | 'h'];
+  return Number(match[1]) * { s: 1000, m: 60_000, h: 3_600_000 }[match[2]];
 }

@@ -123,7 +123,6 @@
       "module": "packages/design-system/ui/alert",
       "host": "web",
       "components": {
-        "alertTitle": [{ "prop": "size", "values": ["default", "sm"] }],
         "alertDescription": [],
         "alert": [
           { "prop": "variant", "values": ["default", "destructive"] },
@@ -985,13 +984,7 @@
     "@repo/design-system/ui/web/checkbox": {
       "module": "packages/design-system/ui/checkbox",
       "host": "web",
-      "components": {
-        "CheckControl": [],
-        "checkbox": [
-          { "prop": "indeterminate", "values": [] },
-          { "prop": "card", "values": [] }
-        ]
-      }
+      "components": { "CheckControl": [], "checkbox": [{ "prop": "card", "values": [] }] }
     },
     "@repo/design-system/ui/web/checkbox-group": {
       "module": "packages/design-system/ui/checkbox-group",

@@ -35,6 +35,7 @@ export function resolveChromiumPath(): string | null {
     const executable = chromium.executablePath();
     return executable && existsSync(executable) ? executable : null;
   } catch {
+    // Let the caller report the missing browser prerequisite.
     return null;
   }
 }

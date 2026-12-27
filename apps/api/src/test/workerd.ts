@@ -30,6 +30,7 @@ function groupAlive(pid: number): boolean {
     process.kill(-pid, 0);
     return true;
   } catch {
+    // A process group that cannot be probed is no longer available to this test.
     return false;
   }
 }

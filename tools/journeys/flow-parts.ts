@@ -185,7 +185,7 @@ export function syncPost(
   if (!child.success) {
     throw new Error(`The post to ${url} failed: ${child.stderr.toString().trim()}`);
   }
-  return JSON.parse(child.stdout.toString()) as PostReply;
+  return JSON.parse(child.stdout.toString());
 }
 
 /** How long one script may run, in milliseconds. A wait that the script asks for counts. */
@@ -220,7 +220,7 @@ export function scriptHost(
     output: {},
   });
   const run = (code: string, filename: string) =>
-    vm.runInContext(code, context, { filename, timeout: scriptMs }) as unknown;
+    vm.runInContext(code, context, { filename, timeout: scriptMs });
 
   /**
    * The text with each `${expression}` replaced by its value. A `${` that the

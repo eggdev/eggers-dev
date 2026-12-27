@@ -1,4 +1,6 @@
-import { Context, Effect } from 'effect';
+import * as Fields from '@repo/sync/contract/fields';
+import type { RecordField, ValueOf } from '@repo/sync/contract/fields';
+import { Context, Effect, Option } from 'effect';
 import type { SqlClient } from 'effect/sql';
 
 /**
@@ -15,6 +17,7 @@ export class Database extends Context.Service<Database, SqlDatabase>()('sync/Dat
  * The most parameters that one statement binds in a Durable Object. 101 fails
  * there with "too many SQL variables", and `bun:sqlite` does not enforce it,
  * so the test database wrapper enforces it locally.
+ * @internal
  */
 export const maxParameters = 100;
 
@@ -83,21 +86,17 @@ export function toNullableMs(value: Date | number | null | undefined): number | 
   return toMs(value);
 }
 
-/** Reads a stored JSON column, copying already parsed values through JSON serialization. */
-export function fromJson<T>(value: unknown, fallback: T): T {
-  if (value === null || value === undefined) {
-    return fallback;
-  }
-  if (typeof value !== 'string') {
-    const serialized = JSON.stringify(value);
-    return serialized === undefined ? fallback : JSON.parse(serialized);
-  }
-  try {
-    const parsed: T = JSON.parse(value);
-    return parsed;
-  } catch {
-    return fallback;
-  }
+/** Preserve SQL NULL defaults. Malformed JSON and wrong field shapes must surface as corruption. */
+export function fromJson<const K extends RecordField>(value: unknown, kind: K): ValueOf<K> {
+  const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
+  const data =
+    (value === null || value === undefined) && typeof kind === 'object' && kind.kind === 'list'
+      ? []
+      : parsed;
+  return Option.getOrThrowWith(
+    Fields.kindMatches(kind, data) ? Option.some(data) : Option.none(),
+    () => new Error('Stored JSON does not match its field contract.'),
+  );
 }
 
 /** Encodes a value as JSON text for a SQLite `text` column. */

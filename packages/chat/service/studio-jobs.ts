@@ -2,6 +2,7 @@ import * as Chat from '@repo/chat/contract/chat';
 import * as Jobs from '@repo/chat/repo/studio-jobs';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as PromptRules from '@repo/jobs/contract/prompt-rules';
+import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
@@ -27,14 +28,14 @@ function namedIds(
 }
 
 const alertsOf = (json: string) =>
-  SyncDb.fromJson<ReadonlyArray<PromptRules.PromptAlert>>(json, []);
+  SyncDb.fromJson(json, PromptGuard.promptAlertsField.promptAlerts.of);
 
 type DetailedJob = Effect.Success<ReturnType<typeof Jobs.jobDetails>>[number];
-type TextPoint = { readonly text: string };
-type NamedPoint = { readonly name: string };
 
-const points = (json: string | null) => SyncDb.fromJson<ReadonlyArray<TextPoint>>(json, []);
-const names = (json: string | null) => SyncDb.fromJson<ReadonlyArray<NamedPoint>>(json, []);
+const points = (json: string | null) =>
+  SyncDb.fromJson(json, Fields.list(Fields.shape({ text: 'string' })));
+const names = (json: string | null) =>
+  SyncDb.fromJson(json, Fields.list(Fields.shape({ name: 'string' })));
 
 function fitText(state: string | null, rating: string): string {
   if (state === 'rated') {
@@ -48,7 +49,7 @@ function jobDetailOf(row: DetailedJob): Chat.StudioMessage['details'][number] {
   const fit = {
     summary: row.summary,
     strengths: points(row.strengths),
-    gaps: SyncDb.fromJson<ReadonlyArray<string>>(row.gaps, []),
+    gaps: SyncDb.fromJson(row.gaps, Fields.list('string')),
     stops: points(row.stops),
     qualifications: points(row.qualifications),
     skills: names(row.skills),

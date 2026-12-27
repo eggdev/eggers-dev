@@ -92,9 +92,11 @@ function codeownersDefault(text: string) {
 export async function ownerLogin(): Promise<string | undefined> {
   const config = Bun.file(path.join(root, 'clutch.yaml'));
   if (await config.exists()) {
-    const { automerge } = (Bun.YAML.parse(await config.text()) ?? {}) as {
+    const {
+      automerge,
+    }: {
       automerge?: { owner?: unknown };
-    };
+    } = Bun.YAML.parse(await config.text()) ?? {};
     if (typeof automerge?.owner === 'string' && automerge.owner.trim()) {
       return automerge.owner.trim().replace(/^@/u, '');
     }
@@ -121,7 +123,7 @@ async function issueComments(run: Run, number: string): Promise<IssueComment[]> 
   return out
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line) as IssueComment);
+    .map((line): IssueComment => JSON.parse(line));
 }
 
 /** Everything a person or an agent asks before a merge, in one read. */
@@ -134,7 +136,7 @@ export async function prStatus(run: Run, number: string) {
     '--json',
     'number,url,state,headRefOid,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,body',
   ]);
-  const pr = JSON.parse(out) as {
+  const pr: {
     number: number;
     url: string;
     state: string;
@@ -147,7 +149,7 @@ export async function prStatus(run: Run, number: string) {
     mergeStateStatus: string;
     statusCheckRollup: Rollup[] | null;
     body?: string;
-  };
+  } = JSON.parse(out);
   const checks = (pr.statusCheckRollup ?? []).map(checkOf);
   const names = await MainChecks.requiredChecks(run, '{owner}/{repo}', pr.baseRefName);
   // A required check that has not started yet is pending.

@@ -70,9 +70,8 @@ export function oneWayDoorGlobs(root: string) {
       source: readFileSync(path.join(root, journeyFile), 'utf-8'),
     })),
   );
-  const rules = ((parse(readFileSync(file, 'utf-8')) as { rules?: Rule[] }).rules ?? []).filter(
-    (rule) => rule.tier === 'one-way-door' && !rule.lines,
-  );
+  const risk: { rules?: Rule[] } = parse(readFileSync(file, 'utf-8'));
+  const rules = (risk.rules ?? []).filter((rule) => rule.tier === 'one-way-door' && !rule.lines);
   return rules
     .filter((rule) => !rule.journeys?.every((name) => present.has(name)))
     .flatMap((rule) => {
@@ -81,13 +80,12 @@ export function oneWayDoorGlobs(root: string) {
           `${riskFile}: a one-way-door rule has \`except\`, which CODEOWNERS cannot express. Narrow its paths instead.`,
         );
       }
-      const listed = rule.guardrails
-        ? (
-            JSON.parse(readFileSync(path.join(root, rule.guardrails), 'utf-8')) as {
-              patterns: string[];
-            }
-          ).patterns
-        : [];
+      const parsedData: {
+        patterns: string[];
+      } = rule.guardrails
+        ? JSON.parse(readFileSync(path.join(root, rule.guardrails), 'utf-8'))
+        : { patterns: [] };
+      const listed = parsedData.patterns;
       return [...listed, ...(rule.paths ?? [])];
     });
 }

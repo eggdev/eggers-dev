@@ -1,3 +1,4 @@
+import * as Fields from '@repo/sync/contract/fields';
 import * as Database from '@repo/sync/service/database';
 import type { SqlDatabase } from '@repo/sync/service/database';
 import type { Delta } from '@repo/sync/types/protocol';
@@ -73,8 +74,8 @@ export function liveRecords(
                 data:
                   row.data === null || row.data === undefined
                     ? null
-                    : Database.fromJson(row.data, null),
-                groups: Database.fromJson<ReadonlyArray<string>>(row.groups, []),
+                    : Database.fromJson(row.data, 'object'),
+                groups: Database.fromJson(row.groups, Fields.list('string')),
               },
             ],
           })),

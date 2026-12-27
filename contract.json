@@ -3805,6 +3805,5 @@
       "body": "none",
       "says": "The server of the public page reads the public fields of the profile for each visit."
     }
-  ],
-  "workflows": []
+  ]
 }

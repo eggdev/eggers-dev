@@ -71,24 +71,6 @@ export type ManifestRoute = {
  * functions. A client sends the digest and never calls a job or a route, so
  * a change to `jobs` or `routes` leaves the digest as it was.
  */
-export type ManifestWorkflowTransition = {
-  readonly from: string;
-  readonly event: string;
-  readonly to: string;
-  readonly effects: ReadonlyArray<string>;
-};
-
-export type ManifestWorkflow = {
-  readonly name: string;
-  readonly contract: string;
-  readonly initial: string;
-  readonly states: ReadonlyArray<string>;
-  readonly terminal: ReadonlyArray<string>;
-  readonly events: ReadonlyArray<string>;
-  readonly effects: ReadonlyArray<string>;
-  readonly transitions: ReadonlyArray<ManifestWorkflowTransition>;
-};
-
 export type Manifest = {
   readonly version: 1;
   readonly digest: string;
@@ -97,7 +79,6 @@ export type Manifest = {
   readonly loads: ReadonlyArray<ManifestLoad>;
   readonly jobs: ReadonlyArray<ManifestJob>;
   readonly routes: ReadonlyArray<ManifestRoute>;
-  readonly workflows: ReadonlyArray<ManifestWorkflow>;
 };
 
 /** One kind in its manifest form, so two ways to write one kind give the same manifest. */
@@ -258,7 +239,7 @@ export function manifestOf(contracts: ReadonlyArray<Contract>): Manifest {
       `Two contracts declare ${twice}. A name is one thing on the wire, so rename one of them.`,
     );
   }
-  // The digest names what a client sends and reads, so jobs, routes and workflows stay out of it.
+  // The digest names what a client sends and reads, so jobs and routes stay out of it.
   const body = { records, commands, loads };
   return {
     version: 1,
@@ -266,6 +247,5 @@ export function manifestOf(contracts: ReadonlyArray<Contract>): Manifest {
     ...body,
     jobs,
     routes,
-    workflows: [],
   };
 }

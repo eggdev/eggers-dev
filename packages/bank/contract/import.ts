@@ -110,6 +110,7 @@ function parses(text: string): boolean {
     JSON.parse(text);
     return true;
   } catch {
+    // Invalid JSON is a negative result for this format probe.
     return false;
   }
 }

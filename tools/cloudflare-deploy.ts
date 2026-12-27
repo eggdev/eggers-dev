@@ -1,3 +1,4 @@
+import * as Values from '@tools/values';
 /**
  * Deploys Eggers.dev to Cloudflare: `deploy.command` in clutch.yaml runs it,
  * and the Deploy workflow runs that after each green push to `main`.
@@ -24,12 +25,14 @@ const apiConfig = 'apps/api/wrangler.jsonc';
 const claudeSecrets = ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'];
 
 export function requiredSecrets(config: string): string[] {
-  const parsed = Bun.JSONC.parse(config) as {
-    secrets?: { required?: string[] };
-    vars?: { MODEL_PROVIDER?: string };
-  };
-  const required = parsed.secrets?.required ?? [];
-  return parsed.vars?.MODEL_PROVIDER === 'anthropic' ? [...claudeSecrets, ...required] : required;
+  const parsed = Values.fields(Bun.JSONC.parse(config));
+  const required = Values.fields(parsed['secrets'])['required'] ?? [];
+  if (!Array.isArray(required) || !required.every((item) => typeof item === 'string')) {
+    throw new Error('Expected a list of secret names.');
+  }
+  return Values.fields(parsed['vars'])['MODEL_PROVIDER'] === 'anthropic'
+    ? [...claudeSecrets, ...required]
+    : required;
 }
 
 const secretFormats: Readonly<Record<string, string>> = {
@@ -45,7 +48,8 @@ const secretFormats: Readonly<Record<string, string>> = {
 export function secretsProblem(listed: string, required: ReadonlyArray<string>): string | null {
   let names: string[];
   try {
-    names = (JSON.parse(listed) as { name: string }[]).map((secret) => secret.name);
+    const parsedData: { name: string }[] = JSON.parse(listed);
+    names = parsedData.map((secret) => secret.name);
   } catch {
     return `\`wrangler secret list\` printed no JSON list of secrets, so the deploy stopped:\n${listed.slice(0, 500)}`;
   }

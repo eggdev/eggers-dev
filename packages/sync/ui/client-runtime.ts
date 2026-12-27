@@ -6,7 +6,6 @@ import * as Cache from '@repo/sync/runtime/cache';
 import * as Pool from '@repo/sync/runtime/pool';
 import * as Transport from '@repo/sync/runtime/transport';
 import { syncCacheKey } from '@repo/sync/types/records';
-import * as ReportLog from '@repo/sync/ui/report-log';
 import { Deferred, Effect, Fiber } from 'effect';
 import type { Scope } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
@@ -42,7 +41,7 @@ export type ClientOptions = {
 
 /**
  * One scope owns the reactive live-stream sync store, warm `KeyValueStore`
- * read cache, Effect RPC WebSocket transport, reports and session termination.
+ * read cache, Effect RPC WebSocket transport and session termination.
  */
 export function acquireClient(
   contracts: ReadonlyArray<Contract>,
@@ -51,7 +50,6 @@ export function acquireClient(
 ): Effect.Effect<
   {
     readonly pool: ReturnType<typeof Pool.createPool>;
-    readonly reports: ReturnType<typeof ReportLog.createReportLog>;
     readonly session: {
       readonly ended: Effect.Effect<'ended'>;
       readonly finish: (reason: 'ended') => Effect.Effect<void, unknown>;
@@ -61,11 +59,9 @@ export function acquireClient(
   KeyValueStore.KeyValueStore | Scope.Scope
 > {
   return Effect.gen(function* () {
-    const reports = ReportLog.createReportLog();
     const { digest } = Manifest.manifestOf(contracts);
     const pool = Pool.createPool(commands, contracts, {
       stamps: options.stamps,
-      report: reports.append,
     });
     yield* Cache.hydrateCache(pool, digest);
     const kvs = yield* KeyValueStore.KeyValueStore;
@@ -83,6 +79,7 @@ export function acquireClient(
         try {
           return new globalThis.BroadcastChannel('eggers-dev:sync-session');
         } catch {
+          // Storage events still end the session when this browser blocks channels.
           return null;
         }
       }),
@@ -129,7 +126,6 @@ export function acquireClient(
 
     return {
       pool,
-      reports,
       session: {
         ended: Deferred.await(ended),
         finish: () =>

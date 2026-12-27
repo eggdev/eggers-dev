@@ -10,6 +10,8 @@ import {
 import { availableParallelism, homedir, loadavg } from 'node:os';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
+
 type Env = Record<string, string | undefined>;
 
 export type HostSlotOptions = {
@@ -34,7 +36,7 @@ function isPidAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    return Values.errorCode(error) === 'EPERM';
   }
 }
 
@@ -47,35 +49,28 @@ function tryAcquireOnce(file: string): boolean {
       closeSync(fd);
     }
     return true;
-  } catch {
+  } catch (error) {
+    if (Values.errorCode(error) !== 'EEXIST') {
+      throw error;
+    }
     return false;
   }
 }
 
 function tryAcquireSlot(file: string): boolean {
-  try {
-    const fd = openSync(file, 'wx');
-    try {
-      writeSync(fd, `${process.pid}\n`);
-    } finally {
-      closeSync(fd);
-    }
+  if (tryAcquireOnce(file)) {
     return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-      throw error;
-    }
-    try {
-      const pid = Number(readFileSync(file, 'utf-8').trim());
-      if (!isPidAlive(pid)) {
-        unlinkSync(file);
-        return tryAcquireOnce(file);
-      }
-    } catch {
+  }
+  try {
+    const pid = Number(readFileSync(file, 'utf-8').trim());
+    if (!isPidAlive(pid)) {
+      unlinkSync(file);
       return tryAcquireOnce(file);
     }
-    return false;
+  } catch {
+    return tryAcquireOnce(file);
   }
+  return false;
 }
 
 function removeFile(file: string) {
@@ -170,6 +165,7 @@ async function defaultProbe(url: string): Promise<boolean> {
     const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(250) });
     return res.ok;
   } catch {
+    // The optional local cache is offline. Run without it.
     return false;
   }
 }

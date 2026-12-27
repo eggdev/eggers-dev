@@ -1,11 +1,34 @@
 import { expect, test } from 'bun:test';
 
+import type * as AccessContract from '@repo/access/contract/access';
 import * as membership from '@repo/access/repo/membership';
 import * as space from '@repo/access/repo/space';
 import * as Access from '@repo/access/testing/access';
 import * as Database2 from '@repo/sync/service/database';
 import { skipWrites } from '@repo/sync/testing/skip-writes';
 import { Effect } from 'effect';
+
+function spaceFixture(record: AccessContract.Space, organizationId: string): space.SpaceRow {
+  return {
+    id: record.id,
+    organizationId,
+    name: record.name,
+    createdAt: new Date(record.createdAt),
+    updatedAt: new Date(record.updatedAt),
+  };
+}
+
+function membershipFixture(
+  record: AccessContract.Membership,
+  organizationId: string,
+): membership.MembershipRow {
+  return {
+    organizationId,
+    spaceId: record.spaceId,
+    userId: record.userId,
+    joinedAt: new Date(record.joinedAt),
+  };
+}
 
 test('a space record becomes a row and comes back the same', () => {
   const record = {
@@ -14,7 +37,7 @@ test('a space record becomes a row and comes back the same', () => {
     createdAt: '2026-10-28T12:00:00.000Z',
     updatedAt: '2026-10-28T12:30:00.000Z',
   };
-  expect(space.toRecord(space.toRow(record, 'org-a'))).toEqual(record);
+  expect(space.toRecord(spaceFixture(record, 'org-a'))).toEqual(record);
 });
 
 test('a membership record becomes a row and comes back the same', () => {
@@ -24,11 +47,11 @@ test('a membership record becomes a row and comes back the same', () => {
     userId: 'user-a',
     joinedAt: '2026-10-28T12:00:00.000Z',
   };
-  expect(membership.toRecord(membership.toRow(record, 'org-a'))).toEqual(record);
+  expect(membership.toRecord(membershipFixture(record, 'org-a'))).toEqual(record);
 });
 
 test('a space is in its organization group, and a membership only in its user group', () => {
-  const row = space.toRow(
+  const row = spaceFixture(
     {
       id: 's',
       name: 'S',
@@ -38,7 +61,7 @@ test('a space is in its organization group, and a membership only in its user gr
     'org-a',
   );
   expect(space.spaceChange(row).groups).toEqual(['org:org-a']);
-  const member = membership.toRow(
+  const member = membershipFixture(
     { id: 's:u', spaceId: 's', userId: 'u', joinedAt: '2026-10-28T12:00:00.000Z' },
     'org-a',
   );
@@ -46,7 +69,7 @@ test('a space is in its organization group, and a membership only in its user gr
   expect(membership.leftChange(member).action).toBe('delete');
 });
 
-const design = space.toRow(
+const design = spaceFixture(
   {
     id: 'design',
     name: 'Design',
@@ -55,7 +78,7 @@ const design = space.toRow(
   },
   'org-a',
 );
-const joined = membership.toRow(
+const joined = membershipFixture(
   { id: 'design:u', spaceId: 'design', userId: 'u', joinedAt: '2026-10-28T12:00:00.000Z' },
   'org-a',
 );

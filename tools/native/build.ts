@@ -48,9 +48,11 @@ export function appIdOfApp(root: string, app: string, platform: Platform): strin
   if (!existsSync(config)) {
     return undefined;
   }
-  const { expo } = JSON.parse(readFileSync(config, 'utf-8')) as {
+  const {
+    expo,
+  }: {
     expo?: { ios?: { bundleIdentifier?: string }; android?: { package?: string } };
-  };
+  } = JSON.parse(readFileSync(config, 'utf-8'));
   const id = platform === 'ios' ? expo?.ios?.bundleIdentifier : expo?.android?.package;
   return id || undefined;
 }
@@ -117,10 +119,10 @@ function targetOf(root: string, args: string[]): Target | string {
       },
     });
   } catch (error) {
-    return `${(error as Error).message} ${usage}`;
+    return `${error instanceof Error ? error.message : String(error)} ${usage}`;
   }
   const { values, positionals } = parsed;
-  if (!['Debug', 'Release'].includes(values.configuration)) {
+  if (values.configuration !== 'Debug' && values.configuration !== 'Release') {
     return usage;
   }
   if (values.configuration === 'Release' && !values['api-origin']) {
@@ -145,7 +147,7 @@ function targetOf(root: string, args: string[]): Target | string {
     install: values.install,
     preflight: values.preflight,
     ...(values.runner === undefined ? {} : { runnerName: values.runner }),
-    configuration: values.configuration as BuildConfiguration,
+    configuration: values.configuration,
     ...(values['api-origin'] ? { apiOrigin: values['api-origin'] } : {}),
   };
 }

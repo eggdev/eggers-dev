@@ -168,9 +168,10 @@ function resolveDafny(root: string): {
   readonly signature: string;
 } {
   const lscPkg = path.join(root, 'node_modules/lemmascript/package.json');
-  const lscVersion = existsSync(lscPkg)
-    ? String((JSON.parse(readFileSync(lscPkg, 'utf-8')) as { version?: unknown }).version ?? '')
-    : '';
+  const pkg: { version?: unknown } = existsSync(lscPkg)
+    ? JSON.parse(readFileSync(lscPkg, 'utf-8'))
+    : {};
+  const lscVersion = String(pkg.version ?? '');
   const lsc = [process.execPath, 'x', 'lsc', 'check', '--backend=dafny', '--slow'];
   const direct = commandOutput(['dafny', '--version']);
   if (direct !== null) {

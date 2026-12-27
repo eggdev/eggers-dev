@@ -2,6 +2,7 @@ import * as Pulse from '@repo/jobs/contract/studio-pulse';
 import * as Server from '@repo/sync/commands/server-change.server';
 import * as ChangeModule from '@repo/sync/contract/change';
 import type { CommandDeclaration, Waits } from '@repo/sync/contract/command';
+import * as ContractFields from '@repo/sync/contract/fields';
 import type { Fields, TypeOf } from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 import type { JobContext } from '@repo/sync/service/jobs';
@@ -38,7 +39,15 @@ function publish<E, R>(
        WHERE organization_id = ? AND model = 'StudioPulse' AND record_id = ? AND deleted = 0`,
       [organizationId, Pulse.studioPulseId],
     );
-    const previous = SyncDb.fromJson<Partial<Pulse.StudioPulse>>(rows[0]?.data, {});
+    const previous = SyncDb.fromJson(
+      rows[0]?.data ?? {},
+      ContractFields.shape({
+        jobsRev: 'integer?',
+        companiesRev: 'integer?',
+        resumesRev: 'integer?',
+        boardsRev: 'integer?',
+      }),
+    );
     const millis = yield* Clock.currentTimeMillis;
     const pulse = ChangeModule.upsertChange(
       Pulse.studioPulseRecord,

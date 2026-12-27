@@ -188,6 +188,7 @@ export function subjectFromQuery(query: string | undefined): string {
       .trim()
       .slice(0, applyGuideLimits.subjectHint);
   } catch {
+    // A malformed mailto subject cannot supply a subject hint.
     return '';
   }
 }

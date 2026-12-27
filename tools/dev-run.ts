@@ -15,6 +15,7 @@ import * as DevLock from '@tools/dev-lock';
 import * as DevProxy from '@tools/dev-proxy';
 import { reconcileServe } from '@tools/dev-serve';
 import type { Route } from '@tools/dev-serve';
+import * as Values from '@tools/values';
 
 /** The record of a run that started servers, so `--stop` finds that run and only that run. */
 export const runRecordPath = (root: string) => path.join(root, '.data/dev-run.json');
@@ -66,7 +67,7 @@ export function sweepRuns(root: string): string[] {
       continue;
     }
     const file = path.join(directory, name);
-    const saved = JSON.parse(readFileSync(file, 'utf-8')) as { root: string; record: RunRecord };
+    const saved: { root: string; record: RunRecord } = JSON.parse(readFileSync(file, 'utf-8'));
     if (existsSync(saved.root)) {
       continue;
     }
@@ -77,7 +78,7 @@ export function sweepRuns(root: string): string[] {
       // Use portless's directory lock; contention keeps the receipt for a later sweep.
       mkdirSync(lock);
       try {
-        const routes = JSON.parse(readFileSync(routesFile, 'utf-8')) as Route[];
+        const routes: Route[] = JSON.parse(readFileSync(routesFile, 'utf-8'));
         const kept = routes.filter(
           (route) =>
             !entries.some(
@@ -246,7 +247,7 @@ function signal(pid: number, value: NodeJS.Signals) {
   try {
     process.kill(pid, value);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+    if (Values.errorCode(error) !== 'ESRCH') {
       throw error;
     }
   }
@@ -301,7 +302,7 @@ export async function stopRun(
   if (!existsSync(file)) {
     return false;
   }
-  const record = JSON.parse(readFileSync(file, 'utf-8')) as RunRecord;
+  const record: RunRecord = JSON.parse(readFileSync(file, 'utf-8'));
   const ours = (pid: number, marker: string) => identify(pid).includes(marker);
   const runner = !record.identities && ours(record.pid, `${root}/tools/dev.ts`);
   let tracked = { ...record.descendants };

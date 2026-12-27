@@ -178,15 +178,15 @@ export class ChangeResume extends Command.Service<ChangeResume>()('studio/Change
           const { id, operation: request, revision } = args;
           const command = Operation.match(request, {
             Write: ({ flagged }) =>
-              JobsClient.runCommand(Resume.writeResume, { id, allowFlagged: flagged }),
+              Sync.runCommand(Resume.writeResume, { id, allowFlagged: flagged }),
             EditLine: ({ index, text, factIds }) =>
-              JobsClient.runCommand(Resume.editResume, {
+              Sync.runCommand(Resume.editResume, {
                 id,
                 index,
                 text,
                 ...(factIds ? { factIds } : {}),
               }),
-            SaveVersion: () => JobsClient.runCommand(Resume.saveResumeSnapshot, { id }),
+            SaveVersion: () => Sync.runCommand(Resume.saveResumeSnapshot, { id }),
           });
           const transactionId = yield* command;
           const error = yield* syncResult(transactionId);

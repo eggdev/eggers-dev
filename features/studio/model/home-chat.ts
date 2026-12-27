@@ -120,7 +120,7 @@ function applyUpdates(updates: StudioAnswer['updates']) {
     }
     if (Array.isReadonlyArrayNonEmpty(Object.keys(preferencePatch))) {
       const result = yield* syncPoint(
-        JobsClient.runCommand(Jobs.editPreferences, preferencePatch),
+        Sync.runCommand(Jobs.editPreferences, preferencePatch),
         'Updated your career direction.',
         'Could not update your career direction',
       );
@@ -134,7 +134,7 @@ function applyAnswer(answer: StudioAnswer, message: string) {
   const { job, add, correct, updates } = answer;
   if (job) {
     return syncPoint(
-      JobsClient.runCommand(Jobs.addJob, {
+      Sync.runCommand(Jobs.addJob, {
         ...job,
         url: '',
         read: false,
@@ -214,7 +214,7 @@ export function promotePostingError(
   const board = url && Boards.boardOf(url);
   const readUrl =
     board && board.postingId !== '' ? Boards.postingUrlOf(board, board.postingId) : '';
-  return JobsClient.runCommand(Jobs.addJob, {
+  return Sync.runCommand(Jobs.addJob, {
     read: Boolean(readUrl),
     company: item.company,
     title: item.title,

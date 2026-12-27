@@ -232,6 +232,7 @@ export function layaHttpTransport(baseUrl: string): LayaTransport | null {
   try {
     parsed = new URL(trimmed);
   } catch {
+    // Reject malformed URLs before using model output.
     return null;
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {

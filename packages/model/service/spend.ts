@@ -156,7 +156,10 @@ export function ledgerOf(
   };
 }
 
-/** A ledger in memory, for a test or a run that keeps nothing. A test may store a bad month. */
+/**
+ * A ledger in memory, for a test or a run that keeps nothing. A test may store a bad month.
+ * @internal
+ */
 export function memorySpend(): SpendLedger & { readonly months: Map<string, unknown> } {
   const months = new Map<string, unknown>();
   const ledger = ledgerOf(

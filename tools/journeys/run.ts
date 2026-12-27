@@ -16,7 +16,6 @@ import { nativeMain } from '@tools/journeys/native';
 import * as ProductionProof from '@tools/journeys/production-proof';
 import * as Warm from '@tools/journeys/warm';
 import { webAppOf } from '@tools/journeys/web-app';
-import type { Platform } from '@tools/native/device-host';
 import { parse } from 'yaml';
 
 /**
@@ -161,12 +160,12 @@ async function runPlaywright(
   env: Record<string, string>,
   // Each journey runs once on each active device.
   {
-    args = [] as ReadonlyArray<string>,
-    tries = Journeys.activeWebDevices(env).length as number,
+    args = [],
+    tries = Journeys.activeWebDevices(env).length,
     // Each test gets the largest single journey budget, not the sum: a hung
     // test then fails on its own budget instead of eating the whole run.
     testBudgetSeconds = budgetSeconds,
-  } = {},
+  }: { args?: ReadonlyArray<string>; tries?: number; testBudgetSeconds?: number } = {},
 ) {
   const run = Bun.spawn(
     [
@@ -286,7 +285,7 @@ function deployUrlOf(root: string): string | undefined {
   if (!existsSync(file)) {
     return undefined;
   }
-  const config = parse(readFileSync(file, 'utf-8')) as { deploy?: { url?: unknown } } | null;
+  const config: { deploy?: { url?: unknown } } | null = parse(readFileSync(file, 'utf-8'));
   return typeof config?.deploy?.url === 'string' ? config.deploy.url : undefined;
 }
 
@@ -459,12 +458,18 @@ export async function main(
   return await runWithServers(root, found, id, budgets, sink, repeat);
 }
 
+function requirePlatform(value: string | undefined) {
+  if (value !== 'ios' && value !== 'android') {
+    throw new Error('Expected ios or android.');
+  }
+  return value;
+}
 if (import.meta.main) {
   try {
     const [first, platform, journey] = process.argv.slice(2);
     process.exitCode =
       first === '--native'
-        ? await nativeMain(process.cwd(), platform as Platform, journey ? { journey } : {})
+        ? await nativeMain(process.cwd(), requirePlatform(platform), journey ? { journey } : {})
         : await HostGate.withHostSlot('journeys', 1, () =>
             main(
               process.cwd(),

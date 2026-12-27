@@ -165,7 +165,7 @@ async function ship(context: Context, target: Judged, tip: string) {
     }
   }
   const yaml = await yamlAt(context, target.sha);
-  if (!yaml || !(parse(yaml) as { deploy?: unknown } | null)?.deploy) {
+  if (!yaml || !parse(yaml)?.deploy) {
     return;
   }
   const code = await context.deploy(target.sha);

@@ -4,6 +4,7 @@ import path from 'node:path';
 import * as CheckFileSize from '@tools/check-file-size';
 import * as GuidanceStructure from '@tools/guidance-structure';
 import * as ImportPolicyMjs from '@tools/lint/import-policy.mjs';
+import * as Values from '@tools/values';
 
 /**
  * The shape of each package and feature. A package has only section folders
@@ -38,11 +39,17 @@ function projects(root: string, parent: string): string[] {
       .filter((folder) => {
         try {
           return statSync(path.join(root, folder, 'package.json')).isFile();
-        } catch {
+        } catch (error) {
+          if (Values.errorCode(error) !== 'ENOENT') {
+            throw error;
+          }
           return false;
         }
       });
-  } catch {
+  } catch (error) {
+    if (Values.errorCode(error) !== 'ENOENT') {
+      throw error;
+    }
     return [];
   }
 }

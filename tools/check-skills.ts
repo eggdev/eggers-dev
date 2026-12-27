@@ -47,7 +47,7 @@ export function checkSkills(root: string): string[] {
         ? Bun.YAML.parse(Option.getOrThrow(Option.fromUndefinedOr(header[1])))
         : {};
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        metadata = parsed as typeof metadata;
+        metadata = parsed;
       }
     } catch {
       errors.push(`${entry.name}: invalid skill frontmatter`);

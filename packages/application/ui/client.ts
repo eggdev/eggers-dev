@@ -3,7 +3,6 @@ import type { ClientPackage } from '@repo/sync/contract/define';
 import * as Client from '@repo/sync/ui/client';
 import { acquireClient } from '@repo/sync/ui/client-runtime';
 import type { ClientOptions } from '@repo/sync/ui/client-runtime';
-import * as UiReportLog from '@repo/sync/ui/report-log';
 import type { Scope } from 'effect';
 import { Context, Deferred, Effect, Layer, Result } from 'effect';
 
@@ -17,12 +16,9 @@ export class ClientApplication extends Context.Service<
       ClientApplication,
       acquireClient(contracts, commands, options),
     );
-    return Layer.mergeAll(
-      Layer.effect(Client.ClientSync, ClientApplication.pipe(Effect.map((client) => client.pool))),
-      Layer.effect(
-        UiReportLog.ReportLog,
-        ClientApplication.pipe(Effect.map((client) => client.reports)),
-      ),
+    return Layer.effect(
+      Client.ClientSync,
+      ClientApplication.pipe(Effect.map((client) => client.pool)),
     ).pipe(Layer.provideMerge(application));
   }
 }
@@ -38,8 +34,8 @@ export type ShowFailure<RHost> = (
 
 /** Failed attempts release their resources; successful sessions unmount before clearing. */
 export function clientLifetime<E, R, RHost>(
-  application: Layer.Layer<ClientApplication | Client.ClientSync | UiReportLog.ReportLog, E, R>,
-  mount: Effect.Effect<never, never, Client.ClientSync | UiReportLog.ReportLog | RHost>,
+  application: Layer.Layer<ClientApplication | Client.ClientSync, E, R>,
+  mount: Effect.Effect<never, never, Client.ClientSync | RHost>,
   showFailure: ShowFailure<RHost>,
 ): Effect.Effect<'ended', never, Exclude<R | RHost, Scope.Scope>> {
   const failure = (reason: string) =>

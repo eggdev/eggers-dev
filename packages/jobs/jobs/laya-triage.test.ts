@@ -13,10 +13,11 @@ import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
 import * as ReadHn from '@repo/jobs/jobs/read-hn';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import * as ReadX from '@repo/jobs/jobs/read-x';
-import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Rows from '@repo/jobs/repo/rows-boards';
+import * as Sql from '@repo/jobs/repo/sql';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
@@ -88,6 +89,15 @@ function layaSoftwareEvaluator(state: DecisionState) {
   return choice('other', { other: 0.9 });
 }
 
+function readBoardOpenings(db: DatabaseModule.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    Rows.decodeBoardOpeningRow,
+    'SELECT * FROM jobs_board_openings WHERE organization_id = ?',
+    [organizationId],
+  );
+}
+
 test('pullBoards gates off-target postings into jobs_screened, caches repeats, invalidates on edit/profile, and leaves summaries complete', async () => {
   const boards = JobsModule.fakeBoards();
   const board = 'https://job-boards.greenhouse.io/ottermile';
@@ -126,7 +136,7 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
         summaries: (yield* BoardSummaries.readBoardSummaries(db, 'org-test')).filter(
           (s) => s.organizationId === org,
         ),
-        openings: (yield* BoardOpenings.readBoardOpenings(db, 'org-test')).filter(
+        openings: (yield* readBoardOpenings(db, 'org-test')).filter(
           (o) => o.organizationId === org,
         ),
         batchesAfterFirst: decision.batches.length,
@@ -286,7 +296,7 @@ test('readCatalog, readHackerNews, and readX gate off-target postings while pres
       return {
         jobs: (yield* Jobs.readJobs(db, org)).jobs,
         fits: yield* Fits.readFits(db, org),
-        openings: (yield* BoardOpenings.readBoardOpenings(db, 'org-test')).filter(
+        openings: (yield* readBoardOpenings(db, 'org-test')).filter(
           (o) => o.organizationId === org,
         ),
       };

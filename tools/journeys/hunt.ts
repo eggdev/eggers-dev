@@ -221,7 +221,7 @@ export async function hunt(
     );
     return 1;
   }
-  const data = JSON.parse(readFileSync(report, 'utf-8')) as JSONReport;
+  const data: JSONReport = JSON.parse(readFileSync(report, 'utf-8'));
   const devices = Journeys.webDevices.map((device) => device.name);
   const counts = countFirstRuns(root, data, selected, devices);
   const errors = (data.errors ?? []).map((error) => error.message ?? 'An unnamed error.');

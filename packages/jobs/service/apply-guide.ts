@@ -147,6 +147,7 @@ export function isPublicCareersUrl(url: string): boolean {
   try {
     parsed = new URL(url);
   } catch {
+    // An invalid URL cannot be an application link.
     return false;
   }
   if (parsed.protocol !== 'https:') {

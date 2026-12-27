@@ -11,6 +11,7 @@ function isExistingPublicFile(publicDir: string, pathname: string): boolean {
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
+    // Malformed escapes cannot name an allowed development route.
     return false;
   }
   const relative = decoded.replace(/^\/+/u, '');

@@ -1,12 +1,17 @@
+import * as Applications from '@repo/jobs/contract/applications';
 import type { Workplace } from '@repo/jobs/contract/applications';
+import * as Apply from '@repo/jobs/contract/apply-guide';
 import type { ApplyArtifact, ApplyChannel } from '@repo/jobs/contract/apply-guide';
 import type { BoardIndexProblem } from '@repo/jobs/contract/board-index';
+import * as Prep from '@repo/jobs/contract/interview-prep';
 import type {
   InterviewPrepProblem,
   InterviewPrepQuestion,
 } from '@repo/jobs/contract/interview-prep';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import * as Digest from '@repo/jobs/contract/triage-digest';
 import type { ClosestRejected } from '@repo/jobs/contract/triage-digest';
+import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 
 export type BoardSummaryRow = {
@@ -44,7 +49,10 @@ export function decodeBoardSummaryRow(row: RawBoardSummaryRow): BoardSummaryRow 
     sweOpenings: row.swe_openings,
     newestPostedAt: SyncDb.fromNullableMs(row.newest_posted_at),
     newestSweAt: SyncDb.fromNullableMs(row.newest_swe_at),
-    workplaces: SyncDb.fromJson<ReadonlyArray<Workplace>>(row.workplaces, []),
+    workplaces: SyncDb.fromJson(
+      row.workplaces,
+      Fields.list(Fields.oneOf(...Applications.workplaces)),
+    ),
     paySummary: row.pay_summary,
     checkedAt: SyncDb.fromMs(row.checked_at),
   };
@@ -97,10 +105,10 @@ export function decodeInterviewPrepRow(row: RawInterviewPrepRow): InterviewPrepR
     organizationId: row.organization_id,
     state: row.state,
     problem: row.problem,
-    roleProblems: SyncDb.fromJson<ReadonlyArray<InterviewPrepProblem>>(row.role_problems, []),
-    questions: SyncDb.fromJson<ReadonlyArray<InterviewPrepQuestion>>(row.questions, []),
+    roleProblems: SyncDb.fromJson(row.role_problems, Prep.interviewPrepRecord.fields.roleProblems),
+    questions: SyncDb.fromJson(row.questions, Prep.interviewPrepRecord.fields.questions),
     hiringManagerNote: row.hiring_manager_note,
-    hiringManagerFactIds: SyncDb.fromJson<ReadonlyArray<string>>(row.hiring_manager_fact_ids, []),
+    hiringManagerFactIds: SyncDb.fromJson(row.hiring_manager_fact_ids, Fields.list('string')),
     bankVersion: row.bank_version,
     updatedAt: SyncDb.fromMs(row.updated_at),
   };
@@ -154,7 +162,10 @@ export function decodeTriageDigestRow(row: RawTriageDigestRow): TriageDigestRow 
     keptCount: row.kept_count,
     rejectedCount: row.rejected_count,
     spamCount: row.spam_count,
-    closestRejected: SyncDb.fromJson<ReadonlyArray<ClosestRejected>>(row.closest_rejected, []),
+    closestRejected: SyncDb.fromJson(
+      row.closest_rejected,
+      Digest.triageDigestRecord.fields.closestRejected,
+    ),
     updatedAt: SyncDb.fromMs(row.updated_at),
   };
 }
@@ -432,7 +443,7 @@ export function decodeCompanyApplyGuideRow(row: RawCompanyApplyGuideRow): Compan
     email: row.email,
     subjectHint: row.subject_hint,
     externalUrl: row.external_url,
-    artifacts: SyncDb.fromJson<ReadonlyArray<ApplyArtifact>>(row.artifacts, []),
+    artifacts: SyncDb.fromJson(row.artifacts, Apply.companyApplyGuideRecord.fields.artifacts),
     snippet: row.snippet,
     overridesAts: SyncDb.fromIntBool(row.overrides_ats),
     lastCheckedAt: SyncDb.fromNullableMs(row.last_checked_at),

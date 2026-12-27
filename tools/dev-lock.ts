@@ -1,23 +1,24 @@
 import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
+
 export const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return Values.errorCode(error) === 'EPERM';
   }
 };
 
 const staleLockGraceMs = 1000;
-const errorCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 
 export function unlinkIfPresent(file: string) {
   try {
     unlinkSync(file);
   } catch (error) {
-    if (errorCode(error) !== 'ENOENT') {
+    if (Values.errorCode(error) !== 'ENOENT') {
       throw error;
     }
   }
@@ -35,7 +36,7 @@ export async function acquireLock(file: string, timeoutMs = 120_000): Promise<()
       writeFileSync(file, String(process.pid), { flag: 'wx' });
       return () => unlinkIfPresent(file);
     } catch (error) {
-      if (errorCode(error) !== 'EEXIST') {
+      if (Values.errorCode(error) !== 'EEXIST') {
         throw error;
       }
       let content: string;
@@ -44,7 +45,7 @@ export async function acquireLock(file: string, timeoutMs = 120_000): Promise<()
         content = readFileSync(file, 'utf-8').trim();
         ageMs = Date.now() - statSync(file).mtimeMs;
       } catch (readError) {
-        if (errorCode(readError) === 'ENOENT') {
+        if (Values.errorCode(readError) === 'ENOENT') {
           continue;
         }
         throw readError;

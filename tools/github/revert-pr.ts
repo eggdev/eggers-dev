@@ -90,7 +90,7 @@ export async function revert(run: Run, number: string) {
     '.nameWithOwner',
   ]);
   const branch = `revert/${number}`;
-  const listed = JSON.parse(
+  const listed: { number: number; url: string }[] = JSON.parse(
     (await Github.must(run, [
       'gh',
       'pr',
@@ -102,7 +102,7 @@ export async function revert(run: Run, number: string) {
       '--json',
       'number,url',
     ])) || '[]',
-  ) as { number: number; url: string }[];
+  );
   const open = listed[0];
   const url =
     open?.url ??

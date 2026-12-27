@@ -225,15 +225,6 @@ export function enabledBoardIndexOrganizations(db: SyncDb.SqlDatabase) {
     .pipe(Effect.map((rows) => rows.map((row) => row.organization_id)));
 }
 
-export function readBoardOpenings(db: SyncDb.SqlDatabase, organizationId: string) {
-  return Sql.rows(
-    db,
-    Rows.decodeBoardOpeningRow,
-    'SELECT * FROM jobs_board_openings WHERE organization_id = ?',
-    [organizationId],
-  );
-}
-
 /** Recomputes aggregate counts on `jobs_board_index` when directory indexing has been initialized. */
 export function refreshBoardIndex(db: SyncDb.SqlDatabase, organizationId: string, at: Date) {
   return Effect.gen(function* () {

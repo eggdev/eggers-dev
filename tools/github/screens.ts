@@ -35,13 +35,13 @@ export async function shots(run: Run, root: string, number: string, camera: Came
   if (!view.ok) {
     throw new Error(`gh cannot read PR ${number}: ${view.err.trim()}`);
   }
-  const pr = JSON.parse(view.out) as {
+  const pr: {
     number: number;
     headRefName: string;
     headRefOid: string;
     baseRefName: string;
     body: string;
-  };
+  } = JSON.parse(view.out);
   if (pr.headRefName !== branch) {
     throw new Error(
       `Switch to ${pr.headRefName}, the branch of #${pr.number}, to capture its screens.`,

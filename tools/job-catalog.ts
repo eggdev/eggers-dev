@@ -36,7 +36,7 @@ const cache = 'node_modules/.cache/job-catalog';
 async function cached<T>(name: string, make: () => Promise<T>): Promise<T> {
   const file = Bun.file(`${cache}/${name}.json`);
   if (await file.exists()) {
-    return (await file.json()) as T;
+    return await file.json();
   }
   const value = await make();
   await Bun.write(file, JSON.stringify(value));
@@ -50,7 +50,7 @@ function get(url: string, headers: Record<string, string> = {}) {
 /** The newest crawls, from `index.commoncrawl.org/collinfo.json`, which its robots.txt allows. */
 async function latestCrawls(count: number): Promise<string[]> {
   const response = await get('https://index.commoncrawl.org/collinfo.json');
-  const list = (await response.json()) as { id: string }[];
+  const list: { id: string }[] = await response.json();
   return list.slice(0, count).map((item) => item.id);
 }
 

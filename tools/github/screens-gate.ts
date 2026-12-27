@@ -1,3 +1,4 @@
+import * as Values from '@tools/values';
 /**
  * The screens of a PR: which changed files a user can see, the `## Screens`
  * section that `bun run pr shots` writes into the PR body, and the gate that
@@ -49,7 +50,7 @@ const globs = (value: unknown, key: string, fallback: string[]) => {
   if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' && item.trim())) {
     throw new Error(`screens.${key} in clutch.yaml must be a list of globs.`);
   }
-  return value as string[];
+  return value;
 };
 
 export function gateMode(section: string, gate: unknown): GateMode {
@@ -64,8 +65,8 @@ export function gateMode(section: string, gate: unknown): GateMode {
 
 /** `screens` in the text of a clutch.yaml, with the defaults for each key it leaves out. A bad value throws. */
 export function screensConfig(yaml: string): ScreensConfig {
-  const parsed = (yaml.trim() ? Bun.YAML.parse(yaml) : null) as { screens?: unknown } | null;
-  const screens = (parsed?.screens ?? {}) as Record<string, unknown>;
+  const parsed = Values.fields(yaml.trim() ? Bun.YAML.parse(yaml) : null);
+  const screens = Values.fields(parsed['screens']);
   const gate = screens['gate'] ?? defaultScreens.gate;
   const mode = gateMode('screens', gate);
   return {

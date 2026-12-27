@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
+
 /**
  * One problem that a check found, as data. `id` names the kind of problem as
  * `<check>/<problem>` in kebab case. It stays the same when the message is
@@ -96,7 +98,10 @@ export function readFindings(root: string, folder?: string): Record<string, Find
   let files: string[];
   try {
     files = readdirSync(dir).filter((file) => file.endsWith('.json'));
-  } catch {
+  } catch (error) {
+    if (Values.errorCode(error) !== 'ENOENT') {
+      throw error;
+    }
     return {};
   }
   const byCheck: Record<string, Finding[]> = {};

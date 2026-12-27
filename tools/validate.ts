@@ -344,9 +344,11 @@ function affectedProjects(root: string, base: string, env: Env) {
     throw new Error('nx show projects --affected failed. Read its output above.');
   }
   const affected: string[] = JSON.parse(run.stdout.toString());
-  const { name } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8')) as {
+  const {
+    name,
+  }: {
     name: string;
-  };
+  } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8'));
   return [...new Set([...affected, name])].toSorted();
 }
 

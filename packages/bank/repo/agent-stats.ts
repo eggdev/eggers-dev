@@ -1,6 +1,8 @@
 import * as StatsContract from '@repo/bank/contract/agent-stats';
 import type { AgentStats, AgentStatsDocument } from '@repo/bank/contract/agent-stats';
+import * as StatsCheck from '@repo/bank/contract/agent-stats-check';
 import * as Change from '@repo/sync/contract/change';
+import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
 import { Effect } from 'effect';
@@ -30,13 +32,18 @@ type SqlAgentStatsRow = {
 };
 
 function decodeAgentStats(row: SqlAgentStatsRow): AgentStatsRow {
-  const document = SyncDb.fromJson<AgentStatsDocument | null>(row.document, null);
-  const written = SyncDb.fromJson<string[] | null>(row.written, null);
-  const hidden = SyncDb.fromJson<string[] | null>(row.hidden, null);
-  const privateKeys = SyncDb.fromJson<string[] | null>(row.private_keys, null);
-  if (document === null || written === null || hidden === null || privateKeys === null) {
-    throw new Error('Invalid JSON stored in bank_agent_stats.');
+  // Use the stored date so a valid historical upload never expires on read.
+  const checked = StatsCheck.readAgentStats(
+    SyncDb.fromJson(row.document, 'object'),
+    Date.parse(row.as_of),
+  );
+  if ('problem' in checked) {
+    throw new Error(checked.problem);
   }
+  const { document } = checked;
+  const written = [...SyncDb.fromJson(row.written, Fields.list('string'))];
+  const hidden = [...SyncDb.fromJson(row.hidden, Fields.list('string'))];
+  const privateKeys = [...SyncDb.fromJson(row.private_keys, Fields.list('string'))];
   return {
     id: row.id,
     organizationId: row.organization_id,

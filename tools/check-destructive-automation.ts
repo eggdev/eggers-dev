@@ -39,9 +39,9 @@ function matchesDeleteArray(elements: ReadonlyArray<string>): string | null {
 
 function checkWorkflow(file: string, content: string): string[] {
   const problems: string[] = [];
-  const workflow = parse(content) as {
+  const workflow: {
     jobs?: Record<string, { steps?: { name?: string; run?: string }[] }>;
-  } | null;
+  } | null = parse(content);
   for (const [jobName, job] of Object.entries(workflow?.jobs ?? {})) {
     for (const [index, step] of (job?.steps ?? []).entries()) {
       const run = step?.run;

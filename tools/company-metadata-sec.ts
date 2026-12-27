@@ -47,6 +47,7 @@ export function hostOf(rawUrl: string): string {
   try {
     return new URL(rawUrl).hostname.toLowerCase().replace(/^www\./u, '');
   } catch {
+    // An invalid SEC website contributes no hostname to matching.
     return '';
   }
 }

@@ -163,7 +163,8 @@ async function retargetAbove(run: Run, branch: string, trunk: string, log: (line
     );
     return;
   }
-  for (const { number } of JSON.parse(list.out.trim() || '[]') as { number: number }[]) {
+  const parsedRows: { number: number }[] = JSON.parse(list.out.trim() || '[]');
+  for (const { number } of parsedRows) {
     const edited = await run(['gh', 'pr', 'edit', String(number), '--base', trunk]);
     log(
       edited.ok

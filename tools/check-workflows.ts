@@ -1,4 +1,5 @@
 import { Option } from 'effect';
+import { parse } from 'yaml';
 /**
  * GitHub Actions workflows in .github/workflows/. GitHub resolves a
  * `steps.<id>` or `needs.<id>` reference that names no step or job to an empty
@@ -86,9 +87,11 @@ export function findWorkflowErrors(file: string, source: string): string[] {
   const errors: string[] = [];
   let workflow: Workflow;
   try {
-    workflow = Bun.YAML.parse(source) as Workflow;
+    workflow = parse(source);
   } catch (error) {
-    return [`${file}: the YAML does not parse. ${(error as Error).message}`];
+    return [
+      `${file}: the YAML does not parse. ${error instanceof Error ? error.message : String(error)}`,
+    ];
   }
   if (workflow.permissions === undefined) {
     errors.push(

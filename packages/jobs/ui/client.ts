@@ -10,8 +10,6 @@ import * as Triage from '@repo/jobs/contract/triage-digest';
 import * as Client from '@repo/sync/ui/client';
 import { Effect, Stream } from 'effect';
 
-export const { runCommand } = Client;
-
 export const studioPulse = Client.recordValue(Pulse.studioPulseRecord, Pulse.studioPulseId);
 export const boardIndex = Client.recordValue(BoardIndex.boardIndexRecord, BoardIndex.boardIndexId);
 export const pull = Client.recordValue(BoardOpenings.pullRecord, BoardOpenings.pullId);

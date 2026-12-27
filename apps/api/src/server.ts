@@ -68,6 +68,7 @@ const httpRoutes = Layer.mergeAll(
  * holds on a tick, and asks for the jobs of each schedule of the sync engine
  * and the packages. The driver also gives the wake of the event log and the
  * sessions.
+ * @internal
  */
 export function api<E, R>(database: Layer.Layer<Database2.Database | Wake, E, R>) {
   return HttpRouter.serve(httpRoutes).pipe(

@@ -78,7 +78,10 @@ export function commentsOf(block: string) {
   return found;
 }
 
-/** The comment that heads each role of `@theme inline`: its job and its Use line. */
+/**
+ * The comment that heads each role of `@theme inline`: its job and its Use line.
+ * @internal
+ */
 export const roleDocs = (source: string) => commentsOf(blockOf(source, '@theme inline'));
 
 /** The variables of the first `:root` block that an `@private <owner>` comment heads, with the owner. */

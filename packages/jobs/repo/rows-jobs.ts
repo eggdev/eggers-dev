@@ -1,7 +1,11 @@
+import * as Applications from '@repo/jobs/contract/applications';
 import type { Stage, Workplace } from '@repo/jobs/contract/applications';
+import * as Direction from '@repo/jobs/contract/career-direction';
 import type { CareerPriority, CompanyStage } from '@repo/jobs/contract/career-direction';
 import type { PayCurrency } from '@repo/jobs/contract/hard-stops';
+import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import * as Fields from '@repo/sync/contract/fields';
 import * as SyncDb from '@repo/sync/service/database';
 
 export type StageStep = { readonly stage: Stage; readonly at: string };
@@ -117,21 +121,30 @@ export function decodePreferencesRow(row: RawPreferencesRow): PreferencesRow {
   return {
     id: row.id,
     organizationId: row.organization_id,
-    titleWords: SyncDb.fromJson<ReadonlyArray<string>>(row.title_words, []),
-    excludedWords: SyncDb.fromJson<ReadonlyArray<string>>(row.excluded_words, []),
-    places: SyncDb.fromJson<ReadonlyArray<string>>(row.places, []),
+    titleWords: SyncDb.fromJson(row.title_words, Fields.list('string')),
+    excludedWords: SyncDb.fromJson(row.excluded_words, Fields.list('string')),
+    places: SyncDb.fromJson(row.places, Fields.list('string')),
     remote: SyncDb.fromIntBool(row.remote),
-    leftOut: SyncDb.fromJson<ReadonlyArray<string>>(row.left_out, []),
-    authorizedIn: SyncDb.fromJson<ReadonlyArray<string>>(row.authorized_in, []),
+    leftOut: SyncDb.fromJson(row.left_out, Fields.list('string')),
+    authorizedIn: SyncDb.fromJson(row.authorized_in, Fields.list('string')),
     needsSponsorship: SyncDb.fromIntBool(row.needs_sponsorship),
     payFloor: row.pay_floor,
     payCurrency: row.pay_currency,
-    workplaces: SyncDb.fromJson<ReadonlyArray<Workplace>>(row.workplaces, []),
+    workplaces: SyncDb.fromJson(
+      row.workplaces,
+      Fields.list(Fields.oneOf(...Applications.workplaces)),
+    ),
     targetProblems: row.target_problems,
     careerDirection: row.career_direction,
     workPace: row.work_pace,
-    targetStages: SyncDb.fromJson<ReadonlyArray<CompanyStage>>(row.target_stages, []),
-    priorities: SyncDb.fromJson<ReadonlyArray<CareerPriority>>(row.priorities, []),
+    targetStages: SyncDb.fromJson(
+      row.target_stages,
+      Fields.list(Fields.oneOf(...Direction.companyStages)),
+    ),
+    priorities: SyncDb.fromJson(
+      row.priorities,
+      Fields.list(Fields.oneOf(...Direction.careerPriorities)),
+    ),
     updatedAt: SyncDb.fromMs(row.updated_at),
   };
 }
@@ -248,12 +261,12 @@ export function decodeJobRow(row: RawJobRow): JobRow {
     employment: row.employment,
     department: row.department,
     pay: row.pay,
-    stageHistory: SyncDb.fromJson<ReadonlyArray<StageStep>>(row.stage_history, []),
+    stageHistory: SyncDb.fromJson(row.stage_history, Applications.applicationFields.history.of),
     appliedAt: SyncDb.fromNullableMs(row.applied_at),
     appliedVia: row.applied_via,
     followUpAt: SyncDb.fromNullableMs(row.follow_up_at),
     notes: row.notes,
-    promptAlerts: SyncDb.fromJson<ReadonlyArray<PromptAlert>>(row.prompt_alerts, []),
+    promptAlerts: SyncDb.fromJson(row.prompt_alerts, PromptGuard.promptAlertsField.promptAlerts.of),
   };
 }
 
