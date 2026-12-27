@@ -2,9 +2,10 @@ import { expect, test } from 'bun:test';
 
 import * as JobQuery from '@repo/jobs/repo/studio-jobs-query';
 import * as Server from '@repo/jobs/runtime/server.server';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as SyncDb from '@repo/sync/service/database';
 import * as TestDb from '@repo/sync/testing/database';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 const org = 'jobs-quality-filter-org';
 
@@ -331,4 +332,112 @@ test('skillClause matches compact technology $.key for spaced and punctuated que
   );
   expect(result.bySpace).toEqual(['node-job']);
   expect(result.byHyphen).toEqual(['node-job']);
+});
+
+test('posted filter narrows by posted_at with found_at fallback across SQL and salary paths', async () => {
+  const dayMs = 86_400_000;
+  const now = 1_750_000_000_000;
+  const manualClock = Clocks.makeManualClock(now);
+  const seeds = [
+    {
+      id: 'posted-recent',
+      workplace: 'Remote',
+      pay: '160,000–190,000 USD a year',
+      postedAt: now - 2 * 3_600_000,
+      foundAt: now - 10 * dayMs,
+    },
+    {
+      id: 'posted-exact-24h',
+      workplace: 'Remote',
+      pay: '150,000 USD per year',
+      postedAt: now - dayMs,
+      foundAt: now - 10 * dayMs,
+    },
+    {
+      id: 'posted-just-outside-24h',
+      workplace: 'Remote',
+      pay: '180,000 USD per year',
+      postedAt: now - dayMs - 1,
+      foundAt: now - 1000,
+    },
+    {
+      id: 'fallback-found-24h',
+      workplace: 'Hybrid',
+      pay: '170,000 USD per year',
+      postedAt: null,
+      foundAt: now - 6 * 3_600_000,
+    },
+    {
+      id: 'posted-2d',
+      workplace: 'Remote',
+      pay: '200,000 USD per year',
+      postedAt: now - 2 * dayMs,
+      foundAt: now - 2 * dayMs,
+    },
+    {
+      id: 'fallback-found-5d',
+      workplace: 'On-site',
+      pay: '140,000 USD per year',
+      postedAt: null,
+      foundAt: now - 5 * dayMs,
+    },
+    {
+      id: 'posted-10d',
+      workplace: 'Remote',
+      pay: '210,000 USD per year',
+      postedAt: now - 10 * dayMs,
+      foundAt: now - 10 * dayMs,
+    },
+  ] as const;
+
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* SyncDb.Database;
+      yield* Server.migrateJobs(db);
+      yield* db.withTransaction(
+        Effect.gen(function* () {
+          for (const seed of seeds) {
+            yield* db.unsafe(
+              `INSERT INTO jobs_jobs (organization_id, id, company, title, place, workplace, pay, source, stage, posted_at, found_at, updated_at)
+               VALUES (?, ?, 'Acme', 'Backend Engineer', 'Remote, US', ?, ?, 'pull', 'Found', ?, ?, ?)`,
+              [org, seed.id, seed.workplace, seed.pay, seed.postedAt, seed.foundAt, seed.foundAt],
+            );
+          }
+        }),
+      );
+      const query = (extra: globalThis.Record<string, unknown>) =>
+        JobQuery.queryJobs(db, org, { limit: 25, sort: 'newest', ...extra });
+      return {
+        last24h: ids(yield* query({ posted: '24h' })),
+        last3d: ids(yield* query({ posted: '3d' })),
+        last7d: ids(yield* query({ posted: '7d' })),
+        last24hSalaryAndWorkplace: ids(
+          yield* query({ posted: '24h', payMin: 160_000, workplace: 'Remote' }),
+        ),
+        last3dSalary: ids(yield* query({ posted: '3d', payMin: 180_000 })),
+      };
+    }).pipe(
+      Effect.provide(TestDb.DatabaseTest()),
+      Effect.provideService(Clock.Clock, manualClock.clock),
+    ),
+  );
+
+  expect(result.last24h).toEqual(['fallback-found-24h', 'posted-exact-24h', 'posted-recent']);
+  expect(result.last3d).toEqual([
+    'posted-just-outside-24h',
+    'fallback-found-24h',
+    'posted-2d',
+    'posted-exact-24h',
+    'posted-recent',
+  ]);
+  expect(result.last7d).toEqual([
+    'posted-just-outside-24h',
+    'fallback-found-24h',
+    'posted-2d',
+    'fallback-found-5d',
+    'posted-exact-24h',
+    'posted-recent',
+  ]);
+  expect(result.last24hSalaryAndWorkplace).toEqual(['posted-recent']);
+  expect(result.last3dSalary).toEqual(['posted-just-outside-24h', 'posted-2d', 'posted-recent']);
 });

@@ -8,7 +8,7 @@ import { ftsTokens } from '@repo/jobs/repo/fts';
 import * as JobsModule from '@repo/jobs/repo/jobs';
 import type * as Query from '@repo/jobs/types/studio-query';
 import * as SyncDb from '@repo/sync/service/database';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 type Scope = { readonly sql: string; readonly params: ReadonlyArray<string | number> };
 
@@ -328,12 +328,20 @@ function skillClause(
   params.push(lower, lower, compact, compact, lower, compact);
 }
 
-/** The quality filters (place, workplace, role, skill, fit score) as SQL clauses. */
+const dayMs = 86_400_000;
+const postedWindowMs: globalThis.Record<Query.PostedFilter, number> = {
+  '24h': dayMs,
+  '3d': 3 * dayMs,
+  '7d': 7 * dayMs,
+};
+
+/** The quality filters (place, workplace, posted, role, skill, fit score) as SQL clauses. */
 function qualityClauses(
   query: Query.JobsQuery,
   organizationId: string,
   clauses: string[],
   params: (string | number)[],
+  postedCutoff: number | undefined,
 ) {
   const place = query.place?.trim();
   if (place) {
@@ -372,6 +380,10 @@ function qualityClauses(
     clauses.push('j.workplace = ?');
     params.push(query.workplace);
   }
+  if (postedCutoff !== undefined) {
+    clauses.push('coalesce(j.posted_at, j.found_at) >= ?');
+    params.push(postedCutoff);
+  }
   const role = query.role?.trim();
   if (role) {
     clauses.push("(lower(j.title) LIKE ? ESCAPE '\\' OR lower(j.department) LIKE ? ESCAPE '\\')");
@@ -394,78 +406,92 @@ function qualityClauses(
   }
 }
 
+function summarizeStageCounts(
+  counts: ReadonlyArray<{
+    readonly stage: string;
+    readonly total: number;
+    readonly alerts: number;
+  }>,
+  query: Query.JobsQuery,
+) {
+  const stageCounts = { Found: 0, Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 };
+  let total = 0;
+  let alertCount = 0;
+  for (const row of counts) {
+    const stage = stageOf(row.stage);
+    stageCounts[stage] += row.total;
+    const stageIncluded = query.stage
+      ? query.stage === stage
+      : !query.excludeClosed || stage !== 'Closed';
+    if (stageIncluded) {
+      const included = query.hasAlerts ? row.alerts : row.total - row.alerts;
+      total += query.hasAlerts === undefined ? row.total : included;
+    }
+    if (stage !== 'Closed') {
+      alertCount += row.alerts;
+    }
+  }
+  return { total, stageCounts, alertCount };
+}
+
 export function queryJobs(db: SyncDb.SqlDatabase, organizationId: string, query: Query.JobsQuery) {
-  const clauses = ['j.organization_id = ?'];
-  const params: (string | number)[] = [organizationId];
-  const tokens = ftsTokens(query.q ?? '');
-  if (tokens.length > 0) {
-    clauses.push(`j.rowid IN (
+  return Effect.gen(function* () {
+    const clauses = ['j.organization_id = ?'];
+    const params: (string | number)[] = [organizationId];
+    const tokens = ftsTokens(query.q ?? '');
+    if (tokens.length > 0) {
+      clauses.push(`j.rowid IN (
       SELECT rowid FROM jobs_jobs_fts WHERE jobs_jobs_fts MATCH ? AND organization_id = ?
     )`);
-    params.push(tokens.join(' AND '), organizationId);
-  }
-  if (query.companyId) {
-    clauses.push('j.company_id = ?');
-    params.push(query.companyId);
-  }
-  if (query.recommendation) {
-    clauses.push('f.recommendation = ?');
-    params.push(query.recommendation);
-  }
-  qualityClauses(query, organizationId, clauses, params);
-  const countsScope = { sql: clauses.join(' AND '), params: [...params] };
-  const { payMin, payMax } = query;
-  if (payMin !== undefined || payMax !== undefined) {
-    // Unpriced jobs cannot match a salary bound; keep them out of the scan.
-    countsScope.sql += " AND j.pay != ''";
-    return queryJobsBySalary(db, countsScope, query, payMin, payMax);
-  }
-  if (query.stage) {
-    clauses.push('j.stage = ?');
-    params.push(query.stage);
-  } else if (query.excludeClosed) {
-    clauses.push("j.stage != 'Closed'");
-  }
-  if (query.hasAlerts !== undefined) {
-    clauses.push(`${alertLength} ${query.hasAlerts ? '>' : '='} 0`);
-  }
-  const pageScope = { sql: clauses.join(' AND '), params };
-  return Effect.all({
-    counts: readCounts(
-      db,
-      countsScope,
-      query.recommendation !== undefined ||
-        query.skill !== undefined ||
-        query.scoreMin !== undefined ||
-        query.scoreMax !== undefined,
-    ),
-    page: readPage(db, pageScope, query),
-  }).pipe(
-    Effect.map(({ counts, page }): Query.JobsPage => {
-      const stageCounts = { Found: 0, Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 };
-      let total = 0;
-      let alertCount = 0;
-      for (const row of counts) {
-        const stage = stageOf(row.stage);
-        stageCounts[stage] += row.total;
-        const stageIncluded = query.stage
-          ? query.stage === stage
-          : !query.excludeClosed || stage !== 'Closed';
-        if (stageIncluded) {
-          const included = query.hasAlerts ? row.alerts : row.total - row.alerts;
-          total += query.hasAlerts === undefined ? row.total : included;
-        }
-        if (stage !== 'Closed') {
-          alertCount += row.alerts;
-        }
-      }
-      return {
-        jobs: page.rows.map(summaryOf),
-        nextCursor: page.nextCursor,
-        total,
-        stageCounts,
-        alertCount,
-      };
-    }),
-  );
+      params.push(tokens.join(' AND '), organizationId);
+    }
+    if (query.companyId) {
+      clauses.push('j.company_id = ?');
+      params.push(query.companyId);
+    }
+    if (query.recommendation) {
+      clauses.push('f.recommendation = ?');
+      params.push(query.recommendation);
+    }
+    const postedCutoff = query.posted
+      ? (yield* Clock.currentTimeMillis) - postedWindowMs[query.posted]
+      : undefined;
+    qualityClauses(query, organizationId, clauses, params, postedCutoff);
+    const countsScope = { sql: clauses.join(' AND '), params: [...params] };
+    const { payMin, payMax } = query;
+    if (payMin !== undefined || payMax !== undefined) {
+      // Unpriced jobs cannot match a salary bound; keep them out of the scan.
+      countsScope.sql += " AND j.pay != ''";
+      return yield* queryJobsBySalary(db, countsScope, query, payMin, payMax);
+    }
+    if (query.stage) {
+      clauses.push('j.stage = ?');
+      params.push(query.stage);
+    } else if (query.excludeClosed) {
+      clauses.push("j.stage != 'Closed'");
+    }
+    if (query.hasAlerts !== undefined) {
+      clauses.push(`${alertLength} ${query.hasAlerts ? '>' : '='} 0`);
+    }
+    const pageScope = { sql: clauses.join(' AND '), params };
+    const { counts, page } = yield* Effect.all({
+      counts: readCounts(
+        db,
+        countsScope,
+        query.recommendation !== undefined ||
+          query.skill !== undefined ||
+          query.scoreMin !== undefined ||
+          query.scoreMax !== undefined,
+      ),
+      page: readPage(db, pageScope, query),
+    });
+    const { total, stageCounts, alertCount } = summarizeStageCounts(counts, query);
+    return {
+      jobs: page.rows.map(summaryOf),
+      nextCursor: page.nextCursor,
+      total,
+      stageCounts,
+      alertCount,
+    } satisfies Query.JobsPage;
+  });
 }

@@ -17,6 +17,7 @@ import * as Boards from '@repo/jobs/contract/boards';
 import * as Career from '@repo/jobs/contract/career-direction';
 import * as Stops from '@repo/jobs/contract/hard-stops';
 import * as Jobs from '@repo/jobs/contract/jobs';
+import * as SearchLinks from '@repo/jobs/contract/search-links';
 import * as Sources from '@repo/jobs/contract/sources';
 import { Array } from 'effect';
 import { Component } from 'effect/ui';
@@ -131,6 +132,7 @@ export const WatchingScreen = Html.component(ScreenModel.definition)
     ...ScreenModel.logic,
     view: (h, model) => {
       const { preferences, drafts, pull } = model;
+      const searchLinks = SearchLinks.searchLinksOf(preferences);
       const prefField = (name: ScreenModel.TextField, label: string) =>
         preferencesText(h, name, label, drafts[name]);
       const pullText = pull?.running
@@ -215,6 +217,31 @@ export const WatchingScreen = Html.component(ScreenModel.definition)
                   }),
                   Work.liveStatus(h, model.status.sources),
                 ),
+                searchLinks.length > 0 &&
+                  h.section.class('flex flex-col gap-2 border-t border-line pt-4').children(
+                    heading(h, 2).children('Search beyond catalog'),
+                    h.div
+                      .attr('role', 'list')
+                      .class('flex flex-wrap gap-x-4 gap-y-2')
+                      .children(
+                        searchLinks.map((link) =>
+                          h.div
+                            .key(link.id)
+                            .attr('role', 'listitem')
+                            .children(
+                              h.a
+                                .attrs({
+                                  href: link.href,
+                                  target: '_blank',
+                                  rel: 'noopener noreferrer',
+                                  title: link.detail,
+                                })
+                                .class(Work.linkStyle)
+                                .children(link.label),
+                            ),
+                        ),
+                      ),
+                  ),
                 h.section.class('flex flex-col gap-3 border-t border-line pt-4').children(
                   heading(h, 2).children('Preferences'),
                   prefField('titleWords', 'Title words'),

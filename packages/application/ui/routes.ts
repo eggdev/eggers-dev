@@ -25,6 +25,7 @@ export const WebRoute = Route.union({
       pick: optionalString,
       place: optionalString,
       workplace: optionalString,
+      posted: optionalString,
       role: optionalString,
       skill: optionalString,
       payMin: optionalString,

@@ -57,6 +57,7 @@ const searchFields = {
   pick: Schema.optionalKey(Schema.String),
   place: Schema.optionalKey(Schema.String),
   workplace: Schema.optionalKey(Schema.String),
+  posted: Schema.optionalKey(Schema.String),
   role: Schema.optionalKey(Schema.String),
   skill: Schema.optionalKey(Schema.String),
   payMin: Schema.optionalKey(Schema.String),
@@ -75,6 +76,7 @@ function jobsHref(input: typeof search.Type) {
       ...(input.pick ? { pick: input.pick } : {}),
       ...(input.place?.trim() ? { place: input.place.trim() } : {}),
       ...(input.workplace ? { workplace: input.workplace } : {}),
+      ...(input.posted ? { posted: input.posted } : {}),
       ...(input.role?.trim() ? { role: input.role.trim() } : {}),
       ...(input.skill?.trim() ? { skill: input.skill.trim() } : {}),
       ...(input.payMin ? { payMin: input.payMin } : {}),
@@ -175,6 +177,7 @@ export type JobFilterInput = {
   readonly cursor?: string | undefined;
   readonly place?: string | undefined;
   readonly workplace?: string | undefined;
+  readonly posted?: string | undefined;
   readonly role?: string | undefined;
   readonly skill?: string | undefined;
   readonly payMin?: number | undefined;
@@ -187,6 +190,7 @@ export function jobQueryOf(input: JobFilterInput): Query.JobsQuery {
   const { stage, order, q, pick, cursor } = input;
   const filter = stages.find((item) => item.id === stage?.toLowerCase());
   const workplace = Query.workplaceFilters.find((value) => value === input.workplace);
+  const posted = Query.postedFilters.find((value) => value === input.posted);
   return {
     limit: pageSize,
     cursor,
@@ -198,6 +202,7 @@ export function jobQueryOf(input: JobFilterInput): Query.JobsQuery {
     sort: Query.jobSorts.find((sort) => sort === order) ?? 'fit',
     place: input.place?.trim() || undefined,
     workplace,
+    posted,
     role: input.role?.trim() || undefined,
     skill: input.skill?.trim() || undefined,
     payMin: input.payMin,
@@ -242,6 +247,8 @@ const model = Schema.Struct({
 });
 
 export function filtersOf(p: typeof props.Type) {
+  const posted: '' | Query.PostedFilter =
+    Query.postedFilters.find((value) => value === p.posted) ?? '';
   return {
     stage: stages.find((item) => item.id === p.stage?.toLowerCase())?.id ?? 'all',
     sort: sortSchema.literals.find((item) => item === p.order) ?? 'fit',
@@ -249,6 +256,7 @@ export function filtersOf(p: typeof props.Type) {
     pick: recommendation.literals.find((item) => item === p.pick) ?? '',
     place: p.place ?? '',
     workplace: Query.workplaceFilters.find((value) => value === p.workplace) ?? '',
+    posted,
     role: p.role ?? '',
     skill: p.skill ?? '',
     payMin: numberOf(p.payMin, 0, 10_000_000),

@@ -356,10 +356,13 @@ test('URL-synced filters and tabs persist across reload on Jobs, Applications, a
   const jobSearch = page.getByLabel('Search jobs', { exact: true });
   await jobSearch.fill('Platform');
   await jobSearch.press('Enter');
+  await page.getByRole('button', { name: /^Filters/u }).click();
+  await page.getByRole('button', { name: '24h', exact: true }).click();
   await expect(page).toHaveURL(/stage=saved/u);
   await expect(page).toHaveURL(/pick=Apply/u);
   await expect(page).toHaveURL(/order=newest/u);
   await expect(page).toHaveURL(/q=Platform/u);
+  await expect(page).toHaveURL(/posted=24h/u);
   await page.reload();
   await expect(stages.getByRole('button', { name: /^Saved\b/u })).toHaveAttribute(
     'aria-pressed',
@@ -368,6 +371,10 @@ test('URL-synced filters and tabs persist across reload on Jobs, Applications, a
   await expect(page.getByLabel('Recommendation', { exact: true })).toHaveValue('Apply');
   await expect(page.getByLabel('Sort by', { exact: true })).toHaveValue('newest');
   await expect(page.getByLabel('Search jobs', { exact: true })).toHaveValue('Platform');
+  await expect(page.getByRole('button', { name: '24h', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 
   // Applications status tab survives reload.
   await page.goto('/studio/jobs/applications');

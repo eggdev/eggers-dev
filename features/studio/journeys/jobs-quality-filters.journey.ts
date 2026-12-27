@@ -13,7 +13,8 @@
  * | Add a job in Austin, Texas and one remote in Canada | Both show in the list | text assertions |
  * | Open Jobs | The filter panel is hidden and the jobs are above the fold | `jobs-filters-collapsed` screenshots |
  * | Open Filters and tap "Remote in the US" | Only the Austin job shows, and the Canada job is gone | text assertions, `jobs-filters-open` screenshots |
- * | Tap "Any" workplace | Both jobs show again | text assertions |
+ * | Tap "Any workplace" | Both jobs show again | text assertions |
+ * | Tap "24h" | The active "Posted: Last 24h" pill appears and recent jobs remain visible | text assertions |
  * | Open the City picker and pick the Austin place | Only the Austin job shows, with a removable "City" pill | text assertions |
  * | Tap the City pill | Both jobs show again | text assertions |
  * | Open Jobs with a salary minimum the jobs do not meet | The empty state offers "Clear filters" | text assertions |
@@ -64,9 +65,15 @@ export const jobsQualityFilters = Journey.journey(
     Steps.tap(Steps.text('Remote in the US')),
     Steps.see(Steps.text(austin)),
     Steps.gone(Steps.text(canada)),
-    Steps.tap(Steps.text('Any')),
+    Steps.tap(Steps.button('Any workplace')),
     Steps.see(Steps.text(austin)),
     Steps.see(Steps.text(canada)),
+    Steps.tap(Steps.button('24h')),
+    Steps.see(Steps.button('Posted: Last 24h ✕')),
+    Steps.see(Steps.text(austin)),
+    Steps.see(Steps.text(canada)),
+    Steps.tap(Steps.button('Posted: Last 24h ✕')),
+    Steps.gone(Steps.button('Posted: Last 24h ✕')),
     Steps.open('/studio/jobs?payMin=100000'),
     Steps.see(Steps.text('No jobs match these filters')),
     Steps.see(Steps.button('Show all jobs')),

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 
 import * as Screen from '@features/studio/model/jobs-screen';
 import * as Web from '@features/studio/web/jobs';
+import * as JobFilters from '@features/studio/web/jobs-filters';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
@@ -26,6 +27,7 @@ test('only requests a bounded page with search, stage and recommendation applied
     sort: 'newest',
     place: undefined,
     workplace: undefined,
+    posted: undefined,
     role: undefined,
     skill: undefined,
     payMin: undefined,
@@ -43,6 +45,7 @@ test('carries the quality filters into the query', () => {
     pick: '',
     place: ' NYC ',
     workplace: 'remote-us',
+    posted: '24h',
     role: 'Backend',
     skill: 'TypeScript',
     payMin: 120_000,
@@ -53,6 +56,7 @@ test('carries the quality filters into the query', () => {
   expect(query).toMatchObject({
     place: 'NYC',
     workplace: 'remote-us',
+    posted: '24h',
     role: 'Backend',
     skill: 'TypeScript',
     payMin: 120_000,
@@ -64,6 +68,16 @@ test('carries the quality filters into the query', () => {
     Screen.jobQueryOf({ stage: 'all', order: 'fit', q: '', pick: '', workplace: 'Anywhere' })
       .workplace,
   ).toBeUndefined();
+  expect(
+    Screen.jobQueryOf({ stage: 'all', order: 'fit', q: '', pick: '', posted: '30d' }).posted,
+  ).toBeUndefined();
+
+  const parsed = Screen.filtersOf({ posted: '3d', pulseVersion: 0 });
+  expect(parsed.posted).toBe('3d');
+  expect(JobFilters.activeFiltersOf(parsed)).toEqual([
+    { id: 'posted', label: 'Posted: Last 3 days', clear: { posted: '' } },
+  ]);
+  expect(JobFilters.clearAllPatch.posted).toBe('');
 });
 
 test('keeps flagged jobs and unknown route values queryable', () => {
