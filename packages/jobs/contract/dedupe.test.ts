@@ -48,3 +48,16 @@ test('a posting shows once: by its board key, or by company and title against a 
   index.add({ company: 'Mossgate', title: 'Engineer', postingKey: 'hn:43' });
   expect(index.holds({ company: 'Mossgate', title: 'Engineer', postingKey: 'x:8' })).toBe(true);
 });
+
+test('Workday postings with the same title are deduplicated by posting key', () => {
+  const posting = {
+    company: 'Brambleway',
+    title: 'Platform Engineer',
+    postingKey: 'workday:brambleway.wd12.ExternalCareers:/job/Oslo/Role_R1',
+  };
+  const index = Dedupe.jobIndexOf([posting]);
+  expect(index.holds(posting)).toBe(true);
+  expect(index.holds({ ...posting, postingKey: posting.postingKey.replace('R1', 'R2') })).toBe(
+    false,
+  );
+});

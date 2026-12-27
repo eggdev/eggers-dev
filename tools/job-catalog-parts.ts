@@ -70,9 +70,15 @@ export function blocksAmong(lines: Iterable<string>, prefixes = surtPrefixes) {
 }
 
 /** A board as the catalog names it: its provider and its name. */
-export type Candidate = { readonly provider: Provider; readonly name: string };
+export type Candidate = {
+  readonly provider: Exclude<Provider, 'workday'>;
+  readonly name: string;
+};
 
-const apiPaths: ReadonlyArray<{ readonly pattern: RegExp; readonly provider: Provider }> = [
+const apiPaths: ReadonlyArray<{
+  readonly pattern: RegExp;
+  readonly provider: Candidate['provider'];
+}> = [
   {
     pattern: /^https?:\/\/boards-api\.greenhouse\.io\/v1\/boards\/([^/?#]+)/iu,
     provider: 'greenhouse',
@@ -107,7 +113,7 @@ export function candidateOf(url: string): Candidate | undefined {
   }
   if (!found) {
     const board = Boards.boardOf(url);
-    if (!board || board.eu) {
+    if (!board || board.eu || board.provider === 'workday') {
       return undefined;
     }
     found = { provider: board.provider, name: board.name };

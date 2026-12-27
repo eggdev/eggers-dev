@@ -92,6 +92,39 @@ export function ashbyJson(name: string, postings: ReadonlyArray<FakePosting>) {
   };
 }
 
+export const workdayBoardUrl = 'https://brambleway.wd12.myworkdayjobs.com/ExternalCareers';
+
+export const workdayPath = (id: string) => `/job/Oslo/Role_R${id}`;
+
+/** One page of the Workday CXS list, with only the fields visible in a listing. */
+export function workdayPage(postings: ReadonlyArray<FakePosting>, total = postings.length) {
+  return {
+    total,
+    jobPostings: postings.map((posting) => ({
+      externalPath: workdayPath(posting.id),
+      title: posting.title,
+      locationsText: posting.place,
+      postedOn: 'Posted Today',
+    })),
+  };
+}
+
+/** A Workday CXS detail response. */
+export function workdayDetail(posting: FakePosting) {
+  return {
+    jobPostingInfo: {
+      title: posting.title,
+      location: posting.place,
+      jobDescription: posting.html,
+      jobReqId: `R${posting.id}`,
+      externalUrl: workdayBoardUrl + workdayPath(posting.id),
+      startDate: '2026-11-20',
+      timeType: 'Full time',
+      remoteType: posting.remote ? 'Remote' : 'On-site',
+    },
+  };
+}
+
 /** A posting with a script, an event handler and a link that must never run or render. */
 export const hostilePosting =
   '<p onmouseover="alert(1)">Build the <b>ledger</b> service.</p>' +

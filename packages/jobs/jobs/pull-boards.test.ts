@@ -10,6 +10,7 @@ import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
+import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
@@ -69,6 +70,59 @@ const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const stored = Effect.gen(function* () {
   return yield* Jobs.readJobs(yield* Database2.Database, org);
+});
+
+test('a watched Workday board pulls matching postings and keeps their IDs on a second pull', async () => {
+  const boards = Jobs2.fakeBoards();
+  const url = Fixtures.workdayBoardUrl;
+  const postingUrl = url + Fixtures.workdayPath(platform.id);
+  boards.answer(url, Fixtures.workdayPage([platform, sales]));
+  boards.answer(postingUrl, Fixtures.workdayDetail(platform));
+  const [first, second, context] = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(editPreferencesServer, { titleWords: ['engineer'], at: nextAt() });
+      yield* act(addCompanyServer, {
+        id: 'w1',
+        name: 'Brambleway',
+        boardUrl: url.replace('/ExternalCareers', '/en-US/ExternalCareers'),
+        at: nextAt(),
+      });
+      yield* runJobs;
+      const firstPull = yield* stored;
+      yield* act(pullNowServer, { at: nextAt() });
+      yield* runJobs;
+      const secondPull = yield* stored;
+      const hiringContext = yield* companyHiringContextOf(
+        yield* Database2.Database,
+        org,
+        {
+          company: '',
+          url: 'https://brambleway.example/careers/engineer',
+          postingKey: firstPull.jobs[0]?.postingKey ?? '',
+        },
+        Date.parse(nextAt()),
+      );
+      return [firstPull, secondPull, hiringContext] as const;
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
+  );
+  expect(first.companies[0]).toMatchObject({
+    boardUrl: url,
+    lastPostingCount: 2,
+    lastKeptCount: 1,
+    lastProblem: '',
+  });
+  expect(first.jobs[0]).toMatchObject({
+    title: platform.title,
+    company: 'Brambleway',
+    url: postingUrl,
+    postedAt: '2026-11-20T00:00:00.000Z',
+    posting: 'Run the platform.',
+    workplace: 'On-site',
+    postingKey: `workday:brambleway.wd12.ExternalCareers:${Fixtures.workdayPath(platform.id)}`,
+  });
+  expect(first.jobs).toHaveLength(1);
+  expect(second.jobs.map(({ id }) => id)).toEqual(first.jobs.map(({ id }) => id));
+  expect(context).toBe('2 active openings (1 software). Other roles: Account Executive');
 });
 
 test('a pull keeps the postings that suit, never duplicates one, keeps a closed job closed and never brings back a deleted one', async () => {
@@ -324,7 +378,7 @@ test('the server refuses an unsupported board, a second watch of one board, and 
       );
     }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
   );
-  expect(outcome[0]).toContain('Greenhouse, Lever or Ashby');
+  expect(outcome[0]).toContain('Greenhouse, Lever, Ashby or Workday');
   expect(outcome[1]).toContain('You watch this job board already.');
   expect(outcome[2]).toContain('This job is in your list already.');
 });

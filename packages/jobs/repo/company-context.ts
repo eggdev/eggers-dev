@@ -1,5 +1,6 @@
 import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
 import * as Boards from '@repo/jobs/contract/boards';
+import * as Dedupe from '@repo/jobs/contract/dedupe';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as BoardOpenings from '@repo/jobs/repo/board-openings';
@@ -10,19 +11,16 @@ import * as Sql from '@repo/jobs/repo/sql';
 import type * as SyncDb from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
-const providers = new Set(['greenhouse', 'lever', 'ashby']);
-
 function boardIdFromPostingKey(postingKey: string): string {
-  const parts = postingKey.split(':');
-  if (parts.length >= 3 && providers.has(parts[0] ?? '') && (parts[1] ?? '').trim() !== '') {
-    return `${parts[0]}:${parts[1]}`;
+  const [provider, name, postingId] = postingKey.split(':');
+  if (postingId !== undefined && name?.trim() && Dedupe.isBoardKey(postingKey)) {
+    return `${provider}:${provider === 'workday' ? name.toLowerCase() : name}`;
   }
   return '';
 }
 
 function postingIdFromKey(postingKey: string): string {
-  const parts = postingKey.split(':');
-  return parts.length >= 3 && providers.has(parts[0] ?? '') ? parts.slice(2).join(':') : '';
+  return Dedupe.isBoardKey(postingKey) ? postingKey.split(':').slice(2).join(':') : '';
 }
 
 function resolveBoardId(

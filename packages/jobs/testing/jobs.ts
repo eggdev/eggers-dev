@@ -9,6 +9,7 @@ import * as Jobs from '@repo/jobs/contract/jobs';
 import * as ServerServer from '@repo/jobs/runtime/server.server';
 import * as ApplyGuide from '@repo/jobs/service/apply-guide';
 import type { CareersPageFetchError } from '@repo/jobs/service/apply-guide';
+import * as BoardUrls from '@repo/jobs/service/board-urls';
 import * as Catalog2 from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
 import * as DirectoryBoards2 from '@repo/jobs/service/directory-boards';
@@ -18,6 +19,7 @@ import type { HnThread } from '@repo/jobs/service/hacker-news';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
 import * as Postings from '@repo/jobs/service/postings';
+import * as Workday from '@repo/jobs/service/workday';
 import * as XPosts2 from '@repo/jobs/service/x-posts';
 import type { XPost } from '@repo/jobs/service/x-posts';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
@@ -49,7 +51,12 @@ export type FakeBoards = {
   readonly peak: { atOnce: number };
 };
 
-const keyOf = (board: Board) => `${board.provider}:${board.eu ? 'eu:' : ''}${board.name}`;
+function keyOf(board: Board) {
+  if (board.provider === 'workday') {
+    return board.postingId ? BoardUrls.postingApiUrl(board) : BoardUrls.boardApiUrl(board);
+  }
+  return `${board.provider}:${board.eu ? 'eu:' : ''}${board.name}`;
+}
 
 function boardKey(link: string) {
   const board = Boards.boardOf(link);
@@ -82,24 +89,24 @@ export function fakeBoards(
         )
       : Effect.succeed(answer.json);
   };
-  const jsonOf = (board: Board): Effect.Effect<unknown, BoardUnread> => {
-    const key = keyOf(board);
-    reads.set(key, (reads.get(key) ?? 0) + 1);
-    if (latency === undefined) {
-      return answerOf(key);
-    }
-    return Effect.acquireUseRelease(
-      Effect.sync(() => {
-        running += 1;
-        peak.atOnce = Math.max(peak.atOnce, running);
-      }),
-      () => Effect.andThen(Effect.sleep(latency), answerOf(key)),
-      () =>
+  const jsonOf = (key: string): Effect.Effect<unknown, BoardUnread> =>
+    Effect.suspend(() => {
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+      if (latency === undefined) {
+        return answerOf(key);
+      }
+      return Effect.acquireUseRelease(
         Effect.sync(() => {
-          running -= 1;
+          running += 1;
+          peak.atOnce = Math.max(peak.atOnce, running);
         }),
-    );
-  };
+        () => Effect.andThen(Effect.sleep(latency), answerOf(key)),
+        () =>
+          Effect.sync(() => {
+            running -= 1;
+          }),
+      );
+    });
   const unreadable = new BoardUnread({
     problem: 'unreadable',
     detail: 'Not the shape of the API.',
@@ -111,25 +118,29 @@ export function fakeBoards(
     peak,
     layer: Layer.succeed(JobBoards2.JobBoards)({
       readBoard: (board, keep) =>
-        jsonOf(board).pipe(
-          Effect.flatMap((json) => {
-            const postings = Postings.postingsOf(board, json, keep);
-            return postings ? Effect.succeed(postings) : Effect.fail(unreadable);
-          }),
-        ),
+        board.provider === 'workday'
+          ? Workday.readBoard(board, jsonOf, keep)
+          : jsonOf(keyOf(board)).pipe(
+              Effect.flatMap((json) => {
+                const postings = Postings.postingsOf(board, json, keep);
+                return postings ? Effect.succeed(postings) : Effect.fail(unreadable);
+              }),
+            ),
       readPosting: (board) =>
-        jsonOf(board).pipe(
-          Effect.flatMap((json) => {
-            // A fake board holds the whole board, so one posting is the one with its ID.
-            const posting =
-              board.provider === 'ashby'
-                ? Postings.onePostingOf(board, json)
-                : Postings.postingsOf(board, json)?.find(
-                    (item) => item.postingId === board.postingId,
-                  );
-            return posting ? Effect.succeed(posting) : Effect.fail(unreadable);
-          }),
-        ),
+        board.provider === 'workday'
+          ? Workday.readPosting(board, jsonOf)
+          : jsonOf(keyOf(board)).pipe(
+              Effect.flatMap((json) => {
+                // A fake board holds the whole board, so one posting is the one with its ID.
+                const posting =
+                  board.provider === 'ashby'
+                    ? Postings.onePostingOf(board, json)
+                    : Postings.postingsOf(board, json)?.find(
+                        (item) => item.postingId === board.postingId,
+                      );
+                return posting ? Effect.succeed(posting) : Effect.fail(unreadable);
+              }),
+            ),
     }),
   };
 }

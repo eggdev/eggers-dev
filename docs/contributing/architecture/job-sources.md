@@ -33,8 +33,8 @@ them is [the owner reviews jobs](./owner-reviews-jobs.md).
   `available`, `lastReadAt`, `problem`, the catalog's `progress` and `total`,
   and the X day and its `readsToday`. `jobs/set-source` turns a source on or
   off, and turning one on reads it at once.
-- **The owner watches from the job.** A found job on a Greenhouse, Lever or
-  Ashby board has "Watch <company>" on its page. It runs `jobs/add-company`
+- **The owner watches from the job.** A found job on a Greenhouse, Lever,
+  Ashby or Workday board has "Watch <company>" on its page. It runs `jobs/add-company`
   with the board, and the next pull of that board makes its jobs the pull's.
   Then the catalog leaves the board out.
 
@@ -59,6 +59,20 @@ and `timing.md`):
 - Only Lever states a rate limit, and only for applications. Greenhouse
   says requests "may be rate limited", so each read is one request, with no
   retry.
+
+### Workday
+
+The studio reads public Workday career sites at
+`<tenant>.wd<N>.myworkdayjobs.com`. A board key includes the tenant, region and
+career site. A posting key also includes the posting's path. Links can include
+a locale before the career site.
+
+The reader posts to the site's CXS list endpoint and reads at most five
+pages of 20 openings. It applies any title and place filter to the summaries
+before fetching details for up to 20 matches, with up to four detail
+requests at a time. The remaining matches and any failed detail reads keep
+their summaries. A saved posting link reads its detail directly. Each
+request has a 10-second timeout and a 10 MB response limit.
 
 ## The board catalog
 
@@ -150,8 +164,8 @@ without pushing tens of thousands of raw postings over WebSocket sync:
 
 - **Status.** `board` identifies a verified Greenhouse, Lever or Ashby board
   by name. `other-ats` records a board URL from the employer's careers page.
-  Most of those boards, including Workday and iCIMS, open externally. The
-  live reader also supports the EU Lever host. `careers-page` records a
+  The live reader supports Workday and the EU Lever host from these URLs.
+  Other providers such as iCIMS open externally. `careers-page` records a
   careers page alone and `not-found` means neither link was found.
 - **Source.** The company pages in the sitemap of swetierlist.com, a
   crowd-voted ranking site. It publishes no license. So the script takes

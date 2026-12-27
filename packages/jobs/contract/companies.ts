@@ -8,7 +8,7 @@ import type { Provider } from '@repo/jobs/contract/boards';
  * reads it.
  */
 
-/** Board links stored by URL, including other providers and Lever's EU host. */
+/** Directory boards stored by full URL, including Workday and Lever's EU host. */
 export type OtherAts =
   | 'workday'
   | 'smartrecruiters'
@@ -27,12 +27,16 @@ export type Company = {
   /** The careers page on the company's own site, or the board it leads to. */
   readonly careers: string;
 } & (
-  | { readonly status: 'board'; readonly provider: Provider; readonly board: string }
+  | {
+      readonly status: 'board';
+      readonly provider: Exclude<Provider, 'workday'>;
+      readonly board: string;
+    }
   | { readonly status: 'other-ats'; readonly provider: OtherAts; readonly url: string }
   | { readonly status: 'careers-page' | 'not-found' }
 );
 
-const providers: ReadonlyArray<Provider> = ['greenhouse', 'lever', 'ashby'];
+const providers = ['greenhouse', 'lever', 'ashby'] as const;
 
 const otherProviders: ReadonlyArray<OtherAts> = [
   'workday',
