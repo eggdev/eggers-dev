@@ -53,7 +53,14 @@ way, with fixed rules on location, work authorization, sponsorship and salary.
 - The skill evidence: each skill and technology the posting names, found in the bank (counts 1),
   unclear (½) or missing (0), and the share they make, such as "Skills 75%". A technology is found
   only when the owner confirmed it on a project, and shows how many projects use it. The match is
-  by meaning, never by counting words.
+  by meaning, never by counting words; passing mentions never stand in for recent, hands-on proficiency.
+- Quick screens vs deep analysis: newly discovered postings can first receive a quick screen (`depth: 'quick'`)
+  that checks job family, technology proficiency evidence (distinguishing deep/working career backing from
+  passing mentions), level, and preliminary qualification lines from the posting. Quick screens never surface
+  as Apply (capped at Maybe, and capped at 6/10 or 4/10 when required qualifications are missing), carry no
+  grade or cited strengths, and display their screen depth, confidence, and check status distinctly from deep
+  ratings. Clean high-signal quick screens automatically escalate to deep analysis within the daily cap, or
+  the owner can press "Run deep analysis" on any job.
 - A level check: whether the posting's level, from its title words, the years it asks for and
   its scope, matches the bank's roles, or the owner is under or over it. A level apart is a gap,
   since examples must match the level. A side project counts for no level, no years and no title,

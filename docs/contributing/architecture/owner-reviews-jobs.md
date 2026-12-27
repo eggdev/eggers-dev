@@ -265,17 +265,22 @@ Only the server writes a `Fit` record. The model call is in
   `read-x`) run scrubbed Laya rapid triage (`jobs/screen-discovered.ts`)
   outside database transactions before inserting `Found` rows: off-target roles
   stay out of `jobs_jobs` and cache in `jobs_screened`, while kept postings
-  receive immediate `depth: 'quick'` fits (shown as `Quick · X/10 · Rec` in
-  the list) without consuming the daily deep LLM cap. `jobs_board_summaries`
+  receive immediate `depth: 'quick'` fits (shown as `Quick screen X/10`,
+  confidence, and check status in the list) with preliminary qualifications,
+  technology proficiency evidence (`skills`), and gaps. Quick fits never surface
+  as `'Apply'` (capped at `'Maybe'`, with `scoreCapOf` caps for missing required
+  qualifications) and do not consume the daily deep LLM cap. `jobs_board_summaries`
   and `jobs_board_openings` remain unfiltered.
 - A job the owner types with a posting, and a job read from its link, ask
   for a rating by themselves.
 - A pull, or a read of a source that found jobs, asks for `jobs/rate-new`.
   With Laya connected, unrated `Found` jobs run a quick pass first without
-  touching `ratedPerDay`, then qualifying `'Apply'` quick fits escalate to
-  DeepSeek (`depth: 'deep'`) at most 25 a run and 100 in 24 hours (`ratingsSince`
-  counts deep fits only). Moving a quick-fit job to `Saved` triggers a deep
-  upgrade before auto-writing a resume (never on flagged listings).
+  touching `ratedPerDay`, then clean quick fits (`recommendation != 'Skip'`,
+  `score >= 6`, `level != 'under'`, no hard stops, and no missing required
+  qualifications) escalate to DeepSeek (`depth: 'deep'`) at most 25 a run and
+  100 in 24 hours (`ratingsSince` counts deep fits only). Moving a quick-fit
+  job to `Saved` triggers a deep upgrade before auto-writing a resume (never on
+  flagged listings).
 - Automated Laya gating fails open if disconnected or unconfigured; manual
   `jobs/add-job` unscreens its posting key (`unscreenPosting`) and is never
   dropped. A hard stop runs before any quick or deep model call.

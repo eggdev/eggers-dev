@@ -216,15 +216,21 @@ test('targetFamiliesOf and evaluateTriage reject off-target postings and score a
   );
   expect(aligned.keep).toBe(true);
   expect(aligned.confidence).toBe(91);
-  expect(aligned.score).toBe(9);
-  expect(aligned.recommendation).toBe('Apply');
+  expect(aligned.score).toBe(6);
+  expect(aligned.recommendation).toBe('Maybe');
   expect(aligned.summary).toContain('Quick screen (91% confidence)');
-  expect(aligned.summary).toContain('2 of 2 listed technologies match your bank');
+  expect(aligned.summary).toContain('1 of 2 listed technologies have proficiency evidence');
+  expect(aligned.summary).toContain('capped at Maybe');
+  expect(aligned.skills).toEqual([
+    { name: 'TypeScript', status: 'found', factIds: ['F1'], projectIds: ['proj-1'] },
+    { name: 'PostgreSQL', status: 'unclear', factIds: [], projectIds: ['proj-1'] },
+  ]);
 
   const row = Triage.quickFitRowOf('org-1', 'job-1', aligned, 'v1', now);
   expect(row.depth).toBe('quick');
   expect(row.confidence).toBe(91);
   expect(row.state).toBe('rated');
+  expect(row.skills).toEqual(aligned.skills);
 });
 
 test('careerProfileOf invalidates version on remote, payFloor, and pitch changes even when headline is set', () => {

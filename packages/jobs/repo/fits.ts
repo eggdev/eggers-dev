@@ -291,9 +291,11 @@ export function ratingsSince(db: SyncDb.SqlDatabase, organizationId: string, sin
 }
 
 /**
- * Quick-screened found jobs whose preliminary verdict is `Apply`, found at or
- * after `since`, with no hard stop, ordered like `unratedFoundJobs` for
- * automatic escalation to deep analysis (including timed-out interrupted claims).
+ * Quick-screened found jobs whose preliminary score meets the escalation floor
+ * (`score >= 6`, not `Skip`, not level-under, no hard stops, and no missing
+ * required qualifications), found at or after `since`, ordered like
+ * `unratedFoundJobs` for automatic escalation to deep analysis (including
+ * timed-out interrupted claims).
  */
 export function escalatableFoundJobs(
   db: SyncDb.SqlDatabase,
@@ -311,7 +313,13 @@ export function escalatableFoundJobs(
        FROM jobs_jobs j JOIN jobs_fits f ON f.organization_id = j.organization_id AND f.id = j.id
        WHERE j.organization_id = ? AND j.source IN (SELECT value FROM json_each(?))
          AND j.found_at >= ? AND (j.posting <> '' OR j.prompt_alerts <> '[]')
-         AND f.depth = 'quick' AND f.recommendation = 'Apply' AND f.stops = '[]'
+         AND f.depth = 'quick' AND f.recommendation != 'Skip'
+         AND f.score >= 6 AND f.level != 'under' AND f.stops = '[]'
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(CASE WHEN json_valid(f.qualifications) AND json_type(f.qualifications) = 'array' THEN f.qualifications ELSE '[]' END)
+           WHERE json_extract(value, '$.kind') = 'required'
+             AND json_extract(value, '$.status') = 'missing'
+         )
          AND f.rated_at IS NOT NULL AND (
            (f.state = 'rated' AND f.deep_requested_at IS NULL)
            OR (f.state = 'rating' AND f.requested_at <= ?)

@@ -5,6 +5,7 @@ import * as Guides from '@repo/jobs/repo/apply-guides';
 import * as Summaries from '@repo/jobs/repo/board-summaries';
 import * as Contacts from '@repo/jobs/repo/contacts';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as RowsFits from '@repo/jobs/repo/rows-fits';
 import * as CompanyQuery from '@repo/jobs/repo/studio-companies-query';
 import * as JobQuery from '@repo/jobs/repo/studio-jobs-query';
 import * as Directory from '@repo/jobs/service/company-directory';
@@ -52,6 +53,11 @@ function betterQueryFit(
   if (candScore !== curScore) {
     return candScore > curScore ? candidate : current;
   }
+  const candDeep = candidate.depth !== 'quick';
+  const curDeep = current.depth !== 'quick';
+  if (candDeep !== curDeep) {
+    return candDeep ? candidate : current;
+  }
   return (candidate.rated_at ?? Number.NEGATIVE_INFINITY) >
     (current.rated_at ?? Number.NEGATIVE_INFINITY)
     ? candidate
@@ -59,7 +65,7 @@ function betterQueryFit(
 }
 
 function toCompanySummary(entry: CompanyAccumulator): Query.CompanySummary {
-  const fit = entry.bestFit ? JobQuery.fitOf(entry.bestFit) : null;
+  const fit = entry.bestFit ? RowsFits.fitSummaryOf(entry.bestFit) : null;
   const bestFit = fit && entry.bestFit ? { id: entry.bestFit.id, ...fit } : null;
   return {
     id: entry.id,

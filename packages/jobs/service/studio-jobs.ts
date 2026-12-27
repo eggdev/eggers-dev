@@ -1,5 +1,6 @@
 import * as ApplyGuide from '@repo/jobs/contract/apply-guide';
 import * as CompanyRules from '@repo/jobs/contract/company-rules';
+import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Resume from '@repo/jobs/contract/resume';
 import * as Sources from '@repo/jobs/contract/sources';
 import type { Source } from '@repo/jobs/contract/sources';
@@ -153,6 +154,8 @@ export function readStudioJobs(
                 grade: fit.grade ?? '',
                 recommendation: fit.recommendation,
                 depth: fit.depth ?? 'deep',
+                confidence: fit.confidence ?? 0,
+                checked: FitChecks.checkedSummaryOf(fit),
               }
             : null,
           resumeState: resume?.state ?? null,

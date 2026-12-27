@@ -1,14 +1,16 @@
+import * as Technologies from '@repo/bank/contract/technologies';
 import type { CompanyStage } from '@repo/jobs/contract/career-direction';
-import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
+import type { FitQualification, GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import * as PrepGroundingParen from '@repo/jobs/contract/prep-grounding-paren';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import type { NegMatcherSpec } from '@repo/jobs/contract/prep-grounding-polarity';
-import type { FitTechnology } from '@repo/jobs/repo/rows-jobs';
+import type { TechnologyEvidence } from '@repo/jobs/service/fit-technologies';
+import * as Qualifications from '@repo/jobs/service/qualifications';
 
-const applyAlignmentThreshold = 0.65;
+const strongAlignmentThreshold = 0.65;
 
 const encoder = new TextEncoder();
 
@@ -305,64 +307,183 @@ export function directionAdjustmentsOf(
   return { delta, conflict, gaps, gapTypes, note: notes.join(' and ') };
 }
 
-export function recommendationOf(
-  score: number,
-  alignment: number,
-  level: LevelVerdict | '',
-  conflict = false,
-): Recommendation {
-  if (!conflict && score >= 7 && alignment >= applyAlignmentThreshold && level !== 'under') {
-    return 'Apply';
+export type QuickScoreInput = {
+  readonly keep: boolean;
+  readonly alignment: number;
+  readonly evidence: ReadonlyArray<TechnologyEvidence>;
+  readonly preferredTechKeys: ReadonlySet<string>;
+  readonly qualifications: ReadonlyArray<FitQualification>;
+  readonly level: LevelVerdict | '';
+  readonly directionDelta: number;
+  readonly directionConflict: boolean;
+};
+
+export type QuickScoreResult = {
+  readonly score: number;
+  readonly cap: number;
+  readonly qualCap: number;
+  readonly quickCap: number;
+  readonly hasDeepStackMatch: boolean;
+};
+
+/**
+ * Recommendation for a quick screen: never `'Apply'` without deep
+ * qualification verification. Off-target roles or roles capped at 4 or below
+ * (such as more than half of required qualifications missing) are `'Skip'`;
+ * everything else stays `'Maybe'` until deep analysis runs.
+ */
+export function recommendationOf(score: number, keep: boolean): Recommendation {
+  if (!keep || score <= 4) {
+    return 'Skip';
   }
-  if (score >= 5) {
-    return 'Maybe';
-  }
-  return 'Skip';
+  return 'Maybe';
 }
 
-export function scoreOf(
-  alignment: number,
-  technologies: ReadonlyArray<FitTechnology>,
-  level: LevelVerdict | '',
-  directionDelta = 0,
-): number {
-  let rawScore = Math.round(4 + alignment * 5);
-  if (technologies.length >= 2) {
-    const matched = technologies.filter((tech) => tech.count > 0).length;
-    if (matched / technologies.length >= 0.5) {
-      rawScore += 1;
-    } else if (technologies.length >= 3 && matched === 0) {
-      rawScore -= 1;
+function techAdjustmentOf(
+  core: ReadonlyArray<TechnologyEvidence>,
+  blocked: boolean,
+): { readonly delta: number; readonly hasDeepStackMatch: boolean } {
+  const deepCount = core.filter((item) => item.level === 'deep').length;
+  const provenCount = core.filter(
+    (item) => item.level === 'deep' || item.level === 'working',
+  ).length;
+  const missingCoreCount = core.filter((item) => item.level === 'missing').length;
+  const hasDeepStackMatch =
+    !blocked && core.length >= 2 && deepCount >= 2 && provenCount / core.length >= 0.75;
+  if (hasDeepStackMatch) {
+    return { delta: 2, hasDeepStackMatch: true };
+  }
+  if (
+    !blocked &&
+    core.length >= 1 &&
+    deepCount >= 1 &&
+    provenCount / core.length >= 0.5 &&
+    missingCoreCount === 0
+  ) {
+    return { delta: 1, hasDeepStackMatch: false };
+  }
+  if (core.length >= 1 && provenCount === 0 && missingCoreCount > 0) {
+    return { delta: -1, hasDeepStackMatch: false };
+  }
+  return { delta: 0, hasDeepStackMatch: false };
+}
+
+/**
+ * Honest quick-screen score:
+ * - Job-family alignment alone starts at 6 (not 9) and never emits 9–10.
+ * - Technology mention counts (`level: 'mention'`) never raise the score.
+ * - Only deep, recent career proficiency with grounded facts raises the score.
+ * - Missing required qualifications apply `Qualifications.scoreCapOf` (6 or 4),
+ *   the same cap deep ratings enforce.
+ */
+export function scoreOf(input: QuickScoreInput): QuickScoreResult {
+  const qualCap = Qualifications.scoreCapOf(input.qualifications);
+  if (!input.keep) {
+    const score = clampInt(Math.round(1 + input.alignment * 8), 1, 3);
+    return { score, cap: 3, qualCap, quickCap: 3, hasDeepStackMatch: false };
+  }
+  const base = input.alignment >= strongAlignmentThreshold ? 6 : 5;
+  const core = input.evidence.filter((item) => !input.preferredTechKeys.has(item.key));
+  const { delta: techDelta, hasDeepStackMatch } = techAdjustmentOf(
+    core,
+    qualCap < 10 || input.directionConflict,
+  );
+  const levelDelta = input.level === 'under' || input.level === 'over' ? -1 : 0;
+  const rawScore = base + techDelta + levelDelta + input.directionDelta;
+  let quickCap = 7;
+  if (input.directionConflict) {
+    quickCap = 5;
+  } else if (hasDeepStackMatch) {
+    quickCap = 8;
+  }
+  const cap = Math.min(qualCap, quickCap);
+  const score = clampInt(Math.min(cap, rawScore), 1, 8);
+  return { score, cap, qualCap, quickCap, hasDeepStackMatch };
+}
+
+/** Grounded gaps discovered deterministically during quick screening. */
+export function quickGapsOf(
+  evidence: ReadonlyArray<TechnologyEvidence>,
+  qualifications: ReadonlyArray<FitQualification>,
+): ReadonlyArray<{ readonly text: string; readonly type: GapType }> {
+  const gaps: { readonly text: string; readonly type: GapType }[] = [];
+  const requiredLines = qualifications.filter((item) => item.kind === 'required');
+  for (const item of requiredLines) {
+    if (item.status === 'missing') {
+      const hasTech = Technologies.findTechnologies([item.text]).length > 0;
+      gaps.push({
+        text: clipText(`Missing required qualification: ${item.text}`, Jobs.jobsLimits.fitLine),
+        type: hasTech ? 'skill' : 'experience',
+      });
     }
   }
-  const levelAdjusted = level === 'under' || level === 'over' ? rawScore - 1 : rawScore;
-  return levelAdjusted + directionDelta;
+  const requiredTechKeys = new Set(
+    Technologies.findTechnologies(requiredLines.map((item) => item.text)).map((match) => match.key),
+  );
+  for (const tech of evidence) {
+    if (tech.level === 'mention' && requiredTechKeys.has(tech.key)) {
+      const countText =
+        tech.projectCount === 1 ? '1 project' : `${String(tech.projectCount)} projects`;
+      gaps.push({
+        text: clipText(
+          `${tech.name} is listed on ${countText} without proficiency evidence; run deep analysis to verify.`,
+          Jobs.jobsLimits.fitLine,
+        ),
+        type: 'skill',
+      });
+    }
+  }
+  return gaps;
 }
 
 /** Builds a non-contradictory human summary for aligned or rejected triage results. */
-export function triageSummaryOf(
-  keep: boolean,
-  confidence: number,
-  alignment: number,
-  familyLabel: string,
-  altProb: number,
-  technologies: ReadonlyArray<FitTechnology>,
-  directionNote = '',
-): string {
-  const matched = technologies.filter((tech) => tech.count > 0).length;
+export function triageSummaryOf(params: {
+  readonly keep: boolean;
+  readonly confidence: number;
+  readonly alignment: number;
+  readonly familyLabel: string;
+  readonly altProb: number;
+  readonly evidence: ReadonlyArray<TechnologyEvidence>;
+  readonly qualifications: ReadonlyArray<FitQualification>;
+  readonly scoreResult: QuickScoreResult;
+  readonly directionNote?: string;
+}): string {
+  const { evidence, qualifications, scoreResult } = params;
+  const proven = evidence.filter(
+    (tech) => tech.level === 'deep' || tech.level === 'working',
+  ).length;
+  const mentions = evidence.filter((tech) => tech.level === 'mention').length;
+  const missing = evidence.filter((tech) => tech.level === 'missing').length;
+  const techDetails = [
+    mentions > 0 ? `${mentions} mention-only` : '',
+    missing > 0 ? `${missing} missing` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
   const techClause =
-    technologies.length > 0
-      ? `; ${matched} of ${technologies.length} listed technologies match your bank`
+    evidence.length > 0
+      ? `; ${proven} of ${evidence.length} listed technologies have proficiency evidence${techDetails ? ` (${techDetails})` : ''}`
       : '';
-  const conflictClause = directionNote ? ` (${directionNote})` : '';
-  let suffix = `has weak alignment (${Math.round(alignment * 100)}%) with your target direction (mixed with ${familyLabel})${conflictClause}${techClause}. Run deep analysis if you want full qualification checks.`;
-  if (keep) {
-    suffix = `aligns with ${familyLabel}${conflictClause}${techClause}. Run deep analysis for full qualification checks.`;
-  } else if (altProb > alignment) {
-    suffix = `looks closer to ${familyLabel} than your target direction${conflictClause}${techClause}. Run deep analysis if you want full qualification checks.`;
+  const required = qualifications.filter((item) => item.kind === 'required');
+  const reqMissing = required.filter((item) => item.status === 'missing').length;
+  const reqFound = required.filter((item) => item.status === 'found').length;
+  let qualClause = '';
+  if (reqMissing > 0) {
+    qualClause = `; ${reqMissing} of ${required.length} required qualifications missing (capped at ${scoreResult.qualCap}/10)`;
+  } else if (required.length > 0) {
+    qualClause = `; ${reqFound} of ${required.length} required qualifications preliminarily matched`;
+  } else if (params.keep) {
+    qualClause = '; no qualifications verified yet';
+  }
+  const conflictClause = params.directionNote ? ` (${params.directionNote})` : '';
+  let suffix = `has weak alignment (${Math.round(params.alignment * 100)}%) with your target direction (mixed with ${params.familyLabel})${conflictClause}${techClause}${qualClause}. Run deep analysis for full qualification checks.`;
+  if (params.keep) {
+    suffix = `aligns with ${params.familyLabel}${conflictClause}${techClause}${qualClause}; capped at Maybe until deep analysis checks full qualifications.`;
+  } else if (params.altProb > params.alignment) {
+    suffix = `looks closer to ${params.familyLabel} than your target direction${conflictClause}${techClause}${qualClause}. Run deep analysis for full qualification checks.`;
   }
   return clipText(
-    `Quick screen (${confidence}% confidence): ${suffix}`,
+    `Quick screen (${params.confidence}% confidence): ${suffix}`,
     Jobs.jobsLimits.fitSummary,
   );
 }

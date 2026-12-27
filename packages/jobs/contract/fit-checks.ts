@@ -209,3 +209,107 @@ export function strongestFirst(
   const measured = (id: string) => /\p{N}/u.test(textOf(id) ?? '');
   return [...held.filter(measured), ...held.filter((id) => !measured(id))];
 }
+
+/** How thoroughly qualifications were checked for a fit rating. */
+export const qualificationCheckLevels = ['full', 'preliminary', 'none'] as const;
+export type QualificationCheckLevel = (typeof qualificationCheckLevels)[number];
+
+/** Machine-readable summary of what a fit rating actually checked, shared by MCP and Studio UI. */
+export type FitCheckedSummary = {
+  readonly depth: FitDepth;
+  readonly confidence: number;
+  readonly qualificationChecks: QualificationCheckLevel;
+  readonly qualificationsChecked: number;
+  readonly requiredFound: number;
+  readonly requiredUnclear: number;
+  readonly requiredMissing: number;
+  readonly skillsChecked: number;
+  readonly strengthsCited: number;
+  readonly levelChecked: boolean;
+  readonly capped: boolean;
+  readonly basis: ReadonlyArray<string>;
+};
+
+function basisOf(params: {
+  readonly depth: FitDepth;
+  readonly hasStops: boolean;
+  readonly qualificationChecks: QualificationCheckLevel;
+  readonly qualificationsChecked: number;
+  readonly skillsChecked: number;
+  readonly strengthsCited: number;
+  readonly levelChecked: boolean;
+}): ReadonlyArray<string> {
+  if (params.hasStops) {
+    return ['hard-stops'];
+  }
+  if (params.depth === 'quick') {
+    return [
+      'job-family',
+      ...(params.skillsChecked > 0 ? ['technology-evidence'] : []),
+      ...(params.qualificationsChecked > 0 ? ['preliminary-qualifications'] : []),
+      ...(params.levelChecked ? ['level'] : []),
+    ];
+  }
+  return [
+    ...(params.qualificationChecks === 'full' ? ['full-qualifications'] : []),
+    ...(params.strengthsCited > 0 ? ['cited-strengths'] : []),
+    ...(params.skillsChecked > 0 ? ['skills'] : []),
+    ...(params.levelChecked ? ['level'] : []),
+  ];
+}
+
+/** Summarizes depth, confidence, and which checks actually ran on a stored fit record. */
+export function checkedSummaryOf(fit: {
+  readonly depth?: FitDepth | null;
+  readonly confidence?: number | null;
+  readonly stops?: ReadonlyArray<FitStop> | null;
+  readonly grade?: FitGrade | '' | null;
+  readonly qualifications?: ReadonlyArray<FitPoint> | null;
+  readonly skills?: ReadonlyArray<FitSkill> | null;
+  readonly strengths?: ReadonlyArray<unknown> | null;
+  readonly level?: LevelVerdict | '' | null;
+  readonly recommendation?: string | null;
+}): FitCheckedSummary {
+  const depth: FitDepth = fit.depth === 'quick' ? 'quick' : 'deep';
+  const confidence = typeof fit.confidence === 'number' ? fit.confidence : 0;
+  const hasStops = (fit.stops ?? []).length > 0;
+  const qualifications = (fit.qualifications ?? []).filter((item) => item.kind !== 'duty');
+  const required = qualifications.filter((item) => item.kind === 'required');
+  const requiredFound = required.filter((item) => item.status === 'found').length;
+  const requiredUnclear = required.filter((item) => item.status === 'unclear').length;
+  const requiredMissing = required.filter((item) => item.status === 'missing').length;
+  const skillsChecked = (fit.skills ?? []).length;
+  const strengthsCited = (fit.strengths ?? []).length;
+  const levelChecked = Boolean(fit.level);
+
+  let qualificationChecks: QualificationCheckLevel = 'none';
+  if (qualifications.length > 0) {
+    qualificationChecks = depth === 'deep' ? 'full' : 'preliminary';
+  } else if (depth === 'deep' && Boolean(fit.grade)) {
+    qualificationChecks = 'full';
+  }
+
+  return {
+    depth,
+    confidence,
+    qualificationChecks,
+    qualificationsChecked: qualifications.length,
+    requiredFound,
+    requiredUnclear,
+    requiredMissing,
+    skillsChecked,
+    strengthsCited,
+    levelChecked,
+    capped:
+      !hasStops && (requiredMissing > 0 || (depth === 'quick' && fit.recommendation !== 'Apply')),
+    basis: basisOf({
+      depth,
+      hasStops,
+      qualificationChecks,
+      qualificationsChecked: qualifications.length,
+      skillsChecked,
+      strengthsCited,
+      levelChecked,
+    }),
+  };
+}

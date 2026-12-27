@@ -5,7 +5,8 @@ import * as Web from '@features/studio/web/jobs';
 import * as JobFilters from '@features/studio/web/jobs-filters';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Effect } from 'effect';
-import { Story } from 'effect/ui/testing';
+import { HtmlScene } from 'effect/ui/html/testing';
+import { Locator, Story } from 'effect/ui/testing';
 
 test('only requests a bounded page with search, stage and recommendation applied', () => {
   expect(
@@ -247,6 +248,94 @@ test('updates stage optimistically, removes Closed rows from All, and bumps revi
           .resolve(Screen.JobsAction, '');
         expect(story.model.saveStatus).toBe('Stage saved');
         expect(story.model.revision).toBe(initialRevision + 2);
+      }),
+    ),
+  ));
+
+test('jobs list renders quick screen depth, confidence, and check status distinctly from deep ratings', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const props = { stage: 'all', order: 'fit', q: '', pick: '', pulseVersion: 0 };
+        const story = yield* Story.make(Web.JobsScreen, props);
+        const { key } = Screen.requestOf(props, story.model);
+        story.send(
+          Screen.Message.Received({
+            key,
+            cursor: null,
+            problem: '',
+            page: {
+              jobs: [
+                {
+                  ...job('deep-9'),
+                  title: 'Deep Staff Frontend',
+                  fit: {
+                    state: 'rated',
+                    score: 9,
+                    grade: 'A',
+                    recommendation: 'Apply',
+                    depth: 'deep',
+                    confidence: 0,
+                    stopCount: 0,
+                    qualificationCount: 4,
+                    missingRequiredCount: 0,
+                    ratedAt: '2026-12-27T00:00:00.000Z',
+                  },
+                },
+                {
+                  ...job('legacy-quick-9'),
+                  title: 'Unverified Quick Role',
+                  fit: {
+                    state: 'rated',
+                    score: 9,
+                    grade: '',
+                    recommendation: 'Apply',
+                    depth: 'quick',
+                    confidence: 91,
+                    stopCount: 0,
+                    qualificationCount: 0,
+                    missingRequiredCount: 0,
+                    ratedAt: '2026-12-27T00:00:00.000Z',
+                  },
+                },
+                {
+                  ...job('capped-quick-5'),
+                  title: 'Principal Python Role',
+                  fit: {
+                    state: 'rated',
+                    score: 5,
+                    grade: '',
+                    recommendation: 'Maybe',
+                    depth: 'quick',
+                    confidence: 94,
+                    stopCount: 0,
+                    qualificationCount: 3,
+                    missingRequiredCount: 1,
+                    ratedAt: '2026-12-27T00:00:00.000Z',
+                  },
+                },
+              ],
+              total: 3,
+              stageCounts: { Found: 3, Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 },
+              alertCount: 0,
+              nextCursor: null,
+            },
+          }),
+        );
+        const scene = HtmlScene.start(Web.JobsScreen, props).given(story.model);
+        const items = Locator.attr('role', 'listitem')
+          .all(scene.root)
+          .map((node) => Locator.textOf(node));
+        expect(items[0]).toContain('Deep Staff Frontend');
+        expect(items[0]).toContain('9/10');
+        expect(items[0]).toContain('A');
+        expect(items[0]).not.toContain('Quick screen');
+        expect(items[1]).toContain('Quick screen 9/10');
+        expect(items[1]).toContain('91% confidence');
+        expect(items[1]).toContain('Qualifications unchecked');
+        expect(items[2]).toContain('Quick screen 5/10');
+        expect(items[2]).toContain('94% confidence');
+        expect(items[2]).toContain('1 required missing');
       }),
     ),
   ));
