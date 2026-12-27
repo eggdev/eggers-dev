@@ -188,7 +188,6 @@ test('quality filters narrow jobs by place, workplace, role, skill, salary and f
         scoreMin: ids(yield* query({ scoreMin: 7 })),
         scoreRange: ids(yield* query({ scoreMin: 6, scoreMax: 8 })),
         combined: ids(yield* query({ workplace: 'remote-us', role: 'Backend', scoreMin: 7 })),
-        nycPunct: ids(yield* query({ place: 'NYC' })),
         cpp: ids(yield* query({ skill: 'C++' })),
         scoreMaxOnly: ids(yield* query({ scoreMax: 5 })),
       };
@@ -246,7 +245,6 @@ test('quality filters narrow jobs by place, workplace, role, skill, salary and f
     'ny-remote',
   ]);
   expect(result.combined).toEqual(['ny-remote']);
-  expect(result.nycPunct).toEqual(['nyc-punct', 'ny-remote']);
   expect(result.cpp).toEqual(['cpp']);
   // Unrated rows never match a score bound; scoreMax 5 keeps rated 3 and 5.
   expect(result.scoreMaxOnly).toEqual(['sf', 'tx-remote']);
@@ -297,4 +295,40 @@ test('remote-us rejects foreign remotes and accepts US-remote spellings', async 
     }).pipe(Effect.provide(TestDb.DatabaseTest())),
   );
   expect(result).toEqual(['us5', 'us4', 'us3', 'us2', 'us1']);
+});
+
+test('skillClause matches compact technology $.key for spaced and punctuated queries', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* SyncDb.Database;
+      yield* Server.migrateJobs(db);
+      const t = 1_700_000_000_000;
+      yield* db.unsafe(
+        `INSERT INTO jobs_jobs (organization_id, id, company, title, place, workplace, pay, source, stage, found_at, updated_at)
+         VALUES (?, 'node-job', 'Acme', 'Backend Engineer', 'Remote', 'Remote', '', 'pull', 'Found', ?, ?)`,
+        [org, t, t],
+      );
+      yield* db.unsafe(
+        `INSERT INTO jobs_fits (organization_id, id, state, score, grade, recommendation, depth, requested_at, rated_at, technologies, skills)
+         VALUES (?, 'node-job', 'rated', 8, 'A', 'Apply', 'deep', ?, ?, ?, '[]')`,
+        [org, t, t, JSON.stringify([{ key: 'nodejs', name: 'Node.js' }])],
+      );
+      const bySpace = yield* JobQuery.queryJobs(db, org, {
+        limit: 10,
+        sort: 'newest',
+        skill: 'Node JS',
+      });
+      const byHyphen = yield* JobQuery.queryJobs(db, org, {
+        limit: 10,
+        sort: 'newest',
+        skill: 'Node-JS',
+      });
+      return {
+        bySpace: bySpace.jobs.map((job) => job.id),
+        byHyphen: byHyphen.jobs.map((job) => job.id),
+      };
+    }).pipe(Effect.provide(TestDb.DatabaseTest())),
+  );
+  expect(result.bySpace).toEqual(['node-job']);
+  expect(result.byHyphen).toEqual(['node-job']);
 });

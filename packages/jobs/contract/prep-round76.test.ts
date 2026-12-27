@@ -6,17 +6,7 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-const makeSubsetGrid = (m: number) =>
-  globalThis.Array.from({ length: m }, (_d, d) =>
-    globalThis.Array.from(
-      { length: m },
-      (_s, s) => `Latency ${6000 + d} ms, platform, set${s}.`,
-    ).join(' '),
-  ).join(' ');
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 const makeRangeGrid = (m: number) =>
   globalThis.Array.from({ length: m }, (_d, d) =>
@@ -162,7 +152,7 @@ test('Round-76 compound reversals, lifestyle continuations, U+2011, and build an
       false,
     ],
   ] as const) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(PrepGroundingPolarity.hasPolarityOrDirectionConflict(claim, [src], tok)).toBe(reject);
     }
     expect(
@@ -239,7 +229,7 @@ test('Round-76 subsetGrid, rangeGrid, and bigExtraGrid stay fast and exact', () 
     { length: 40 },
     (_d, d) => `Latency ${6000 + d} ms, platform.`,
   ).join(' ');
-  expect(hasNumberUnitMismatch(cand, [makeSubsetGrid(40)])).toBe(false);
+  expect(hasNumberUnitMismatch(cand, [PrepContract.makeLatencyGrid(40)])).toBe(false);
   expect(hasNumberUnitMismatch(cand, [makeRangeGrid(40)])).toBe(false);
   const bigCand = globalThis.Array.from(
     { length: 20 },

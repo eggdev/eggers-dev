@@ -359,9 +359,6 @@ export function boundSpanCrossingEnd(text: string, crossIdx: number): number {
   return hit;
 }
 
-export const hasBoundSpanCrossing = (text: string, crossIdx: number): boolean =>
-  boundSpanCrossingEnd(text, crossIdx) >= 0;
-
 /** Whether `clause` contains an inline metric-label assignment like `latency — has to stay below 28 ms`. */
 export function hasInlineMetricLabel(clause: string): boolean {
   if (!/\d/u.test(clause)) {

@@ -395,3 +395,22 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ),
   ).toBe(false);
 });
+
+test('multi-comma and decimal numbers stay one occurrence for number-unit grounding', () => {
+  const millionOccs = PrepGroundingLex.clauseNumberOccurrencesOf(
+    'Saved $1,200,000 in infra and cut p99 to 1,000,000 ms ($1,200.50 budget).',
+  );
+  expect(millionOccs.map((occ) => occ.digits)).toEqual(['1200000', '1000000', '1200.50']);
+  expect(millionOccs[1]?.aliasPairs).toContain('1000000|ms');
+
+  expect(
+    hasNumberUnitMismatch('Saved $1200000 in infra.', ['Saved $1,200,000 in infra.'], true),
+  ).toBe(false);
+  expect(
+    hasNumberUnitMismatch(
+      'Saved $1,200 in infra.',
+      ['Saved $1,200,000 in infra and served 1,200 users.'],
+      true,
+    ),
+  ).toBe(true);
+});

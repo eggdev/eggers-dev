@@ -311,9 +311,6 @@ function fromLever(job: typeof leverPosting.Type): Posting | undefined {
 }
 
 function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
-  if (job.isListed === false) {
-    return undefined;
-  }
   const body = HtmlStealth.plainOrStealthHtml(job.title, job.descriptionPlain, job.descriptionHtml);
   return posting({
     ...ashbyHead(job),

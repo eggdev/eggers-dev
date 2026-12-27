@@ -111,13 +111,3 @@ export function unscreenByUrl(
     return yield* unscreenPosting(db, organizationId, targetKey);
   });
 }
-
-/** Every screening cache row for an organization. Used by tests. */
-export function readScreened(db: SyncDb.SqlDatabase, organizationId: string) {
-  return Sql.rows(
-    db,
-    Rows.decodeScreenedRow,
-    'SELECT * FROM jobs_screened WHERE organization_id = ?',
-    [organizationId],
-  );
-}

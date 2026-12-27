@@ -5,18 +5,17 @@ import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
-import * as RoutesServer from '@repo/jobs/runtime/routes.server';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as EventLog2 from '@repo/sync/service/event-log';
 import * as Jobs2 from '@repo/sync/service/jobs';
 import { Clock, Duration, Effect, Fiber, Layer } from 'effect';
-import { HttpServerRequest } from 'effect/http';
 
-const liveClock = Effect.runSync(Clock.Clock);
+const { driveMono: driveVirtual, flushMacro, forkTimed, openBoard } = Clocks;
 
 const posting = (id: string) => ({
   id,
@@ -25,96 +24,8 @@ const posting = (id: string) => ({
   html: '<p>Build TypeScript backends.</p>',
 });
 
-function makeFrozenClocksVirtualTimers(startMs = 0) {
-  let virtualMs = startMs;
-  const timers: { at: number; wake: () => void; cancelled: boolean }[] = [];
-  const frozenNs = () => BigInt(startMs) * 1_000_000n;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => startMs,
-    currentTimeMillis: Effect.sync(() => startMs),
-    currentTimeNanosUnsafe: frozenNs,
-    currentTimeNanos: Effect.sync(frozenNs),
-    monotonicTimeNanosUnsafe: frozenNs,
-    monotonicTimeNanos: Effect.sync(frozenNs),
-    sleep: (d) => {
-      const ms = Duration.toMillis(d);
-      if (ms === 30_000) {
-        return liveClock.sleep(d);
-      }
-      if (ms <= 0) {
-        return Effect.void;
-      }
-      return Effect.callback<null>((resume) => {
-        const entry = {
-          at: virtualMs + ms,
-          wake: () => resume(Effect.succeed(null)),
-          cancelled: false,
-        };
-        timers.push(entry);
-        return Effect.sync(() => {
-          entry.cancelled = true;
-        });
-      }).pipe(Effect.asVoid);
-    },
-  };
-  const stepNext = () => {
-    const active = timers.filter((t) => !t.cancelled).toSorted((a, b) => a.at - b.at);
-    if (active.length === 0) {
-      return false;
-    }
-    virtualMs = Math.max(virtualMs, active[0]?.at ?? virtualMs);
-    for (const timer of timers.splice(0)) {
-      if (!timer.cancelled && timer.at <= virtualMs) {
-        timer.cancelled = true;
-        timer.wake();
-      } else if (!timer.cancelled) {
-        timers.push(timer);
-      }
-    }
-    return true;
-  };
-  return { clock, virtualMs: () => virtualMs, stepNext };
-}
-
-const flushMacro = () =>
-  Effect.promise(
-    () =>
-      new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), 0);
-      }),
-  );
-
-function driveVirtual(vc: ReturnType<typeof makeFrozenClocksVirtualTimers>, isDone: () => boolean) {
-  return Effect.gen(function* () {
-    while (!isDone()) {
-      yield* flushMacro();
-      if (isDone() || !vc.stepNext()) {
-        break;
-      }
-    }
-  });
-}
-
-function forkTimed<A, E, R>(
-  vc: ReturnType<typeof makeFrozenClocksVirtualTimers>,
-  effect: Effect.Effect<A, E, R>,
-) {
-  let doneAt: number | undefined;
-  return Effect.forkChild(
-    effect.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          doneAt = vc.virtualMs();
-        }),
-      ),
-    ),
-  ).pipe(Effect.map((fiber) => ({ fiber, doneAt: () => doneAt })));
-}
-
-const openBoard = (url: string) => {
-  const req = new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`);
-  return RoutesServer.readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
-};
+const makeFrozenClocksVirtualTimers = (startMs = 0) =>
+  Clocks.makeMonoWallClock(startMs, true, true);
 
 function makeHandoffLayer(
   boards: ReturnType<typeof Jobs.fakeBoards>,
@@ -147,7 +58,7 @@ function makeHandoffLayer(
           Effect.map((inner) => ({
             ...inner,
             enqueue: (db, job, payload, options) => {
-              enqueued.push({ id: options.id, name: job.name, at: vc.virtualMs() });
+              enqueued.push({ id: options.id, name: job.name, at: vc.monoMs() });
               return inner.enqueue(db, job, payload, options);
             },
           })),

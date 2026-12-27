@@ -4,6 +4,7 @@ import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { setSourceServer } from '@repo/jobs/commands/set-source.server';
 import * as Sources from '@repo/jobs/contract/sources';
+import * as CatalogToggle from '@repo/jobs/jobs/catalog-toggle';
 import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
 import * as BoardOpenings from '@repo/jobs/repo/board-openings';
@@ -356,3 +357,59 @@ test('readCatalog reads Lever EU boards present in the default Catalog such as Q
     ['lever:eu:quantinuum', 'q-catalog-1'],
   ]);
 }, 30_000);
+
+test('catalogToggleParts does not count unlisted or relisted jobs as newly added', async () => {
+  const boards = Jobs.fakeBoards();
+  boards.answer(
+    'https://job-boards.greenhouse.io/adyen',
+    Fixtures.greenhouseJson('Adyen', [frontend]),
+  );
+  const dirCatalog = CatalogModule.catalogOf('greenhouse\tadyen\tAdyen');
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* DatabaseModule.Database;
+      yield* Discovery.prefer({ titleWords: ['frontend engineer'] });
+      yield* Discovery.runOnce(ReadCatalog.readCatalog);
+      const emptyScreening = {
+        quickFits: new Map(),
+        hardStoppedKeys: new Set<string>(),
+        rejectedKeys: new Set<string>(),
+        deferredKeys: new Set<string>(),
+        screenedRows: [],
+        screenedCount: 0,
+      };
+      const unlistAdded = yield* CatalogToggle.catalogToggleParts({
+        db,
+        organizationId: Discovery.org,
+        prefix: 'greenhouse:adyen:',
+        key: 'catalog-toggle:unlist',
+        kept: [],
+        onBoard: new Set<string>(),
+        screening: emptyScreening,
+        at: new Date('2026-12-10T00:00:00Z'),
+      });
+      const afterUnlist = (yield* Discovery.stored).jobs[0];
+      const relistAdded = yield* CatalogToggle.catalogToggleParts({
+        db,
+        organizationId: Discovery.org,
+        prefix: 'greenhouse:adyen:',
+        key: 'catalog-toggle:relist',
+        kept: [],
+        onBoard: new Set(['greenhouse:adyen:501']),
+        screening: emptyScreening,
+        at: new Date('2026-12-11T00:00:00Z'),
+      });
+      const afterRelist = (yield* Discovery.stored).jobs[0];
+      return { unlistAdded, afterUnlist, relistAdded, afterRelist };
+    }).pipe(
+      Effect.provide(
+        Jobs.JobsTest(boards, undefined, { ...Jobs.noSources(), catalog: dirCatalog }),
+      ),
+    ),
+  );
+  expect(outcome.unlistAdded).toBe(0);
+  expect(outcome.afterUnlist?.listed).toBe(false);
+  expect(outcome.relistAdded).toBe(0);
+  expect(outcome.afterRelist?.listed).toBe(true);
+  expect(outcome.afterRelist?.repostCount).toBe(1);
+});

@@ -6,11 +6,7 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-const makeTagged = (prefix: string, n: number) =>
-  `Latency 46 ms, platform. ${globalThis.Array.from({ length: n }, (_, i) => `Latency 46 ms, platform, ${prefix}${i}. `).join('')}`;
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-73 VP/NP split handles live complements, pipelines, and design sprints', () => {
   for (const tail of [
@@ -26,7 +22,7 @@ test('Round-73 VP/NP split handles live complements, pipelines, and design sprin
     'and run sprints.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -54,7 +50,7 @@ test('Round-73 VP/NP split handles live complements, pipelines, and design sprin
     'and deploy freezes.',
   ]) {
     const kept = `I prefer early-stage companies, and I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',
@@ -166,6 +162,10 @@ test('Round-73 detects post-infinitive negation and runs unbacked-tag matching l
   ).toBe(false);
 
   const t0 = performance.now();
-  expect(hasNumberUnitMismatch(makeTagged('new', 800), [makeTagged('tag', 800)])).toBe(false);
+  expect(
+    hasNumberUnitMismatch(PrepContract.makeTagged('new', 800), [
+      PrepContract.makeTagged('tag', 800),
+    ]),
+  ).toBe(false);
   expect(performance.now() - t0).toBeLessThan(150);
 });

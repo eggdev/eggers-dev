@@ -319,7 +319,7 @@ function skillClause(
   const compact = skill.toLowerCase().replaceAll(/[^a-z0-9]/gu, '');
   const lower = skill.toLowerCase();
   clauses.push(
-    `(${skillTokens.length > 0 ? ftsClause() : ''}${skillTokens.length > 0 ? ' OR ' : ''}EXISTS (SELECT 1 FROM json_each(coalesce(f.technologies, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR lower(json_extract(value, '$.key')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?) OR EXISTS (SELECT 1 FROM json_each(coalesce(f.skills, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?))`,
+    `(${skillTokens.length > 0 ? ftsClause() : ''}${skillTokens.length > 0 ? ' OR ' : ''}EXISTS (SELECT 1 FROM json_each(coalesce(f.technologies, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR lower(json_extract(value, '$.key')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ? OR lower(json_extract(value, '$.key')) = ?) OR EXISTS (SELECT 1 FROM json_each(coalesce(f.skills, '[]')) WHERE lower(json_extract(value, '$.name')) = ? OR replace(lower(json_extract(value, '$.name')), ' ', '') = ?))`,
   );
   if (skillTokens.length > 0) {
     params.push(skillTokens.join(' AND '), organizationId);

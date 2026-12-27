@@ -1,6 +1,5 @@
 import * as Resume from '@repo/jobs/contract/resume';
-import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
-import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
+import * as ResumeSnapshotDoc from '@repo/jobs/repo/resume-snapshot-doc';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import * as Publication from '@repo/jobs/service/publication.server';
 import { Clock, Effect } from 'effect';
@@ -19,30 +18,13 @@ export const saveResumeSnapshotServer = Publication.serverChange(Resume.saveResu
         );
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const document = yield* snapshotDocumentFromDb(
+      return yield* ResumeSnapshotDoc.saveResumeSnapshotChange(
         db,
         actor.organizationId,
         input.id,
-        current.lines,
+        current,
+        'manual',
+        now,
       );
-      const snapshots = ResumeSnapshots.appendResumeSnapshot(current.snapshots, {
-        lines: current.lines,
-        bankVersion: current.bankVersion,
-        reason: 'manual',
-        savedAt: now.toISOString(),
-        document,
-      });
-      if (JSON.stringify(snapshots) === JSON.stringify(current.snapshots)) {
-        return [];
-      }
-      return [
-        Resumes.resumeChange(
-          yield* Resumes.saveResume(db, {
-            ...current,
-            snapshots,
-            updatedAt: now,
-          }),
-        ),
-      ];
     }),
 });

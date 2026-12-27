@@ -2,11 +2,14 @@ import * as Public from '@repo/bank/contract/public';
 import * as Tree from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import * as Resume from '@repo/jobs/contract/resume';
-import type { ResumeLine } from '@repo/jobs/contract/resume';
+import type { ResumeLine, ResumeSnapshotReason } from '@repo/jobs/contract/resume';
 import * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import type { ResumeSources } from '@repo/jobs/contract/resume-document';
 import * as ResumeSkills from '@repo/jobs/contract/resume-skills';
+import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
 import * as Fits from '@repo/jobs/repo/fits';
+import * as Resumes from '@repo/jobs/repo/resumes';
+import type { ResumeRow } from '@repo/jobs/repo/rows-fits';
 import * as Checks from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import type { SqlDatabase } from '@repo/sync/service/database';
@@ -51,5 +54,38 @@ export function snapshotDocumentFromDb(
       ResumeSkills.skillsOf(sections, sources, postingSkillKeys),
       sources.credentials,
     );
+  });
+}
+
+/** Appends and persists a materialized resume snapshot if it differs from the latest snapshot. */
+export function saveResumeSnapshotChange(
+  db: SqlDatabase,
+  organizationId: string,
+  resumeId: string,
+  current: ResumeRow,
+  reason: ResumeSnapshotReason,
+  now: Date,
+) {
+  return Effect.gen(function* () {
+    const document = yield* snapshotDocumentFromDb(db, organizationId, resumeId, current.lines);
+    const snapshots = ResumeSnapshots.appendResumeSnapshot(current.snapshots, {
+      lines: current.lines,
+      bankVersion: current.bankVersion,
+      reason,
+      savedAt: now.toISOString(),
+      document,
+    });
+    if (JSON.stringify(snapshots) === JSON.stringify(current.snapshots)) {
+      return [];
+    }
+    return [
+      Resumes.resumeChange(
+        yield* Resumes.saveResume(db, {
+          ...current,
+          snapshots,
+          updatedAt: current.state === 'writing' ? current.updatedAt : now,
+        }),
+      ),
+    ];
   });
 }

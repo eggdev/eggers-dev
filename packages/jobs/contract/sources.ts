@@ -118,11 +118,6 @@ export function blankSource(id: SourceId): Source & { readonly id: SourceId } {
   };
 }
 
-/** The X posts read today: the stored count when it is of today's UTC day, else 0. */
-export function readsOn(source: Pick<Source, 'day' | 'readsToday'>, now: Date): number {
-  return source.day === now.toISOString().slice(0, 10) ? source.readsToday : 0;
-}
-
 const providers: ReadonlyArray<Provider> = ['greenhouse', 'lever', 'ashby'];
 
 /**
@@ -135,12 +130,18 @@ export function boardOfJob(found: {
   readonly postingKey: string;
 }): Board | undefined {
   const linked = Boards.boardOf(found.url);
-  if (linked && !linked.eu) {
+  if (linked) {
     return { ...linked, postingId: '' };
   }
-  const [first = '', name = ''] = found.postingKey.split(':');
+  const [first = '', second = '', third = ''] = found.postingKey.split(':');
   const provider = providers.find((item) => item === first);
-  return provider && name !== '' ? { provider, name, eu: false, postingId: '' } : undefined;
+  if (!provider) {
+    return undefined;
+  }
+  if (provider === 'lever' && second === 'eu' && third !== '') {
+    return { provider, name: third, eu: true, postingId: '' };
+  }
+  return second === '' ? undefined : { provider, name: second, eu: false, postingId: '' };
 }
 
 /** Turns a source on or off. Turning Hacker News or X on reads it at once. */

@@ -10,7 +10,7 @@ import type { FitStatus } from '@repo/jobs/contract/fit-jobs';
 import * as HardStops from '@repo/jobs/contract/hard-stops';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Fit } from '@repo/jobs/contract/jobs';
-import * as Preferences from '@repo/jobs/contract/preferences';
+import * as Places from '@repo/jobs/contract/places';
 import * as Problems from '@repo/jobs/contract/problems';
 import * as Sources from '@repo/jobs/contract/sources';
 import * as DeepAttempts from '@repo/jobs/repo/deep-attempts';
@@ -29,14 +29,6 @@ import { Effect } from 'effect';
  * changes that leave the server. Only the server writes them.
  */
 
-/** A stored text as one of the values of its field, or the first value when it is none of them. */
-function oneOf<const Values extends readonly [string, ...string[]]>(
-  values: Values,
-  value: string,
-): Values[number] {
-  return values.find((item) => item === value) ?? values[0];
-}
-
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 const first = <A>(rows: ReadonlyArray<A>) => rows[0];
 
@@ -49,13 +41,16 @@ export function pointsOfRow(
   for (const item of row.qualifications) {
     const point = {
       text: item.text,
-      status: oneOf(FitChecksModule.evidenceStatuses, item.status),
+      status: Sql.oneOf(FitChecksModule.evidenceStatuses, item.status),
       factIds: [...item.factIds],
     };
     if (item.kind === 'duty') {
       duties.push(point);
     } else {
-      qualifications.push({ ...point, kind: oneOf(FitChecksModule.qualificationKinds, item.kind) });
+      qualifications.push({
+        ...point,
+        kind: Sql.oneOf(FitChecksModule.qualificationKinds, item.kind),
+      });
     }
   }
   return { qualifications, duties };
@@ -80,10 +75,10 @@ export function storedChecks<Checks extends FitChecks>(
 export function fitToRecord(row: FitRow): Fit {
   return {
     id: row.id,
-    state: oneOf(Jobs.fitStates, row.state),
-    problem: oneOf(Problems.fitProblems, row.problem),
+    state: Sql.oneOf(Jobs.fitStates, row.state),
+    problem: Sql.oneOf(Problems.fitProblems, row.problem),
     score: row.score,
-    recommendation: oneOf(['', ...Jobs.recommendations] as const, row.recommendation),
+    recommendation: Sql.oneOf(['', ...Jobs.recommendations] as const, row.recommendation),
     summary: row.summary,
     strengths: row.strengths.map((strength) => ({
       text: strength.text,
@@ -97,22 +92,22 @@ export function fitToRecord(row: FitRow): Fit {
       projectIds: [...technology.projectIds],
     })),
     stops: row.stops.map((stop) => ({
-      kind: oneOf(HardStops.stopKinds, stop.kind),
+      kind: Sql.oneOf(HardStops.stopKinds, stop.kind),
       text: stop.text,
     })),
-    grade: oneOf(['', ...FitChecksModule.fitGrades] as const, row.grade),
+    grade: Sql.oneOf(['', ...FitChecksModule.fitGrades] as const, row.grade),
     ...pointsOfRow(row),
     skills: row.skills.map((skill) => ({
       name: skill.name,
-      status: oneOf(FitChecksModule.evidenceStatuses, skill.status),
+      status: Sql.oneOf(FitChecksModule.evidenceStatuses, skill.status),
       factIds: [...skill.factIds],
       projectIds: [...skill.projectIds],
     })),
-    level: oneOf(['', ...FitChecksModule.levelVerdicts] as const, row.level),
-    gapTypes: row.gapTypes.map((type) => oneOf(FitChecksModule.gapTypes, type)),
+    level: Sql.oneOf(['', ...FitChecksModule.levelVerdicts] as const, row.level),
+    gapTypes: row.gapTypes.map((type) => Sql.oneOf(FitChecksModule.gapTypes, type)),
     roleProblem: row.roleProblem,
     hiringContext: row.hiringContext,
-    depth: oneOf(FitChecksModule.fitDepths, row.depth),
+    depth: Sql.oneOf(FitChecksModule.fitDepths, row.depth),
     confidence: row.confidence,
     bankVersion: row.bankVersion,
     requestedAt: row.requestedAt.toISOString(),
@@ -190,7 +185,7 @@ const day = 24 * 60 * 60 * 1000;
 /** How well a title matches the title words: each word it holds counts its own words. */
 export function titleMatchOf(title: string, titleWords: ReadonlyArray<string>): number {
   return titleWords
-    .filter((word) => Preferences.holdsPhrase(title, word))
+    .filter((word) => Places.containsPhrase(title, word))
     .reduce((sum, word) => sum + word.trim().split(/\s+/u).length, 0);
 }
 
@@ -381,7 +376,7 @@ export function saveFitStatus(db: SyncDb.SqlDatabase, row: FitStatusRow) {
   ).pipe(Effect.flatMap(storedRow('jobs_fit_status')));
 }
 
-/** Every fit rating of an organization, as records. A test reads it. */
+/** Every fit rating of an organization, as records. */
 export function readFits(db: SyncDb.SqlDatabase, organizationId: string) {
   return Sql.rows(db, Rows.decodeFitRow, 'SELECT * FROM jobs_fits WHERE organization_id = ?', [
     organizationId,

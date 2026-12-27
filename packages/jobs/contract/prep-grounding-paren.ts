@@ -292,7 +292,7 @@ const prepAttrOnlyRe =
   /\b(?:benefits|perks|salaries|hours|days|offices|schedules|cultures|environments|teams|offers)\b/iu;
 const anaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
 const optGap2 = "(?:[a-z'’-]+\\s+){0,2}";
-const directRejectVerbExpr =
+export const directRejectVerbExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
 const phrasalRejectPreObjExpr = `(?:pass(?:es|ed|ing)?\\s+${optGap2}on|opt(?:s|ed|ing)?\\s+${optGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${optGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${optGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${optGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
 const phrasalRejectPostObjExpr = `(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing))\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out|pass(?:es|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?(?:up|over)|turn(?:s|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?aside|(?:leav(?:e|es|ing)|left)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out`;
@@ -302,7 +302,7 @@ const negPrefBridgeExpr =
   "(?:[a-z'’-]+\\s+)?(?:(?:be|been|being|(?:want|plan|intend|try|hope|care|like|love|prefer|choose|seek|need|look|expect|go)(?:s|ed|ing)?\\s+to)\\s+)?";
 const negPrefVerbExpr =
   '(?:want(?:s|ed|ing)?|prefer(?:s|red|ring)?|like(?:s|d|ing)?|love(?:s|d|ing)?|enjoy(?:s|ed|ing)?|target(?:s|ed|ing)?|seek(?:s|ing)?|sought|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)(?:\\s+to)?|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|chosen|pursu(?:e|es|ed|ing)|prioriti[sz](?:e|es|ed|ing)|entertain(?:s|ed|ing)?|explor(?:e|es|ed|ing)|look(?:s|ed|ing)?\\s+(?:at|for|into)|stand)';
-const cessativePrefVerbExpr =
+export const cessativePrefVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
 const stativeNegExpr =
   "(?:against|averse\\s+to|opposed\\s+to|done\\s+with|finished\\s+with|through\\s+with|tired\\s+of|sick\\s+of|fed\\s+up\\s+with|(?:uninterested|disinterested)\\s+in|(?:not|no\\s+longer|never)\\s+(?:[a-z'’-]+\\s+)?(?:interested\\s+in|keen\\s+on|open\\s+to|into|looking\\s+(?:at|for|into)))";
@@ -312,7 +312,7 @@ const prepAnaphoricNegRe = new RegExp(
 );
 const prepIntransitiveNegRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
-const parenGap8 = (stop: string) =>
+export const parenGap8 = (stop: string) =>
   `(?:(?!(?:${stop}|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although)(?=\\s))[\\p{L}\\p{N}/&+#'’\\u2010\\u2011-]+\\s+){0,8}?`;
 const prepNegatedNegRe = new RegExp(
   String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${optGap2}(?:${directRejectVerbExpr}|${cessativePrefVerbExpr}|${phrasalRejectPreObjExpr}|${phrasalRejectPostObjExpr}|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing)|leav(?:e|es|ing)|left)\s+${parenGap8('out')}out|pass(?:es|ed|ing)?\s+${parenGap8('up|over')}(?:up|over)|turn(?:s|ed|ing)?\s+${parenGap8('down')}down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${parenGap8('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${parenGap8('aside')}aside))\b|\bnot\s+(?:just|only|merely|simply|solely)\b`,

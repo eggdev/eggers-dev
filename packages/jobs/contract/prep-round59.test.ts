@@ -8,9 +8,7 @@ import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units'
 import * as PrepGroundingVerbs from '@repo/jobs/contract/prep-grounding-verbs';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-59 neutral-action direction precision and positive controls', () => {
   const rejectPairs: ReadonlyArray<readonly [string, string]> = [
@@ -88,7 +86,7 @@ test('Round-59 canary prose units, from-up-to possessives, and universal exclusi
     'I used to prefer public companies, but I avoid all companies with absolutely no exceptions to the rule.',
     'I used to prefer public companies, but I avoid all companies with no exceptions for anyone whatsoever.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -103,7 +101,7 @@ test('Round-59 canary prose units, from-up-to possessives, and universal exclusi
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone needing parental leave.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions to the rule on remote work.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',
@@ -181,7 +179,7 @@ test('Round-59 clock combinations, operators, Unicode delimiter speed, and cance
     'I prefer off site roles and have not passed off site roles up.',
     'I prefer off site roles and have not cast off site roles aside.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer off site roles.',

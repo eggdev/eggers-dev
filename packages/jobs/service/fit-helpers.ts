@@ -72,6 +72,23 @@ export const defusedTag = (tag: string) => (text: string) =>
 
 export const fittedText = (text: string, max: number) => text.trim().slice(0, max).trim();
 
+/** Resolves short model fact tags like `[F1]` against `factIdOf`, deduplicating in insertion order. */
+export function resolveFactIds(
+  factIdOf: ReadonlyMap<string, string>,
+  shorts: ReadonlyArray<string>,
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const short of shorts) {
+    const id = factIdOf.get(short.trim().replaceAll(/[[\]]/gu, ''));
+    if (id !== undefined && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
 type KnowledgeAccumulator = {
   readonly factIdOf: Map<string, string>;
   readonly factTextOf: Map<string, string>;

@@ -3,7 +3,6 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { saveResumeSnapshotServer } from '@repo/jobs/commands/save-resume-snapshot.server';
@@ -20,28 +19,16 @@ import * as Fits from '@repo/jobs/repo/fits';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import * as Fit from '@repo/jobs/service/fit';
 import * as Triage from '@repo/jobs/service/triage';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
 import * as SyncDb from '@repo/sync/service/database';
-import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 16, 12, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLogModule.EventLog;
-    return yield* log.commit(org, `career-fit:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { act, nextAt, org } = Discovery;
 
 const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel, WriteResume.writeResumes];
 const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);

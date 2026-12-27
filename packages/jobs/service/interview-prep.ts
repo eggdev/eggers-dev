@@ -175,22 +175,6 @@ export type CheckedInterviewPrep = {
 
 const defaultGapNote = 'No matching bank fact yet; add project evidence before answering.';
 
-function resolveFactIds(
-  factIdOf: ReadonlyMap<string, string>,
-  shorts: ReadonlyArray<string>,
-): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const short of shorts) {
-    const id = factIdOf.get(short.trim().replaceAll(/[[\]]/gu, ''));
-    if (id !== undefined && !seen.has(id)) {
-      seen.add(id);
-      out.push(id);
-    }
-  }
-  return out;
-}
-
 export function checkedInterviewPrep(
   answer: InterviewPrepAnswer,
   bank: BankPrepPrompt,
@@ -252,7 +236,7 @@ export function checkedInterviewPrep(
     if (!question || !PromptRules.isCleanFitText(question, context.avoidTerms)) {
       continue;
     }
-    const factIds = resolveFactIds(bank.factIdOf, entry.facts);
+    const factIds = FitHelpers.resolveFactIds(bank.factIdOf, entry.facts);
     const text = FitHelpers.fittedText(entry.answer, InterviewPrep.interviewPrepLimits.answer);
     const grounded = isGroundedText(text, factIds);
     if (grounded) {
@@ -282,7 +266,7 @@ export function checkedInterviewPrep(
     answer.hiringManagerNote,
     InterviewPrep.interviewPrepLimits.note,
   );
-  const noteFactIds = resolveFactIds(bank.factIdOf, answer.hiringManagerFacts);
+  const noteFactIds = FitHelpers.resolveFactIds(bank.factIdOf, answer.hiringManagerFacts);
   const noteValid = isGroundedText(noteText, noteFactIds);
 
   return {

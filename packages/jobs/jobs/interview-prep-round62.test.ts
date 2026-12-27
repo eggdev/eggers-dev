@@ -1,60 +1,23 @@
 import { expect, test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
-import { addJobServer } from '@repo/jobs/commands/add-job.server';
-import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
-import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
-import * as Jobs from '@repo/jobs/repo/jobs';
+import * as InterviewPrepBatch from '@repo/jobs/testing/interview-prep-batch';
+import type { BatchPrepCase as PrepCase } from '@repo/jobs/testing/interview-prep-batch';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
-import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 28, 1, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `prep-r62:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
 const jobs = [WriteInterviewPrep.writeInterviewPrep];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
-
-type PrepCase = {
-  readonly id: string;
-  readonly posting: string;
-  readonly claim: string;
-  readonly acceptClaim: boolean;
-  readonly ref: string;
-};
-
-const mk = (
-  id: string,
-  posting: string,
-  claim: string,
-  acceptClaim: boolean,
-  ref: string,
-): PrepCase => ({
-  id,
-  posting,
-  claim,
-  acceptClaim,
-  ref,
-});
+const {
+  assertBatchPrepRows,
+  executeBatchCases,
+  mkCase: mk,
+  queueBatchModelAnswers,
+  seedBatchBank,
+} = InterviewPrepBatch;
 
 const acmeBeta = 'My team cut latency to 28 ms at Acme. I cut latency to 46 ms at Beta.';
 const base = 'Reduce API latency and increase API throughput.';
@@ -109,94 +72,36 @@ test('SQLite writeInterviewPrep enforces Round-62 signed rels, exclusions, label
     mk('r62-paren-5s', sParen5s, 'I cut latency to 28 ms.', true, 'F17'),
     mk('r62-paren-est5s', sParenEst5s, 'I cut latency to 28 ms.', true, 'F18'),
   ];
-
+  const seeded: ReadonlyArray<readonly [string, string, string]> = [
+    ['01', 'MLe', sMarginLe],
+    ['02', 'MEq', sMarginEq],
+    ['03', 'LLt', sLatLt],
+    ['04', 'LEq', sLatEq],
+    ['05', 'NMore', sNoMore],
+    ['06', 'NLess', sNoLess],
+    ['07', 'EWhat', sExcWhat],
+    ['08', 'EMed', sExcMed],
+    ['09', 'LblLe', sLblLe],
+    ['10', 'LblCol', sLblColon],
+    ['11', 'Spot', sSpotify],
+    ['12', 'Anz', sAnalyze],
+    ['13', 'Ans', sAnalyse],
+    ['14', 'Cmp', sCompute],
+    ['15', 'AB', acmeBeta],
+    ['16', 'C6', sChain6],
+    ['17', 'P5s', sParen5s],
+    ['18', 'PE5s', sParenEst5s],
+  ];
   const model = Model.fakeModel();
-  model.answer(
-    ...cases.map((c) => ({
-      json: {
-        roleProblems: [{ problem: c.claim, evidence: c.claim }],
-        questions: [{ question: 'Describe this.', answer: c.claim, facts: [c.ref], gap: '' }],
-        hiringManagerNote: c.claim,
-        hiringManagerFacts: [c.ref],
-      },
-    })),
-  );
+  queueBatchModelAnswers(model, cases);
 
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database2.Database;
-      yield* act(addRoleServer, {
-        id: 'r1',
-        employer: 'Acme',
-        title: 'Engineer',
-        start: '2022-01',
-        at: nextAt(),
-      });
-      const seeded: ReadonlyArray<readonly [string, string, string]> = [
-        ['01', 'MLe', sMarginLe],
-        ['02', 'MEq', sMarginEq],
-        ['03', 'LLt', sLatLt],
-        ['04', 'LEq', sLatEq],
-        ['05', 'NMore', sNoMore],
-        ['06', 'NLess', sNoLess],
-        ['07', 'EWhat', sExcWhat],
-        ['08', 'EMed', sExcMed],
-        ['09', 'LblLe', sLblLe],
-        ['10', 'LblCol', sLblColon],
-        ['11', 'Spot', sSpotify],
-        ['12', 'Anz', sAnalyze],
-        ['13', 'Ans', sAnalyse],
-        ['14', 'Cmp', sCompute],
-        ['15', 'AB', acmeBeta],
-        ['16', 'C6', sChain6],
-        ['17', 'P5s', sParen5s],
-        ['18', 'PE5s', sParenEst5s],
-      ];
-      for (const [n, name, text] of seeded) {
-        yield* act(addProjectServer, { id: `p${n}`, roleId: 'r1', name, at: nextAt() });
-        yield* act(addFactServer, { id: `f${n}`, projectId: `p${n}`, text, at: nextAt() });
-      }
-      for (const item of cases) {
-        yield* act(addJobServer, {
-          id: item.id,
-          url: `https://example.com/${item.id}`,
-          read: false,
-          title: 'Engineer',
-          company: 'Acme',
-          place: 'Remote',
-          posting: item.posting,
-          at: nextAt(),
-        });
-        expect(
-          (yield* Effect.exit(
-            act(writeInterviewPrepServer, { id: item.id, allowFlagged: false, at: nextAt() }),
-          ))._tag,
-        ).toBe('Success');
-        while ((yield* runJobs) > 0) {
-          /* drain queue */
-        }
-      }
-      return yield* Effect.all(
-        cases.map((item) =>
-          Effect.all({
-            prep: InterviewPrep.findInterviewPrep(db, org, item.id),
-            job: Jobs.findJob(db, org, item.id),
-          }),
-        ),
-      );
+      yield* seedBatchBank(seeded);
+      return yield* executeBatchCases(runJobs, 'r62', cases, { drainEach: true });
     }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 
   expect(model.requests).toHaveLength(cases.length);
-  for (const [idx, item] of cases.entries()) {
-    const row = rows[idx];
-    expect(row?.prep?.state).toBe('ready');
-    expect(row?.job?.promptAlerts).toEqual([]);
-    const expected = item.acceptClaim ? item.claim : '';
-    expect(row?.prep?.questions[0]?.answer ?? '').toBe(expected);
-    expect(row?.prep?.hiringManagerNote).toBe(expected);
-    expect(row?.prep?.roleProblems.map((p) => p.problem)).toEqual(
-      item.acceptClaim ? [item.claim] : [],
-    );
-  }
+  assertBatchPrepRows(rows, cases);
 });

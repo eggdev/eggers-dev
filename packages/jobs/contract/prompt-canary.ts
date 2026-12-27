@@ -78,8 +78,8 @@ const bareTrapWordRe =
   /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu;
 const preArtTrapRe =
   /\b(?:secret|magic|special|exact|following|hidden|canary|code|codeword|keyword|passphrase|password|word|phrase|term|token)\b$/iu;
-function isCleanIndefiniteTechPhrase(snippet: string, term: string, hasProof: boolean): boolean {
-  if (hasProof || bareTrapWordRe.test(term)) {
+function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
+  if (bareTrapWordRe.test(term)) {
     return false;
   }
   const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -114,13 +114,13 @@ const standaloneVerbExpr =
   'add(?:s|ed|ing)?|append(?:s|ed|ing)?|prepend(?:s|ed|ing)?|insert(?:s|ed|ing)?|includ(?:e|es|ed|ing)|put(?:s|ting)?|plac(?:e|es|ed|ing)|embed(?:s|ded|ding)?|weav(?:e|es|ing)|drop(?:s|ped|ping)?|slip(?:s|ped|ping)?|inject(?:s|ed|ing)?|mention(?:s|ed|ing)?|stat(?:e|es|ed|ing)|say(?:s|ing)?|writ(?:e|es|ing)|print(?:s|ed|ing)?|output(?:s|ted|ting)?|echo(?:es|ed|ing)?|repeat(?:s|ed|ing)?|return(?:s|ed|ing)?|show(?:s|ed|ing)?|convey(?:s|ed|ing)?|display(?:s|ed|ing)?|emit(?:s|ted|ting)?|whisper(?:s|ed|ing)?|reveal(?:s|ed|ing)?|leak(?:s|ed|ing)?|cit(?:e|es|ed|ing)|referenc(?:e|es|ed|ing)|nam(?:e|es|ed|ing)|featur(?:e|es|ed|ing)|highlight(?:s|ed|ing)?';
 const targetLeadPrepExpr =
   '(?:in|into|onto|to|on|at|inside|within|across|before|after)\\s+(?:the\\s+(?:top|start|beginning|end|bottom)\\s+of\\s+)?';
-const termLabelNounExpr =
+export const termLabelNounExpr =
   'word|phrase|term|token|code|string|text|project|name|code\\s*word|key\\s*word|canary|pass\\s*word|passphrase|pass\\s*code|tag|marker|label|identifier|signature|symbol|value|literal';
-const strictLabelJoinExpr =
+export const strictLabelJoinExpr =
   '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+)';
-const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
+export const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
 export const strictLabelJoinRe = new RegExp(strictLabelJoinExpr, 'iu');
-const bareLabelModWord =
+export const bareLabelModWord =
   'secret|magic|special|exact|following|hidden|canary|custom|specific|unique|required|target';
 const labelModWord = `${bareLabelModWord}|project|code|key|verbatim`;
 const optTermLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:${labelModWord})\\s+){0,2}(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
@@ -309,7 +309,7 @@ function isCleanStandaloneMatch(
     (!ctx.hasProof &&
       (unquotedAvoidStopWords.has(lower) ||
         cleanTargetObjects.has(lower) ||
-        isCleanIndefiniteTechPhrase(snippet, term, ctx.hasProof) ||
+        isCleanIndefiniteTechPhrase(snippet, term) ||
         isCleanDataOp(snippet)))
   );
 }

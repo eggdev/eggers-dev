@@ -12,8 +12,8 @@ const applyAlignmentThreshold = 0.65;
 
 const encoder = new TextEncoder();
 
-export function fnv1aHex(input: string): string {
-  let hash = 14_695_981_039_346_656_037n;
+export function fnv1aHex(input: string, seed = 14_695_981_039_346_656_037n): string {
+  let hash = seed;
   const prime = 1_099_511_628_211n;
   const mask = (1n << 64n) - 1n;
   for (const byte of encoder.encode(input)) {
@@ -160,7 +160,10 @@ function commaPaceGroupEnd(
       }
     }
     const bareHead = cleanHead.split(paceContactRelRe, 1)[0] ?? cleanHead;
-    if (hasNeg && !paceFiniteVerbRe.test(bareHead)) {
+    if (cleanHead === '' || paceFiniteVerbRe.test(bareHead)) {
+      return { end, scannedTo: j, hasNeg };
+    }
+    if (hasNeg) {
       end = j;
     }
   }

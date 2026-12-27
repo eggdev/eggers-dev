@@ -6,9 +6,8 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const makeRangeDist = (n: number) =>
   globalThis.Array.from(
     { length: n },
@@ -18,13 +17,6 @@ const makeDistinctSubset = (n: number) =>
   globalThis.Array.from({ length: n }, (_, i) => `Latency ${5000 + i} ms, platform, tag${i}.`).join(
     ' ',
   );
-const makeSqrtGrid = (m: number) =>
-  globalThis.Array.from({ length: m }, (_d, d) =>
-    globalThis.Array.from(
-      { length: m },
-      (_s, s) => `Latency ${6000 + d} ms, platform, set${s}.`,
-    ).join(' '),
-  ).join(' ');
 
 test('Round-75 VP/NP split fixes lifestyle regressions, distance words, free forms, and compound polarity', () => {
   for (const tail of [
@@ -51,7 +43,7 @@ test('Round-75 VP/NP split fixes lifestyle regressions, distance words, free for
     'and live solo.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -80,7 +72,7 @@ test('Round-75 VP/NP split fixes lifestyle regressions, distance words, free for
     'and build logs.',
   ]) {
     const src = `I prefer early-stage companies, and I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',
@@ -236,7 +228,11 @@ test('Round-75 negated motion bounds cover increase/past/chained semi-modals/phr
       PrepGroundingLex.topicStemsOf,
     ),
   ).toBe(false);
-  for (const sample of [makeRangeDist(400), makeDistinctSubset(400), makeSqrtGrid(20)]) {
+  for (const sample of [
+    makeRangeDist(400),
+    makeDistinctSubset(400),
+    PrepContract.makeLatencyGrid(20),
+  ]) {
     const t0 = performance.now();
     expect(hasNumberUnitMismatch(sample, [sample])).toBe(false);
     expect(performance.now() - t0).toBeLessThan(200);

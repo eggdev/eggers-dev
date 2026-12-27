@@ -289,3 +289,37 @@ test('an X post that links to a posting becomes that posting, read from its boar
     `Shared by @poster1 on X: https://x.com/poster1/status/${post(1, '').id}`,
   );
 });
+
+test('a failed X search does not advance lastReadAt, so a stale cursor still expires past 6 days', async () => {
+  const x = Jobs.fakeX();
+  const staleAt = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database2.Database;
+      yield* Discovery.prefer({ titleWords: ['frontend engineer'] });
+      const initial = yield* Discovery.sourceRow('x');
+      yield* Sources2.saveSource(db, {
+        ...initial,
+        cursor: '1900000000000000001',
+        lastReadAt: staleAt,
+      });
+      // Transient failure while cursor is already expired must not refresh lastReadAt.
+      x.fail('no-answer');
+      yield* Discovery.runOnce(ReadX.readX, 'stale-fail');
+      const afterFail = yield* Discovery.sourceRow('x');
+      // Next run recovers and must omit the expired since_id.
+      x.fail();
+      x.setPosts([]);
+      yield* Discovery.runOnce(ReadX.readX, 'stale-recover');
+      const afterRecover = yield* Discovery.sourceRow('x');
+      return { afterFail, afterRecover };
+    }).pipe(
+      Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), undefined, { ...Jobs.noSources(), x })),
+    ),
+  );
+  expect(result.afterFail.lastReadAt?.getTime()).toBe(staleAt.getTime());
+  expect(result.afterFail.problem).toBe('no-answer');
+  expect(x.searches.map((search) => search.sinceId)).toEqual(['', '']);
+  expect(result.afterRecover.cursor).toBe('');
+  expect(result.afterRecover.problem).toBe('');
+});
