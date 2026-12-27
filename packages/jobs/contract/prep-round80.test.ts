@@ -2,11 +2,8 @@ import { expect, test } from 'bun:test';
 
 import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
-import * as PrepGroundingHash from '@repo/jobs/contract/prep-grounding-hash';
-import * as PrepGroundingIndex from '@repo/jobs/contract/prep-grounding-index';
 import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
-import type { GroupedOccurrence } from '@repo/jobs/contract/prep-grounding-tails';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as PromptGuard2 from '@repo/jobs/service/prompt-guard';
@@ -208,25 +205,4 @@ test('Round-80 employer Unicode hyphens, motion bounds, and exact stemFreq work'
       PrepGroundingLex.topicStemsOf,
     ),
   ).toBe(false);
-
-  const extraTail = new Set(globalThis.Array.from({ length: 65 }, (_x, i) => `tail${i}`));
-  const overlap = 'tail0';
-  const makeOcc = (i: number): GroupedOccurrence => ({
-    digits: String(1000 + i),
-    plus: false,
-    rel: '',
-    aliasPairs: [],
-    nounPairs: [],
-    subjectStems: new Set([overlap]),
-    tailStems: new Set(),
-    extraTail,
-    groupId: 0,
-  });
-  const occs = globalThis.Array.from({ length: 65 }, (_x, i) => makeOcc(i));
-  const index = PrepGroundingIndex.indexUniqueSources(
-    occs,
-    PrepGroundingIndex.collectCandStemScope(occs),
-    PrepGroundingHash.createExactHashState(),
-  );
-  expect(index.stemFreq.get(overlap)).toBe(65);
 });

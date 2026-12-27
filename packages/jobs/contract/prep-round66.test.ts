@@ -5,9 +5,7 @@ import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-66 universal exclusion tails cover coordinated nouns and VP continuations', () => {
   for (const tail of [
@@ -22,7 +20,7 @@ test('Round-66 universal exclusion tails cover coordinated nouns and VP continua
     'under any condition or circumstance.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -41,7 +39,7 @@ test('Round-66 universal exclusion tails cover coordinated nouns and VP continua
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any time zone.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions or caveats for caregivers.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',

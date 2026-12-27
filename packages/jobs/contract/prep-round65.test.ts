@@ -5,9 +5,7 @@ import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-65 modal negated exceed, estimated bounds, and negative currency lookaheads', () => {
   for (const [src, bad] of [
@@ -61,7 +59,7 @@ test('Round-65 coordinated restrictive exclusions and split-infinitive universal
     'with no exceptions for anyone or for anybody.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -76,7 +74,7 @@ test('Round-65 coordinated restrictive exclusions and split-infinitive universal
     'I prefer early-stage companies, and I avoid all companies with no exceptions allowed or specially granted for caregivers.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions ever allowed or made for caregivers.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',

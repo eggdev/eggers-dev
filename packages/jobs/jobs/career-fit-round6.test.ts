@@ -3,34 +3,21 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import * as Preferences from '@repo/jobs/contract/preferences';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Fit from '@repo/jobs/service/fit';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `round6-career:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { act, nextAt, org } = Discovery;
 
 const jobs = [RateJob.rateJobs];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);

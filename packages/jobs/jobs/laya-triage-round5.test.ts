@@ -12,18 +12,18 @@ import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Sources from '@repo/jobs/repo/sources';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
-import { DecisionModel } from '@repo/model/service/decision-model';
-import type { DecisionState } from '@repo/model/service/decision-model';
-import * as Decision from '@repo/model/testing/decision';
+import * as Laya from '@repo/jobs/testing/laya';
+import type { DecisionModel } from '@repo/model/service/decision-model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
 import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Clock, Duration, Effect, Layer } from 'effect';
+import { Clock, Effect, Layer } from 'effect';
 
 let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 14, 1, 0, seq++)).toISOString();
@@ -51,67 +51,9 @@ function seedOrgBank(actor: Actor) {
   ]);
 }
 
-const pick = (choice: string, probabilities: Readonly<globalThis.Record<string, number>>) => ({
-  job_family: {
-    type: 'choice' as const,
-    choice,
-    probabilities,
-    confidence: 0.9,
-    answerConfidence: 0.9,
-  },
-});
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return pick('other', { other: 0.9 });
-  }
-  const keyHit = 'target_titles' in state || 'roles' in state || 'headline' in state;
-  return pick('software_engineering', {
-    software_engineering: keyHit ? 0.95 : 0.91,
-    data_ml_ai: 0.05,
-  });
-}
-
-const liveClock = Effect.runSync(Clock.Clock);
-
-function makeManualClock(startMs: number) {
-  let nowMs = startMs;
-  const ns = () => BigInt(nowMs) * 1_000_000n;
-  const inc1s = Effect.sync(() => (nowMs += 1000));
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => nowMs,
-    currentTimeMillis: Effect.sync(() => nowMs),
-    currentTimeNanosUnsafe: ns,
-    currentTimeNanos: Effect.sync(ns),
-    monotonicTimeNanosUnsafe: ns,
-    monotonicTimeNanos: Effect.sync(ns),
-    sleep: (d) => (Duration.toMillis(d) === 1000 ? Effect.asVoid(inc1s) : liveClock.sleep(d)),
-  };
-  return {
-    clock,
-    nowMs: () => nowMs,
-    advance: (ms: number) => (nowMs += ms),
-    elapsedSec: () => Math.round((nowMs - startMs) / 1000),
-  };
-}
-
-function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>, stepMs: number) {
-  let batchCalls = 0;
-  const layer = Layer.effect(
-    DecisionModel,
-    DecisionModel.pipe(
-      Effect.map((inner) => ({
-        ...inner,
-        decideBatch: (req) =>
-          Effect.sync(() => {
-            batchCalls += 1;
-            clock.advance(stepMs);
-          }).pipe(Effect.andThen(() => inner.decideBatch(req))),
-      })),
-    ),
-  ).pipe(Layer.provide(Decision.fakeDecisionModel(layaEvaluator).layer));
-  return { layer, calls: () => batchCalls };
-}
+const makeManualClock = (startMs: number) =>
+  Clocks.makeManualClock(startMs, { sleepMode: 'advance-1s' });
+const { slowDecisionLayer } = Laya;
 
 function withTimedBoards<E, R>(
   baseLayer: Layer.Layer<R | JobBoards2.JobBoards, E>,

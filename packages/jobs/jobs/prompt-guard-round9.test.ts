@@ -1,17 +1,16 @@
 import { expect, test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Clocks from '@repo/jobs/testing/clocks';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as PromptHarness from '@repo/jobs/testing/prompt-guard-harness';
 import * as Model2 from '@repo/model/service/model';
 import * as Model3 from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as TrimLog from '@repo/sync/jobs/trim-log';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
@@ -21,93 +20,9 @@ import type { JobServicesOf } from '@repo/sync/service/jobs';
 import * as SystemWrite from '@repo/sync/service/system-write';
 import { Clock, ConfigProvider, Deferred, Effect, Fiber, Layer } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let seq = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 12, 23, 0, seq++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `round9:${seq++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
-function seedBank(suffix: string) {
-  return Effect.gen(function* () {
-    yield* act(addProjectServer, {
-      id: `p-${suffix}`,
-      roleId: '',
-      name: 'Queue router',
-      at: nextAt(),
-    });
-    yield* act(addFactServer, {
-      id: `f-${suffix}`,
-      projectId: `p-${suffix}`,
-      text: 'Built a Go queue worker across services.',
-      at: nextAt(),
-    });
-  });
-}
-
-function baseJob(id: string, now: Date): Parameters<typeof Jobs.saveJob>[1] {
-  return {
-    ...Jobs.unappliedJob,
-    id,
-    organizationId: org,
-    company: 'Ottermile',
-    title: 'Platform Engineer',
-    place: 'Remote',
-    posting: 'Build distributed queues in Go.',
-    url: '',
-    source: 'typed',
-    postingKey: '',
-    companyId: '',
-    stage: 'Found',
-    listed: true,
-    readState: 'done',
-    readProblem: '',
-    foundAt: now,
-    updatedAt: now,
-  };
-}
-
-function makeManualClock(startMs: number) {
-  let nowMs = startMs;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => nowMs,
-    currentTimeMillis: Effect.sync(() => nowMs),
-    currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
-    currentTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-    monotonicTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
-    monotonicTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-    sleep: () => Effect.void,
-  };
-  return {
-    clock,
-    set: (ms: number) => {
-      nowMs = ms;
-    },
-  };
-}
-
-function fitJson(score: number, summary: string) {
-  return {
-    json: {
-      score,
-      recommendation: 'Apply' as const,
-      summary,
-      strengths: [],
-      qualifications: [],
-      duties: [],
-      gaps: [],
-      skills: [],
-      technologies: [],
-      promptAlerts: [],
-    },
-  };
-}
+const { act, nextAt, org } = Discovery;
+const { makeManualClock } = Clocks;
+const { basePromptGuardJob: baseJob, fitJson, seedPromptGuardBank: seedBank } = PromptHarness;
 
 function trimAllBeforeTail() {
   const future = makeManualClock(Date.now() + 2 * 86_400_000);

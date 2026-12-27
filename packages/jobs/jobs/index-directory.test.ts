@@ -7,14 +7,14 @@ import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
 import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
-import * as JobBoardsModule from '@repo/jobs/service/job-boards';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
 import * as DatabaseModule from '@repo/sync/service/database';
 import * as EventLogModule from '@repo/sync/service/event-log';
-import { Effect, Fiber, Layer, Stream } from 'effect';
+import { Effect, Fiber, Stream } from 'effect';
 
 function inventedDirectory(greenhouseCount: number): ReadonlyArray<DirectoryBoard> {
   const companies = [
@@ -194,45 +194,7 @@ test('indexDirectory records no-answer problem when every board in a batch fails
   });
 });
 
-function deferredSignal() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((_resolve) => {
-    resolve = _resolve;
-  });
-  return { promise, resolve };
-}
-
-function pauseFirstBoardRead(
-  boards: ReturnType<typeof Jobs.fakeBoards>,
-  boardName: string,
-  paused: { readonly resolve: () => void },
-  release: { readonly promise: Promise<void> },
-): typeof boards & { readonly layer: Layer.Layer<JobBoardsModule.JobBoards> } {
-  let hits = 0;
-  return {
-    ...boards,
-    layer: Layer.unwrap(
-      Effect.gen(function* () {
-        const inner = yield* JobBoardsModule.JobBoards;
-        return Layer.succeed(JobBoardsModule.JobBoards)({
-          readBoard: (board, keep) => {
-            if (board.name === boardName) {
-              hits += 1;
-              if (hits === 1) {
-                paused.resolve();
-                return Effect.promise(() => release.promise).pipe(
-                  Effect.andThen(inner.readBoard(board, keep)),
-                );
-              }
-            }
-            return inner.readBoard(board, keep);
-          },
-          readPosting: inner.readPosting,
-        });
-      }).pipe(Effect.provide(boards.layer)),
-    ),
-  };
-}
+const { deferredSignal, pauseFirstBoardRead } = Clocks;
 
 function setupGreenhouseDirectory(
   boards: ReturnType<typeof Jobs.fakeBoards>,

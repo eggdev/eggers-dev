@@ -83,10 +83,10 @@ test('Round-91 causal so splits cleanly and postBoundClauseVerbRe handles transi
   }
 
   expect(
-    PrepGroundingDirIndex.hasBoundSpanCrossing(
+    PrepGroundingDirIndex.boundSpanCrossingEnd(
       'Latency did not rise so consistently more than 2 teams increased throughput.',
       21,
-    ),
+    ) >= 0,
   ).toBe(false);
 
   for (const clause of [
@@ -96,9 +96,10 @@ test('Round-91 causal so splits cleanly and postBoundClauseVerbRe handles transi
     'must not rise so slightly above 28 consecutive dropped packets',
   ]) {
     const text = `Track latency \u2014 ${clause}.`;
-    expect(PrepGroundingDirIndex.hasBoundSpanCrossing(text, text.indexOf(' so ') + 1), clause).toBe(
-      true,
-    );
+    expect(
+      PrepGroundingDirIndex.boundSpanCrossingEnd(text, text.indexOf(' so ') + 1) >= 0,
+      clause,
+    ).toBe(true);
     const src = `Reduce latency and increase throughput. ${text}`;
     expect(
       hasDirectionConflict(

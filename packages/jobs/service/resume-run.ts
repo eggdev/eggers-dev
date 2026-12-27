@@ -66,13 +66,10 @@ type Checked = { readonly verdict: Judged; readonly reason: string | null };
 const checkAll = (
   drafts: ReadonlyArray<Draft>,
   grounding: Grounding,
-  over: ReadonlyArray<string | null> = [],
   avoidTerms: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
-    const verdicts = drafts.map((draft, at) =>
-      ResumeJudge.judge(draft, grounding, over[at] ?? null, avoidTerms),
-    );
+    const verdicts = drafts.map((draft) => ResumeJudge.judge(draft, grounding, null, avoidTerms));
     const refusalOf = yield* refusalsOf(verdicts.filter((verdict) => verdict.kind === 'reword'));
     return verdicts.map((verdict): Checked => {
       if (verdict.kind === 'refused') {
@@ -223,7 +220,6 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     const first = yield* checkAll(
       writable.flatMap((slot) => written.get(slot.slotId) ?? []),
       grounding,
-      [],
       context.avoidTerms,
     );
     const lines = new Map(writable.map((slot, at) => [slot.slotId, first[at]]));
@@ -254,7 +250,6 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         const checked = yield* checkAll(
           again.flatMap((slot) => repaired.success.get(slot.slotId) ?? []),
           grounding,
-          [],
           context.avoidTerms,
         );
         for (const [at, slot] of again.entries()) {

@@ -5,9 +5,7 @@ import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-64 approximate bounds, verbal comparators, colons, parens, and spaced signed currencies', () => {
   for (const [src, bad] of [
@@ -98,7 +96,7 @@ test('Round-64 universal exclusions with intervening adverbs, infinitives, and g
     'without any exceptions being made.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -114,7 +112,7 @@ test('Round-64 universal exclusions with intervening adverbs, infinitives, and g
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any time zone.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any case of emergency.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',

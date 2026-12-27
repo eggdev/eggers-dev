@@ -2,6 +2,7 @@ import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { FitRow } from '@repo/jobs/repo/rows-fits';
 import type { StageStep } from '@repo/jobs/repo/rows-jobs';
+import * as TriageScoring from '@repo/jobs/service/triage-scoring';
 
 /**
  * Size estimation, 1 MB chunking, and content-addressed commit keys so large
@@ -18,17 +19,6 @@ const encoder = new TextEncoder();
 
 const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
 
-function fnv1aHex(input: string, seed = 14_695_981_039_346_656_037n): string {
-  let hash = seed;
-  const prime = 1_099_511_628_211n;
-  const mask = (1n << 64n) - 1n;
-  for (const byte of encoder.encode(input)) {
-    hash ^= BigInt(byte);
-    hash = (hash * prime) & mask;
-  }
-  return hash.toString(16).padStart(16, '0');
-}
-
 /** Content-addressed commit key for one partition, immune to boundary shifts on retry. */
 export function partKeyOf(
   prefix: string,
@@ -36,8 +26,8 @@ export function partKeyOf(
   keys: ReadonlyArray<string>,
 ): string {
   const encoded = JSON.stringify([...keys].toSorted());
-  const hashA = fnv1aHex(encoded);
-  const hashB = fnv1aHex(encoded, 1_440_662_632_977_698_155n);
+  const hashA = TriageScoring.fnv1aHex(encoded);
+  const hashB = TriageScoring.fnv1aHex(encoded, 1_440_662_632_977_698_155n);
   return `${prefix}:${kind}:${keys.length}:${hashA}${hashB}`;
 }
 

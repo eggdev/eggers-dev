@@ -2,18 +2,16 @@ import { expect, test } from 'bun:test';
 
 import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
-import * as PullBoards from '@repo/jobs/jobs/pull-boards';
-import * as RoutesServer from '@repo/jobs/runtime/routes.server';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as EventLog2 from '@repo/sync/service/event-log';
 import * as Jobs2 from '@repo/sync/service/jobs';
 import { Clock, Deferred, Duration, Effect, Fiber, Layer } from 'effect';
-import { HttpServerRequest } from 'effect/http';
 
-const liveClock = Effect.runSync(Clock.Clock);
+const { driveMono, flushMacro, forkTimed, makeMonoWallClock, openBoard, runPull } = Clocks;
 
 const posting = (id: string) => ({
   id,
@@ -21,127 +19,6 @@ const posting = (id: string) => ({
   place: 'Remote',
   html: '<p>Build TypeScript backends.</p>',
 });
-
-function makeMonoWallClock(startMs: number, freezeWall = false, freezeMono = false) {
-  let monoMs = startMs;
-  let wallMs = startMs;
-  const timers: { at: number; wake: () => void; cancelled: boolean }[] = [];
-  const wallNs = () => BigInt(wallMs) * 1_000_000n;
-  const monoNs = () => BigInt(freezeMono ? startMs : monoMs) * 1_000_000n;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => wallMs,
-    currentTimeMillis: Effect.sync(() => wallMs),
-    currentTimeNanosUnsafe: wallNs,
-    currentTimeNanos: Effect.sync(wallNs),
-    monotonicTimeNanosUnsafe: monoNs,
-    monotonicTimeNanos: Effect.sync(monoNs),
-    sleep: (d) => {
-      const ms = Duration.toMillis(d);
-      if (ms === 30_000) {
-        return liveClock.sleep(d);
-      }
-      if (ms <= 0) {
-        return Effect.void;
-      }
-      return Effect.callback<null>((resume) => {
-        const entry = {
-          at: monoMs + ms,
-          wake: () => resume(Effect.succeed(null)),
-          cancelled: false,
-        };
-        timers.push(entry);
-        return Effect.sync(() => {
-          entry.cancelled = true;
-        });
-      }).pipe(Effect.asVoid);
-    },
-  };
-  const stepNext = () => {
-    const active = timers.filter((t) => !t.cancelled).toSorted((a, b) => a.at - b.at);
-    if (active.length === 0) {
-      return false;
-    }
-    const nextMono = Math.max(monoMs, active[0]?.at ?? monoMs);
-    if (!freezeWall) {
-      wallMs += nextMono - monoMs;
-    }
-    monoMs = nextMono;
-    for (const timer of timers.splice(0)) {
-      if (!timer.cancelled && timer.at <= monoMs) {
-        timer.cancelled = true;
-        timer.wake();
-      } else if (!timer.cancelled) {
-        timers.push(timer);
-      }
-    }
-    return true;
-  };
-  return {
-    clock,
-    monoMs: () => monoMs,
-    wallMs: () => wallMs,
-    shiftWall: (ms: number) => (wallMs += ms),
-    stepNext,
-  };
-}
-
-const flushMacro = () =>
-  Effect.promise(
-    () =>
-      new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), 0);
-      }),
-  );
-
-function driveMono<E = never, R = never>(
-  mw: ReturnType<typeof makeMonoWallClock>,
-  isDone: () => boolean,
-  onTick?: () => Effect.Effect<void, E, R>,
-) {
-  return Effect.gen(function* () {
-    while (!isDone()) {
-      yield* flushMacro();
-      if (onTick) {
-        yield* onTick();
-      }
-      if (isDone() || !mw.stepNext()) {
-        break;
-      }
-    }
-  });
-}
-
-function forkTimed<A, E, R>(
-  mw: ReturnType<typeof makeMonoWallClock>,
-  effect: Effect.Effect<A, E, R>,
-) {
-  let doneAt: number | undefined;
-  return Effect.forkChild(
-    effect.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          doneAt = mw.monoMs();
-        }),
-      ),
-    ),
-  ).pipe(Effect.map((fiber) => ({ fiber, doneAt: () => doneAt })));
-}
-
-const openBoard = (url: string) => {
-  const req = new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`);
-  return RoutesServer.readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
-};
-
-const runPull = (jobId: string) =>
-  PullBoards.pullBoards.execute(
-    { companyId: '' },
-    {
-      jobId,
-      organizationId: null,
-      attempt: 1,
-      commit: () => Effect.die(new Error('pullBoards commits through commitAsSystem.')),
-    },
-  );
 
 function withOutboxSpy<E, R>(baseLayer: Layer.Layer<R | Jobs2.Outbox, E>, nowMs: () => number) {
   const enqueued: { id: string; name: string; organizationId: string | null; at: number }[] = [];

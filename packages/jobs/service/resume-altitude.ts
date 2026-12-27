@@ -137,9 +137,9 @@ export function sameRolePenalty(cluster: Cluster, chosenInRole: ReadonlyArray<Cl
   return Math.min(8, penalty);
 }
 
-/** Words too common to tie two facts together. */
-const stopWords = new Set(
-  'the and for are was its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
+/** Words too common to tie two facts together or prove a reworded bullet expresses a second fact. */
+export const stopWords = new Set(
+  'to of in on at by for and the was are be its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
     ' ',
   ),
 );

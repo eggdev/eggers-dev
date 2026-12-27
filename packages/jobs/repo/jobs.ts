@@ -5,7 +5,6 @@ import * as CareerDirection from '@repo/jobs/contract/career-direction';
 import * as HardStops from '@repo/jobs/contract/hard-stops';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
-import * as PreferencesModule from '@repo/jobs/contract/preferences';
 import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import * as Sources from '@repo/jobs/contract/sources';
 import * as Rows from '@repo/jobs/repo/rows-jobs';
@@ -21,14 +20,6 @@ import { Effect } from 'effect';
  * table shapes stay inside this package.
  */
 
-/** A stored text as one of the values of its field, or the first value when it is none of them. */
-function oneOf<const Values extends readonly [string, ...string[]]>(
-  values: Values,
-  value: string,
-): Values[number] {
-  return values.find((item) => item === value) ?? values[0];
-}
-
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 const dateOf = (value: string) => (value === '' ? null : new Date(value));
 
@@ -40,19 +31,9 @@ export function companyToRecord(row: CompanyRow): WatchedCompany {
     lastReadAt: iso(row.lastReadAt),
     lastPostingCount: row.lastPostingCount,
     lastKeptCount: row.lastKeptCount,
-    lastProblem: oneOf(Jobs.readProblems, row.lastProblem),
+    lastProblem: Sql.oneOf(Jobs.readProblems, row.lastProblem),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-  };
-}
-
-export function companyToRow(record: WatchedCompany, organizationId: string): CompanyRow {
-  return {
-    ...record,
-    organizationId,
-    lastReadAt: dateOf(record.lastReadAt),
-    createdAt: new Date(record.createdAt),
-    updatedAt: new Date(record.updatedAt),
   };
 }
 
@@ -67,7 +48,7 @@ export function preferencesToRecord(row: PreferencesRow): Preferences {
     authorizedIn: row.authorizedIn,
     needsSponsorship: row.needsSponsorship,
     payFloor: row.payFloor,
-    payCurrency: oneOf(HardStops.payCurrencies, row.payCurrency),
+    payCurrency: Sql.oneOf(HardStops.payCurrencies, row.payCurrency),
     workplaces: row.workplaces.filter((value) => Applications.workplaces.includes(value)),
     targetProblems: row.targetProblems,
     careerDirection: row.careerDirection,
@@ -78,13 +59,6 @@ export function preferencesToRecord(row: PreferencesRow): Preferences {
   };
 }
 
-export const preferencesToRow = (record: Preferences, organizationId: string): PreferencesRow => ({
-  id: record.id,
-  organizationId,
-  ...PreferencesModule.preferenceListsOf(record),
-  updatedAt: new Date(record.updatedAt),
-});
-
 /** The source of a job's record: a catalog job reads as pulled, one of Hacker News or X as linked. */
 export function recordSourceOf(source: string): Job['source'] {
   if (source === 'catalog') {
@@ -93,7 +67,7 @@ export function recordSourceOf(source: string): Job['source'] {
   if (source === 'hn' || source === 'x') {
     return 'link';
   }
-  return oneOf(['typed', 'pull', 'link'] as const, source);
+  return Sql.oneOf(['typed', 'pull', 'link'] as const, source);
 }
 
 export function jobToRecord(row: JobRow): Job {
@@ -107,34 +81,34 @@ export function jobToRecord(row: JobRow): Job {
     // The `source` column also holds the source past the watched companies;
     // the record keeps it in `foundBy`, and a source an installed build knows.
     source: recordSourceOf(row.source),
-    foundBy: oneOf(['', ...Sources.sourceIds] as const, row.source),
+    foundBy: Sql.oneOf(['', ...Sources.sourceIds] as const, row.source),
     postingKey: row.postingKey,
     companyId: row.companyId,
-    stage: oneOf(Applications.stages, row.stage),
+    stage: Sql.oneOf(Applications.stages, row.stage),
     listed: row.listed,
     repostCount: row.repostCount,
-    readState: oneOf(['done', 'reading', 'failed'] as const, row.readState),
-    readProblem: oneOf(Jobs.readProblems, row.readProblem),
+    readState: Sql.oneOf(['done', 'reading', 'failed'] as const, row.readState),
+    readProblem: Sql.oneOf(Jobs.readProblems, row.readProblem),
     foundAt: row.foundAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     postedAt: iso(row.postedAt),
     closesAt: iso(row.closesAt),
-    workplace: oneOf(['', ...Applications.workplaces] as const, row.workplace),
+    workplace: Sql.oneOf(['', ...Applications.workplaces] as const, row.workplace),
     employment: row.employment,
     department: row.department,
     pay: row.pay,
     history: row.stageHistory.map((step) => ({
-      stage: oneOf(Applications.stages, step.stage),
+      stage: Sql.oneOf(Applications.stages, step.stage),
       at: step.at,
     })),
     appliedAt: iso(row.appliedAt),
-    appliedVia: oneOf(['', ...Applications.howApplied] as const, row.appliedVia),
+    appliedVia: Sql.oneOf(['', ...Applications.howApplied] as const, row.appliedVia),
     followUpAt: iso(row.followUpAt),
     notes: row.notes,
     promptAlerts: row.promptAlerts.map((alert) =>
       PromptRules.clampPromptAlert({
         ...alert,
-        kind: oneOf(PromptRules.promptAlertKinds, alert.kind),
+        kind: Sql.oneOf(PromptRules.promptAlertKinds, alert.kind),
       }),
     ),
   };
@@ -174,7 +148,7 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
     promptAlerts: (record.promptAlerts ?? []).map((alert) =>
       PromptRules.clampPromptAlert({
         ...alert,
-        kind: oneOf(PromptRules.promptAlertKinds, alert.kind),
+        kind: Sql.oneOf(PromptRules.promptAlertKinds, alert.kind),
       }),
     ),
   };
@@ -373,7 +347,7 @@ export function savePull(db: SyncDb.SqlDatabase, row: PullRow) {
   );
 }
 
-/** Every record of jobs of an organization. A test reads it to prove what a pull wrote. */
+/** Every record of jobs of an organization. */
 export function readJobs(db: SyncDb.SqlDatabase, organizationId: string) {
   return Effect.all({
     companies: companiesOf(db, organizationId),

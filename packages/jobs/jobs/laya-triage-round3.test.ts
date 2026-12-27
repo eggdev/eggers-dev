@@ -15,7 +15,7 @@ import * as Catalog from '@repo/jobs/service/catalog';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as Decision from '@repo/model/testing/decision';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
@@ -52,31 +52,9 @@ const seedBank = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.9,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.95, data_ml_ai: 0.05 });
-  }
-  return choice('software_engineering', { software_engineering: 0.9, data_ml_ai: 0.1 }, 0.85);
-}
+const layaEvaluator = Laya.makeLayaEvaluator(() =>
+  Laya.choice('software_engineering', { software_engineering: 0.9, data_ml_ai: 0.1 }, 0.85),
+);
 
 function withFailOnSecondAdd(baseLayer: ReturnType<typeof Jobs2.JobsTest>) {
   let injectFault = false;

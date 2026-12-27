@@ -12,7 +12,7 @@ import * as Jobs from '@repo/jobs/contract/jobs';
  */
 
 /** Elements whose contents are never text: they go with what is inside them. */
-const dropped = new Set([
+export const dropped = new Set([
   'script',
   'style',
   'noscript',
@@ -108,7 +108,7 @@ const named: Readonly<globalThis.Record<string, string>> = {
   times: '×',
 };
 
-const isHiddenCode = (code: number) =>
+export const isHiddenCode = (code: number) =>
   (code >= 0x20_2a && code <= 0x20_2e) ||
   (code >= 0x20_66 && code <= 0x20_69) ||
   code === 0x06_1c ||

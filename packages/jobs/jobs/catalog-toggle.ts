@@ -65,6 +65,7 @@ export function catalogToggleParts(params: {
           CommitParts.sizeOfJob(entry) +
           CommitParts.sizeOfFit(screening.quickFits.get(entry.postingKey)),
       ).map((part) => ({
+        countsAsAdded: true,
         key: CommitParts.partKeyOf(
           key,
           'add',
@@ -73,6 +74,7 @@ export function catalogToggleParts(params: {
         write: (tx: SqlDatabase) => Discovered.addFound(tx, organizationId, part, at, screening),
       })),
       ...CommitParts.partsOf(toggled, CommitParts.sizeOfJob).map((part) => ({
+        countsAsAdded: false,
         key: CommitParts.partKeyOf(
           key,
           'gone',
@@ -95,7 +97,7 @@ export function catalogToggleParts(params: {
       yield* Publication.commitAsSystem(organizationId, part.key, (tx) =>
         Effect.gen(function* () {
           const written = yield* part.write(tx);
-          partAdded = Discovered.countAddedJobs(written);
+          partAdded = part.countsAsAdded ? Discovered.countAddedJobs(written) : 0;
           return written;
         }),
       );

@@ -27,21 +27,6 @@ const nextBatchTarget: Job<{ readonly force?: boolean | null }, never> = {
   execute: () => Effect.void,
 };
 
-function politely<A, E, R>(
-  items: ReadonlyArray<DirectoryBoard>,
-  work: (item: DirectoryBoard) => Effect.Effect<A, E, R>,
-) {
-  const lever = items.filter((item) => item.board.provider === 'lever');
-  const others = items.filter((item) => item.board.provider !== 'lever');
-  return Effect.all(
-    [
-      Effect.forEach(lever, (item) => work(item), { concurrency: 1 }),
-      Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
-    ],
-    { concurrency: 2 },
-  ).pipe(Effect.map(([a, b]) => [...a, ...b]));
-}
-
 function readOneDirectoryBoard(item: DirectoryBoard) {
   return Effect.gen(function* () {
     const db = yield* DatabaseModule.Database;
@@ -254,7 +239,7 @@ function indexOrganization(organizationId: string, force: boolean, runId: string
       .filter((item) => item.key > effectiveCursor)
       .slice(0, BoardIndex.directoryIndexLimits.boardsPerRun);
 
-    const outcomes = yield* politely(batch, readOneDirectoryBoard);
+    const outcomes = yield* BoardSummariesModule.politely(batch, readOneDirectoryBoard);
     const reads = outcomes.filter((read) => read !== null);
     const last = batch.at(-1);
     const done = !last || directory.every((item) => item.key <= last.key);

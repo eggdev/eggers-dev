@@ -9,18 +9,11 @@ import type * as SyncDb from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
 import { Effect } from 'effect';
 
-function oneOf<const Values extends readonly [string, ...string[]]>(
-  values: Values,
-  value: string,
-): Values[number] {
-  return values.find((item) => item === value) ?? values[0];
-}
-
 export function interviewPrepToRecord(row: InterviewPrepRow): InterviewPrep {
   return {
     id: row.id,
-    state: oneOf(['writing', 'ready', 'failed'] as const, row.state),
-    problem: oneOf(Problems.fitProblems, row.problem),
+    state: Sql.oneOf(['writing', 'ready', 'failed'] as const, row.state),
+    problem: Sql.oneOf(Problems.fitProblems, row.problem),
     roleProblems: row.roleProblems.map((item) => ({
       problem: item.problem,
       evidence: item.evidence,

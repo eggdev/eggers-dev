@@ -150,6 +150,17 @@ test('pay whose top is below the floor stops, from the board field first, then t
     },
   ]);
   expect(HardStops.hardStopsOf(job({ pay: '140,000–180,000 USD a year' }), floor)).toEqual([]);
+  // M-suffixed upper bounds in structured pay fields (e.g. NOK 900k–1.1M) count as 1,100,000.
+  const nokFloor = prefs({ payFloor: 1_000_000, payCurrency: 'NOK' });
+  expect(HardStops.hardStopsOf(job({ pay: 'NOK 900k–1.1M' }), nokFloor)).toEqual([]);
+  expect(
+    kinds(
+      HardStops.hardStopsOf(
+        job({ pay: 'NOK 900k–1.1M' }),
+        prefs({ payFloor: 1_200_000, payCurrency: 'NOK' }),
+      ),
+    ),
+  ).toEqual(['pay']);
   expect(
     kinds(
       HardStops.hardStopsOf(

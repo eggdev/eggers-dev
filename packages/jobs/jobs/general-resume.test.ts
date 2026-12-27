@@ -18,6 +18,7 @@ import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import * as RoutesServer from '@repo/jobs/runtime/routes.server';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
@@ -30,7 +31,7 @@ import { Effect } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 const id = Resume.generalResumeId;
-const org = Actor.testActor.organizationId;
+const { org } = Discovery;
 const first = 'Built a payments queue in Go.';
 const second = 'Wrote its on-call runbook.';
 const text = `${first} ${second}`;

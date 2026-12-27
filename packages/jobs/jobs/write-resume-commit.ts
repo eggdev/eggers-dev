@@ -10,7 +10,7 @@ import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
-import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
+import * as ResumeSnapshotDoc from '@repo/jobs/repo/resume-snapshot-doc';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import * as PromptGuard from '@repo/jobs/service/prompt-guard';
@@ -43,7 +43,7 @@ export const versionOf = (records: BankRecords, of: ResumeProfile) =>
 type JobRow = NonNullable<Effect.Success<ReturnType<typeof Jobs.findJob>>>;
 type FitRow = NonNullable<Effect.Success<ReturnType<typeof Fits.findFit>>>;
 
-function verifyGuardAndSync(
+export function verifyGuardAndSync(
   tx: SqlDatabase,
   currentJob: JobRow | null,
   currentFit: FitRow | null,
@@ -51,16 +51,19 @@ function verifyGuardAndSync(
     readonly startGuard: ReturnType<typeof PromptGuard.resumeGuardSnapshotOf> | null;
     readonly expectedListing?: ListingSnapshot | undefined;
     readonly allowFlagged: boolean;
+    readonly requireRatedFit?: boolean;
   },
 ) {
   return Effect.gen(function* () {
     if (!currentJob) {
       return { guardFailed: false, changes: [] as const };
     }
+    const guardOpts =
+      draft.requireRatedFit === undefined ? undefined : { requireRatedFit: draft.requireRatedFit };
     const rawGuard = PromptGuard.resumeGuardSnapshotOf(currentJob, currentFit);
     const rawMismatch =
       !draft.startGuard ||
-      PromptGuard.resumeGuardMismatch(draft.startGuard, rawGuard, draft.allowFlagged);
+      PromptGuard.resumeGuardMismatch(draft.startGuard, rawGuard, draft.allowFlagged, guardOpts);
     const overCap = currentJob.promptAlerts.length > PromptRules.promptAlertLimits.alerts;
     if (overCap) {
       return { guardFailed: rawMismatch, changes: [] as const };
@@ -76,7 +79,7 @@ function verifyGuardAndSync(
     const guardFailed =
       rawMismatch ||
       !draft.startGuard ||
-      PromptGuard.resumeGuardMismatch(draft.startGuard, syncedGuard, draft.allowFlagged);
+      PromptGuard.resumeGuardMismatch(draft.startGuard, syncedGuard, draft.allowFlagged, guardOpts);
     return { guardFailed, changes: synced.changes };
   });
 }
@@ -125,7 +128,12 @@ export function commitWriteResult(
               bankVersion: current.bankVersion,
               reason: 'rewrite',
               savedAt: now.toISOString(),
-              document: yield* snapshotDocumentFromDb(tx, organizationId, jobId, current.lines),
+              document: yield* ResumeSnapshotDoc.snapshotDocumentFromDb(
+                tx,
+                organizationId,
+                jobId,
+                current.lines,
+              ),
             })
           : current.snapshots;
       return [

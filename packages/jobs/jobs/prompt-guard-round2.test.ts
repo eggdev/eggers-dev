@@ -1,8 +1,5 @@
 import { expect, test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { editJobServer } from '@repo/jobs/commands/edit-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
@@ -12,68 +9,23 @@ import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
-import * as Model2 from '@repo/model/service/model';
+import * as PromptHarness from '@repo/jobs/testing/prompt-guard-harness';
 import * as Model3 from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import * as Jobs3 from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let seq = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 12, 12, 0, seq++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `round2:${seq++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
-function seedBank() {
-  return Effect.gen(function* () {
-    yield* act(addProjectServer, { id: 'p-go', roleId: '', name: 'Queue router', at: nextAt() });
-    yield* act(addFactServer, {
-      id: 'f-go',
-      projectId: 'p-go',
-      text: 'Built a Go queue worker for event delivery across four services.',
-      at: nextAt(),
-    });
-  });
-}
-
-function baseJob(
-  id: string,
-  now: Date,
-  overrides?: Partial<Parameters<typeof Jobs.saveJob>[1]>,
-): Parameters<typeof Jobs.saveJob>[1] {
-  return {
-    ...Jobs.unappliedJob,
-    id,
-    organizationId: org,
-    company: 'Ottermile',
-    title: 'Platform Engineer',
-    place: 'Remote',
-    posting: 'Build distributed systems in Go.',
-    url: '',
-    source: 'typed',
-    postingKey: '',
-    companyId: '',
-    stage: 'Found',
-    listed: true,
-    readState: 'done',
-    readProblem: '',
-    foundAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
-}
+const { act, nextAt, org } = Discovery;
+const { basePromptGuardJob: baseJob } = PromptHarness;
+const seedBank = () =>
+  PromptHarness.seedPromptGuardBank(
+    'go',
+    'Built a Go queue worker for event delivery across four services.',
+  );
 
 function seedRatedJob(id: string, overrides?: Partial<Parameters<typeof Jobs.saveJob>[1]>) {
   return Effect.gen(function* () {
@@ -153,31 +105,13 @@ test('writeResumes fails cleanly and keeps prior lines if >8 alerts or fit chang
     avoidTerms: [`trap${idx}`],
   }));
 
-  let interceptAction: (() => Promise<void>) | null = null;
-  const baseModel = Model3.fakeModel();
+  const { baseModel, modelLayer, setHook } = PromptHarness.modelWithHook();
   baseModel.answer(
     { json: { summary: 'Focused Go engineer.' } },
     { json: { bullets: [{ id: 'f-go', text: 'Built a Go queue worker across four services.' }] } },
     { json: { summary: 'Focused Go engineer.' } },
     { json: { bullets: [{ id: 'f-go', text: 'Built a Go queue worker across four services.' }] } },
   );
-  const modelLayer = Layer.effect(
-    Model2.Model,
-    Effect.gen(function* () {
-      const inner = yield* Model2.Model;
-      return {
-        ...inner,
-        ask: (req) =>
-          Effect.promise(async () => {
-            if (interceptAction) {
-              const fn = interceptAction;
-              interceptAction = null;
-              await fn();
-            }
-          }).pipe(Effect.andThen(() => inner.ask(req))),
-      };
-    }),
-  ).pipe(Layer.provide(baseModel.layer));
 
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -191,7 +125,7 @@ test('writeResumes fails cleanly and keeps prior lines if >8 alerts or fit chang
         promptAlerts: alerts8,
       });
       yield* act(writeResumeServer, { id: 'j-9th-alert', allowFlagged: true, at: nextAt() });
-      interceptAction = async () => {
+      setHook(async () => {
         const current = await Effect.runPromise(Jobs.findJob(db, org, 'j-9th-alert'));
         if (current) {
           await Effect.runPromise(
@@ -201,7 +135,7 @@ test('writeResumes fails cleanly and keeps prior lines if >8 alerts or fit chang
             }),
           );
         }
-      };
+      });
       yield* runJobs;
       const resumeA = yield* Resumes.findResume(db, org, 'j-9th-alert');
       expect(resumeA).toMatchObject({
@@ -213,7 +147,7 @@ test('writeResumes fails cleanly and keeps prior lines if >8 alerts or fit chang
       // Case B: fit rating updated mid-flight with poisoned text
       const { fit: fitB } = yield* seedRatedJob('j-fit-race', { promptAlerts: [] });
       yield* act(writeResumeServer, { id: 'j-fit-race', at: nextAt() });
-      interceptAction = async () => {
+      setHook(async () => {
         await Effect.runPromise(
           Fits.saveFit(db, {
             ...fitB,
@@ -223,7 +157,7 @@ test('writeResumes fails cleanly and keeps prior lines if >8 alerts or fit chang
             ],
           }),
         );
-      };
+      });
       yield* runJobs;
       const resumeB = yield* Resumes.findResume(db, org, 'j-fit-race');
       expect(resumeB).toMatchObject({

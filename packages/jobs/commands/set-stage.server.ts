@@ -1,14 +1,13 @@
 import * as Applications from '@repo/jobs/contract/applications';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
-import * as ResumeSnapshots from '@repo/jobs/contract/resume-snapshots';
 import * as CheckApplyGuide from '@repo/jobs/jobs/check-apply-guide';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
 import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as JobsModule from '@repo/jobs/repo/jobs';
-import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
+import * as ResumeSnapshotDoc from '@repo/jobs/repo/resume-snapshot-doc';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import * as Publication from '@repo/jobs/service/publication.server';
 import type { SqlDatabase } from '@repo/sync/service/database';
@@ -107,31 +106,14 @@ export const setStageServer = Publication.serverChange(Jobs.setStage, {
               if (!currentResume || currentResume.lines.length === 0) {
                 return [];
               }
-              const document = yield* snapshotDocumentFromDb(
+              return yield* ResumeSnapshotDoc.saveResumeSnapshotChange(
                 db,
                 actor.organizationId,
                 input.id,
-                currentResume.lines,
+                currentResume,
+                'applied',
+                now,
               );
-              const snapshots = ResumeSnapshots.appendResumeSnapshot(currentResume.snapshots, {
-                lines: currentResume.lines,
-                bankVersion: currentResume.bankVersion,
-                reason: 'applied',
-                savedAt: now.toISOString(),
-                document,
-              });
-              if (JSON.stringify(snapshots) === JSON.stringify(currentResume.snapshots)) {
-                return [];
-              }
-              return [
-                Resumes.resumeChange(
-                  yield* Resumes.saveResume(db, {
-                    ...currentResume,
-                    snapshots,
-                    updatedAt: currentResume.state === 'writing' ? currentResume.updatedAt : now,
-                  }),
-                ),
-              ];
             })
           : [];
 

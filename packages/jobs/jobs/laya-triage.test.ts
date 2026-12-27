@@ -3,7 +3,6 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
@@ -18,7 +17,6 @@ import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
-import * as Screened from '@repo/jobs/repo/screened';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
@@ -26,28 +24,16 @@ import type { XPost } from '@repo/jobs/service/x-posts';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
+import type { DecisionState } from '@repo/model/service/decision-model';
 import * as Decision from '@repo/model/testing/decision';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
 import * as DatabaseModule from '@repo/sync/service/database';
-import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 13, 12, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLogModule.EventLog;
-    return yield* log.commit(org, `laya-triage:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { actAt: act, nextAt, org } = Discovery;
 
 const jobs = [
   PullBoards.pullBoards,
@@ -76,21 +62,7 @@ const seedProfile = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.92,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
+const { choice } = Laya;
 
 function layaSoftwareEvaluator(state: DecisionState) {
   if (typeof state === 'string') {
@@ -111,7 +83,7 @@ function layaSoftwareEvaluator(state: DecisionState) {
     });
   }
   if (title.includes('software') || title.includes('platform') || title.includes('frontend')) {
-    return choice('software_engineering', { software_engineering: 0.93, data_ml_ai: 0.05 });
+    return choice('software_engineering', { software_engineering: 0.93, data_ml_ai: 0.05 }, 0.92);
   }
   return choice('other', { other: 0.9 });
 }
@@ -150,7 +122,7 @@ test('pullBoards gates off-target postings into jobs_screened, caches repeats, i
       const afterFirstPull = {
         jobs: (yield* Jobs.readJobs(db, org)).jobs,
         fits: yield* Fits.readFits(db, org),
-        screened: yield* Screened.readScreened(db, org),
+        screened: yield* Discovery.readScreened(db, org),
         summaries: (yield* BoardSummaries.readBoardSummaries(db, 'org-test')).filter(
           (s) => s.organizationId === org,
         ),

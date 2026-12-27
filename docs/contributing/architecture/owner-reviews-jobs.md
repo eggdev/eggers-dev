@@ -76,8 +76,7 @@ contacts and notes. The owner edits every part of jobs by hand, with no chat.
     list, shows the follow-ups that are due with "Mark done", the jobs at
     each stage, how many applications reached Interviewing, overall and by
     how the owner applied, and the median days from a posting going up to
-    the application. It reads the jobs on the device; `summaryOf` in
-    `packages/jobs/contract/application-summary.ts` counts them.
+    the application. `packages/jobs/repo/studio-jobs-applications.ts` counts them.
 12. **"Add a job".** `/studio/jobs/add` takes a link to a posting on a
     supported board, and the server reads it. For any other job, the owner
     types the company, the title, the place, a link and the posting.

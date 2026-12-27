@@ -16,7 +16,7 @@ import * as Fits from '@repo/jobs/repo/fits';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as Decision from '@repo/model/testing/decision';
 import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
@@ -92,38 +92,18 @@ const noResumeSummaryJson = {
   json: { summary: [] },
 };
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.88,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function escalationEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.95 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
-  if (title.includes('apply-fit')) {
-    return choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.93);
-  }
-  if (title.includes('maybe-fit')) {
-    return choice('software_engineering', { software_engineering: 0.45, other: 0.55 }, 0.62);
-  }
-  return choice('software_engineering', { software_engineering: 0.9, other: 0.1 }, 0.9);
-}
+const escalationEvaluator = Laya.makeLayaEvaluator(
+  (title) => {
+    if (title.includes('apply-fit')) {
+      return Laya.choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.93);
+    }
+    if (title.includes('maybe-fit')) {
+      return Laya.choice('software_engineering', { software_engineering: 0.45, other: 0.55 }, 0.62);
+    }
+    return Laya.choice('software_engineering', { software_engineering: 0.9, other: 0.1 }, 0.9);
+  },
+  { software_engineering: 0.95 },
+);
 
 test('only Apply quick fits escalate to deep analysis and quick screens do not consume ratedPerDay', async () => {
   const boards = Jobs.fakeBoards();

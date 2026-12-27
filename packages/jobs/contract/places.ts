@@ -9,7 +9,7 @@
 
 const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
-function containsPhrase(text: string, phrase: string): boolean {
+export function containsPhrase(text: string, phrase: string): boolean {
   const words = phrase.trim().split(/\s+/u).filter(Boolean);
   if (words.length === 0) {
     return false;

@@ -1,21 +1,16 @@
 import { expect, test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
-import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as Fits from '@repo/jobs/repo/fits';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as Fields from '@repo/sync/contract/fields';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
@@ -25,18 +20,8 @@ import { Effect } from 'effect';
  * without them still reads.
  */
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 8, 12, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { org } = Discovery;
+const { addTypedFitJob: addTypedJob, goodFitAnswer: goodAnswer, seedFitBank: seedBank } = Laya;
 
 const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
@@ -44,48 +29,6 @@ const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 const fits = Effect.gen(function* () {
   return yield* Fits.readFits(yield* Database2.Database, org);
 });
-
-/** An invented bank: one role, one project and two facts, F1 and F2 in the prompt. */
-const seedBank = Effect.gen(function* () {
-  yield* act(addRoleServer, {
-    id: 'r1',
-    employer: 'Quillfeather Systems',
-    title: 'Platform Engineer',
-    start: '2021-01',
-  });
-  yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
-  yield* act(addFactServer, {
-    id: 'f-backlog',
-    projectId: 'p1',
-    text: 'Cut the queue backlog by 40 percent in one quarter.',
-  });
-  yield* act(addFactServer, {
-    id: 'f-guide',
-    projectId: 'p1',
-    text: 'Wrote the on-call guide that new engineers use.',
-  });
-});
-
-const addTypedJob = (id: string, posting: string) =>
-  act(addJobServer, {
-    id,
-    url: '',
-    read: false,
-    company: 'Brindlewood Maps',
-    title: 'Platform Engineer',
-    place: 'Oslo',
-    posting,
-  });
-
-const goodAnswer = {
-  json: {
-    score: 7,
-    recommendation: 'Apply',
-    summary: 'Your queue work fits most of the posting.',
-    strengths: [{ text: 'Has cut a queue backlog by 40 percent', facts: ['F1'] }],
-    gaps: ['The posting asks for Go. The bank names no Go work.'],
-  },
-};
 
 const withDuties = [
   'Brindlewood Maps runs the queues behind its maps.',

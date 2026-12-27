@@ -3,33 +3,22 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
 import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
 import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
+const { act, nextAt, org } = Discovery;
 let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 18, 22, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `prep-r39:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
 
 const jobs = [WriteInterviewPrep.writeInterviewPrep];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);

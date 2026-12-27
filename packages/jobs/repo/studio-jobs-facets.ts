@@ -22,10 +22,12 @@ export function queryJobFacets(db: SyncDb.SqlDatabase, organizationId: string) {
       `SELECT json_extract(item.value, '$.name') AS name, count(*) AS total
        FROM jobs_fits f, json_each(coalesce(f.skills, '[]')) AS item
        WHERE f.organization_id = ? AND json_extract(item.value, '$.name') != ''
+       GROUP BY name
        UNION ALL
        SELECT json_extract(item.value, '$.name') AS name, count(*) AS total
        FROM jobs_fits f, json_each(coalesce(f.technologies, '[]')) AS item
-       WHERE f.organization_id = ? AND json_extract(item.value, '$.name') != ''`,
+       WHERE f.organization_id = ? AND json_extract(item.value, '$.name') != ''
+       GROUP BY name`,
       [organizationId, organizationId],
     );
     const byLower = new Map<string, { name: string; total: number }>();

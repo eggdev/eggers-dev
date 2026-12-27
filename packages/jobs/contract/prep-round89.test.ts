@@ -122,20 +122,20 @@ test('Round-89 structural bound-so rejoining spares causal so and catches thresh
     ).toBe(false);
   }
   expect(
-    PrepGroundingDirIndex.hasBoundSpanCrossing(
+    PrepGroundingDirIndex.boundSpanCrossingEnd(
       'Latency did not rise so consistently more than 2 throughput paths increased.',
       21,
-    ),
+    ) >= 0,
   ).toBe(false);
   expect(
-    PrepGroundingDirIndex.hasBoundSpanCrossing(
+    PrepGroundingDirIndex.boundSpanCrossingEnd(
       ' must not rise to or so even slightly above 28 ms.',
       21,
-    ),
+    ) >= 0,
   ).toBe(true);
-  expect(PrepGroundingDirIndex.hasBoundSpanCrossing(' must not rise as much as 28 ms.', 15)).toBe(
-    true,
-  );
+  expect(
+    PrepGroundingDirIndex.boundSpanCrossingEnd(' must not rise as much as 28 ms.', 15) >= 0,
+  ).toBe(true);
 
   for (const clause of [
     'must not rise to or so even slightly above 28 ms',

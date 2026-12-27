@@ -4,21 +4,13 @@ import * as IndexDirectory from '@repo/jobs/jobs/index-directory';
 import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as BoardOpeningsSearch from '@repo/jobs/repo/board-openings-search';
 import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
-import * as JobBoardsModule from '@repo/jobs/service/job-boards';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as DatabaseModule from '@repo/sync/service/database';
 import * as EventLogModule from '@repo/sync/service/event-log';
-import { ConfigProvider, Effect, Fiber, Layer, Stream } from 'effect';
-
-function deferredSignal() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((_resolve) => {
-    resolve = _resolve;
-  });
-  return { promise, resolve };
-}
+import { ConfigProvider, Effect, Fiber, Stream } from 'effect';
 
 test('a cold-start directory sweep publishes its summaries, openings and pulse together', async () => {
   const boards = Jobs.fakeBoards();
@@ -38,26 +30,9 @@ test('a cold-start directory sweep publishes its summaries, openings and pulse t
     );
   }
 
-  const secondPaused = deferredSignal();
-  const releaseSecond = deferredSignal();
-  const pausedBoards: typeof boards & { readonly layer: Layer.Layer<JobBoardsModule.JobBoards> } = {
-    ...boards,
-    layer: Layer.unwrap(
-      Effect.gen(function* () {
-        const inner = yield* JobBoardsModule.JobBoards;
-        return Layer.succeed(JobBoardsModule.JobBoards)({
-          readBoard: (board, keep) =>
-            board.name === 'cold01'
-              ? Effect.sync(() => secondPaused.resolve()).pipe(
-                  Effect.andThen(Effect.promise(() => releaseSecond.promise)),
-                  Effect.andThen(inner.readBoard(board, keep)),
-                )
-              : inner.readBoard(board, keep),
-          readPosting: inner.readPosting,
-        });
-      }).pipe(Effect.provide(boards.layer)),
-    ),
-  };
+  const secondPaused = Clocks.deferredSignal();
+  const releaseSecond = Clocks.deferredSignal();
+  const pausedBoards = Clocks.pauseFirstBoardRead(boards, 'cold01', secondPaused, releaseSecond);
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {

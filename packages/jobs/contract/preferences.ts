@@ -96,27 +96,8 @@ export type Candidate = {
   readonly remote: boolean;
 };
 
-const escape = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-
-/** The words of a phrase, so "senior  engineer" matches "Senior engineer". */
-const wordsOf = (phrase: string) => phrase.trim().split(/\s+/u).filter(Boolean);
-
-/**
- * Whether a text holds a phrase as whole words, in any case. A word starts
- * and ends at a character that is not a letter or a digit, so "C++" and
- * ".NET" match as written.
- */
-export function holdsPhrase(text: string, phrase: string): boolean {
-  const words = wordsOf(phrase);
-  if (words.length === 0) {
-    return false;
-  }
-  const body = words.map(escape).join('\\s+');
-  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${body}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(text);
-}
-
 const holdsAny = (text: string, phrases: ReadonlyArray<string>) =>
-  phrases.some((phrase) => holdsPhrase(text, phrase));
+  phrases.some((phrase) => Places.containsPhrase(text, phrase));
 
 /** The same company name, in any case and with any spaces around it. */
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -145,7 +126,7 @@ export function suits(candidate: Candidate, preferences: PreferenceLists): boole
   if (blank(preferences.places) && !preferences.remote) {
     return true;
   }
-  const remote = candidate.remote || holdsPhrase(candidate.place, 'remote');
+  const remote = candidate.remote || Places.containsPhrase(candidate.place, 'remote');
   return (
     (preferences.remote && remote) || Places.matchesAnyPlace(candidate.place, preferences.places)
   );

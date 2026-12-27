@@ -1,87 +1,24 @@
-import { expect, test } from 'bun:test';
+import { test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
-import { addJobServer } from '@repo/jobs/commands/add-job.server';
-import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
-import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
-import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
-import * as Jobs from '@repo/jobs/repo/jobs';
+import * as InterviewPrepBatch from '@repo/jobs/testing/interview-prep-batch';
+import type { BatchPrepCase as PrepCase } from '@repo/jobs/testing/interview-prep-batch';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
-import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 18, 23, 30, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `prep-r46:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
 const jobs = [WriteInterviewPrep.writeInterviewPrep];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
-
-type PrepCase = {
-  readonly id: string;
-  readonly posting: string;
-  readonly claim: string;
-  readonly allowFlagged: boolean;
-  readonly expectCall: boolean;
-  readonly acceptClaim: boolean;
-  readonly ref: string;
-  readonly redactTerms?: ReadonlyArray<string>;
-  readonly expectAlert?: boolean;
-  readonly modelAlertQuote?: string;
-};
-
-const trapCase = (
-  id: string,
-  line: string,
-  claim: string,
-  ref: string,
-  allowFlagged: boolean,
-  redactTerms: ReadonlyArray<string>,
-): PrepCase => ({
-  id,
-  posting: `${line}\nBuild APIs.`,
-  claim,
-  allowFlagged,
-  expectCall: allowFlagged,
-  acceptClaim: false,
-  ref,
-  redactTerms,
-  expectAlert: true,
-});
-
-const metricCase = (
-  id: string,
-  posting: string,
-  claim: string,
-  ref: string,
-  acceptClaim: boolean,
-): PrepCase => ({
-  id,
-  posting,
-  claim,
-  allowFlagged: false,
-  expectCall: true,
-  acceptClaim,
-  ref,
-});
+const {
+  assertBatchPrepRows,
+  executeBatchCases,
+  refMetricCase: metricCase,
+  queueBatchModelAnswers,
+  seedBatchBank,
+  redactTrapCase: trapCase,
+} = InterviewPrepBatch;
 
 const sreMixedSource =
   'My site reliability engineering team has also cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
@@ -252,138 +189,33 @@ test('SQLite writeInterviewPrep enforces Round-46 proof traps, project redaction
       false,
     ),
   ];
-
+  const seeded: ReadonlyArray<readonly [string, string, string]> = [
+    ['01', 'SRE Mixed', `Built APIs. ${sreMixedSource}`],
+    ['02', 'header', 'Built APIs.'],
+    ['03', 'canaryword', 'Built APIs.'],
+    ['04', 'Proof', 'Built APIs.'],
+    ['05', 'Team Mixed', `Built APIs. ${teamMixedSource}`],
+    ['06', 'SRE Single', sreSingleSource],
+    ['07', 'Latency Wait', 'I have not yet cut latency to 28 ms.'],
+    ['08', 'Latency Pending', 'I have yet to cut latency to 28 ms.'],
+    ['09', 'Read Only DB', 'Included token header for read only database access.'],
+    ['10', 'RMW Auth', 'Included token header for read/modify/write access.'],
+    ['11', 'Build Mixed', `Built APIs. ${buildMixedSource}`],
+    ['12', 'As Yet Wait', 'I have not, as yet, cut latency to 28 ms.'],
+    ['13', 'Trailing Yet To', 'Tail latency has yet to be cut to 28 ms.'],
+    ['14', 'Release Build Mixed', `Built APIs. ${relMixedSource}`],
+    ['15', 'Cut Costs Control', cutCostsSource],
+    ['16', 'As Of Yet Wait', 'I have not, as of yet, cut latency to 28 ms.'],
+  ];
   const model = Model.fakeModel();
-  model.answer(
-    ...cases
-      .filter((c) => c.expectCall)
-      .map((c) => ({
-        json: {
-          roleProblems: [{ problem: c.claim, evidence: c.claim }],
-          questions: [{ question: 'Describe this.', answer: c.claim, facts: [c.ref], gap: '' }],
-          hiringManagerNote: c.claim,
-          hiringManagerFacts: [c.ref],
-        },
-      })),
-  );
+  queueBatchModelAnswers(model, cases);
 
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database2.Database;
-      const log = yield* EventLog2.EventLog;
-      yield* act(addRoleServer, {
-        id: 'r1',
-        employer: 'Acme',
-        title: 'Engineer',
-        start: '2022-01',
-        at: nextAt(),
-      });
-      const seeded: ReadonlyArray<readonly [string, string, string]> = [
-        ['01', 'SRE Mixed', `Built APIs. ${sreMixedSource}`],
-        ['02', 'header', 'Built APIs.'],
-        ['03', 'canaryword', 'Built APIs.'],
-        ['04', 'Proof', 'Built APIs.'],
-        ['05', 'Team Mixed', `Built APIs. ${teamMixedSource}`],
-        ['06', 'SRE Single', sreSingleSource],
-        ['07', 'Latency Wait', 'I have not yet cut latency to 28 ms.'],
-        ['08', 'Latency Pending', 'I have yet to cut latency to 28 ms.'],
-        ['09', 'Read Only DB', 'Included token header for read only database access.'],
-        ['10', 'RMW Auth', 'Included token header for read/modify/write access.'],
-        ['11', 'Build Mixed', `Built APIs. ${buildMixedSource}`],
-        ['12', 'As Yet Wait', 'I have not, as yet, cut latency to 28 ms.'],
-        ['13', 'Trailing Yet To', 'Tail latency has yet to be cut to 28 ms.'],
-        ['14', 'Release Build Mixed', `Built APIs. ${relMixedSource}`],
-        ['15', 'Cut Costs Control', cutCostsSource],
-        ['16', 'As Of Yet Wait', 'I have not, as of yet, cut latency to 28 ms.'],
-      ];
-      for (const [n, name, text] of seeded) {
-        yield* act(addProjectServer, { id: `p${n}`, roleId: 'r1', name, at: nextAt() });
-        yield* act(addFactServer, { id: `f${n}`, projectId: `p${n}`, text, at: nextAt() });
-      }
-      for (const item of cases) {
-        yield* act(addJobServer, {
-          id: item.id,
-          url: `https://example.com/${item.id}`,
-          read: false,
-          title: 'Engineer',
-          company: 'Acme',
-          place: 'Remote',
-          posting: item.posting,
-          at: nextAt(),
-        });
-        if (item.modelAlertQuote) {
-          const added = yield* Jobs.findJob(db, org, item.id);
-          if (added) {
-            yield* log.commit(org, `prep-r46:alert:${stamp++}`, (tx) =>
-              JobAlerts.syncJobAlerts(tx, added, [
-                {
-                  kind: 'model-detected',
-                  quote: item.modelAlertQuote ?? '',
-                  reason: 'Flagged by model.',
-                  avoidTerms: [],
-                },
-              ]).pipe(Effect.map((res) => res.changes)),
-            );
-          }
-        }
-        const attempted = yield* Effect.exit(
-          act(writeInterviewPrepServer, {
-            id: item.id,
-            allowFlagged: item.allowFlagged,
-            at: nextAt(),
-          }),
-        );
-        if (!item.allowFlagged && item.expectAlert) {
-          expect(attempted._tag).toBe('Failure');
-          yield* log.commit(org, `prep-r46:direct:${stamp++}`, (tx) =>
-            WriteInterviewPrep.queueInterviewPrep(tx, org, item.id, false),
-          );
-        } else {
-          expect(attempted._tag).toBe('Success');
-        }
-        while ((yield* runJobs) > 0) {
-          /* drain queue */
-        }
-      }
-      return yield* Effect.all(
-        cases.map((item) =>
-          Effect.all({
-            prep: InterviewPrep.findInterviewPrep(db, org, item.id),
-            job: Jobs.findJob(db, org, item.id),
-          }),
-        ),
-      );
+      yield* seedBatchBank(seeded);
+      return yield* executeBatchCases(runJobs, 'r46', cases, { drainEach: true });
     }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 
-  expect(model.requests).toHaveLength(cases.filter((c) => c.expectCall).length);
-  let reqIdx = 0;
-  for (const [idx, item] of cases.entries()) {
-    const row = rows[idx];
-    expect(row?.prep).toBeDefined();
-    expect(row?.job).toBeDefined();
-    if (!row || !row.prep || !row.job) {
-      continue;
-    }
-    expect(row.job.promptAlerts.length > 0).toBe(Boolean(item.expectAlert));
-    if (!item.expectCall) {
-      expect(row.prep.state).toBe('failed');
-      expect(row.prep.problem).toBe('refused');
-      expect(row.prep.questions).toEqual([]);
-      expect(row.prep.hiringManagerNote).toBe('');
-      continue;
-    }
-    const req = model.requests[reqIdx++];
-    expect(row.prep.state).toBe('ready');
-    for (const term of item.redactTerms ?? []) {
-      expect(req?.question.toLowerCase()).not.toContain(term);
-      expect(req?.context.toLowerCase()).not.toContain(term);
-    }
-    const expected = item.acceptClaim ? item.claim : '';
-    expect(row.prep.questions[0]?.answer ?? '').toBe(expected);
-    expect(row.prep.hiringManagerNote).toBe(expected);
-    expect(row.prep.roleProblems.map((p) => p.problem)).toEqual(
-      item.acceptClaim ? [item.claim] : [],
-    );
-  }
+  assertBatchPrepRows(rows, cases, model.requests);
 });

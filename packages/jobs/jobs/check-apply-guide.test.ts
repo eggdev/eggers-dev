@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
 
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { checkCompanyApplyServer } from '@repo/jobs/commands/check-company-apply.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
@@ -9,26 +8,14 @@ import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import * as ApplyGuides from '@repo/jobs/repo/apply-guides';
 import * as StudioJobs from '@repo/jobs/service/studio-jobs';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let tick = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 21, 12, 0, tick++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `apply-test:${tick++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { actAt: act, org } = Discovery;
 
 const jobs = [readPosting, RateJob.rateJobs, CheckApplyGuide.checkApplyGuide];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
@@ -79,12 +66,10 @@ test('saving a job queues a per-company careers-page check once, caches it, and 
       // Force refresh fetches again.
       yield* act(checkCompanyApplyServer, { company: 'Nous Research', force: true });
       yield* runJobs;
-      const companies = yield* StudioJobs.readStudioCompanies(db, org);
       return {
         detail1,
         detail2,
         cached,
-        companies,
         fetchCount: careers.reads.get('https://nousresearch.com/careers') ?? 0,
       };
     }).pipe(

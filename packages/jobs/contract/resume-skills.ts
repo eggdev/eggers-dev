@@ -101,7 +101,6 @@ export function skillsOf(
     }));
 }
 
-/** One line of Skills: its category and its skills, such as "Languages: TypeScript, SQL". */
 /**
  * The categories of Skills, in their order, each with the catalog kinds it
  * holds. A skill the catalog lacks, which only a posting brings, goes under

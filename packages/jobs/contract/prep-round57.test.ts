@@ -7,9 +7,7 @@ import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polar
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-57 final-word canary traps and order-to/from controls', () => {
   for (const trap of [
@@ -143,7 +141,7 @@ test('Round-57 universal exclusions, Unicode hyphens, scope symbols, and clock t
     'I used to prefer public companies, but I avoid all companies under no circumstances.',
     'I used to prefer public companies, but I avoid all companies with no ifs or buts.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -161,7 +159,7 @@ test('Round-57 universal exclusions, Unicode hyphens, scope symbols, and clock t
     'I prefer early-stage companies, and I avoid all companies with no exceptions for caregivers.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions to mandatory overtime.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',
@@ -190,7 +188,7 @@ test('Round-57 universal exclusions, Unicode hyphens, scope symbols, and clock t
       'I prefer writing tools.',
     ],
   ] as const) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(PrepGroundingPolarity.hasPolarityOrDirectionConflict(claim, [source], tok)).toBe(true);
     }
   }

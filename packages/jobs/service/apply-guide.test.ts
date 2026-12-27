@@ -145,3 +145,29 @@ test('careersUrlOfCompany finds real checked-in company site URLs and rejects un
     false,
   );
 });
+
+test('effectiveApplyGuide attributes careers-page source and URL when only cached guide has data', () => {
+  const merged = ApplyGuide.effectiveApplyGuide(
+    'Fernwick',
+    'Standard ATS posting with no special application instructions.',
+    'https://jobs.lever.co/fernwick/123',
+    {
+      id: 'fernwick',
+      company: 'Fernwick',
+      careersUrl: 'https://fernwick.example/careers',
+      channel: 'ats',
+      email: '',
+      subjectHint: '',
+      externalUrl: '',
+      artifacts: ['cover-letter'],
+      snippet: 'Include a short cover letter on your application.',
+      overridesAts: false,
+      lastCheckedAt: '2026-12-20T12:00:00.000Z',
+      lastProblem: '',
+      updatedAt: '2026-12-20T12:00:00.000Z',
+    },
+  );
+  expect(merged.source).toBe('careers-page');
+  expect(merged.sourceUrl).toBe('https://fernwick.example/careers');
+  expect(merged.artifacts).toEqual(['cover-letter']);
+});

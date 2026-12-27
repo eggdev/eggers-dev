@@ -1,7 +1,7 @@
 import type { Role } from '@repo/bank/contract/bank';
 import * as RoleKind from '@repo/bank/contract/role-kind';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
-import * as Preferences from '@repo/jobs/contract/preferences';
+import * as Places from '@repo/jobs/contract/places';
 import type { JobRow } from '@repo/jobs/repo/rows-jobs';
 
 /**
@@ -210,7 +210,7 @@ const sameRole: ReadonlyArray<ReadonlySet<string>> = [
 
 /** The words of a title that name the role, lower case. */
 function roleWordsOf(title: string): ReadonlyArray<string> {
-  const head = title.split(/[,(|–—-]/u)[0] ?? '';
+  const head = title.split(/[,(|–—]|\s+-\s+/u)[0] ?? '';
   return head
     .toLowerCase()
     .split(/[^\p{L}\p{N}+#]+/u)
@@ -220,7 +220,7 @@ function roleWordsOf(title: string): ReadonlyArray<string> {
 /** Whether a role title holds a word of the posting's title, or one of its family. */
 function resembles(roleTitle: string, word: string): boolean {
   const family = sameRole.find((words) => words.has(word)) ?? new Set([word]);
-  return [...family].some((member) => Preferences.holdsPhrase(roleTitle, member));
+  return [...family].some((member) => Places.containsPhrase(roleTitle, member));
 }
 
 /**

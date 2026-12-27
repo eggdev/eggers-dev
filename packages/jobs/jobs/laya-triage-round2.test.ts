@@ -18,13 +18,12 @@ import type { TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Resumes from '@repo/jobs/repo/resumes';
-import * as Screened from '@repo/jobs/repo/screened';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
+import * as Laya from '@repo/jobs/testing/laya';
 import { DecisionModel } from '@repo/model/service/decision-model';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
 import * as Decision from '@repo/model/testing/decision';
 import * as Model from '@repo/model/testing/model';
 import { DecisionFailed } from '@repo/model/types/decision-failed';
@@ -63,38 +62,7 @@ const seedProfile = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.9,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.96, data_ml_ai: 0.04 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
-  if (title.includes('assistant') || title.includes('receptionist')) {
-    return choice('admin_support_operations', {
-      admin_support_operations: 0.96,
-      software_engineering: 0.01,
-    });
-  }
-  return choice('software_engineering', { software_engineering: 0.93, data_ml_ai: 0.05 });
-}
+const { layaEvaluator } = Laya;
 
 test('large boards with paired quick fits chunk cleanly under the 2 MiB SQLite limit across catalog, commitFound, and pullBoards', async () => {
   const compactDescription =
@@ -266,7 +234,7 @@ test('HN screens distinct keys with identical company and title, and drops all-i
       yield* Discovery.runOnce(ReadHn.readHackerNews, 'hn-dedupe');
       return {
         jobs: (yield* Jobs.readJobs(db, org)).jobs,
-        screened: yield* Screened.readScreened(db, org),
+        screened: yield* Discovery.readScreened(db, org),
       };
     }).pipe(
       Effect.provide(

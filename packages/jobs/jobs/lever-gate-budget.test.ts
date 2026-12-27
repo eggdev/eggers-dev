@@ -4,137 +4,33 @@ import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import * as BoardOpenings from '@repo/jobs/contract/board-openings';
 import * as Sources from '@repo/jobs/contract/sources';
-import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
-import * as RoutesServer from '@repo/jobs/runtime/routes.server';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as EventLog2 from '@repo/sync/service/event-log';
 import * as Jobs2 from '@repo/sync/service/jobs';
-import { Clock, Deferred, Duration, Effect, Fiber, Layer } from 'effect';
-import { HttpServerRequest } from 'effect/http';
+import { Clock, Deferred, Effect, Fiber, Layer } from 'effect';
 
-const liveClock = Effect.runSync(Clock.Clock);
+const {
+  driveMono: driveVirtual,
+  flushMacro,
+  forkTimed,
+  gapsAtLeast1s,
+  makeMonoWallClock: makeVirtualClock,
+  openBoard,
+  runPull,
+} = Clocks;
+
 const posting = (id: string) => ({
   id,
   title: 'Senior Software Engineer',
   place: 'Remote',
   html: '<p>Build TypeScript backends.</p>',
 });
-const gapsAtLeast1s = (times: ReadonlyArray<number>) =>
-  times.slice(1).every((ts, i) => ts - (times[i] ?? 0) >= 1000);
-
-function makeVirtualClock(startMs: number) {
-  let nowMs = startMs;
-  const timers: { at: number; wake: () => void; cancelled: boolean }[] = [];
-  const ns = () => BigInt(nowMs) * 1_000_000n;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => nowMs,
-    currentTimeMillis: Effect.sync(() => nowMs),
-    currentTimeNanosUnsafe: ns,
-    currentTimeNanos: Effect.sync(ns),
-    monotonicTimeNanosUnsafe: ns,
-    monotonicTimeNanos: Effect.sync(ns),
-    sleep: (d) => {
-      const ms = Duration.toMillis(d);
-      if (ms === 30_000) {
-        return liveClock.sleep(d);
-      }
-      if (ms <= 0) {
-        return Effect.void;
-      }
-      return Effect.callback<null>((resume) => {
-        const entry = {
-          at: nowMs + ms,
-          wake: () => resume(Effect.succeed(null)),
-          cancelled: false,
-        };
-        timers.push(entry);
-        return Effect.sync(() => {
-          entry.cancelled = true;
-        });
-      }).pipe(Effect.asVoid);
-    },
-  };
-  const stepNext = () => {
-    const active = timers.filter((t) => !t.cancelled).toSorted((a, b) => a.at - b.at);
-    if (active.length === 0) {
-      return false;
-    }
-    nowMs = Math.max(nowMs, active[0]?.at ?? nowMs);
-    for (const timer of timers.splice(0)) {
-      if (!timer.cancelled && timer.at <= nowMs) {
-        timer.cancelled = true;
-        timer.wake();
-      } else if (!timer.cancelled) {
-        timers.push(timer);
-      }
-    }
-    return true;
-  };
-  return { clock, nowMs: () => nowMs, stepNext };
-}
-
-const flushMacro = () =>
-  Effect.promise(
-    () =>
-      new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), 0);
-      }),
-  );
-
-function driveVirtual<E = never, R = never>(
-  vClock: ReturnType<typeof makeVirtualClock>,
-  isDone: () => boolean,
-  onTick?: () => Effect.Effect<void, E, R>,
-) {
-  return Effect.gen(function* () {
-    while (!isDone()) {
-      yield* flushMacro();
-      if (onTick) {
-        yield* onTick();
-      }
-      if (isDone() || !vClock.stepNext()) {
-        break;
-      }
-    }
-  });
-}
-
-function forkTimed<A, E, R>(
-  vClock: ReturnType<typeof makeVirtualClock>,
-  effect: Effect.Effect<A, E, R>,
-) {
-  let doneAt: number | undefined;
-  return Effect.forkChild(
-    effect.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          doneAt = vClock.nowMs();
-        }),
-      ),
-    ),
-  ).pipe(Effect.map((fiber) => ({ fiber, doneAt: () => doneAt })));
-}
-
-const runPull = (jobId: string) =>
-  PullBoards.pullBoards.execute(
-    { companyId: '' },
-    {
-      jobId,
-      organizationId: null,
-      attempt: 1,
-      commit: () => Effect.die(new Error('pullBoards commits through commitAsSystem.')),
-    },
-  );
-
-const openBoard = (url: string) => {
-  const req = new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`);
-  return RoutesServer.readBoardOpeningsRoute.handle(HttpServerRequest.fromWeb(req));
-};
 
 const watchFor = (organizationId: string, id: string, name: string, boardUrl: string) =>
   EventLog2.EventLog.pipe(
@@ -152,7 +48,7 @@ type BoardRead = JobBoards2.JobBoards['Service']['readBoard'];
 
 function withInstrumented<E, R>(
   baseLayer: Layer.Layer<R | JobBoards2.JobBoards | Jobs2.Outbox, E>,
-  clock: { readonly nowMs: () => number },
+  clock: { readonly monoMs: () => number },
   times: number[],
   wrapRead?: (
     board: Parameters<BoardRead>[0],
@@ -177,7 +73,7 @@ function withInstrumented<E, R>(
                 Effect.sync(() => {
                   inFlight += 1;
                   peakAtOnce = Math.max(peakAtOnce, inFlight);
-                  times.push(clock.nowMs());
+                  times.push(clock.monoMs());
                 }),
                 () => baseRun,
                 () =>
@@ -200,7 +96,7 @@ function withInstrumented<E, R>(
             id: options.id,
             name: job.name,
             organizationId: options.organizationId,
-            at: clock.nowMs(),
+            at: clock.monoMs(),
           });
           return inner.enqueue(db, job, payload, options);
         },
@@ -266,7 +162,7 @@ test('pacedBoardReadIfBudget checks headroom before queuing when gate is busy at
       if (liveTask) {
         yield* Fiber.join(liveTask.fiber);
       }
-      return { pullDoneAt: pullTask.doneAt(), liveEndAt: vClock.nowMs() };
+      return { pullDoneAt: pullTask.doneAt(), liveEndAt: vClock.monoMs() };
     }).pipe(Effect.provide(instrumented.layer), Effect.provideService(Clock.Clock, vClock.clock)),
   );
 
@@ -313,7 +209,7 @@ test('pullBoards bounds wait behind 26 8.5s reads and both budgeted jobs defer b
         () => pullTask.doneAt() !== undefined && liveTask.doneAt() !== undefined,
       );
       yield* Fiber.joinAll([pullTask.fiber, liveTask.fiber]);
-      return { pullDoneAt: pullTask.doneAt(), liveEndAt: vClock.nowMs() };
+      return { pullDoneAt: pullTask.doneAt(), liveEndAt: vClock.monoMs() };
     }).pipe(Effect.provide(observed.layer), Effect.provideService(Clock.Clock, vClock.clock)),
   );
 

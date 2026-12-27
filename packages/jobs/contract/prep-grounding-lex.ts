@@ -282,7 +282,7 @@ const trailingAfterLastQual = (clauseText: string, last: MatchMeta | undefined) 
 export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
   const matches = [
     ...clauseText.matchAll(
-      /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
+      /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)*)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
     ),
   ];
   const meta: MatchMeta[] = matches.map((match, idx) => {

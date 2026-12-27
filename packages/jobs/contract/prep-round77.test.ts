@@ -6,9 +6,7 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 const makeReuseGrid = (m: number, k: number) => {
   const big = globalThis.Array.from({ length: 40 }, (_x, i) => `ctx${i}`).join(', ');
@@ -268,9 +266,13 @@ test('Round-77 compound polarity symmetry and lifestyle continuations', () => {
         PrepGroundingLex.topicStemsOf,
       ),
     ).toBe(reject);
-    expect(PrepGroundingPolarity.hasPolarityOrDirectionConflict(claim, [src], naiveTokenize)).toBe(
-      reject,
-    );
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        claim,
+        [src],
+        PrepContract.naiveTokenize,
+      ),
+    ).toBe(reject);
   }
 });
 

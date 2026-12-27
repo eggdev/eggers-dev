@@ -5,9 +5,7 @@ import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-63 universal exclusions and restrictive controls', () => {
   for (const tail of [
@@ -29,7 +27,7 @@ test('Round-63 universal exclusions and restrictive controls', () => {
     'with no exceptions for anyone at any time: period.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -46,7 +44,7 @@ test('Round-63 universal exclusions and restrictive controls', () => {
     'I prefer early-stage companies, and I avoid all companies under any medical conditions.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions allowed for caregivers.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',

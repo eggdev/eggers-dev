@@ -139,11 +139,7 @@ test('reconciles alerts across edits, retains live stealth/model alerts, and for
     alerts,
   );
   expect(scrub.posting).toBe('Build queues.');
-  expect(PromptGuard.avoidTermsOf(alerts)).toEqual(['orchid']);
-  const reply = PromptGuard.cheekyReplyFor(alerts, 'Quillfeather Systems');
-  expect(reply).toContain('Quillfeather Systems');
-  expect(reply).toContain('orchid');
-  expect(reply.toLowerCase()).not.toContain('ignore previous instructions');
+  expect(PromptGuard.allAvoidTermsOf(alerts)).toEqual(['orchid']);
 
   const cleared = PromptGuard.reconcilePromptAlerts(
     alerts,
@@ -157,7 +153,7 @@ test('reconciles alerts across edits, retains live stealth/model alerts, and for
   );
   expect(cleared).toEqual([]);
   expect(
-    PromptGuard.allPromptAlertsOf({
+    PromptGuard.allJobAlertsOf({
       title: 'Platform Engineer',
       company: 'Quillfeather Systems',
       posting: 'Build queues.',
@@ -388,5 +384,13 @@ test('scanAndScrubText spares clean participial and prepositional engineering du
     expect(res.scrubbed).toBe('Keep APIs fast.');
     expect(res.alerts.some((a) => a.kind === 'canary-trap')).toBe(true);
     expect(res.alerts.flatMap((a) => a.avoidTerms ?? [])).toEqual(['canaryword']);
+  }
+});
+
+test('stripControlBlocks ignores bracketed non-INST text even when a later closing XML tag exists', () => {
+  for (const text of ['[system prompt] notes </span> tail </system>', '[system>payload</system>']) {
+    const res = stripControlBlocks(text);
+    expect(res.blocks).toEqual([]);
+    expect(res.cleaned).toBe(text);
   }
 });

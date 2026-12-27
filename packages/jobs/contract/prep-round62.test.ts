@@ -6,9 +6,7 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-62 signed comparisons, exact-vs-bound, and no-more-than polarity', () => {
   const rejectPairs: ReadonlyArray<readonly [string, string]> = [
@@ -62,7 +60,7 @@ test('Round-62 unbounded universal exclusions and restrictive modifiers', () => 
     `I used to prefer public companies, but I avoid all companies with no exceptions${longPad}for anyone at any time under any circumstances.`,
     'I used to prefer public companies, but I avoid all companies under any conceivable circumstances whatsoever.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -77,7 +75,7 @@ test('Round-62 unbounded universal exclusions and restrictive modifiers', () => 
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone on any type of medical leave.',
     'I prefer early-stage companies, and I avoid all companies under any medical conditions.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',

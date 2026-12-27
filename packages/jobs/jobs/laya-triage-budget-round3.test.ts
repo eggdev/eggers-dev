@@ -12,21 +12,19 @@ import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
 import * as BoardSummaries from '@repo/jobs/repo/board-summaries';
 import * as Jobs from '@repo/jobs/repo/jobs';
-import * as Screened from '@repo/jobs/repo/screened';
 import * as Sources from '@repo/jobs/repo/sources';
 import * as Catalog from '@repo/jobs/service/catalog';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
-import { DecisionModel } from '@repo/model/service/decision-model';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
-import * as Decision from '@repo/model/testing/decision';
+import * as Laya from '@repo/jobs/testing/laya';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
 import * as DatabaseModule from '@repo/sync/service/database';
 import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Clock, Effect, Layer } from 'effect';
+import { Clock, Effect } from 'effect';
 
 const org = Actor.testActor.organizationId;
 let seq = 0;
@@ -56,78 +54,8 @@ const seedBank = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.9,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.96, data_ml_ai: 0.04 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
-  if (title.includes('assistant')) {
-    return choice('admin_support_operations', {
-      admin_support_operations: 0.96,
-      software_engineering: 0.01,
-    });
-  }
-  return choice('software_engineering', { software_engineering: 0.92, data_ml_ai: 0.06 });
-}
-
-function makeManualClock(startMs: number) {
-  let nowMs = startMs;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => nowMs,
-    currentTimeMillis: Effect.sync(() => nowMs),
-    currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
-    currentTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-    monotonicTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
-    monotonicTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-    sleep: () => Effect.void,
-  };
-  return {
-    clock,
-    advance: (ms: number) => {
-      nowMs += ms;
-    },
-  };
-}
-
-function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>) {
-  let batchCalls = 0;
-  const base = Decision.fakeDecisionModel(layaEvaluator);
-  const layer = Layer.effect(
-    DecisionModel,
-    Effect.gen(function* () {
-      const inner = yield* DecisionModel;
-      return {
-        ...inner,
-        decideBatch: (request) =>
-          Effect.gen(function* () {
-            batchCalls += 1;
-            clock.advance(30_000);
-            return yield* inner.decideBatch(request);
-          }),
-      };
-    }),
-  ).pipe(Layer.provide(base.layer));
-  return { layer, calls: () => batchCalls };
-}
+const { makeManualClock } = Clocks;
+const { slowDecisionLayer } = Laya;
 
 function mixedPostings(offset: number) {
   return globalThis.Array.from({ length: 32 }, (_, idx) => ({
@@ -157,7 +85,7 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
       yield* Discovery.runOnce(ReadCatalog.readCatalog, 'cat-budget-1');
       const midCalls = catDecision.calls();
       const midJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
-      const midScreened = (yield* Screened.readScreened(db, org)).length;
+      const midScreened = (yield* Discovery.readScreened(db, org)).length;
       const midSummaries = (yield* BoardSummaries.readBoardSummaries(db, 'org-test')).filter(
         (s) => s.organizationId === org,
       ).length;
@@ -168,7 +96,7 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
         ReadCatalog.readCatalog,
       ]);
       const endJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
-      const endScreened = (yield* Screened.readScreened(db, org)).length;
+      const endScreened = (yield* Discovery.readScreened(db, org)).length;
       const endSource = yield* Sources.findSource(db, org, 'catalog', new Date(catStart + 300_000));
       return {
         midCalls,
@@ -215,14 +143,14 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
 
       const midCalls = pullDecision.calls();
       const midJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
-      const midScreened = (yield* Screened.readScreened(db, org)).length;
+      const midScreened = (yield* Discovery.readScreened(db, org)).length;
 
       pullClock.advance(60_000);
       yield* JobRunner.runDueJobs<JobServicesOf<[typeof PullBoards.pullBoards]>>([
         PullBoards.pullBoards,
       ]);
       const endJobs = (yield* Jobs.readJobs(db, org)).jobs.length;
-      const endScreened = (yield* Screened.readScreened(db, org)).length;
+      const endScreened = (yield* Discovery.readScreened(db, org)).length;
       return { midCalls, midJobs, midScreened, endJobs, endScreened };
     }).pipe(
       Effect.provide(
@@ -261,7 +189,7 @@ test('readCatalog and pullBoards stop screening within alarm budget, cache progr
       yield* act(editPreferencesServer, { titleWords: ['engineer', 'assistant'] });
       yield* Discovered.commitFound(org, 'jobs/hn:budget', foundItems, yield* Discovered.now);
       const { jobs } = yield* Jobs.readJobs(db, org);
-      const screened = (yield* Screened.readScreened(db, org)).length;
+      const screened = (yield* Discovery.readScreened(db, org)).length;
       return { calls: hnDecision.calls(), jobsCount: jobs.length, screened };
     }).pipe(
       Effect.provide(

@@ -175,7 +175,7 @@ export function extractApplySnippet(raw: string): string {
   return clipGuideText(raw.slice(match.index, match.index + 520), applyGuideLimits.snippet);
 }
 
-function subjectFromQuery(query: string | undefined): string {
+export function subjectFromQuery(query: string | undefined): string {
   if (!query) {
     return '';
   }
@@ -307,7 +307,7 @@ export function effectiveApplyGuide(
       lastProblem: cached?.lastProblem ?? '',
     };
   }
-  const careersWins = cached.channel !== 'ats';
+  const careersWins = cached.channel !== 'ats' || !hasGuideData(postingGuide);
   return {
     companyKey,
     channel: careersWins ? cached.channel : postingGuide.channel,
@@ -316,7 +316,9 @@ export function effectiveApplyGuide(
     externalUrl: careersWins ? cached.externalUrl : postingGuide.externalUrl || cached.externalUrl,
     artifacts: [...new Set([...cached.artifacts, ...postingGuide.artifacts])],
     snippet: pickField(careersWins, cached.snippet, postingGuide.snippet),
-    sourceUrl: careersWins ? cached.careersUrl : postingGuide.sourceUrl || cached.careersUrl,
+    sourceUrl: careersWins
+      ? cached.careersUrl || postingGuide.sourceUrl
+      : postingGuide.sourceUrl || cached.careersUrl,
     source: careersWins ? 'careers-page' : 'posting',
     overridesAts: cached.overridesAts || postingGuide.overridesAts,
     lastCheckedAt: cached.lastCheckedAt,
