@@ -183,6 +183,10 @@ export type PageQuery = {
 export const workplaceFilters = ['Remote', 'Hybrid', 'On-site', 'remote-us'] as const;
 type WorkplaceFilter = (typeof workplaceFilters)[number];
 
+/** Recency filter of the jobs page: matches `posted_at`, falling back to `found_at`. */
+export const postedFilters = ['24h', '3d', '7d'] as const;
+export type PostedFilter = (typeof postedFilters)[number];
+
 export type JobsQuery = PageQuery & {
   readonly q?: string | undefined;
   readonly stage?: Applications.Stage | undefined;
@@ -194,6 +198,7 @@ export type JobsQuery = PageQuery & {
   /** City or metro to find, such as "Austin" or "New York, NY". */
   readonly place?: string | undefined;
   readonly workplace?: WorkplaceFilter | undefined;
+  readonly posted?: PostedFilter | undefined;
   /** Title or department text, such as "Backend" or "Platform". */
   readonly role?: string | undefined;
   /** A skill a posting asks for, or a technology a fit rating matched. */

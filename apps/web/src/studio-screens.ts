@@ -201,6 +201,7 @@ export function renderStudioScreen<M>(
             ...(current.search.workplace === undefined
               ? {}
               : { workplace: current.search.workplace }),
+            ...(current.search.posted === undefined ? {} : { posted: current.search.posted }),
             ...(current.search.role === undefined ? {} : { role: current.search.role }),
             ...(current.search.skill === undefined ? {} : { skill: current.search.skill }),
             ...(current.search.payMin === undefined ? {} : { payMin: current.search.payMin }),

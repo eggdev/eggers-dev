@@ -19,6 +19,12 @@ export type ActiveFilter = {
   readonly clear: FilterPatch;
 };
 
+const postedLabels: globalThis.Record<Query.PostedFilter, string> = {
+  '24h': 'Last 24h',
+  '3d': 'Last 3 days',
+  '7d': 'Last 7 days',
+};
+
 export function activeFiltersOf(
   filters: ReturnType<typeof filtersOf>,
 ): ReadonlyArray<ActiveFilter> {
@@ -31,6 +37,13 @@ export function activeFiltersOf(
       id: 'workplace',
       label: `Workplace: ${filters.workplace === 'remote-us' ? 'Remote in the US' : filters.workplace}`,
       clear: { workplace: '' },
+    });
+  }
+  if (filters.posted) {
+    active.push({
+      id: 'posted',
+      label: `Posted: ${postedLabels[filters.posted]}`,
+      clear: { posted: '' },
     });
   }
   if (filters.role) {
@@ -73,6 +86,7 @@ export function activeFiltersOf(
 export const clearAllPatch: FilterPatch = {
   place: '',
   workplace: '',
+  posted: '',
   role: '',
   skill: '',
   payMin: '',
@@ -98,6 +112,39 @@ function presetButton<M>(h: Html.H<M>, label: string, active: boolean, onPress: 
   }).attr('aria-pressed', active ? 'true' : 'false');
 }
 
+function pillGroup(
+  h: Html.H<Msg>,
+  label: string,
+  current: string,
+  options: ReadonlyArray<{
+    readonly value: string;
+    readonly label: string;
+    readonly accessibleName?: string;
+  }>,
+  onSelect: (value: string) => Msg,
+) {
+  return h.div.class('flex flex-col gap-1.5').children(
+    h.span.class('text-label').children(label),
+    h.div
+      .class('flex min-w-0 gap-1 overflow-x-auto')
+      .attr('role', 'group')
+      .attr('aria-label', label)
+      .children(
+        options.map((option) =>
+          button(h, {
+            variant: current === option.value ? 'secondary' : 'ghost',
+            label: option.label,
+            ...(option.accessibleName ? { accessibleName: option.accessibleName } : {}),
+            className: 'shrink-0',
+            onPress: current === option.value ? undefined : onSelect(option.value),
+          })
+            .key(option.value || 'any')
+            .attr('aria-pressed', current === option.value ? 'true' : 'false'),
+        ),
+      ),
+  );
+}
+
 export function filterPanel(
   h: Html.H<Msg>,
   filters: ReturnType<typeof filtersOf>,
@@ -114,31 +161,30 @@ export function filterPanel(
     { label: '8+', scoreMin: 8 },
   ];
   return h.div.class('grid grid-cols-1 items-start gap-4 @md:grid-cols-2 @xl:grid-cols-3').children(
-    h.div.class('flex flex-col gap-1.5').children(
-      h.span.class('text-label').children('Workplace'),
-      h.div
-        .class('flex min-w-0 gap-1 overflow-x-auto')
-        .attr('role', 'group')
-        .attr('aria-label', 'Workplace')
-        .children(
-          [
-            { value: '', label: 'Any' },
-            { value: 'Remote', label: 'Remote' },
-            { value: 'remote-us', label: 'Remote in the US' },
-            { value: 'Hybrid', label: 'Hybrid' },
-            { value: 'On-site', label: 'On-site' },
-          ].map((option) =>
-            button(h, {
-              variant: filters.workplace === option.value ? 'secondary' : 'ghost',
-              label: option.label,
-              className: 'shrink-0',
-              onPress:
-                filters.workplace === option.value
-                  ? undefined
-                  : Message.FiltersChanged({ patch: { workplace: option.value } }),
-            }),
-          ),
-        ),
+    pillGroup(
+      h,
+      'Workplace',
+      filters.workplace,
+      [
+        { value: '', label: 'Any', accessibleName: 'Any workplace' },
+        { value: 'Remote', label: 'Remote' },
+        { value: 'remote-us', label: 'Remote in the US' },
+        { value: 'Hybrid', label: 'Hybrid' },
+        { value: 'On-site', label: 'On-site' },
+      ],
+      (workplace) => Message.FiltersChanged({ patch: { workplace } }),
+    ),
+    pillGroup(
+      h,
+      'Posted',
+      filters.posted,
+      [
+        { value: '', label: 'Any', accessibleName: 'Any posted date' },
+        { value: '24h', label: 'Last 24h' },
+        { value: '3d', label: 'Last 3 days' },
+        { value: '7d', label: 'Last 7 days' },
+      ],
+      (posted) => Message.FiltersChanged({ patch: { posted } }),
     ),
     h.div.class('flex flex-col gap-1.5').children(
       combobox(h, {

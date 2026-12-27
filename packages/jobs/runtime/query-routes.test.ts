@@ -7,6 +7,7 @@ import * as Jobs from '@repo/jobs/contract/jobs';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as BoardOpenings from '@repo/jobs/repo/board-openings';
 import * as Server from '@repo/jobs/runtime/server.server';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as JobsModule from '@repo/jobs/testing/jobs';
 import * as Query from '@repo/jobs/types/studio-query';
 import * as Fields from '@repo/sync/contract/fields';
@@ -15,7 +16,7 @@ import * as DatabaseModule from '@repo/sync/service/database';
 import * as EventLogModule from '@repo/sync/service/event-log';
 import type { RouteServicesOf } from '@repo/sync/service/routes';
 import * as SessionEndedModule from '@repo/sync/types/session-ended';
-import { Effect, Layer, Schema, Stream } from 'effect';
+import { Clock, Effect, Layer, Schema, Stream } from 'effect';
 import { HttpRouter } from 'effect/http';
 
 const seed = Layer.effectDiscard(
@@ -209,4 +210,68 @@ test('jobs commit a small org pulse, and fit status emits only when the connecti
       .flatMap((delta) => delta.changes)
       .map((change) => change.model),
   ).toEqual(['Job']);
+});
+
+test('jobs query route filters by posted window and ignores unknown posted values', async () => {
+  const dayMs = 86_400_000;
+  const now = Date.parse('2026-12-22T12:00:00.000Z');
+  const manualClock = Clocks.makeManualClock(now);
+  const postedSeed = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const db = yield* DatabaseModule.Database;
+      yield* db.unsafe(
+        `INSERT INTO jobs_jobs
+         (organization_id, id, company, title, posting, source, stage, posted_at, found_at, updated_at)
+         VALUES ('org-a', 'fresh', 'Fernwick', 'Staff Engineer', 'Systems', 'pull', 'Found', ?, ?, ?),
+                ('org-a', 'stale', 'Fernwick', 'Staff Engineer', 'Systems', 'pull', 'Found', ?, ?, ?)`,
+        [
+          now - 3_600_000,
+          now - 3_600_000,
+          now - 3_600_000,
+          now - 5 * dayMs,
+          now - 5 * dayMs,
+          now - 5 * dayMs,
+        ],
+      );
+    }),
+  );
+  const app = HttpRoutes<RouteServicesOf<typeof Server.jobsServer.routes>>(
+    Server.jobsServer.routes,
+    [Jobs.jobsContract],
+  ).pipe(
+    Layer.provide(actors),
+    Layer.provide(postedSeed.pipe(Layer.provideMerge(JobsModule.JobsTest()))),
+    Layer.provide(Layer.succeed(Clock.Clock)(manualClock.clock)),
+  );
+  const web = HttpRouter.toWebHandler(app, { disableLogger: true });
+  try {
+    const recentRes = await web.handler(
+      new Request('http://studio.test/studio/query/jobs?posted=24h', {
+        headers: { 'x-test-owner': 'allowed' },
+      }),
+    );
+    expect(recentRes.status).toBe(200);
+    const recent = Schema.decodeUnknownSync(Query.jobsPage)(await recentRes.json());
+    expect(recent.jobs.map((job) => job.id)).toEqual(['fresh']);
+
+    const weekRes = await web.handler(
+      new Request('http://studio.test/studio/query/jobs?posted=7d', {
+        headers: { 'x-test-owner': 'allowed' },
+      }),
+    );
+    expect(weekRes.status).toBe(200);
+    const week = Schema.decodeUnknownSync(Query.jobsPage)(await weekRes.json());
+    expect(week.jobs.map((job) => job.id)).toEqual(['fresh', 'stale']);
+
+    const invalidRes = await web.handler(
+      new Request('http://studio.test/studio/query/jobs?posted=99d', {
+        headers: { 'x-test-owner': 'allowed' },
+      }),
+    );
+    expect(invalidRes.status).toBe(200);
+    const invalid = Schema.decodeUnknownSync(Query.jobsPage)(await invalidRes.json());
+    expect(invalid.jobs.map((job) => job.id)).toEqual(['fresh', 'stale']);
+  } finally {
+    await web.dispose();
+  }
 });

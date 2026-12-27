@@ -102,6 +102,7 @@ const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
     sort: Query.jobSorts.find((sort) => sort === params.get('sort')),
     place: params.get('place') ?? undefined,
     workplace: Query.workplaceFilters.find((value) => value === params.get('workplace')),
+    posted: Query.postedFilters.find((value) => value === params.get('posted')),
     role: params.get('role') ?? undefined,
     skill: params.get('skill') ?? undefined,
     payMin: numberOf(params, 'payMin', 0, 10_000_000),
