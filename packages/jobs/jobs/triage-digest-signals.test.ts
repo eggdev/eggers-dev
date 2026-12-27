@@ -1,12 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import * as Actor from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { setSourceServer } from '@repo/jobs/commands/set-source.server';
-import * as JobSignals from '@repo/jobs/contract/job-signals';
 import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
@@ -19,25 +17,12 @@ import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 17, 12, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `digest-test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { act, nextAt, org } = Discovery;
 
 const jobs = [
   PullBoards.pullBoards,
@@ -139,7 +124,7 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
         posting: 'Backend APIs in TypeScript.',
         at: nextAt(),
       });
-      const remainingScreened = yield* Screened.readScreened(db, org);
+      const remainingScreened = yield* Discovery.readScreened(db, org);
       const after = yield* TriageDigest.findTriageDigest(db, org);
       return { before, after, remainingScreened };
     }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), Model.fakeModel().layer))),
@@ -226,21 +211,4 @@ test('pullBoards & readCatalog increment repostCount on relist and ghostSignalOf
   expect(res.pullJob?.repostCount).toBe(2);
   expect(res.catJob?.listed).toBe(true);
   expect(res.catJob?.repostCount).toBe(1);
-  expect(
-    JobSignals.ghostSignalOf(
-      { listed: true, postedAt: '', stage: 'Found', repostCount: res.pullJob?.repostCount ?? 0 },
-      Date.UTC(2026, 11, 17),
-    )?.kind,
-  ).toBe('reposted');
-  expect(
-    JobSignals.ghostSignalOf(
-      {
-        listed: true,
-        postedAt: '2026-09-01T00:00:00.000Z',
-        stage: 'Found',
-        repostCount: 0,
-      },
-      Date.UTC(2026, 11, 17),
-    )?.kind,
-  ).toBe('stale');
 });

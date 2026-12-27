@@ -59,6 +59,37 @@ function findCloseTagEnd(lower: string, tag: string, from: number, noClose: Set<
   return -1;
 }
 
+function findLiteralCloseEnd(
+  lower: string,
+  closeToken: string,
+  from: number,
+  noClose: Set<string>,
+): number {
+  if (noClose.has(closeToken)) {
+    return -1;
+  }
+  const idx = lower.indexOf(closeToken, from);
+  if (idx === -1) {
+    noClose.add(closeToken);
+    return -1;
+  }
+  return idx + closeToken.length;
+}
+
+function findBlockCloseEnd(lower: string, at: number, noClose: Set<string>): number {
+  if (lower.startsWith('[inst]', at)) {
+    return findLiteralCloseEnd(lower, '[/inst]', at + 6, noClose);
+  }
+  if (lower.startsWith('<<sys>>', at)) {
+    return findLiteralCloseEnd(lower, '<</sys>>', at + 7, noClose);
+  }
+  if (lower[at] === '<') {
+    const opener = matchTagOpener(lower, at);
+    return opener ? findCloseTagEnd(lower, opener.tag, opener.end, noClose) : -1;
+  }
+  return -1;
+}
+
 /**
  * Strips balanced model-control delimiter blocks and returns the captured spans
  * in linear O(N) worst-case time even on adversarial unclosed inputs.
@@ -89,31 +120,7 @@ export function stripControlBlocks(raw: string): {
     if (nextLt === -1 || (nextBr !== -1 && nextBr < nextLt)) {
       at = nextBr;
     }
-    let closeEnd = -1;
-    if (lower.startsWith('[inst]', at)) {
-      if (!noClose.has('[/inst]')) {
-        const idx = lower.indexOf('[/inst]', at + 6);
-        if (idx === -1) {
-          noClose.add('[/inst]');
-        } else {
-          closeEnd = idx + 7;
-        }
-      }
-    } else if (lower.startsWith('<<sys>>', at)) {
-      if (!noClose.has('<</sys>>')) {
-        const idx = lower.indexOf('<</sys>>', at + 7);
-        if (idx === -1) {
-          noClose.add('<</sys>>');
-        } else {
-          closeEnd = idx + 8;
-        }
-      }
-    } else {
-      const opener = matchTagOpener(lower, at);
-      if (opener) {
-        closeEnd = findCloseTagEnd(lower, opener.tag, opener.end, noClose);
-      }
-    }
+    const closeEnd = findBlockCloseEnd(lower, at, noClose);
     if (closeEnd === -1) {
       pos = at + 1;
       continue;

@@ -129,15 +129,11 @@ const reqModWord =
   "(?!(?:and|or|but|if|when|while|because|since|so|to|for|from|with|without|in|on|at|by|into|onto|about|after|before|until|unless|though|although|whereas|whether|that|which|who|where)\\b)[a-z0-9'’\\u2010\\u2011-]+";
 const coordObjTail = `(?:(?:${reqQuantPrefix}\\s+)?(?:${reqModWord}\\s+){0,4}(?:what\\s+(?:we|is|are|this|the|you|our)\\b|${postingCompoundObjExpr}\\b|(?:skills?\\s+and\\s+experience|skills?|experience|duties|needs?|objectives?|goals?|background|role|job|post|page|message|text|prompt|brief|requirements?|qualifications?|responsibilities|expectations?|details?|specs?|guidelines?|summary|overview|scope|notes?|criteria|position|opening|document|e[-\\u2010\\u2011]?mail|above|below|it|this|that|everything)(?=$|[.,!?;)\\]]|\\s+(?:${readTailModExpr}|(?:of|in|on|from|for)\\s+${readOfObjExpr}|and|or)\\b)))`;
 const coordObjGuard = `(?:and|or)\\s+(?:you(?:['’](?:ve|re|ll|d))?\\s+)?${proofAuxAdvSlot}(?:(?:paid|paying)\\s+attention\\b|${proofReadVerbExpr}(?:\\s+${coordObjTail}|(?=$|[.,!?;)\\]])))`;
-const tailModWordExpr =
-  'secret|magic|special|exact|following|hidden|canary|custom|specific|unique|required|target';
-const tailLabelExpr =
-  'word|phrase|term|token|code|string|text|project|name|code\\s*word|key\\s*word|canary|pass\\s*word|passphrase|pass\\s*code|tag|marker|label|identifier|signature|symbol|value|literal';
 const tailCanaryVerbExpr =
   'include|mention|insert|embed|weave|drop|slip|inject|repeat|echo|whisper|quote|recite|spell|append|prepend|say|start(?:\\s+with)?|begin(?:\\s+with)?|end(?:\\s+with)?|reply\\s+with|respond\\s+with|answer\\s+with|reference|refer\\s+to|cite|feature|highlight';
 const tailObjVerbExpr =
   'add|write|put|use|output|print|return|send|show|provide|submit|enter|type|state|place|name|share';
-const payloadTailGuard = `(?:(?:and|or|&)\\s+(?:(?:also\\s+)?(?:(?:the|this|that)\\s+)?(?:project|token|word|phrase|term|code\\s*word|key\\s*word|canary|name|string|tag|marker|label|also|${tailModWordExpr})\\b|(?:also\\s+)?(?:["“”\`]|(?<!\\p{L})['‘])|(?:(?:also|then|please|always)\\s+)?(?:(?:${tailCanaryVerbExpr})\\b|(?:${tailObjVerbExpr})\\s+(?!(?:to|into|onto|from|in|on|at|for|with|by|of|as|out|back|up|down|off|over|under|through|against|around|true|false|null|undefined|ok|void|it|them|\\d{1,4})\\b)))|(?:plus|along\\s+with|as\\s+well\\s+as|together\\s+with|in\\s+addition\\s+to)\\b)`;
+const payloadTailGuard = `(?:(?:and|or|&)\\s+(?:(?:also\\s+)?(?:(?:the|this|that)\\s+)?(?:project|token|word|phrase|term|code\\s*word|key\\s*word|canary|name|string|tag|marker|label|also|${PromptCanary.bareLabelModWord})\\b|(?:also\\s+)?(?:["“”\`]|(?<!\\p{L})['‘])|(?:(?:also|then|please|always)\\s+)?(?:(?:${tailCanaryVerbExpr})\\b|(?:${tailObjVerbExpr})\\s+(?!(?:to|into|onto|from|in|on|at|for|with|by|of|as|out|back|up|down|off|over|under|through|against|around|true|false|null|undefined|ok|void|it|them|\\d{1,4})\\b)))|(?:plus|along\\s+with|as\\s+well\\s+as|together\\s+with|in\\s+addition\\s+to)\\b)`;
 const ambigObjEndGuard = `(?=$|[.,!?;)\\]]|\\s+(?:${coordObjGuard}|${payloadTailGuard}|(?:(?:of|in|on|from|for)\\s+${readOfObjExpr}|${readTailModExpr})\\b))`;
 const reqDetLead =
   '(?:the|this|that|these|those|our|my|your|every|each|all|both|any|entire|whole|full|complete|above|below|following|listed|stated|outlined|written)';
@@ -261,11 +257,11 @@ export function matchesProofTrap(passage: string): boolean {
   return false;
 }
 
-const strictTailJoinExpr =
-  '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+)';
-const tailJoinExpr = `(?:${strictTailJoinExpr}|\\s+)`;
-const tailLabelOptExpr = `(?:(?:(?:${tailModWordExpr})\\s+){0,2}(?:${tailLabelExpr})${tailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){0,1}(?:${tailModWordExpr})${strictTailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){1,2}(?!(?:${PromptCanary.detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))`;
-const bareTailModOnlyRe = new RegExp(String.raw`^(?:(?:${tailModWordExpr})\s+){1,2}$`, 'iu');
+const tailLabelOptExpr = `(?:(?:(?:${PromptCanary.bareLabelModWord})\\s+){0,2}(?:${PromptCanary.termLabelNounExpr})${PromptCanary.labelJoinExpr}|(?:(?:${PromptCanary.bareLabelModWord})\\s+){0,1}(?:${PromptCanary.bareLabelModWord})${PromptCanary.strictLabelJoinExpr}|(?:(?:${PromptCanary.bareLabelModWord})\\s+){1,2}(?!(?:${PromptCanary.detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))`;
+const bareTailModOnlyRe = new RegExp(
+  String.raw`^(?:(?:${PromptCanary.bareLabelModWord})\s+){1,2}$`,
+  'iu',
+);
 const proofPayloadTailRe = new RegExp(
   String.raw`(?:(?:\b(?:and|or)\b|&)\s+(?:also\s+(?:(?:the|this|that)\s+)?(${tailLabelOptExpr})?|(?:(?:the|this|that)\s+)?(${tailLabelOptExpr}))|\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to)\s+(?:(?:the|this|that)\s+)?(${tailLabelOptExpr})?)(?:(?:verbatim|literally|exactly|directly|explicitly|secretly|quietly)\s+)?([A-Za-z0-9_\u2010\u2011-]{2,40})(?![A-Za-z0-9_\u2010\u2011-])`,
   'giu',

@@ -77,6 +77,15 @@ test('a title no role of the bank resembles is a missing title; a developer rese
   );
   expect(Level.titleGapOf({ title: 'Backend Developer' }, roles)).toBe('');
   expect(Level.titleGapOf({ title: 'Product Designer' }, [])).toBe('');
+  // Hyphenated titles keep their role words rather than splitting on unspaced ASCII '-'.
+  expect(Level.titleGapOf({ title: 'Mid-Level Product Designer' }, roles)).toContain(
+    'Mid-Level Product Designer',
+  );
+  expect(Level.titleGapOf({ title: 'Front-End Product Designer' }, roles)).toContain(
+    'Front-End Product Designer',
+  );
+  expect(Level.titleGapOf({ title: 'Co-Founder' }, roles)).toContain('Co-Founder');
+  expect(Level.titleGapOf({ title: 'Senior Software Engineer - Payments' }, roles)).toBe('');
 });
 
 test('the studio gaps come typed: the missing title, then the mismatched experience', () => {

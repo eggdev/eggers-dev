@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
@@ -15,28 +14,17 @@ import * as Resumes from '@repo/jobs/repo/resumes';
 import type { CheckedFit } from '@repo/jobs/service/fit';
 import * as HtmlStealth from '@repo/jobs/service/html-stealth';
 import * as PromptGuard2 from '@repo/jobs/service/prompt-guard';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as PromptHarness from '@repo/jobs/testing/prompt-guard-harness';
 import * as Model2 from '@repo/model/service/model';
 import * as Model3 from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect, Layer } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let seq = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 12, 16, 0, seq++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `round4:${seq++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { act, nextAt, org } = Discovery;
 
 const encodeTag = (ascii: string) =>
   [...ascii].map((ch) => String.fromCodePoint(0x0e_00_00 + (ch.codePointAt(0) ?? 32))).join('');
@@ -222,8 +210,7 @@ test('sanitizeCheckedFit removes trap terms across summary, strengths, qualifica
 });
 
 test('stale re-rating restores previous rated state rather than leaving fit stuck in rating', async () => {
-  let interceptAction: (() => Promise<void>) | null = null;
-  const baseModel = Model3.fakeModel();
+  const { baseModel, modelLayer, setHook } = PromptHarness.modelWithHook();
   baseModel.answer({
     json: {
       score: 4,
@@ -236,23 +223,6 @@ test('stale re-rating restores previous rated state rather than leaving fit stuc
       technologies: [],
     },
   });
-  const modelLayer = Layer.effect(
-    Model2.Model,
-    Effect.gen(function* () {
-      const inner = yield* Model2.Model;
-      return {
-        ...inner,
-        ask: (req) =>
-          Effect.promise(async () => {
-            if (interceptAction) {
-              const fn = interceptAction;
-              interceptAction = null;
-              await fn();
-            }
-          }).pipe(Effect.andThen(() => inner.ask(req))),
-      };
-    }),
-  ).pipe(Layer.provide(baseModel.layer));
 
   const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<[typeof RateJob.rateJobs]>>([
     RateJob.rateJobs,
@@ -297,11 +267,11 @@ test('stale re-rating restores previous rated state rather than leaving fit stuc
         ratedAt: now,
       });
       yield* act(rateJobServer, { id: 'j-rerate-race', at: nextAt() });
-      interceptAction = async () => {
+      setHook(async () => {
         await Effect.runPromise(
           Jobs.saveJob(db, { ...initialJob, posting: 'Updated Rust role.', promptAlerts: [] }),
         );
-      };
+      });
       yield* runJobs;
       const fit = yield* Fits.findFit(db, org, 'j-rerate-race');
       expect(fit).toMatchObject({

@@ -8,9 +8,7 @@ import * as PrepGroundingVerbs from '@repo/jobs/contract/prep-grounding-verbs';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as PromptGuard2 from '@repo/jobs/service/prompt-guard';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
-
-const tokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-49 multiword NP modifiers reject mixed-employer claims while preserving finite action predicates', () => {
   const autoMixed = [
@@ -24,9 +22,13 @@ test('Round-49 multiword NP modifiers reject mixed-employer claims while preserv
   for (const claim of badClaims) {
     expect(hasNumberUnitMismatch(claim, autoMixed)).toBe(true);
     expect(hasNumberUnitMismatch(claim, autoMixed, true)).toBe(true);
-    expect(PrepGroundingPolarity.hasPolarityOrDirectionConflict(claim, autoMixed, tokenize)).toBe(
-      false,
-    );
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        claim,
+        autoMixed,
+        PrepContract.naiveTokenize,
+      ),
+    ).toBe(false);
     expect(
       InterviewPrepGrounding.isGroundedProblemStatement({
         problem: claim,
@@ -126,9 +128,13 @@ test('Round-49 parenthetical time and discourse interruptions preserve negation 
     'I have not, as of early May, cut latency to 28 ms.',
     'I have not (as of May 1, 2026) cut latency to 28 ms.',
   ]) {
-    expect(PrepGroundingPolarity.hasPolarityOrDirectionConflict(claim, [negSource], tokenize)).toBe(
-      true,
-    );
+    expect(
+      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+        claim,
+        [negSource],
+        PrepContract.naiveTokenize,
+      ),
+    ).toBe(true);
     expect(
       InterviewPrepGrounding.isGroundedProblemStatement({
         problem: claim,
@@ -149,7 +155,7 @@ test('Round-49 parenthetical time and discourse interruptions preserve negation 
     PrepGroundingPolarity.hasPolarityOrDirectionConflict(
       'I prefer public companies.',
       ['Startups, not public companies, are what I want.'],
-      tokenize,
+      PrepContract.naiveTokenize,
     ),
   ).toBe(true);
 
@@ -162,7 +168,7 @@ test('Round-49 parenthetical time and discourse interruptions preserve negation 
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer public companies.',
         [revSource],
-        tokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(true);
     expect(
@@ -184,7 +190,7 @@ test('Round-49 parenthetical time and discourse interruptions preserve negation 
     PrepGroundingPolarity.hasPolarityOrDirectionConflict(
       'I prefer public companies.',
       ["I prefer public companies and don't avoid them."],
-      tokenize,
+      PrepContract.naiveTokenize,
     ),
   ).toBe(false);
 
@@ -240,7 +246,11 @@ test('Round-49 parenthetical time and discourse interruptions preserve negation 
 
   const repeatedParens = 'I have not, as of today, (for now) cut latency, '.repeat(700);
   const start = performance.now();
-  PrepGroundingPolarity.hasPolarityOrDirectionConflict(claim, [repeatedParens], tokenize);
+  PrepGroundingPolarity.hasPolarityOrDirectionConflict(
+    claim,
+    [repeatedParens],
+    PrepContract.naiveTokenize,
+  );
   TriageScoring.directionAdjustmentsOf(
     { title: 'Eng', posting: repeatedParens },
     { targetStages: ['public'], workPace: 'sustainable' },
@@ -263,7 +273,7 @@ test('Round-51 closes ruled-out reversals, paired-delimiter dates, slash/paren s
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer public companies.',
         [revSource],
-        tokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(true);
     expect(
@@ -290,7 +300,7 @@ test('Round-51 closes ruled-out reversals, paired-delimiter dates, slash/paren s
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer public companies.',
         [posSource],
-        tokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(false);
   }
@@ -309,7 +319,7 @@ test('Round-51 closes ruled-out reversals, paired-delimiter dates, slash/paren s
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I cut latency to 28 ms.',
         [negSource],
-        tokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(true);
   }

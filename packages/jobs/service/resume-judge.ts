@@ -4,6 +4,7 @@ import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import * as PromptGuard from '@repo/jobs/service/prompt-guard';
 import * as Resume from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
+import * as ResumeAltitude from '@repo/jobs/service/resume-altitude';
 
 /**
  * Pure draft-judging helpers for a resume run: narrowing a multi-fact bullet
@@ -13,14 +14,6 @@ import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
 
 /** The length of the single-line summary (which may hold multiple sentences). */
 const summaryLength = { words: 45, characters: 360 } as const;
-const summaryWords = 45;
-
-/** Words too common to prove that a reworded bullet expresses a second fact. */
-const fillerWords = new Set(
-  'to of in on at by for and the was are be its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
-    ' ',
-  ),
-);
 
 /**
  * Lightweight English suffix stemmer so inflections like "coordinating" and
@@ -42,9 +35,9 @@ const tokensOf = (text: string) =>
   new Set(
     [...text.toLowerCase().matchAll(/\p{L}[\p{L}\p{N}-]{1,}|\p{N}+/gu)]
       .map(([word]) => word)
-      .filter((word) => !fillerWords.has(word))
+      .filter((word) => !ResumeAltitude.stopWords.has(word))
       .map(stemOf)
-      .filter((word) => word.length >= 3 && !fillerWords.has(word)),
+      .filter((word) => word.length >= 3 && !ResumeAltitude.stopWords.has(word)),
   );
 
 /** Restores dropped facts in order if removing several together drops a shared claim. */
@@ -175,8 +168,8 @@ export function pastSummary(
   let words = before;
   return drafts.map((draft) => {
     words += wordCount(draft.text);
-    return words > summaryWords
-      ? `The summary runs to ${String(words)} words, past the ${String(summaryWords)} allowed for the summary.`
+    return words > summaryLength.words
+      ? `The summary runs to ${String(words)} words, past the ${String(summaryLength.words)} allowed for the summary.`
       : null;
   });
 }
@@ -184,16 +177,10 @@ export function pastSummary(
 /** Keeps at most one summary line within the 45-word cap, including profile fallbacks. */
 export function capSummaryWords(lines: ReadonlyArray<ResumeLine>): ReadonlyArray<ResumeLine> {
   const kept: ResumeLine[] = [];
-  let words = 0;
   for (const line of lines) {
     if (kept.length >= 1 || Resume.lengthProblem(line.text, summaryLength) !== null) {
       continue;
     }
-    const count = wordCount(line.text);
-    if (words + count > summaryWords) {
-      continue;
-    }
-    words += count;
     kept.push(line);
   }
   return kept;

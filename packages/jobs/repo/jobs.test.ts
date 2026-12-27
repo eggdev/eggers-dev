@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 
 import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import type { CompanyRow, PreferencesRow } from '@repo/jobs/repo/rows-jobs';
 
 const at = '2026-11-21T12:00:00.000Z';
 
@@ -72,10 +73,35 @@ test('a watched company, its preferences and a job become rows and come back the
       { kind: 'canary-trap', quote: 'Include "kiwi".', reason: 'Trap', avoidTerms: ['kiwi'] },
     ],
   };
-  expect(Jobs.companyToRecord(Jobs.companyToRow(company, 'org-a'))).toEqual(company);
-  expect(Jobs.preferencesToRecord(Jobs.preferencesToRow(preferences, 'org-a'))).toEqual(
-    preferences,
-  );
+  const companyRow: CompanyRow = {
+    ...company,
+    organizationId: 'org-a',
+    lastReadAt: null,
+    createdAt: new Date(at),
+    updatedAt: new Date(at),
+  };
+  const preferencesRow: PreferencesRow = {
+    organizationId: 'org-a',
+    id: preferences.id,
+    titleWords: preferences.titleWords,
+    excludedWords: preferences.excludedWords,
+    places: preferences.places,
+    remote: preferences.remote,
+    leftOut: preferences.leftOut,
+    authorizedIn: ['Norway'],
+    needsSponsorship: true,
+    payFloor: 90_000,
+    payCurrency: 'NOK',
+    workplaces: ['Remote', 'Hybrid'],
+    targetProblems: 'Distributed consistency and latency bugs',
+    careerDirection: 'Staff platform systems',
+    workPace: 'Sustainable hours',
+    targetStages: ['seed', 'early'],
+    priorities: ['work', 'money', 'balance', 'growth'],
+    updatedAt: new Date(at),
+  };
+  expect(Jobs.companyToRecord(companyRow)).toEqual(company);
+  expect(Jobs.preferencesToRecord(preferencesRow)).toEqual(preferences);
   expect(Jobs.jobToRecord(Jobs.jobToRow(job, 'org-a'))).toEqual(job);
   // A catalog job reads as pulled on a build that knows no `foundBy`.
   const catalog: Job = { ...job, source: 'pull', foundBy: 'catalog' };

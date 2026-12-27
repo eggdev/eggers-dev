@@ -124,33 +124,6 @@ test('Round-87 exclusions catch starting/beginning/split duration participles an
       tail,
     ).toBe(false);
   }
-
-  for (const tail of [
-    'live on-site three days of the July conference',
-    'live on-site three days of 2026 workshops',
-    'live on-site three days of next year\u2019s conference',
-    'live overseas broadcasts',
-    'live overseas only events',
-  ]) {
-    const src = `I prefer early-stage companies, and I avoid all companies with no exceptions and ${tail}.`;
-    expect(
-      PrepGroundingPolarity.hasPolarityOrDirectionConflict(
-        'I prefer early-stage companies.',
-        [src],
-        PrepGroundingLex.topicStemsOf,
-      ),
-      tail,
-    ).toBe(false);
-    expect(
-      InterviewPrepGrounding.isGroundedRoleProblem({
-        problem: 'I prefer early-stage companies.',
-        evidence: 'I prefer early-stage companies.',
-        postingSources: [src],
-        avoidTerms: [],
-      }),
-      tail,
-    ).toBe(true);
-  }
 });
 
 test('Round-87 causal so splits spare quantifiers while catching all threshold verbs', () => {

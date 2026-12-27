@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import type { Company } from '@repo/jobs/contract/companies';
 import type { Job, WatchedCompany } from '@repo/jobs/contract/jobs';
-import { studioCompanies } from '@repo/jobs/ui/studio-companies';
+import * as Companies from '@repo/jobs/contract/studio-companies';
 
 const directory: ReadonlyArray<Company> = [
   {
@@ -52,7 +52,7 @@ const job: Job = {
 };
 
 test('each company has its own route and a renamed board matches the right employer', () => {
-  const records = studioCompanies(
+  const records = Companies.studioCompanies(
     directory,
     [watch],
     [
@@ -71,7 +71,7 @@ test('each company has its own route and a renamed board matches the right emplo
 
 test('an employer known only from Studio is browsable, including a watched board before its first posting', () => {
   const only = { ...job, company: 'Ångström / R&D', postingKey: '', source: 'typed' as const };
-  const records = studioCompanies(
+  const records = Companies.studioCompanies(
     [],
     [watch],
     [only, { ...only, id: 'j2' }, { ...only, id: 'blank', company: '' }],
@@ -122,7 +122,7 @@ test('joins company metadata, board summaries, watch state, and highest Fit rati
     requestedAt: '',
     ratedAt: '2026-12-10T12:00:00Z',
   };
-  const records = studioCompanies(directory, [watch], [job], metadata, [summary], [fit]);
+  const records = Companies.studioCompanies(directory, [watch], [job], metadata, [summary], [fit]);
   const owner = records.find((company) => company.domain === 'fernwick.example');
   expect(owner?.metadata?.employees).toBe(850);
   expect(owner?.summary?.sweOpenings).toBe(4);

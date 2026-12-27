@@ -13,7 +13,7 @@ import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as ModelModule from '@repo/model/service/model';
 import * as Decision from '@repo/model/testing/decision';
 import * as Model4 from '@repo/model/testing/model';
@@ -77,35 +77,13 @@ const seedBank = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.88,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function evaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.96 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
-  if (title.includes('apply-fit')) {
-    return choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.92);
-  }
-  return choice('software_engineering', { software_engineering: 0.45, other: 0.55 }, 0.62);
-}
+const evaluator = Laya.makeLayaEvaluator(
+  (title) =>
+    title.includes('apply-fit')
+      ? Laya.choice('software_engineering', { software_engineering: 0.92, other: 0.08 }, 0.92)
+      : Laya.choice('software_engineering', { software_engineering: 0.45, other: 0.55 }, 0.62),
+  { software_engineering: 0.96 },
+);
 
 const deepFitJson = {
   json: {

@@ -36,13 +36,6 @@ import * as Fields from '@repo/sync/contract/fields';
 export const evidenceStatuses = ['found', 'unclear', 'missing'] as const;
 export type EvidenceStatus = (typeof evidenceStatuses)[number];
 
-/** What each status counts toward the skill evidence. */
-export const evidenceWeights: globalThis.Record<EvidenceStatus, number> = {
-  found: 1,
-  unclear: 0.5,
-  missing: 0,
-};
-
 export const qualificationKinds = ['required', 'preferred'] as const;
 export type QualificationKind = (typeof qualificationKinds)[number];
 
@@ -166,15 +159,6 @@ export const fitCheckFields = {
   roleProblem: Fields.optional(Fields.text({ max: fitCheckLimits.roleProblem })),
   hiringContext: Fields.optional(Fields.text({ max: fitCheckLimits.hiringContext })),
 } as const;
-
-/** The skill evidence as a share from 0 to 1, or undefined with no skill. */
-export function skillShareOf(skills: ReadonlyArray<FitSkill>): number | undefined {
-  if (skills.length === 0) {
-    return undefined;
-  }
-  const sum = skills.reduce((total, skill) => total + evidenceWeights[skill.status], 0);
-  return sum / skills.length;
-}
 
 /**
  * The grade of the qualifications, as HiredScore grades: A has every

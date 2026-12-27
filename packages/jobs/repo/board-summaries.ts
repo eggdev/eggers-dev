@@ -370,3 +370,19 @@ export function readBoardSummaries(db: SyncDb.SqlDatabase, organizationId: strin
     [organizationId],
   );
 }
+
+/** Runs `work` on each board item: Lever serially via the shared cadence, others 3 at once. */
+export function politely<T extends { readonly board: { readonly provider: string } }, A, E, R>(
+  items: ReadonlyArray<T>,
+  work: (item: T) => Effect.Effect<A, E, R>,
+) {
+  const lever = items.filter((item) => item.board.provider === 'lever');
+  const others = items.filter((item) => item.board.provider !== 'lever');
+  return Effect.all(
+    [
+      Effect.forEach(lever, (item) => work(item), { concurrency: 1 }),
+      Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
+    ],
+    { concurrency: 2 },
+  ).pipe(Effect.map(([a, b]) => [...a, ...b]));
+}

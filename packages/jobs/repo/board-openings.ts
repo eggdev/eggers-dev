@@ -42,13 +42,6 @@ function workplaceOf(value: string): Workplace | '' {
   return Applications.workplaces.find((item) => item === value) ?? '';
 }
 
-function oneOf<const Values extends readonly [string, ...string[]]>(
-  values: Values,
-  value: string,
-): Values[number] {
-  return values.find((item) => item === value) ?? values[0];
-}
-
 /** Filters out expired or unidentifiable openings and deduplicates by `postingId`. */
 export function dedupeActiveOpenings<T extends IndexableOpening>(
   openings: ReadonlyArray<T>,
@@ -172,7 +165,7 @@ function boardIndexToRecord(row: BoardIndexRow): BoardIndex {
     lastRunAt: iso(row.lastRunAt),
     cycleStartedAt: iso(row.cycleStartedAt),
     cycleFinishedAt: iso(row.cycleFinishedAt),
-    problem: oneOf(BoardIndexModule.boardIndexProblems, row.problem),
+    problem: Sql.oneOf(BoardIndexModule.boardIndexProblems, row.problem),
   };
 }
 

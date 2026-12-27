@@ -4,10 +4,9 @@ import * as InterviewPrep from '@repo/jobs/contract/interview-prep';
 import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
-import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import * as PromptScrub from '@repo/jobs/contract/prompt-scrub';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
-import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
+import * as WriteResumeCommit from '@repo/jobs/jobs/write-resume-commit';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
 import * as Contacts from '@repo/jobs/repo/contacts';
 import * as Fits from '@repo/jobs/repo/fits';
@@ -19,7 +18,6 @@ import type { BankRecords } from '@repo/jobs/service/fit';
 import * as InterviewPrep3 from '@repo/jobs/service/interview-prep';
 import type { CheckedInterviewPrep } from '@repo/jobs/service/interview-prep';
 import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
-import type { ResumeGuardSnapshot } from '@repo/jobs/service/prompt-guard';
 import * as Publication from '@repo/jobs/service/publication.server';
 import * as ModelModule from '@repo/model/service/model';
 import type { Profile } from '@repo/profile/contract/profile';
@@ -162,33 +160,6 @@ function draftInterviewPrepOutcome(params: {
   });
 }
 
-function verifyPrepGuard(
-  tx: SqlDatabase,
-  currentJob: JobRow,
-  currentFit: FitRow | null,
-  startGuard: ResumeGuardSnapshot,
-  expectedListing: ListingSnapshot,
-  allowFlagged: boolean,
-) {
-  return Effect.gen(function* () {
-    const rawGuard = PromptGuardModule.resumeGuardSnapshotOf(currentJob, currentFit);
-    const rawMismatch = PromptGuardModule.resumeGuardMismatch(startGuard, rawGuard, allowFlagged, {
-      requireRatedFit: false,
-    });
-    if (currentJob.promptAlerts.length > PromptRules.promptAlertLimits.alerts) {
-      return { guardFailed: rawMismatch, changes: [] as const };
-    }
-    const synced = yield* JobAlerts.syncJobAlerts(tx, currentJob, [], expectedListing, currentFit);
-    const syncedGuard = PromptGuardModule.resumeGuardSnapshotOf(synced.job, currentFit);
-    const guardFailed =
-      rawMismatch ||
-      PromptGuardModule.resumeGuardMismatch(startGuard, syncedGuard, allowFlagged, {
-        requireRatedFit: false,
-      });
-    return { guardFailed, changes: synced.changes };
-  });
-}
-
 /**
  * Generates grounded private interview prep for one job, re-checking listing
  * guards, alerts, and bank versions before committing.
@@ -243,13 +214,16 @@ export const writeInterviewPrep = JobsModule.defineJob(
           ) {
             return [];
           }
-          const { guardFailed, changes } = yield* verifyPrepGuard(
+          const { guardFailed, changes } = yield* WriteResumeCommit.verifyGuardAndSync(
             tx,
             currentJob,
             currentFit ?? null,
-            startGuard,
-            expectedListing,
-            allowFlagged === true,
+            {
+              startGuard,
+              expectedListing,
+              allowFlagged: allowFlagged === true,
+              requireRatedFit: false,
+            },
           );
           const changed = startVersion !== bankPrepVersionOf(latestBank, latestProfile, currentFit);
           const failed = outcome.problem !== '' || changed || guardFailed;

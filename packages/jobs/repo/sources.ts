@@ -16,20 +16,13 @@ import { Effect } from 'effect';
 
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 
-function oneOf<const Values extends readonly [string, ...string[]]>(
-  values: Values,
-  value: string,
-): Values[number] {
-  return values.find((item) => item === value) ?? values[0];
-}
-
 function sourceToRecord(row: SourceRow): Source {
   return {
     id: row.id,
     enabled: row.enabled,
     available: row.available,
     lastReadAt: iso(row.lastReadAt),
-    problem: oneOf(Sources.sourceProblems, row.problem),
+    problem: Sql.oneOf(Sources.sourceProblems, row.problem),
     progress: row.progress,
     total: row.total,
     day: row.day,

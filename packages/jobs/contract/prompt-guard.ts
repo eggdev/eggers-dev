@@ -125,13 +125,6 @@ export function mergePromptAlerts(
   return collectAlerts(true, groups);
 }
 
-/** Collects deduplicated trap terms up to UI/contract limit for display cards. */
-export const avoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> =>
-  uniqueTerms(
-    alerts.map((alert) => alert.avoidTerms),
-    PromptRules.promptAlertLimits.avoidTerms,
-  );
-
 /** Collects every unique trap term across all alerts without the 8-item display cap. */
 export const allAvoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> =>
   uniqueTerms(
@@ -268,10 +261,6 @@ type JobAlertFields = ListingFields & {
   readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
 };
 
-/** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
-export const allPromptAlertsOf = (job: JobAlertFields): ReadonlyArray<PromptAlert> =>
-  mergePromptAlerts(job.promptAlerts, scanListingForInjections(job).alerts);
-
 /** Full unbounded listing-owned alert list, excluding persisted fit-origin alerts. */
 export const unboundedListingAlerts = (job: JobAlertFields): ReadonlyArray<PromptAlert> =>
   collectAlerts(false, [
@@ -295,10 +284,6 @@ export const allJobAlertsOf = (
   job: JobAlertFields,
   fit?: FitAlertFields,
 ): ReadonlyArray<PromptAlert> => mergePromptAlerts(unboundedJobFitAlerts(job, fit));
-
-/** Whether a job carries any stored or freshly detected prompt-injection alert. */
-export const hasPromptAlerts = (job: JobAlertFields): boolean =>
-  collectAlerts(false, [job.promptAlerts, scanListingForInjections(job).allAlerts]).length > 0;
 
 /** Whether a job OR its stored fit rating carries any prompt-injection alert. */
 export const hasJobAlerts = (job: JobAlertFields, fit?: FitAlertFields): boolean =>
@@ -331,24 +316,4 @@ export function scrubListingWithAlerts(
     place: place.hadTrap ? place.scrubbed : (fields.place ?? '').trim(),
     posting: posting.scrubbed,
   };
-}
-
-/**
- * Generates a dry, human-readable comeback the owner may copy into outreach or a
- * recruiter note calling out the listing's prompt trap. Never injected silently
- * into a resume, and never contains third-party prompt-injection payloads.
- */
-export function cheekyReplyFor(alerts: ReadonlyArray<PromptAlert>, company: string): string {
-  const target = company.trim() ? `the team at ${company.trim()}` : 'the hiring team';
-  const terms = avoidTermsOf(alerts);
-  const kinds = new Set(alerts.map((a) => a.kind));
-  if (kinds.has('hidden-html') || kinds.has('hidden-unicode')) {
-    const note = terms.length > 0 ? ` (Yes, I saw "${terms[0]}" too.)` : '';
-    return `Note for ${target}: Your invisible text filter works—my parser caught the hidden prompt right away and quarantined it before writing this application.${note}`;
-  }
-  if (kinds.has('canary-trap')) {
-    const avoid = terms.length > 0 ? ` — specifically avoiding "${terms[0]}"` : '';
-    return `Note for ${target}: Caught the codeword trap in the listing! Wrote around it${avoid} while keeping every bullet 100% grounded in shipped work.`;
-  }
-  return `Note for ${target}: Saw your prompt instructions in the listing. My studio reported it directly to me and locked auto-resumes—only humans decide what goes on my CV.`;
 }

@@ -6,11 +6,8 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-const makeTagged = (prefix: string, n: number) =>
-  `Latency 46 ms, platform. ${globalThis.Array.from({ length: n }, (_, i) => `Latency 46 ms, platform, ${prefix}${i}. `).join('')}`;
 const makeMultiTagged = (n: number) =>
   globalThis.Array.from(
     { length: n },
@@ -32,7 +29,7 @@ test('Round-74 VP/NP split handles lifestyle adverbs, tool heads, frequency adje
     'and run my own business.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -56,7 +53,7 @@ test('Round-74 VP/NP split handles lifestyle adverbs, tool heads, frequency adje
     'and live monitoring.',
   ]) {
     const kept = `I prefer early-stage companies, and I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',
@@ -192,7 +189,7 @@ test('Round-74 detects extended post-infinitive and motion-verb negation and sca
     hasDirectionConflict(claim, [`${base} Track API latency.`], PrepGroundingLex.topicStemsOf),
   ).toBe(false);
 
-  const tagged = makeTagged('tag', 800);
+  const tagged = PrepContract.makeTagged('tag', 800);
   const t0 = performance.now();
   expect(hasNumberUnitMismatch(tagged, [tagged])).toBe(false);
   expect(performance.now() - t0).toBeLessThan(150);
@@ -203,6 +200,6 @@ test('Round-74 detects extended post-infinitive and motion-verb negation and sca
   expect(performance.now() - t1).toBeLessThan(200);
 
   const t2 = performance.now();
-  expect(hasNumberUnitMismatch(makeTagged('new', 800), [tagged])).toBe(false);
+  expect(hasNumberUnitMismatch(PrepContract.makeTagged('new', 800), [tagged])).toBe(false);
   expect(performance.now() - t2).toBeLessThan(150);
 });

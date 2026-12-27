@@ -87,13 +87,6 @@ function startsDay(source: SourceRow, at: Date): boolean {
   return source.cursor === doneCursor && at.getTime() - source.cycleStartedAt.getTime() >= day;
 }
 
-/**
- * Reads one board of the catalog and commits what it gave: the postings
- * that suit the preferences and the organization does not hold, as jobs of
- * the catalog, and the catalog jobs of the board whose posting left it, as
- * no longer listed. It answers how many jobs it added, or null when the
- * board could not be read.
- */
 const skippedBoard = (key: string, deferred: boolean): BoardReadResult => ({
   key,
   read: false,
@@ -206,22 +199,6 @@ function readBoard(
   });
 }
 
-/** Runs `work` on each item: Lever's boards one at a time via the shared cadence, the rest 3 at once. */
-function politely<E, R>(
-  items: ReadonlyArray<CatalogBoard>,
-  work: (item: CatalogBoard) => Effect.Effect<BoardReadResult, E, R>,
-) {
-  const lever = items.filter((item) => item.board.provider === 'lever');
-  const others = items.filter((item) => item.board.provider !== 'lever');
-  return Effect.all(
-    [
-      Effect.forEach(lever, (item) => work(item), { concurrency: 1 }),
-      Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
-    ],
-    { concurrency: 2 },
-  ).pipe(Effect.map(([a, b]) => [...a, ...b]));
-}
-
 function enqueueMoreCatalog(db: SqlDatabase, organizationId: string, run: string) {
   return JobsModule.Outbox.pipe(
     Effect.flatMap((outbox) =>
@@ -271,7 +248,7 @@ function readFor(
       return;
     }
     const readJobKey = `jobs/catalog:${run}`;
-    const results = yield* politely(batch, (item) =>
+    const results = yield* BoardSummaries.politely(batch, (item) =>
       readBoard(organizationId, item, preferences, `${readJobKey}:${item.key}`, runBudget),
     );
     const byKey = new Map(results.map((result) => [result.key, result]));

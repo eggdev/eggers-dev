@@ -117,9 +117,7 @@ const job = ownerRoute(Routes.queryJob, (db, org, url) => Studio.readStudioJob(d
 const applications = ownerRoute(Routes.queryApplications, (db, org, { searchParams: params }) =>
   JobApplications.queryApplications(db, org, {
     ...pageOf(params),
-    status: Query.applicationFilters.find(
-      (value) => value === (params.get('status') ?? params.get('stage'))?.toLowerCase(),
-    ),
+    status: Query.applicationFilters.find((value) => value === params.get('status')?.toLowerCase()),
     sort: Query.jobSorts.find((value) => value === params.get('sort')),
   }),
 );

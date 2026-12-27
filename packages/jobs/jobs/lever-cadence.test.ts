@@ -11,41 +11,22 @@ import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as ReadCatalog from '@repo/jobs/jobs/read-catalog';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import * as ReadX from '@repo/jobs/jobs/read-x';
-import * as RoutesServer from '@repo/jobs/runtime/routes.server';
 import * as Catalog from '@repo/jobs/service/catalog';
 import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
 import type { XPost } from '@repo/jobs/service/x-posts';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Jobs2 from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Clock, Duration, Effect, Fiber, Layer } from 'effect';
-import { HttpServerRequest } from 'effect/http';
+import { Clock, Effect, Fiber, Layer } from 'effect';
 
-const liveClock = Effect.runSync(Clock.Clock);
-
-function makeManualClock(startMs: number) {
-  let nowMs = startMs;
-  const ns = () => BigInt(nowMs) * 1_000_000n;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => nowMs,
-    currentTimeMillis: Effect.sync(() => nowMs),
-    currentTimeNanosUnsafe: ns,
-    currentTimeNanos: Effect.sync(ns),
-    monotonicTimeNanosUnsafe: ns,
-    monotonicTimeNanos: Effect.sync(ns),
-    sleep: (d) =>
-      Duration.toMillis(d) === 1000
-        ? Effect.sync(() => {
-            nowMs += 1000;
-          })
-        : liveClock.sleep(d),
-  };
-  return { clock, nowMs: () => nowMs, advance: (ms: number) => (nowMs += ms) };
-}
+const { flushMacro, gapsAtLeast1s, openBoard } = Clocks;
+const makeManualClock = (startMs: number) =>
+  Clocks.makeManualClock(startMs, { sleepMode: 'advance-1s' });
 
 function withObservedLeverBoards<E, R>(
   baseLayer: Layer.Layer<R | JobBoards2.JobBoards, E>,
@@ -90,24 +71,6 @@ const samplePosting = (id: string) => ({
   place: 'Remote',
   html: '<p>Build TypeScript backends.</p>',
 });
-
-const gapsAtLeast1s = (times: ReadonlyArray<number>) =>
-  times.slice(1).every((ts, i) => ts - (times[i] ?? 0) >= 1000);
-
-const flushMacro = () =>
-  Effect.promise(
-    () =>
-      new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), 0);
-      }),
-  );
-
-const openBoard = (url: string) =>
-  RoutesServer.readBoardOpeningsRoute.handle(
-    HttpServerRequest.fromWeb(
-      new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`),
-    ),
-  );
 
 test('indexDirectory, pullBoards, readPosting, readCatalog, and readX share a 1s per-DB Lever cadence', async () => {
   const boards = Jobs.fakeBoards();

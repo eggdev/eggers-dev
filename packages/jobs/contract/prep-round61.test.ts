@@ -6,9 +6,7 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-61 bare NP / metric-label veto and morphology neutral verbs', () => {
   const rejectPairs: ReadonlyArray<readonly [string, string]> = [
@@ -82,7 +80,7 @@ test('Round-61 clause-bounded universal adverbial exclusions', () => {
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any time zone.',
     'I prefer early-stage companies, and I avoid all companies with no exceptions for anyone in any case of emergency.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',
@@ -96,7 +94,7 @@ test('Round-61 clause-bounded universal adverbial exclusions', () => {
     'I used to prefer public companies, but I avoid all companies with no exceptions for anyone at any time under any circumstances.',
     'I used to prefer public companies, but I avoid all companies with no exceptions to the rule at any time.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',

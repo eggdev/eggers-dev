@@ -14,24 +14,6 @@ import * as HtmlText from '@repo/jobs/service/html-text';
  * invisible Unicode smuggling.
  */
 
-const droppedElements = new Set([
-  'script',
-  'style',
-  'noscript',
-  'template',
-  'iframe',
-  'object',
-  'embed',
-  'svg',
-  'math',
-  'head',
-  'title',
-  'form',
-  'select',
-  'textarea',
-  'button',
-]);
-
 const voidTags = new Set([
   'area',
   'base',
@@ -54,16 +36,6 @@ const stealthTrapTermsRe =
 
 const invisibleNumericEntityRe = /&#(x[0-9a-f]+|[0-9]+);/giu;
 
-const isStealthCode = (code: number) =>
-  (code >= 0x0e_00_00 && code <= 0x0e_00_7f) ||
-  (code >= 0x20_2a && code <= 0x20_2e) ||
-  (code >= 0x20_66 && code <= 0x20_69) ||
-  (code >= 0x20_0b && code <= 0x20_0f) ||
-  (code >= 0x20_60 && code <= 0x20_64) ||
-  code === 0x06_1c ||
-  code === 0xfe_ff ||
-  code === 0x00_ad;
-
 /** Decodes numeric character references that hide invisible Unicode/Bidi/Tag code points. */
 function decodeInvisibleEntities(html: string): string {
   return html.replaceAll(invisibleNumericEntityRe, (whole, body: string) => {
@@ -71,7 +43,7 @@ function decodeInvisibleEntities(html: string): string {
       body.startsWith('x') || body.startsWith('X')
         ? Number.parseInt(body.slice(1), 16)
         : Math.trunc(Number(body));
-    return isStealthCode(code) ? String.fromCodePoint(code) : whole;
+    return HtmlText.isHiddenCode(code) ? String.fromCodePoint(code) : whole;
   });
 }
 
@@ -237,7 +209,7 @@ function parsedHtml(html: string, max: number) {
     Number.POSITIVE_INFINITY,
   );
   const comments = extractCommentAlerts(
-    HtmlScan.stripDroppedElements(unicode.cleaned, droppedElements),
+    HtmlScan.stripDroppedElements(unicode.cleaned, HtmlText.dropped),
   );
   const elements = stripStealthElements(comments.html);
   const controls = stripControlBlocks(elements.html);

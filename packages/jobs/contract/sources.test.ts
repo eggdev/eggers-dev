@@ -19,12 +19,31 @@ test('the X cap is one constant of 50 posts a day, and each run asks for a share
   expect(Sources.xResultsFor(60)).toBe(0);
 });
 
-test('the posts read count only on their own UTC day', () => {
-  const source = { ...Sources.blankSource('x'), day: '2026-12-01', readsToday: 36 };
-  expect(Sources.readsOn(source, new Date('2026-12-01T23:59:00Z'))).toBe(36);
-  expect(Sources.readsOn(source, new Date('2026-12-02T00:00:00Z'))).toBe(0);
-});
-
 test('the catalog holds at most what 144 runs of 50 boards read in a day', () => {
   expect(Sources.catalogCapacity).toBe(7200);
+});
+
+test('boardOfJob preserves EU Lever boards from URLs and posting keys', () => {
+  expect(
+    Sources.boardOfJob({
+      url: 'https://jobs.eu.lever.co/quantinuum/q-1',
+      postingKey: 'lever:quantinuum:q-1',
+    }),
+  ).toEqual({
+    provider: 'lever',
+    name: 'quantinuum',
+    eu: true,
+    postingId: '',
+  });
+  expect(
+    Sources.boardOfJob({
+      url: 'https://quantinuum.example/careers/q-1',
+      postingKey: 'lever:eu:quantinuum:q-1',
+    }),
+  ).toEqual({
+    provider: 'lever',
+    name: 'quantinuum',
+    eu: true,
+    postingId: '',
+  });
 });

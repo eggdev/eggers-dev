@@ -2,7 +2,9 @@ import * as Actor from '@repo/identity/testing/actor';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import type { SourceId } from '@repo/jobs/contract/sources';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as RowsBoards from '@repo/jobs/repo/rows-boards';
 import * as Sources from '@repo/jobs/repo/sources';
+import * as Sql from '@repo/jobs/repo/sql';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as Database2 from '@repo/sync/service/database';
 import * as EventLog2 from '@repo/sync/service/event-log';
@@ -31,6 +33,11 @@ export function act<R>(change: ServerChange<R>, input: object) {
   });
 }
 
+/** Runs a command with a fresh default `at` timestamp unless `input` overrides it. */
+export function actAt<R>(change: ServerChange<R>, input: object) {
+  return act(change, { at: nextAt(), ...input });
+}
+
 /** One run of a job, as the job runner starts a scheduled one: with no organization. */
 export function runOnce<R>(job: RunnableJob<R>, jobId = `test-run:${stamp++}`) {
   return job.execute(
@@ -57,3 +64,13 @@ export const sourceRow = (id: SourceId) =>
   Effect.gen(function* () {
     return yield* Sources.findSource(yield* Database2.Database, org, id, new Date());
   });
+
+/** Every screening cache row for an organization. */
+export function readScreened(db: Database2.SqlDatabase, organizationId: string) {
+  return Sql.rows(
+    db,
+    RowsBoards.decodeScreenedRow,
+    'SELECT * FROM jobs_screened WHERE organization_id = ?',
+    [organizationId],
+  );
+}

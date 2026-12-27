@@ -10,10 +10,10 @@ import * as PullBoards from '@repo/jobs/jobs/pull-boards';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import * as Jobs from '@repo/jobs/repo/jobs';
-import * as Screened from '@repo/jobs/repo/screened';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as Decision from '@repo/model/testing/decision';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
@@ -59,38 +59,7 @@ const seedProfile = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.92,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.96, data_ml_ai: 0.04 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
-  if (title.includes('assistant')) {
-    return choice('admin_support_operations', {
-      admin_support_operations: 0.96,
-      software_engineering: 0.01,
-    });
-  }
-  return choice('software_engineering', { software_engineering: 0.93, data_ml_ai: 0.05 });
-}
+const { layaEvaluator } = Laya;
 
 test('fail-open on Laya error, manual addJob unscreens & never drops, held jobs stay, and prompt injections are scrubbed/dropped', async () => {
   const boards = JobsModule.fakeBoards();
@@ -155,7 +124,7 @@ test('fail-open on Laya error, manual addJob unscreens & never drops, held jobs 
       yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
       yield* runJobs;
 
-      const screenedBeforeManual = yield* Screened.readScreened(db, org);
+      const screenedBeforeManual = yield* Discovery.readScreened(db, org);
 
       yield* act(addJobServer, {
         id: 'manual-501',
@@ -166,7 +135,7 @@ test('fail-open on Laya error, manual addJob unscreens & never drops, held jobs 
         place: 'Remote',
         posting: 'Front desk duties.',
       });
-      const screenedAfterManual = yield* Screened.readScreened(db, org);
+      const screenedAfterManual = yield* Discovery.readScreened(db, org);
 
       return {
         jobs: (yield* Jobs.readJobs(db, org)).jobs,

@@ -1,47 +1,23 @@
 import { expect, test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
-import { addJobServer } from '@repo/jobs/commands/add-job.server';
-import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
-import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
-import * as Jobs from '@repo/jobs/repo/jobs';
+import * as InterviewPrepBatch from '@repo/jobs/testing/interview-prep-batch';
+import type { BatchPrepCase as PrepCase } from '@repo/jobs/testing/interview-prep-batch';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
-import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 27, 1, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `prep-r61:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
 const jobs = [WriteInterviewPrep.writeInterviewPrep];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
-
-type PrepCase = {
-  readonly id: string;
-  readonly posting: string;
-  readonly claim: string;
-  readonly allowFlagged: boolean;
-  readonly acceptClaim: boolean;
-  readonly ref: string;
-};
+const {
+  assertBatchPrepRows,
+  executeBatchCases,
+  mkCase: mk,
+  queueBatchModelAnswers,
+  seedBatchBank,
+} = InterviewPrepBatch;
 
 const backendLabelBad =
   'Reduce API latency and increase API throughput. Backend API latency — 28 ms.';
@@ -74,14 +50,6 @@ const atMostSrc = 'Latency at most 28 ms at Acme.';
 const eqDoubleSrc = 'Latency == 28 ms at Acme.';
 const tildeSrc = 'Latency ~ 28 ms at Acme.';
 const acmeBetaSrc = 'My team cut latency to 28 ms at Acme. I cut latency to 46 ms at Beta.';
-
-const mk = (
-  id: string,
-  posting: string,
-  claim: string,
-  acceptClaim: boolean,
-  ref: string,
-): PrepCase => ({ id, posting, claim, allowFlagged: false, acceptClaim, ref });
 
 test('SQLite writeInterviewPrep enforces Round-61 label veto, morphology verbs, exclusions, tz parens, rel ops, and compound ops', async () => {
   const cases: ReadonlyArray<PrepCase> = [
@@ -176,102 +144,41 @@ test('SQLite writeInterviewPrep enforces Round-61 label veto, morphology verbs, 
       'F23',
     ),
   ];
-
+  const seeded: ReadonlyArray<readonly [string, string, string]> = [
+    ['01', 'BackendLabel', backendLabelBad],
+    ['02', 'PrivateLabel', privateBad],
+    ['03', 'TrackLabel', trackLabelBad],
+    ['04', 'VisGood', visualizeGood],
+    ['05', 'QuantGood', quantifyGood],
+    ['06', 'SumGood', summarizeGood],
+    ['07', 'ExcLeave', excLeaveGood],
+    ['08', 'ExcTz', excTzGood],
+    ['09', 'ExcEmg', excEmergencyGood],
+    ['10', 'ExcBoth', excBothBad],
+    ['11', 'TzEst', tzEstBad],
+    ['12', 'TzExact', tzExactBad],
+    ['13', 'TzUtc', tzUtcBad],
+    ['14', 'LeSym', leSymSrc],
+    ['15', 'LeAscii', leAsciiSrc],
+    ['16', 'LtSym', ltSymSrc],
+    ['17', 'EqSym', eqSymSrc],
+    ['18', 'NeSym', neSymSrc],
+    ['19', 'MarginLe', marginLeSrc],
+    ['20', 'AtMost', atMostSrc],
+    ['21', 'EqDouble', eqDoubleSrc],
+    ['22', 'Tilde', tildeSrc],
+    ['23', 'AcmeBeta', acmeBetaSrc],
+  ];
   const model = Model.fakeModel();
-  model.answer(
-    ...cases.map((c) => ({
-      json: {
-        roleProblems: [{ problem: c.claim, evidence: c.claim }],
-        questions: [{ question: 'Describe this.', answer: c.claim, facts: [c.ref], gap: '' }],
-        hiringManagerNote: c.claim,
-        hiringManagerFacts: [c.ref],
-      },
-    })),
-  );
+  queueBatchModelAnswers(model, cases);
 
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* Database2.Database;
-      yield* act(addRoleServer, {
-        id: 'r1',
-        employer: 'Acme',
-        title: 'Engineer',
-        start: '2022-01',
-        at: nextAt(),
-      });
-      const seeded: ReadonlyArray<readonly [string, string, string]> = [
-        ['01', 'BackendLabel', backendLabelBad],
-        ['02', 'PrivateLabel', privateBad],
-        ['03', 'TrackLabel', trackLabelBad],
-        ['04', 'VisGood', visualizeGood],
-        ['05', 'QuantGood', quantifyGood],
-        ['06', 'SumGood', summarizeGood],
-        ['07', 'ExcLeave', excLeaveGood],
-        ['08', 'ExcTz', excTzGood],
-        ['09', 'ExcEmg', excEmergencyGood],
-        ['10', 'ExcBoth', excBothBad],
-        ['11', 'TzEst', tzEstBad],
-        ['12', 'TzExact', tzExactBad],
-        ['13', 'TzUtc', tzUtcBad],
-        ['14', 'LeSym', leSymSrc],
-        ['15', 'LeAscii', leAsciiSrc],
-        ['16', 'LtSym', ltSymSrc],
-        ['17', 'EqSym', eqSymSrc],
-        ['18', 'NeSym', neSymSrc],
-        ['19', 'MarginLe', marginLeSrc],
-        ['20', 'AtMost', atMostSrc],
-        ['21', 'EqDouble', eqDoubleSrc],
-        ['22', 'Tilde', tildeSrc],
-        ['23', 'AcmeBeta', acmeBetaSrc],
-      ];
-      for (const [n, name, text] of seeded) {
-        yield* act(addProjectServer, { id: `p${n}`, roleId: 'r1', name, at: nextAt() });
-        yield* act(addFactServer, { id: `f${n}`, projectId: `p${n}`, text, at: nextAt() });
-      }
-      for (const item of cases) {
-        yield* act(addJobServer, {
-          id: item.id,
-          url: `https://example.com/${item.id}`,
-          read: false,
-          title: 'Engineer',
-          company: 'Acme',
-          place: 'Remote',
-          posting: item.posting,
-          at: nextAt(),
-        });
-        const attempted = yield* Effect.exit(
-          act(writeInterviewPrepServer, {
-            id: item.id,
-            allowFlagged: item.allowFlagged,
-            at: nextAt(),
-          }),
-        );
-        expect(attempted._tag).toBe('Success');
-        while ((yield* runJobs) > 0) {
-          /* drain queue */
-        }
-      }
-      return yield* Effect.all(
-        cases.map((item) =>
-          Effect.all({
-            prep: InterviewPrep.findInterviewPrep(db, org, item.id),
-            job: Jobs.findJob(db, org, item.id),
-          }),
-        ),
-      );
+      yield* seedBatchBank(seeded);
+      return yield* executeBatchCases(runJobs, 'r61', cases, { drainEach: true });
     }).pipe(Effect.provide(Jobs2.JobsTest(Jobs2.fakeBoards(), model.layer))),
   );
 
   expect(model.requests).toHaveLength(cases.length);
-  for (const [idx, item] of cases.entries()) {
-    const row = rows[idx];
-    expect(row?.prep?.state).toBe('ready');
-    expect(row?.job?.promptAlerts).toEqual([]);
-    const expected = item.acceptClaim ? item.claim : '';
-    expect(row?.prep?.questions[0]?.answer ?? '').toBe(expected);
-    expect(row?.prep?.hiringManagerNote).toBe(expected);
-    expect(row?.prep?.roleProblems.map((p) => p.problem)).toEqual(
-      item.acceptClaim ? [item.claim] : [],
-    );
-  }
+  assertBatchPrepRows(rows, cases);
 });

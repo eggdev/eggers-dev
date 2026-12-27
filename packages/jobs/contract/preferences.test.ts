@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import * as Places from '@repo/jobs/contract/places';
 import * as Preferences from '@repo/jobs/contract/preferences';
 
 const job = {
@@ -29,11 +30,11 @@ test('a title word matches as a whole word in any case, and any one of them is e
 });
 
 test('a phrase matches its words in order, and symbols in a word count', () => {
-  expect(Preferences.holdsPhrase('Senior  platform engineer', 'platform engineer')).toBe(true);
-  expect(Preferences.holdsPhrase('Engineer, platform', 'platform engineer')).toBe(false);
-  expect(Preferences.holdsPhrase('C++ developer', 'c++')).toBe(true);
-  expect(Preferences.holdsPhrase('JavaScript developer', 'java')).toBe(false);
-  expect(Preferences.holdsPhrase('Lead (.NET)', '.net')).toBe(true);
+  expect(Places.containsPhrase('Senior  platform engineer', 'platform engineer')).toBe(true);
+  expect(Places.containsPhrase('Engineer, platform', 'platform engineer')).toBe(false);
+  expect(Places.containsPhrase('C++ developer', 'c++')).toBe(true);
+  expect(Places.containsPhrase('JavaScript developer', 'java')).toBe(false);
+  expect(Places.containsPhrase('Lead (.NET)', '.net')).toBe(true);
 });
 
 test('a word that rules a title out wins over a title word', () => {

@@ -2,35 +2,22 @@ import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
 import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import type { ResumeRow } from '@repo/jobs/repo/rows-fits';
+import * as Clocks from '@repo/jobs/testing/clocks';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
 import * as DatabaseModule from '@repo/sync/service/database';
-import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect, Result } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 10, 30, 12, 0, stamp++)).toISOString();
-
-/** Runs a command the way the sync server does: its server change inside a commit. */
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLogModule.EventLog;
-    yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { act, nextAt, org } = Discovery;
 
 const runJobs = JobRunner.runDueJobs<JobServicesOf<[typeof WriteResume.writeResumes]>>([
   WriteResume.writeResumes,
@@ -138,7 +125,7 @@ test('an edit that adds a number or a name, or names no line, is refused with th
   );
   expect(result.outcomes.every((outcome) => Result.isFailure(outcome))).toBe(true);
   const reasons = result.outcomes.map((outcome) =>
-    Result.isFailure(outcome) ? String((outcome.failure as { reason?: string }).reason) : '',
+    Result.isFailure(outcome) ? Clocks.reasonOf(outcome.failure) : '',
   );
   expect(reasons[0]).toContain('“CEO”');
   expect(reasons[1]).toContain('“60%”');

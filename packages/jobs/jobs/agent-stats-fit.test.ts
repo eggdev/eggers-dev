@@ -4,7 +4,6 @@ import * as AgentStatsFacts from '@repo/bank/contract/agent-stats-facts';
 import * as AgentStats from '@repo/bank/service/agent-stats';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import * as AgentStats2 from '@repo/bank/testing/agent-stats';
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
@@ -12,10 +11,10 @@ import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Resumes from '@repo/jobs/repo/resumes';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
 import * as EventLog2 from '@repo/sync/service/event-log';
@@ -28,18 +27,8 @@ import { Effect } from 'effect';
  * them on the resume whole, as daily measures.
  */
 
-const org = Actor.testActor.organizationId;
+const { act, nextAt, org } = Discovery;
 let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 8, 21, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `test:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
 
 const jobs = [RateJob.rateJobs, RateJob.rateNewJobs, RateJob.checkModel, WriteResume.writeResumes];
 const runJobs = JobRunnerServer.runDueJobs<JobServicesOf<typeof jobs>>(jobs);

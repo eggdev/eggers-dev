@@ -17,7 +17,7 @@ import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as Decision from '@repo/model/testing/decision';
 import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
@@ -55,42 +55,23 @@ const seedBank = Effect.gen(function* () {
   });
 });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.9,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.95, data_ml_ai: 0.05 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
+const layaEvaluator = Laya.makeLayaEvaluator((title) => {
   if (title.includes('apply-fit')) {
-    return choice('software_engineering', { software_engineering: 0.94, data_ml_ai: 0.06 }, 0.92);
+    return Laya.choice(
+      'software_engineering',
+      { software_engineering: 0.94, data_ml_ai: 0.06 },
+      0.92,
+    );
   }
   if (title.includes('maybe')) {
-    return choice(
+    return Laya.choice(
       'software_engineering',
       { software_engineering: 0.4, product_design: 0.35, other: 0.25 },
       0.6,
     );
   }
-  return choice('software_engineering', { software_engineering: 0.9, data_ml_ai: 0.1 }, 0.85);
-}
+  return Laya.choice('software_engineering', { software_engineering: 0.9, data_ml_ai: 0.1 }, 0.85);
+});
 
 test('daily deep cap counts repeated failed Saved upgrades on the exact same job and blocks once at 100', async () => {
   const boards = JobsModule.fakeBoards();

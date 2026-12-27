@@ -17,11 +17,11 @@ import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Catalog from '@repo/jobs/service/catalog';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
-import { DecisionModel } from '@repo/model/service/decision-model';
-import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
+import * as Laya from '@repo/jobs/testing/laya';
 import * as Decision from '@repo/model/testing/decision';
 import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
@@ -60,79 +60,8 @@ const seedOrgBank = (actor: Actor) =>
     });
   });
 
-function choice(
-  selected: string,
-  probs: Readonly<globalThis.Record<string, number>>,
-  confidence = 0.9,
-): Readonly<globalThis.Record<string, DecisionAnswer>> {
-  return {
-    job_family: {
-      type: 'choice',
-      choice: selected,
-      probabilities: probs,
-      confidence,
-      answerConfidence: confidence,
-    },
-  };
-}
-
-function layaEvaluator(state: DecisionState) {
-  if (typeof state === 'string') {
-    return choice('other', { other: 0.9 });
-  }
-  if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    return choice('software_engineering', { software_engineering: 0.95, data_ml_ai: 0.05 });
-  }
-  const title = (state['title'] ?? '').toLowerCase();
-  if (title.includes('assistant')) {
-    return choice('admin_support_operations', {
-      admin_support_operations: 0.96,
-      software_engineering: 0.01,
-    });
-  }
-  return choice('software_engineering', { software_engineering: 0.91, data_ml_ai: 0.05 });
-}
-
-function makeManualClock(startMs: number) {
-  let nowMs = startMs;
-  const clock: Clock.Clock = {
-    currentTimeMillisUnsafe: () => nowMs,
-    currentTimeMillis: Effect.sync(() => nowMs),
-    currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
-    currentTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-    monotonicTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
-    monotonicTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-    sleep: () => Effect.void,
-  };
-  return {
-    clock,
-    advance: (ms: number) => {
-      nowMs += ms;
-    },
-    elapsed: () => Math.round((nowMs - startMs) / 1000),
-  };
-}
-
-function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>, stepMs: number) {
-  let batchCalls = 0;
-  const base = Decision.fakeDecisionModel(layaEvaluator);
-  const layer = Layer.effect(
-    DecisionModel,
-    Effect.gen(function* () {
-      const inner = yield* DecisionModel;
-      return {
-        ...inner,
-        decideBatch: (request) =>
-          Effect.gen(function* () {
-            batchCalls += 1;
-            clock.advance(stepMs);
-            return yield* inner.decideBatch(request);
-          }),
-      };
-    }),
-  ).pipe(Layer.provide(base.layer));
-  return { layer, calls: () => batchCalls };
-}
+const { makeManualClock } = Clocks;
+const { slowDecisionLayer } = Laya;
 
 function postings(count: number, offset: number) {
   return globalThis.Array.from({ length: count }, (_, idx) => ({
@@ -312,7 +241,7 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
       promptAlerts: [],
     },
   });
-  const decision = Decision.fakeDecisionModel(layaEvaluator);
+  const decision = Decision.fakeDecisionModel(Laya.layaEvaluator);
   const allJobs = [
     PullBoards.pullBoards,
     readPosting,

@@ -148,10 +148,14 @@ const symbols: ReadonlyArray<readonly [string, PayCurrency]> = [
 const symbolPattern = symbols.map(([symbol]) => Countries.escape(symbol)).join('|');
 const codePattern = HardStops.payCurrencies.join('|');
 const amountPattern = String.raw`\d{1,3}(?:[,.  ]\d{3})+|\d+(?:\.\d+)?\s?[kK]\b|\d{4,7}`;
+const fieldAmountPattern = String.raw`\d{1,3}(?:[,.  ]\d{3})+|\d+(?:\.\d+)?\s?[kKmM]\b|\d{4,7}`;
 
-/** A pay amount as a number: "120,000", "120k", "120.000" or "120000". */
+/** A pay amount as a number: "120,000", "120k", "1.1M", "120.000" or "120000". */
 function amountOf(text: string): number {
   const compact = text.replaceAll(/\s/gu, '');
+  if (/[mM]$/u.test(compact)) {
+    return Number(compact.slice(0, -1)) * 1_000_000;
+  }
   if (/[kK]$/u.test(compact)) {
     return Number(compact.slice(0, -1)) * 1000;
   }
@@ -175,7 +179,7 @@ function payOfField(pay: string): Pay | undefined {
   const currency = HardStops.payCurrencies.find((code) =>
     new RegExp(`\\b${code}\\b`, 'u').test(pay),
   );
-  const amounts = [...pay.matchAll(new RegExp(amountPattern, 'gu'))].map((match) =>
+  const amounts = [...pay.matchAll(new RegExp(fieldAmountPattern, 'gu'))].map((match) =>
     amountOf(match[0]),
   );
   if (!currency || amounts.length === 0) {

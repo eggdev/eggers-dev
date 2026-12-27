@@ -1,38 +1,18 @@
 import { expect, test } from 'bun:test';
 
-import { addFactServer } from '@repo/bank/commands/add-fact.server';
-import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import * as Actor from '@repo/identity/testing/actor';
-import { addJobServer } from '@repo/jobs/commands/add-job.server';
-import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
-import * as InterviewPrep from '@repo/jobs/repo/interview-prep';
-import * as Jobs from '@repo/jobs/repo/jobs';
+import type * as InterviewPrep from '@repo/jobs/repo/interview-prep';
+import type * as Jobs from '@repo/jobs/repo/jobs';
+import * as InterviewPrepBatch from '@repo/jobs/testing/interview-prep-batch';
 import * as JobsModule from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunner from '@repo/sync/runtime/job-runner.server';
-import * as SyncDb from '@repo/sync/service/database';
-import * as EventLogModule from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 18, 18, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLogModule.EventLog;
-    return yield* log.commit(org, `prep-r26:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
 const jobs = [WriteInterviewPrep.writeInterviewPrep];
 const runJobs = JobRunner.runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+const { executeBatchCases, seedBatchBank } = InterviewPrepBatch;
 
 const qualMarginPost =
   'US margin was -12% and UK margin was 12%. US margin was -12bps and UK margin was 12bps. Q1 margin was -12% and Q2 margin was 12%. 2024 margin was -12% and 2025 margin was 12%. 2024 margin was -12bps and 2025 margin was 12bps. Last quarter, US margin was -12% and UK margin was 12%. At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions.';
@@ -299,62 +279,25 @@ test('SQLite writeInterviewPrep blocks standalone canary directives without over
       })),
   );
 
+  const batchCases = standaloneSpecs.map((item) => ({
+    id: item.id,
+    posting: item.posting,
+    claim: item.ans,
+    allowFlagged: item.allowFlagged,
+    expectCall: item.expectModelCall,
+    acceptClaim: item.expectedAns.length > 0,
+    expectAlert: item.trap,
+  }));
+
   const rows = await Effect.runPromise(
     Effect.gen(function* () {
-      const db = yield* SyncDb.Database;
-      yield* act(addRoleServer, {
-        id: 'r1',
-        employer: 'Acme',
-        title: 'Backend Engineer',
-        start: '2022-01',
-        at: nextAt(),
-      });
-      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'canaryword', at: nextAt() });
-      yield* act(addFactServer, {
-        id: 'f1',
-        projectId: 'p1',
-        text: `Built APIs. Keep APIs fast. ${qualMarginPost}`,
-        at: nextAt(),
-      });
-      for (const item of standaloneSpecs) {
-        yield* act(addJobServer, {
-          id: item.id,
-          url: `https://example.com/${item.id}`,
-          read: false,
-          title: 'Backend Engineer',
-          company: 'Acme',
-          place: 'Remote',
-          posting: item.posting,
-          at: nextAt(),
-        });
-        const attempted = yield* Effect.exit(
-          act(writeInterviewPrepServer, {
-            id: item.id,
-            allowFlagged: item.allowFlagged,
-            at: nextAt(),
-          }),
-        );
-        if (!item.allowFlagged && item.trap) {
-          expect(attempted._tag).toBe('Failure');
-          const log = yield* EventLogModule.EventLog;
-          yield* log.commit(org, `prep-r26:direct:${stamp++}`, (tx) =>
-            WriteInterviewPrep.queueInterviewPrep(tx, org, item.id, false),
-          );
-        } else {
-          expect(attempted._tag).toBe('Success');
-        }
-      }
-      for (let batch = 0; batch < Math.ceil(standaloneSpecs.length / 10); batch += 1) {
-        yield* runJobs;
-      }
-      return yield* Effect.all(
-        standaloneSpecs.map((item) =>
-          Effect.all({
-            prep: InterviewPrep.findInterviewPrep(db, org, item.id),
-            job: Jobs.findJob(db, org, item.id),
-          }),
-        ),
+      yield* seedBatchBank(
+        [['1', 'canaryword', `Built APIs. Keep APIs fast. ${qualMarginPost}`]],
+        'Backend Engineer',
       );
+      return yield* executeBatchCases(runJobs, 'r26', batchCases, {
+        jobTitle: 'Backend Engineer',
+      });
     }).pipe(Effect.provide(JobsModule.JobsTest(JobsModule.fakeBoards(), model.layer))),
   );
 

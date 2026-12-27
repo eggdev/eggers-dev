@@ -6,9 +6,7 @@ import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
 import * as PrepGroundingPolarity from '@repo/jobs/contract/prep-grounding-polarity';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-71 coordinated proof-of-reading clauses flag VioletFinch while keeping clean prose', () => {
   for (const posting of [
@@ -50,7 +48,7 @@ test('Round-71 restores automate/debug/ship/produce verbs and preserves hiring p
     'and review code.',
   ]) {
     const src = `I used to prefer public companies, but I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -71,7 +69,7 @@ test('Round-71 restores automate/debug/ship/produce verbs and preserves hiring p
     'and deploy freezes.',
   ]) {
     const kept = `I prefer early-stage companies, and I avoid all companies with no exceptions ${tail}`;
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer early-stage companies.',

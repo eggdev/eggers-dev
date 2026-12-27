@@ -1,32 +1,19 @@
 import { expect, test } from 'bun:test';
 
-import * as Actor from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import * as Preferences from '@repo/jobs/contract/preferences';
 import * as Screened from '@repo/jobs/repo/screened';
 import * as TriageDigest from '@repo/jobs/repo/triage-digest';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import * as Triage from '@repo/jobs/service/triage';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import type { DecisionResult } from '@repo/model/service/decision-model';
 import * as Model from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import { Clock, Effect } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let stamp = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    return yield* log.commit(org, `triage-r2:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
+const { act, nextAt, org } = Discovery;
 
 test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sweeps expire stale counts, and late rejects never overwrite newer keeps', async () => {
   const sharedUrl = 'https://news.ycombinator.com/item?id=555';
@@ -114,7 +101,7 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
           screenedAt: earlier,
         }),
       ]);
-      const keptAfterLateReject = (yield* Screened.readScreened(db, org)).find(
+      const keptAfterLateReject = (yield* Discovery.readScreened(db, org)).find(
         (r) => r.postingKey === 'hn:kept-1',
       );
 
@@ -142,7 +129,7 @@ test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sw
         at: nextAt(),
       });
       const afterPromotions = yield* TriageDigest.findTriageDigest(db, org);
-      const remainingKeys = (yield* Screened.readScreened(db, org))
+      const remainingKeys = (yield* Discovery.readScreened(db, org))
         .map((r) => r.postingKey)
         .toSorted();
 

@@ -218,14 +218,8 @@ export function checkedFit(
   const missing = technologies
     .filter((technology) => technology.count === 0)
     .map((technology) => technology.name);
-  const factIdsOf = (shorts: ReadonlyArray<string>) => [
-    ...new Set(
-      shorts.flatMap((short) => {
-        const id = bank.factIdOf.get(short.trim().replaceAll(/[[\]]/gu, ''));
-        return id === undefined ? [] : [id];
-      }),
-    ),
-  ];
+  const factIdsOf = (shorts: ReadonlyArray<string>) =>
+    FitHelpers.resolveFactIds(bank.factIdOf, shorts);
   const strengths: FitStrength[] = [];
   for (const strength of answer.strengths) {
     const text = fitted(strength.text, Jobs.jobsLimits.fitLine);

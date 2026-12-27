@@ -189,7 +189,6 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
       yield* Effect.logWarning(`X could not be read: ${search.failure.detail}`);
       yield* Discovered.commitSource(organizationId, 'x', `jobs/x:${run}:state`, (row) => ({
         ...row,
-        lastReadAt: at,
         problem: search.failure.problem === 'no-answer' ? 'no-answer' : 'unreadable',
       }));
       return;
@@ -220,7 +219,7 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
       ...row,
       // The reservation counted `results`; X billed only the posts it returned.
       dayReads: Math.max(0, row.dayReads - (results - posts.length)),
-      cursor: newest ?? row.cursor,
+      cursor: newest ?? (recent ? row.cursor : ''),
       lastReadAt: at,
       problem: '',
     }));

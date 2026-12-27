@@ -49,20 +49,6 @@ function hrefOf(attrs: string): string {
   return raw ? HtmlText.decodeEntities(raw).trim() : '';
 }
 
-function subjectParam(rawQuery: string): string {
-  const match = /(?:^|&)subject=([^&]+)/iu.exec(rawQuery);
-  if (!match?.[1]) {
-    return '';
-  }
-  try {
-    return decodeURIComponent(match[1].replaceAll('+', ' '))
-      .trim()
-      .slice(0, ApplyGuide.applyGuideLimits.subjectHint);
-  } catch {
-    return '';
-  }
-}
-
 function recordMailto(
   href: string,
   mailtoCounts: Map<string, number>,
@@ -74,7 +60,7 @@ function recordMailto(
     return;
   }
   mailtoCounts.set(addr, (mailtoCounts.get(addr) ?? 0) + 1);
-  const subject = subjectParam(query);
+  const subject = ApplyGuide.subjectFromQuery(query);
   if (subject) {
     const set = subjectsByEmail.get(addr) ?? new Set<string>();
     set.add(subject);

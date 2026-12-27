@@ -3,7 +3,7 @@
 The watched companies, the preferences, the hourly pull of job boards, the jobs it finds and the owner's applications. Nothing here is public.
 
 - `contract/jobs.ts` declares the records, the commands and the jobs of the contract.
-- `contract/applications.ts` holds the stages, the application fields of a job, the contact record and the commands that track an application. `contract/application-summary.ts` counts the applications for the studio's summary.
+- `contract/applications.ts` holds the stages, the application fields of a job, the contact record and the commands that track an application.
 - `contract/boards.ts` reads a Greenhouse, Lever or Ashby board link, for the studio and the server.
 - `contract/preferences.ts` holds `suits`, the plain text match of a posting against the preferences.
 - `commands/jobs.ts` holds every local change, so the first screen loads one module for them.

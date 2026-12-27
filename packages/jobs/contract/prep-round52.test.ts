@@ -7,9 +7,7 @@ import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units'
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as PromptGuard2 from '@repo/jobs/service/prompt-guard';
 import * as TriageScoring from '@repo/jobs/service/triage-scoring';
-
-const naiveTokenize = (text: string): ReadonlyArray<string> =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+import * as PrepContract from '@repo/jobs/testing/prep-contract';
 
 test('Round-52 separable phrasal negations reject reversed objects without stripping unrelated preferences', () => {
   for (const revSource of [
@@ -18,7 +16,7 @@ test('Round-52 separable phrasal negations reject reversed objects without strip
     'I used to prefer public companies, but I have written public companies off.',
     'I used to prefer public companies, but I stopped targeting public companies.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -44,7 +42,7 @@ test('Round-52 separable phrasal negations reject reversed objects without strip
   }
 
   const mixed = 'I prefer early-stage startups, and I have ruled public companies out.';
-  for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+  for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
     expect(
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer early-stage startups.',
@@ -65,7 +63,7 @@ test('Round-52 separable phrasal negations reject reversed objects without strip
     'I used to prefer public companies, but I have ruled public companies and large startups out.',
     'I used to prefer public companies, but I have ruled public companies and very large enterprise startups out.',
   ]) {
-    for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+    for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
       expect(
         PrepGroundingPolarity.hasPolarityOrDirectionConflict(
           'I prefer public companies.',
@@ -77,7 +75,7 @@ test('Round-52 separable phrasal negations reject reversed objects without strip
   }
 
   const sharedHead = 'I prefer early-stage companies, and I have ruled public companies out.';
-  for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+  for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
     expect(
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer early-stage companies.',
@@ -95,7 +93,7 @@ test('Round-52 separable phrasal negations reject reversed objects without strip
   }
 
   const bareHead = 'I prefer companies, and I have ruled companies out.';
-  for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+  for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
     expect(
       PrepGroundingPolarity.hasPolarityOrDirectionConflict('I prefer companies.', [bareHead], tok),
     ).toBe(true);
@@ -128,7 +126,7 @@ test("Round-52 haven't yet, abbreviated months, and times preserve negation insi
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I cut latency to 28 ms.',
         [negSource],
-        naiveTokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(true);
   }
@@ -421,12 +419,12 @@ test('Round-54 Unicode proof/scope delimiters, workspace vs in-toto, multi-dir e
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer public companies.',
         [rev],
-        naiveTokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(true);
   }
   const notRuledOut = "I used to prefer public companies, but I haven't ruled all companies out.";
-  for (const tok of [PrepGroundingLex.topicStemsOf, naiveTokenize]) {
+  for (const tok of [PrepGroundingLex.topicStemsOf, PrepContract.naiveTokenize]) {
     expect(
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer public companies.',
@@ -450,7 +448,7 @@ test('Round-54 Unicode proof/scope delimiters, workspace vs in-toto, multi-dir e
       PrepGroundingPolarity.hasPolarityOrDirectionConflict(
         'I prefer early-stage companies.',
         [kept],
-        naiveTokenize,
+        PrepContract.naiveTokenize,
       ),
     ).toBe(false);
   }

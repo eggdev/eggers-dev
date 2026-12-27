@@ -2,76 +2,23 @@ import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
-import * as Actor from '@repo/identity/testing/actor';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
-import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as RateJob from '@repo/jobs/jobs/rate-job';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Discovery from '@repo/jobs/testing/discovery';
 import * as Jobs2 from '@repo/jobs/testing/jobs';
+import * as PromptHarness from '@repo/jobs/testing/prompt-guard-harness';
 import * as Model2 from '@repo/model/service/model';
 import * as Model3 from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import * as JobRunnerServer from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
-import * as EventLog2 from '@repo/sync/service/event-log';
 import * as Jobs3 from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Clock, Deferred, Effect, Fiber, Layer } from 'effect';
 
-const org = Actor.testActor.organizationId;
-let seq = 0;
-const nextAt = () => new Date(Date.UTC(2026, 11, 12, 18, 0, seq++)).toISOString();
-
-function act<R>(change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog2.EventLog;
-    yield* log.commit(org, `round5:${seq++}`, (tx) =>
-      change.run(input, { db: tx, actor: Actor.testActor }),
-    );
-  });
-}
-
-function baseJob(
-  id: string,
-  now: Date,
-  overrides?: Partial<Parameters<typeof Jobs.saveJob>[1]>,
-): Parameters<typeof Jobs.saveJob>[1] {
-  return {
-    ...Jobs.unappliedJob,
-    id,
-    organizationId: org,
-    company: 'Ottermile',
-    title: 'Platform Engineer',
-    place: 'Remote',
-    posting: 'Build distributed queues in Go.',
-    url: '',
-    source: 'typed',
-    postingKey: '',
-    companyId: '',
-    stage: 'Found',
-    listed: true,
-    readState: 'done',
-    readProblem: '',
-    foundAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
-}
-
-function clockAfterExpiry(live: Clock.Clock): Clock.Clock {
-  const late = () => live.currentTimeMillisUnsafe() + JobAlerts.ratingStoppedAfter + 1;
-  const lateNanos = () => BigInt(late()) * 1_000_000n;
-  return {
-    currentTimeMillisUnsafe: late,
-    currentTimeMillis: Effect.sync(late),
-    currentTimeNanosUnsafe: lateNanos,
-    currentTimeNanos: Effect.sync(lateNanos),
-    monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
-    monotonicTimeNanos: live.monotonicTimeNanos,
-    sleep: (duration) => live.sleep(duration),
-  };
-}
+const { act, nextAt, org } = Discovery;
+const { basePromptGuardJob: baseJob, clockAfterExpiry } = PromptHarness;
 
 function verifyReplacementRatingSurvives(mode: 'first' | 'rerate') {
   const entered = Deferred.makeUnsafe<boolean>();

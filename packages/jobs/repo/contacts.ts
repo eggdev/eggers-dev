@@ -90,7 +90,7 @@ export function deleteContactsOfJob(db: SyncDb.SqlDatabase, organizationId: stri
   );
 }
 
-/** Every contact of an organization, as records. A test reads it. */
+/** Every contact of an organization, as records. */
 export function readContacts(db: SyncDb.SqlDatabase, organizationId: string) {
   return Sql.rows(
     db,

@@ -18,6 +18,7 @@ import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as Resumes from '@repo/jobs/repo/resumes';
 import type { FitRow } from '@repo/jobs/repo/rows-fits';
+import * as Clocks from '@repo/jobs/testing/clocks';
 import * as Fixtures from '@repo/jobs/testing/fixtures';
 import * as JobsModule from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
@@ -254,7 +255,7 @@ test('model-detected alert persists verified quote, drops fabricated avoidTerms,
         fit: yield* Fits.findFit(yield* DatabaseModule.Database, org, 'j1'),
         resumeBeforeAllow,
         refusedWithoutFlag: Result.isFailure(refusedWithoutFlag)
-          ? String((refusedWithoutFlag.failure as { reason?: unknown }).reason ?? '')
+          ? Clocks.reasonOf(refusedWithoutFlag.failure)
           : '',
         resumeAfterAllow: yield* Resumes.findResume(yield* DatabaseModule.Database, org, 'j1'),
       };

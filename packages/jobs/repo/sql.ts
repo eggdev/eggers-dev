@@ -3,6 +3,14 @@ import { Effect } from 'effect';
 
 type Params = ReadonlyArray<unknown>;
 
+/** A stored text as one of the values of its field, or the first value when it is none of them. */
+export function oneOf<const Values extends readonly [string, ...string[]]>(
+  values: Values,
+  value: string,
+): Values[number] {
+  return values.find((item) => item === value) ?? values[0];
+}
+
 /** Execute a parameterized SQLite statement and decode the selected rows. */
 export function rows<Raw extends object, Row>(
   db: SyncDb.SqlDatabase,

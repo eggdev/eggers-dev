@@ -1,8 +1,6 @@
-import * as BoardSummaries from '@repo/jobs/contract/board-summaries';
 import type { BoardSummary } from '@repo/jobs/contract/board-summaries';
-import * as Boards from '@repo/jobs/contract/boards';
-import * as Sources from '@repo/jobs/contract/sources';
 import * as Companies from '@repo/jobs/contract/studio-companies';
+import type { BaseCompanyTemplate, CompanyBucket } from '@repo/jobs/contract/studio-companies';
 import * as Guides from '@repo/jobs/repo/apply-guides';
 import * as Summaries from '@repo/jobs/repo/board-summaries';
 import * as Contacts from '@repo/jobs/repo/contacts';
@@ -16,37 +14,15 @@ import { Effect } from 'effect';
 
 const enCollator = new Intl.Collator('en');
 
-type BaseCompanyTemplate = {
+type QueryJobItem = {
   readonly id: string;
-  readonly name: string;
-  readonly nameKey: string;
-  readonly domain: string;
-  readonly careers: string;
-  readonly board: Query.CompanySummary['board'];
-  readonly boardKey: string;
-  readonly boardUrlLower: string;
-  readonly metadata: Query.CompanySummary['metadata'];
-  readonly searchable: string;
+  readonly company: string;
+  readonly companyId: string;
+  readonly url: string;
+  readonly postingKey: string;
 };
 
-type CompanyAccumulator = {
-  readonly id: string;
-  readonly name: string;
-  readonly domain: string;
-  readonly careers: string;
-  board: Query.CompanySummary['board'];
-  watched: boolean;
-  watch: Query.CompanySummary['watch'];
-  readonly metadata: Query.CompanySummary['metadata'];
-  summary: Query.CompanySummary['summary'];
-  readonly jobIds: string[];
-  jobCount: number;
-  fitCount: number;
-  bestFitRow: CompanyQuery.CompanyJobRow | null;
-  bestFitScore: number;
-  bestFitRatedAt: number;
-  readonly searchable: string;
-};
+type CompanyAccumulator = CompanyBucket<QueryJobItem, CompanyQuery.CompanyJobRow>;
 
 let cachedBaseDirectory: ReadonlyArray<BaseCompanyTemplate> | undefined;
 
@@ -54,57 +30,37 @@ function getBaseDirectory(): ReadonlyArray<BaseCompanyTemplate> {
   if (cachedBaseDirectory) {
     return cachedBaseDirectory;
   }
-  const base = Companies.studioCompanies(
+  cachedBaseDirectory = Companies.buildBaseCompanyDirectory(
     Directory.getCompanyDirectory(),
-    [],
-    [],
     Directory.getCompanyMetadata(),
-    [],
-    [],
   );
-  cachedBaseDirectory = base.map((company) => {
-    const parsedBoard = company.board ? Boards.boardOf(company.board.url) : undefined;
-    const metadata = company.metadata ?? null;
-    return {
-      id: company.id,
-      name: company.name,
-      nameKey: company.name.trim().toLowerCase(),
-      domain: company.domain,
-      careers: company.careers,
-      board: company.board,
-      boardKey: parsedBoard ? BoardSummaries.boardSummaryKeyOf(parsedBoard) : '',
-      boardUrlLower: company.board ? company.board.url.toLowerCase() : '',
-      metadata,
-      searchable:
-        `${company.name} ${company.domain} ${metadata?.headquarters ?? ''} ${metadata?.sector ?? ''}`.toLowerCase(),
-    };
-  });
   return cachedBaseDirectory;
 }
 
-const nameId = (name: string) =>
-  name
-    .trim()
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]/gu, (ch) => (ch === ' ' ? '-' : `~${ch.codePointAt(0)?.toString(16)}~`));
-
-type CompanyMaps = {
-  readonly byId: Map<string, CompanyAccumulator>;
-  readonly byName: Map<string, CompanyAccumulator[]>;
-  readonly byBoard: Map<string, CompanyAccumulator>;
-  readonly byWatch: Map<string, CompanyAccumulator>;
-  readonly summaryById: ReadonlyMap<string, BoardSummary>;
-};
-
-const summaryForBoard = (
-  board: ReturnType<typeof Boards.boardOf>,
-  summaryById: ReadonlyMap<string, BoardSummary>,
-): BoardSummary | null =>
-  board ? (summaryById.get(BoardSummaries.boardSummaryKeyOf(board)) ?? null) : null;
+function betterQueryFit(
+  current: CompanyQuery.CompanyJobRow | null,
+  candidate: CompanyQuery.CompanyJobRow,
+): CompanyQuery.CompanyJobRow | null {
+  if (candidate.fit_state !== 'rated') {
+    return current;
+  }
+  if (!current || current.fit_state !== 'rated') {
+    return candidate;
+  }
+  const candScore = candidate.score ?? 0;
+  const curScore = current.score ?? 0;
+  if (candScore !== curScore) {
+    return candScore > curScore ? candidate : current;
+  }
+  return (candidate.rated_at ?? Number.NEGATIVE_INFINITY) >
+    (current.rated_at ?? Number.NEGATIVE_INFINITY)
+    ? candidate
+    : current;
+}
 
 function toCompanySummary(entry: CompanyAccumulator): Query.CompanySummary {
-  const fit = entry.bestFitRow ? JobQuery.fitOf(entry.bestFitRow) : null;
-  const bestFit = fit && entry.bestFitRow ? { id: entry.bestFitRow.id, ...fit } : null;
+  const fit = entry.bestFit ? JobQuery.fitOf(entry.bestFit) : null;
+  const bestFit = fit && entry.bestFit ? { id: entry.bestFit.id, ...fit } : null;
   return {
     id: entry.id,
     name: entry.name,
@@ -116,119 +72,9 @@ function toCompanySummary(entry: CompanyAccumulator): Query.CompanySummary {
     metadata: entry.metadata,
     summary: entry.summary,
     bestFit,
-    jobCount: entry.jobCount,
-    fitCount: entry.fitCount,
+    jobCount: entry.jobs.length,
+    fitCount: entry.fits.length,
   };
-}
-
-function addToMaps(maps: CompanyMaps, entry: CompanyAccumulator, boardUrlLower: string) {
-  maps.byId.set(entry.id, entry);
-  const key = entry.name.trim().toLowerCase();
-  const list = maps.byName.get(key);
-  if (list) {
-    list.push(entry);
-  } else {
-    maps.byName.set(key, [entry]);
-  }
-  if (boardUrlLower) {
-    maps.byBoard.set(boardUrlLower, entry);
-  }
-  return entry;
-}
-
-function createExtraEntry(
-  maps: CompanyMaps,
-  name: string,
-  board: ReturnType<typeof Boards.boardOf>,
-  provider: Query.CompanySummary['board'],
-) {
-  const id = board
-    ? `board.${board.provider}.${board.eu ? 'eu.' : ''}${nameId(board.name)}`
-    : `org.${nameId(name)}`;
-  const existing = maps.byId.get(id);
-  if (existing) {
-    return existing;
-  }
-  const displayName = name.trim() || board?.name || '';
-  return addToMaps(
-    maps,
-    {
-      id,
-      name: displayName,
-      domain: '',
-      careers: '',
-      board: provider,
-      watched: false,
-      watch: null,
-      metadata: null,
-      summary: summaryForBoard(board, maps.summaryById),
-      jobIds: [],
-      jobCount: 0,
-      fitCount: 0,
-      bestFitRow: null,
-      bestFitScore: Number.NEGATIVE_INFINITY,
-      bestFitRatedAt: Number.NEGATIVE_INFINITY,
-      searchable: `${displayName}   `.toLowerCase(),
-    },
-    provider ? provider.url.toLowerCase() : '',
-  );
-}
-
-function findOrAddEntry(
-  maps: CompanyMaps,
-  name: string,
-  board?: ReturnType<typeof Boards.boardOf>,
-) {
-  const boardUrl = board ? Boards.boardUrlOf(board) : undefined;
-  const knownBoard = boardUrl ? maps.byBoard.get(boardUrl.toLowerCase()) : undefined;
-  if (knownBoard) {
-    return knownBoard;
-  }
-  const companyKey = name.trim().toLowerCase();
-  const named = maps.byName.get(companyKey) ?? [];
-  const same = named.length === 1 ? named[0] : undefined;
-  const provider =
-    board && boardUrl ? { provider: Boards.providerNames[board.provider], url: boardUrl } : null;
-  if (same && (!provider || !same.board)) {
-    if (provider) {
-      same.board = provider;
-      same.summary ??= summaryForBoard(board, maps.summaryById);
-      maps.byBoard.set(provider.url.toLowerCase(), same);
-    }
-    return same;
-  }
-  return name.trim() || board ? createExtraEntry(maps, name, board, provider) : null;
-}
-
-function recordJobRow(maps: CompanyMaps, row: CompanyQuery.CompanyJobRow) {
-  const board =
-    Boards.boardOf(row.url) ?? Sources.boardOfJob({ postingKey: row.posting_key, url: row.url });
-  const target = board
-    ? findOrAddEntry(maps, row.company, board)
-    : (maps.byWatch.get(row.company_id) ?? findOrAddEntry(maps, row.company));
-  if (!target) {
-    return;
-  }
-  target.jobIds.push(row.id);
-  target.jobCount += 1;
-  if (row.fit_state === null) {
-    return;
-  }
-  target.fitCount += 1;
-  if (row.fit_state !== 'rated') {
-    return;
-  }
-  const score = row.score ?? 0;
-  const ratedAt = row.rated_at ?? Number.NEGATIVE_INFINITY;
-  if (
-    !target.bestFitRow ||
-    score > target.bestFitScore ||
-    (score === target.bestFitScore && ratedAt > target.bestFitRatedAt)
-  ) {
-    target.bestFitRow = row;
-    target.bestFitScore = score;
-    target.bestFitRatedAt = ratedAt;
-  }
 }
 
 function companyMapsOf(db: SyncDb.SqlDatabase, organizationId: string) {
@@ -243,56 +89,27 @@ function companyMapsOf(db: SyncDb.SqlDatabase, organizationId: string) {
         const record = Summaries.boardSummaryToRecord(row);
         summaryById.set(record.id, record);
       }
-      const maps: CompanyMaps = {
-        byId: new Map(),
-        byName: new Map(),
-        byBoard: new Map(),
-        byWatch: new Map(),
+      const index = Companies.createCompanyIndex<QueryJobItem, CompanyQuery.CompanyJobRow>(
+        getBaseDirectory(),
         summaryById,
-      };
-      for (const template of getBaseDirectory()) {
-        const entry: CompanyAccumulator = {
-          id: template.id,
-          name: template.name,
-          domain: template.domain,
-          careers: template.careers,
-          board: template.board,
-          watched: false,
-          watch: null,
-          metadata: template.metadata,
-          summary: template.boardKey ? (summaryById.get(template.boardKey) ?? null) : null,
-          jobIds: [],
-          jobCount: 0,
-          fitCount: 0,
-          bestFitRow: null,
-          bestFitScore: Number.NEGATIVE_INFINITY,
-          bestFitRatedAt: Number.NEGATIVE_INFINITY,
-          searchable: template.searchable,
-        };
-        maps.byId.set(template.id, entry);
-        const list = maps.byName.get(template.nameKey);
-        if (list) {
-          list.push(entry);
-        } else {
-          maps.byName.set(template.nameKey, [entry]);
-        }
-        if (template.boardUrlLower) {
-          maps.byBoard.set(template.boardUrlLower, entry);
-        }
-      }
+        betterQueryFit,
+      );
       for (const row of watching) {
-        const watch = Jobs.companyToRecord(row);
-        const target = findOrAddEntry(maps, watch.name, Boards.boardOf(watch.boardUrl));
-        if (target) {
-          target.watched = true;
-          target.watch = watch;
-          maps.byWatch.set(watch.id, target);
-        }
+        index.addWatch(Jobs.companyToRecord(row));
       }
       for (const row of rows) {
-        recordJobRow(maps, row);
+        index.recordJob(
+          {
+            id: row.id,
+            company: row.company,
+            companyId: row.company_id,
+            url: row.url,
+            postingKey: row.posting_key,
+          },
+          row.fit_state === null ? undefined : row,
+        );
       }
-      return maps;
+      return index;
     }),
   );
 }
@@ -308,9 +125,9 @@ const sizeRank: globalThis.Record<string, number> = {
 const rankers = {
   name: () => 0,
   openings: (company: CompanyAccumulator) => company.summary?.totalOpenings ?? 0,
-  jobs: (company: CompanyAccumulator) => company.jobCount,
+  jobs: (company: CompanyAccumulator) => company.jobs.length,
   fit: (company: CompanyAccumulator) =>
-    company.bestFitRow?.fit_state === 'rated' ? company.bestFitScore : -1,
+    company.bestFit?.fit_state === 'rated' ? (company.bestFit.score ?? 0) : -1,
   recent: (company: CompanyAccumulator) => Date.parse(company.summary?.checkedAt ?? '') || 0,
   size: (company: CompanyAccumulator) => sizeRank[company.metadata?.sizeBand ?? 'unknown'] ?? 0,
 };
@@ -381,9 +198,10 @@ export function queryCompany(
     if (!entry) {
       return null;
     }
+    const jobIds = entry.jobs.map((job) => job.id);
     const [jobs, contacts, applyGuide] = yield* Effect.all([
-      CompanyQuery.companyJobsByIds(db, organizationId, entry.jobIds, query),
-      Contacts.contactsForJobs(db, organizationId, entry.jobIds),
+      CompanyQuery.companyJobsByIds(db, organizationId, jobIds, query),
+      Contacts.contactsForJobs(db, organizationId, jobIds),
       Guides.findApplyGuide(db, organizationId, entry.name),
     ]);
     return {
