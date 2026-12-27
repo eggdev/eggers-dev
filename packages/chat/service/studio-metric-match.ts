@@ -2,10 +2,10 @@ import * as StudioMetricHash from '@repo/chat/service/studio-metric-hash';
 import * as StudioMetricIndex from '@repo/chat/service/studio-metric-index';
 import type { UniqueChatSrc } from '@repo/chat/service/studio-metric-index';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
-import * as StudioMetricReduce from '@repo/chat/service/studio-metric-reduce';
-import type { ChatGidList, ChatGroupSummary } from '@repo/chat/service/studio-metric-reduce';
-import * as StudioMetricTails from '@repo/chat/service/studio-metric-tails';
-import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tails';
+import * as PrepGroundingReduce from '@repo/jobs/contract/prep-grounding-reduce';
+import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
+import * as PrepGroundingTails from '@repo/jobs/contract/prep-grounding-tails';
+import type { GroupedOccurrence } from '@repo/jobs/contract/prep-grounding-tails';
 
 /**
  * Deduplicated, indexed claim-group compatibility checking for Studio chat
@@ -15,9 +15,9 @@ import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tai
 const chatNounTagsOf = (occ: ChatOccurrence): string[] =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
 
-function recordChatStem(sum: ChatGroupSummary, s: string, target: Set<string>): void {
+function recordChatStem(sum: GroupSummary, s: string, target: Set<string>): void {
   sum.all.add(s);
-  const k = StudioMetricTails.chatQualKindOf(s);
+  const k = PrepGroundingTails.qualKindOf(s);
   if (k === 'period') {
     sum.periods.add(s);
   } else if (k === 'region') {
@@ -27,10 +27,8 @@ function recordChatStem(sum: ChatGroupSummary, s: string, target: Set<string>): 
   }
 }
 
-function summarizeChatGroups(
-  occs: ReadonlyArray<GroupedChatOccurrence>,
-): Map<number, ChatGroupSummary> {
-  const map = new Map<number, ChatGroupSummary>();
+function summarizeChatGroups(occs: ReadonlyArray<GroupedOccurrence>): Map<number, GroupSummary> {
+  const map = new Map<number, GroupSummary>();
   const seenExtra = new Map<number, Set<ReadonlySet<string>>>();
   for (const occ of occs) {
     let sum = map.get(occ.groupId);
@@ -72,7 +70,7 @@ function summarizeChatGroups(
     sum.metrics.push({
       digits: occ.digits,
       rel: occ.rel,
-      units: new Set(StudioMetricTails.chatUnitTagsOf(occ)),
+      units: new Set(PrepGroundingTails.unitTagsOf(occ)),
       nouns: new Set(chatNounTagsOf(occ)),
       subjects,
     });
@@ -80,23 +78,23 @@ function summarizeChatGroups(
   return map;
 }
 
-const chatGroupsConflict = (a: ChatGroupSummary, b: ChatGroupSummary): boolean =>
+const chatGroupsConflict = (a: GroupSummary, b: GroupSummary): boolean =>
   a.id !== b.id &&
   ((a.periods.size > 0 &&
     b.periods.size > 0 &&
-    !StudioMetricReduce.chatSharesAny(a.periods, b.periods)) ||
+    !PrepGroundingReduce.sharesAny(a.periods, b.periods)) ||
     (a.regions.size > 0 &&
       b.regions.size > 0 &&
-      !StudioMetricReduce.chatSharesAny(a.regions, b.regions)) ||
+      !PrepGroundingReduce.sharesAny(a.regions, b.regions)) ||
     ([...a.tails].some((s) => !b.all.has(s)) && [...b.tails].some((s) => !a.all.has(s))) ||
     a.metrics.some((ma) =>
       b.metrics.some(
         (mb) =>
           ma.digits !== mb.digits &&
           ma.rel === mb.rel &&
-          StudioMetricReduce.chatSharesAny(ma.units, mb.units) &&
-          (StudioMetricReduce.chatSharesAny(ma.subjects, mb.subjects) ||
-            StudioMetricReduce.chatSharesAny(ma.nouns, mb.nouns)),
+          PrepGroundingReduce.sharesAny(ma.units, mb.units) &&
+          (PrepGroundingReduce.sharesAny(ma.subjects, mb.subjects) ||
+            PrepGroundingReduce.sharesAny(ma.nouns, mb.nouns)),
       ),
     ));
 
@@ -113,8 +111,8 @@ const canAssignChat = (
       canAssignChat(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-function buildChatGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueChatSrc>>): ChatGidList[] {
-  const out: ChatGidList[] = [];
+function buildChatGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueChatSrc>>): GidList[] {
+  const out: GidList[] = [];
   for (const srcs of entries) {
     const set = new Set<number>();
     for (const u of srcs) {
@@ -127,7 +125,7 @@ function buildChatGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueChatSrc>>)
   return out;
 }
 
-function hasCommonChatGid(lists: ReadonlyArray<ChatGidList>): boolean {
+function hasCommonChatGid(lists: ReadonlyArray<GidList>): boolean {
   let minList = lists[0];
   for (const list of lists) {
     if (minList && list.ids.length < minList.ids.length) {
@@ -137,7 +135,7 @@ function hasCommonChatGid(lists: ReadonlyArray<ChatGidList>): boolean {
   return minList ? minList.ids.some((gid) => lists.every((l) => l.set.has(gid))) : false;
 }
 
-const countChatByGroup = (candOccs: ReadonlyArray<GroupedChatOccurrence>): Map<number, number> => {
+const countChatByGroup = (candOccs: ReadonlyArray<GroupedOccurrence>): Map<number, number> => {
   const counts = new Map<number, number>();
   for (const cand of candOccs) {
     if (cand.qualifier === undefined) {
@@ -149,10 +147,10 @@ const countChatByGroup = (candOccs: ReadonlyArray<GroupedChatOccurrence>): Map<n
 
 /** Whether any candidate chat claim group mixes numbers from incompatible source groups. */
 export function hasIncompatibleChatClaimGroup(
-  candOccs: ReadonlyArray<GroupedChatOccurrence>,
-  sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
+  candOccs: ReadonlyArray<GroupedOccurrence>,
+  sourceOccs: ReadonlyArray<GroupedOccurrence>,
   knownStems: ReadonlySet<string>,
-  matches: (cand: GroupedChatOccurrence, src: GroupedChatOccurrence) => boolean,
+  matches: (cand: GroupedOccurrence, src: GroupedOccurrence) => boolean,
 ): boolean {
   const hashState = StudioMetricHash.createChatExactHashState();
   const candCache = StudioMetricHash.createChatCandMatchCache();
@@ -209,10 +207,10 @@ export function hasIncompatibleChatClaimGroup(
     }
     if (!seen.has(info.sig)) {
       seen.add(info.sig);
-      StudioMetricReduce.pushArr(byClaim, cand.groupId, matched);
+      PrepGroundingReduce.pushArr(byClaim, cand.groupId, matched);
     }
   }
-  let summaries: Map<number, ChatGroupSummary> | undefined;
+  let summaries: Map<number, GroupSummary> | undefined;
   const conflictCache = new Map<string, boolean>();
   const conflicts = (a: number, b: number): boolean => {
     const key = a < b ? `${a}\0${b}` : `${b}\0${a}`;
@@ -234,8 +232,8 @@ export function hasIncompatibleChatClaimGroup(
       continue;
     }
     summaries ??= summarizeChatGroups(sourceOccs);
-    const reduced = StudioMetricReduce.reduceChatGidLists(gidLists, summaries);
-    if (StudioMetricReduce.hasMandatoryChatListConflict(reduced, summaries)) {
+    const reduced = PrepGroundingReduce.reduceGidLists(gidLists, summaries);
+    if (PrepGroundingReduce.hasMandatoryListConflict(reduced, summaries)) {
       return true;
     }
     const raw = reduced.map((l) => l.ids);

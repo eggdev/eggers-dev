@@ -6,7 +6,7 @@ import type {
 } from '@repo/chat/contract/studio-chat';
 import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
 import * as StudioPolarity from '@repo/chat/service/studio-polarity';
-import { hasChatDirectionConflict } from '@repo/chat/service/studio-polarity-dir';
+import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import { Array, Schema } from 'effect';
 
 /**
@@ -115,7 +115,7 @@ function standsInSources(word: string, source: string): boolean {
   );
 }
 
-export function hasProperOrMarkedLeak(value: string, ownerText: string): boolean {
+function hasProperOrMarkedLeak(value: string, ownerText: string): boolean {
   for (const match of value.matchAll(
     /[\p{L}\p{N}][\p{L}\p{N}.+#/&'’\u2010\u2011-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu,
   )) {
@@ -154,7 +154,7 @@ export function groundedInOwner(
   if (!valueStems.every((token) => saidStems.has(token))) {
     return false;
   }
-  if (hasChatDirectionConflict(value, ownerSaid, contentStemsOf)) {
+  if (hasDirectionConflict(value, ownerSaid, contentStemsOf)) {
     return false;
   }
   const srcPol = StudioPolarity.polarityStemsOf(ownerSaid);
@@ -230,13 +230,6 @@ const priorityMatchers: Readonly<
     ),
 };
 
-function priorityMentioned(
-  priority: ChatCareerPriority,
-  ownerSaid: ReadonlyArray<string>,
-): boolean {
-  return priorityMatchers[priority](ownerSaid);
-}
-
 function cleanEnumList<const Values extends ReadonlyArray<string>>(
   raw: ReadonlyArray<string> | undefined,
   allowed: Values,
@@ -299,7 +292,7 @@ export function sanitizeStudioUpdates(
   const priorities: ReadonlyArray<ChatCareerPriority> | undefined = cleanEnumList(
     raw.priorities,
     StudioChat.chatCareerPriorities,
-    (priority) => priorityMentioned(priority, ownerSaid),
+    (priority) => priorityMatchers[priority](ownerSaid),
   );
   const result: StudioProfileUpdates = {
     ...(howIWork ? { howIWork } : {}),

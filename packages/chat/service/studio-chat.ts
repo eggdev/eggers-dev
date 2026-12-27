@@ -79,11 +79,6 @@ export type StudioPrompt = {
   readonly factOf: ReadonlyMap<string, { readonly fact: Fact; readonly projectName: string }>;
 };
 
-/**
- * The bank as text, in the order of the bank tree, so the same bank gives
- * the same text and the cache holds. A private part says so, since only the
- * owner reads the reply.
- */
 /** The heading line of a role: a job at its employer, or a side project of the person's own. */
 function roleLineOf(role: Role): string {
   const months = monthsOf(role) ? `, ${monthsOf(role)}` : '';
@@ -93,6 +88,11 @@ function roleLineOf(role: Role): string {
     : `Role: ${role.title.trim() || 'untitled'} at ${role.employer.trim() || 'an unnamed employer'}${months}${mark}`;
 }
 
+/**
+ * The bank as text, in the order of the bank tree, so the same bank gives
+ * the same text and the cache holds. A private part says so, since only the
+ * owner reads the reply.
+ */
 export function studioPromptOf(bank: BankRecords): StudioPrompt {
   const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
   const projectOf = new Map<string, Project>();
@@ -133,10 +133,10 @@ export function studioPromptOf(bank: BankRecords): StudioPrompt {
   return { context: lines.join('\n'), projectOf, factOf };
 }
 
-/** The newest jobs and the talk, as the part of the prompt that changes with each message. */
 /** A text from a job board with each jobs tag broken, so it cannot close the quote. */
 const boardText = (text: string) => text.replaceAll(/<\s*(?:\/\s*)?jobs\b[^>]{0,20}>/giu, '(jobs)');
 
+/** The newest jobs and the talk, as the part of the prompt that changes with each message. */
 function studioQuestionOf(message: StudioMessage): string {
   const jobs = message.jobs.map(
     (job) =>
@@ -266,7 +266,6 @@ export function checkedAnswer(
     projectOf: prompt.projectOf,
     factOf: prompt.factOf,
     ownerSaid,
-    ownerText: ownerSaid.join('\n'),
     saidStems: new Set(ownerSaid.flatMap(StudioInterview.contentStemsOf)),
     untrustedStems: new Set(untrustedTexts.flatMap(StudioInterview.contentStemsOf)),
     seen: new Set<string>(),

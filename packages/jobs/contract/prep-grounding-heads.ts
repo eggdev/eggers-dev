@@ -282,15 +282,19 @@ function isPrepUniversalExceptTail(rest: string, initialQuant = false): boolean 
   return false;
 }
 
+const restoreRelPeriodRe =
+  /\b(this|last|next|earlier|recent|first|second|third|fourth|final)(?:fiscal|calendar)?(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])\s+(?=(?:(?:fiscal|calendar)\s+)?(?:quarters?|years?|months?|weeks?|hal(?:f|ves)|sprints?|cycles?|terms?|periods?|seasons?|semesters?|decades?|fy|q[1-4]|h[12])\b)/giu;
+
 const hasPrepRestrictivePostMod = (after: string): boolean => {
-  const lead = exceptLeadWithRe.exec(after) ?? exceptLeadWithoutRe.exec(after);
+  const clean = after.replaceAll(restoreRelPeriodRe, '$1 ');
+  const lead = exceptLeadWithRe.exec(clean) ?? exceptLeadWithoutRe.exec(clean);
   if (lead) {
-    return !isPrepUniversalExceptTail(after.slice(lead[0].length));
+    return !isPrepUniversalExceptTail(clean.slice(lead[0].length));
   }
-  const ul = underLeadRe.exec(after);
+  const ul = underLeadRe.exec(clean);
   return ul
-    ? !isPrepUniversalExceptTail(after.slice(ul[0].length), true)
-    : plainRestrictivePostModRe.test(after);
+    ? !isPrepUniversalExceptTail(clean.slice(ul[0].length), true)
+    : plainRestrictivePostModRe.test(clean);
 };
 const prevWordRe = /([\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6})\s*$/u;
 

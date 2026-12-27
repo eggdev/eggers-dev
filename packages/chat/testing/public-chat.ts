@@ -10,7 +10,7 @@ import * as Actor from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import * as SyncDb from '@repo/sync/service/database';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 /*
@@ -19,6 +19,16 @@ import { HttpServerRequest, HttpServerResponse } from 'effect/http';
  */
 
 const at = '2026-11-21T12:00:00.000Z';
+
+const decodePublicChatEventLine = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ type: Schema.Literal('text'), text: Schema.String }),
+      Schema.Struct({ type: Schema.Literal('done'), known: Schema.Boolean }),
+      Schema.Struct({ type: Schema.Literal('failed'), reason: Schema.String }),
+    ]),
+  ),
+);
 
 export type Answer = {
   readonly status: number;
@@ -56,7 +66,7 @@ export function ask(
               ? text
                   .split('\n')
                   .filter(Boolean)
-                  .map((line) => JSON.parse(line) as PublicChatEvent)
+                  .map((line) => decodePublicChatEventLine(line))
               : [];
           return {
             status: response.status,

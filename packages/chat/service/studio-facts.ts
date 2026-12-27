@@ -43,7 +43,6 @@ export type FactCheckContext = {
   readonly projectOf: ReadonlyMap<string, Project>;
   readonly factOf: ReadonlyMap<string, { readonly fact: Fact; readonly projectName: string }>;
   readonly ownerSaid: ReadonlyArray<string>;
-  readonly ownerText: string;
   readonly saidStems: ReadonlySet<string>;
   readonly untrustedStems: ReadonlySet<string>;
   readonly seen: Set<string>;
@@ -64,10 +63,7 @@ export function checkedAdditions(
     if (!project || !text || ctx.seen.has(key) || !backed(text, ctx.ownerSaid)) {
       return [];
     }
-    if (
-      StudioInterview.hasProperOrMarkedLeak(text, `${ctx.ownerText}\n${project.name}`) ||
-      hasUntrustedStem(text, ctx.untrustedStems, ctx.saidStems, [project.name])
-    ) {
+    if (hasUntrustedStem(text, ctx.untrustedStems, ctx.saidStems, [project.name])) {
       return [];
     }
     const touchesOwner = StudioInterview.contentStemsOf(text).some((stem) =>
@@ -97,22 +93,10 @@ export function checkedCorrections(
     const text = factTextOf(item.text);
     const before = found?.fact.text.trim() ?? '';
     const sources = [before, ...ctx.ownerSaid];
-    if (
-      !found ||
-      !text ||
-      text === before ||
-      ctx.seen.has(found.fact.id) ||
-      !backed(text, sources)
-    ) {
+    if (!found || !text || text === before || ctx.seen.has(found.fact.id)) {
       return [];
     }
-    if (
-      StudioInterview.hasProperOrMarkedLeak(
-        text,
-        `${ctx.ownerText}\n${found.projectName}\n${before}`,
-      ) ||
-      hasUntrustedStem(text, ctx.untrustedStems, ctx.saidStems, [found.projectName, before])
-    ) {
+    if (hasUntrustedStem(text, ctx.untrustedStems, ctx.saidStems, [found.projectName, before])) {
       return [];
     }
     const touchesOwner = StudioInterview.contentStemsOf(

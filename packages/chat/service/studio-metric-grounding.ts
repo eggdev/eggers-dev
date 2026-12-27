@@ -3,17 +3,17 @@ import * as StudioMetricLex from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
 import * as StudioMetricParen from '@repo/chat/service/studio-metric-paren';
-import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
-import type { ChatExtraPairCache, ChatStemScan } from '@repo/chat/service/studio-metric-rel';
-import * as StudioMetricTails from '@repo/chat/service/studio-metric-tails';
+import * as PrepGroundingParen from '@repo/jobs/contract/prep-grounding-paren';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
+import type { ExtraPairCache, StemScan } from '@repo/jobs/contract/prep-grounding-rel';
+import * as PrepGroundingTails from '@repo/jobs/contract/prep-grounding-tails';
 import type {
-  ChatParsedPart,
-  ChatScopeState,
-  GroupedChatOccurrence,
-  MutableGroupedChatOccurrence,
-} from '@repo/chat/service/studio-metric-tails';
-import * as StudioMetricVerbs from '@repo/chat/service/studio-metric-verbs';
-import * as StudioPolarityFrame from '@repo/chat/service/studio-polarity-frame';
+  GroupedOccurrence,
+  MutableGroupedOccurrence,
+  ParsedClause,
+  SentenceScopeState,
+} from '@repo/jobs/contract/prep-grounding-tails';
+import * as PrepGroundingVerbs from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
  * Sentence-level qualifier resolution and clause-scoped metric-to-subject
@@ -27,11 +27,11 @@ const prefixBeforeFirstNum = (clause: string): string =>
 
 /** Extracts signed numeric tokens from chat text while leaving binary ranges unsigned. */
 export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
-  const clean = StudioMetricRel.stripListBullets(text);
+  const clean = PrepGroundingRel.stripListBullets(text);
   const ms = [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)];
   return ms.map(
     (m, i) =>
-      `${StudioMetricRel.signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
+      `${PrepGroundingRel.signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
   );
 };
 
@@ -72,7 +72,7 @@ function resolveChatOccStems(params: {
     resolved.size > 0 &&
     occIdx === 0 &&
     carryIsPrep &&
-    StudioMetricVerbs.chatFrontedSepRe.test(sep) &&
+    PrepGroundingVerbs.frontedSepRe.test(sep) &&
     carry.size > 0
   ) {
     resolved = new Set([...carry, ...resolved]);
@@ -94,7 +94,7 @@ function resolveChatOccStems(params: {
   }
   if (
     yearCarry.size > 0 &&
-    StudioMetricVerbs.chatFrontedSepRe.test(sep) &&
+    PrepGroundingVerbs.frontedSepRe.test(sep) &&
     ![...resolved].some(StudioMetricLex.isQualifierStem)
   ) {
     resolved = new Set([...resolved, ...yearCarry]);
@@ -108,13 +108,13 @@ function resolveChatOccStems(params: {
 }
 
 function pushResolvedChatOcc(
-  state: ChatScopeState,
+  state: SentenceScopeState,
   occ: ChatOccurrence,
   resolved: StemSet,
   qualOnly: boolean,
   absorbed: boolean,
   groupId: number,
-  out: MutableGroupedChatOccurrence[],
+  out: MutableGroupedOccurrence[],
 ): void {
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
@@ -135,17 +135,17 @@ function pushResolvedChatOcc(
   }
   const nextTail =
     state.activeScope.size > 0 && occ.qualifier === undefined
-      ? StudioMetricTails.unionChatStems(occ.tailStems, state.activeScope)
+      ? PrepGroundingTails.unionStems(occ.tailStems, state.activeScope)
       : occ.tailStems;
   out.push({ ...occ, subjectStems: resolved, tailStems: new Set(nextTail), groupId });
 }
 
-function parseChatSentence(sentence: string): ChatParsedPart[] {
-  const rawParts = StudioPolarityFrame.splitChatDelimKeepingAdverbialYet(sentence, clauseSplitRe);
+function parseChatSentence(sentence: string): ParsedClause[] {
+  const rawParts = PrepGroundingParen.splitDelimKeepingAdverbialYet(sentence, clauseSplitRe);
   const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
   const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
   const occsList = clauses.map(StudioMetricLex.clauseOccurrencesOf);
-  const { inParen, parenHasMetric } = StudioMetricRel.computeChatClauseInParen(
+  const { inParen, parenHasMetric } = PrepGroundingRel.computeClauseInParen(
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
@@ -166,9 +166,9 @@ function parseChatSentence(sentence: string): ChatParsedPart[] {
 }
 
 function finishChatPart(
-  state: ChatScopeState,
-  out: ReadonlyArray<MutableGroupedChatOccurrence>,
-  part: ChatParsedPart,
+  state: SentenceScopeState,
+  out: ReadonlyArray<MutableGroupedOccurrence>,
+  part: ParsedClause,
   clauseStart: number,
   qualOnly: boolean,
   absorbed: boolean,
@@ -177,7 +177,7 @@ function finishChatPart(
   state.prevHadOccs = absorbed || !qualOnly;
   if (!absorbed && !qualOnly) {
     if (cont && state.prevClauseStart >= 0) {
-      StudioMetricTails.propagateChatContinuationTail(
+      PrepGroundingTails.propagateContinuationTail(
         state,
         out,
         state.prevClauseStart,
@@ -186,7 +186,7 @@ function finishChatPart(
       );
     } else {
       state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
-      StudioMetricVerbs.resetChatSpanCache(state.span);
+      PrepGroundingVerbs.resetSpanCache(state.span);
     }
   }
   if (!qualOnly) {
@@ -204,11 +204,11 @@ function chatSentenceOccurrencesOf(
   groupSeq: { next: number },
 ) {
   const parsed = parseChatSentence(sentence);
-  const state: ChatScopeState = StudioMetricGroups.createChatScopeState();
+  const state: SentenceScopeState = StudioMetricGroups.createChatScopeState();
   const frontedFollow = StudioMetricGroups.computeChatFrontedFollow(parsed);
-  const out: MutableGroupedChatOccurrence[] = [];
+  const out: MutableGroupedOccurrence[] = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = StudioMetricTails.applyChatTrailingTail(parsed, i, state, out);
+    const { qualOnly, absorbed } = PrepGroundingTails.applyTrailingTail(parsed, i, state, out);
     const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
       StudioMetricGroups.applyChatEmptyScopePart(
@@ -224,7 +224,7 @@ function chatSentenceOccurrencesOf(
     const cont =
       !absorbed &&
       !qualOnly &&
-      StudioMetricTails.isChatMetricContinuation(part, state, out, state.prevHadOccs);
+      PrepGroundingTails.isMetricContinuation(part, state, out, state.prevHadOccs);
     const frontedOcc = StudioMetricGroups.updateChatOccScope(
       state,
       part,
@@ -236,7 +236,7 @@ function chatSentenceOccurrencesOf(
     );
     const nextPart = parsed[i + 1];
     const nextStems =
-      qualOnly && nextPart && StudioMetricVerbs.chatFrontedSepRe.test(nextPart.sep)
+      qualOnly && nextPart && PrepGroundingVerbs.frontedSepRe.test(nextPart.sep)
         ? nextPart.stems
         : new Set<string>();
     const groupId = StudioMetricGroups.assignChatGroupId(
@@ -271,7 +271,7 @@ function chatSentenceOccurrencesOf(
     }
     finishChatPart(state, out, part, clauseStart, qualOnly, absorbed, cont);
   }
-  StudioMetricVerbs.resolveChatTailNodes(out);
+  PrepGroundingVerbs.resolveTailNodes(out);
   const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
@@ -279,10 +279,10 @@ function chatSentenceOccurrencesOf(
 function numberOccurrencesOf(
   text: string,
   groupSeq: { next: number },
-): ReadonlyArray<GroupedChatOccurrence> {
+): ReadonlyArray<GroupedOccurrence> {
   let prev: StemSet = new Set();
-  return StudioMetricRel.splitChatSentencesKeepingParens(
-    StudioMetricRel.stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
+  return PrepGroundingRel.splitSentencesKeepingParens(
+    PrepGroundingRel.stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
   ).flatMap((sentence) => {
     const result = chatSentenceOccurrencesOf(sentence, prev, groupSeq);
     prev = result.nextPrev;
@@ -292,13 +292,13 @@ function numberOccurrencesOf(
 
 function scanCandStems(
   stems: StemSet,
-  src: GroupedChatOccurrence,
+  src: GroupedOccurrence,
   otherNumSubjects: StemSet,
-): ChatStemScan {
+): StemScan {
   let shared = false;
   let unbacked = false;
   for (const item of stems) {
-    if (StudioMetricRel.chatOccHasStem(src, item)) {
+    if (PrepGroundingRel.occHasStem(src, item)) {
       shared = true;
     } else if (otherNumSubjects.has(item)) {
       return { failed: true, shared: false, unbacked: false };
@@ -320,7 +320,7 @@ const relMatches = (c: string, s: string): boolean =>
   (c === 'at' && s === 'to') ||
   (c === 'equal' && s === '');
 
-const chatUnitsAndRelMatch = (cand: GroupedChatOccurrence, src: GroupedChatOccurrence): boolean => {
+const chatUnitsAndRelMatch = (cand: GroupedOccurrence, src: GroupedOccurrence): boolean => {
   if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
     return false;
   }
@@ -331,40 +331,40 @@ const chatUnitsAndRelMatch = (cand: GroupedChatOccurrence, src: GroupedChatOccur
   );
 };
 function matchesChatOccurrence(
-  cand: GroupedChatOccurrence,
-  src: GroupedChatOccurrence,
+  cand: GroupedOccurrence,
+  src: GroupedOccurrence,
   otherNumSubjects: StemSet,
-  extraCache: ChatExtraPairCache,
+  extraCache: ExtraPairCache,
 ): boolean {
   if (!chatUnitsAndRelMatch(cand, src)) {
     return false;
   }
-  if (!StudioMetricRel.chatOccHasAnyStem(cand)) {
-    return !StudioMetricRel.chatOccHasAnyStem(src);
+  if (!PrepGroundingRel.occHasAnyStem(cand)) {
+    return !PrepGroundingRel.occHasAnyStem(src);
   }
-  if (!StudioMetricRel.chatOccHasAnyStem(src)) {
+  if (!PrepGroundingRel.occHasAnyStem(src)) {
     return (
       cand.tailStems.size === 0 &&
       (cand.extraTail?.size ?? 0) === 0 &&
       ![...cand.subjectStems].some((item) => otherNumSubjects.has(item))
     );
   }
-  let res = StudioMetricRel.mergeChatScan(
+  let res = PrepGroundingRel.mergeScan(
     scanCandStems(cand.subjectStems, src, otherNumSubjects),
     scanCandStems(cand.tailStems, src, otherNumSubjects),
   );
   if (res.failed) {
     return false;
   }
-  const stats = StudioMetricRel.getChatExtraPairStats(
+  const stats = PrepGroundingRel.getExtraPairStats(
     extraCache,
     cand.extraTail,
     src.extraTail,
     otherNumSubjects,
   );
-  res = StudioMetricRel.mergeChatScan(res, StudioMetricRel.scanChatExtra(src, stats));
+  res = PrepGroundingRel.mergeScan(res, PrepGroundingRel.scanExtra(src, stats));
   return (
-    !res.failed && res.shared && (!res.unbacked || StudioMetricRel.allChatOwnIn(src, cand, stats))
+    !res.failed && res.shared && (!res.unbacked || PrepGroundingRel.allOwnIn(src, cand, stats))
   );
 }
 
@@ -379,8 +379,8 @@ export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<
   const otherNumSubjects = new Set(
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
-  StudioMetricVerbs.collectExtraChatTailStems(sourceOccs, otherNumSubjects);
-  const extraCache: ChatExtraPairCache = StudioMetricRel.createChatExtraPairCache();
+  PrepGroundingVerbs.collectExtraTailStems(sourceOccs, otherNumSubjects);
+  const extraCache: ExtraPairCache = PrepGroundingRel.createExtraPairCache();
   return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, otherNumSubjects, (cand, src) =>
     matchesChatOccurrence(cand, src, otherNumSubjects, extraCache),
   );

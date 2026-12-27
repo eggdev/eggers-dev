@@ -1,4 +1,4 @@
-import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Pure lexical stemming, short/year qualifier extraction, and clause-level
@@ -83,7 +83,7 @@ export const normalizeChatRelativePeriods = (text: string): string =>
 export const isQualifierStem = (tok: string): boolean =>
   /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok) || relPeriodStemRe.test(tok);
 
-export const isShortOrPeriodQualifier = (tok: string): boolean =>
+const isShortOrPeriodQualifier = (tok: string): boolean =>
   isQualifierStem(tok) ||
   (tok.length === 2 && /^[\p{L}]{2}$/u.test(tok)) ||
   (/^\p{L}/u.test(tok) && /\d/u.test(tok));
@@ -271,11 +271,11 @@ const mergeChatTail = (a: ReadonlySet<string>, b: ReadonlySet<string>): Readonly
 export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> {
   const matches = [
     ...clauseText.matchAll(
-      /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
+      /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)*)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
     ),
   ];
   const meta: MatchMeta[] = matches.map((match, idx) => {
-    const [sign, head] = StudioMetricRel.signOf(
+    const [sign, head] = PrepGroundingRel.signOf(
       clauseText,
       match.index,
       idx > 0 ? (matches[idx - 1]?.index ?? 0) : 0,
@@ -310,7 +310,7 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
     return {
       digits,
       plus: cur.sign === '+',
-      rel: StudioMetricRel.extractMetricRel(cur.head),
+      rel: PrepGroundingRel.extractMetricRel(cur.head),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,

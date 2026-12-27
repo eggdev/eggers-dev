@@ -1,8 +1,8 @@
 import * as StudioMetricHash from '@repo/chat/service/studio-metric-hash';
 import type { ChatBucketIndex, ChatExactHashState } from '@repo/chat/service/studio-metric-hash';
-import * as StudioMetricReduce from '@repo/chat/service/studio-metric-reduce';
-import * as StudioMetricRel from '@repo/chat/service/studio-metric-rel';
-import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tails';
+import * as PrepGroundingReduce from '@repo/jobs/contract/prep-grounding-reduce';
+import * as PrepGroundingRel from '@repo/jobs/contract/prep-grounding-rel';
+import type { GroupedOccurrence } from '@repo/jobs/contract/prep-grounding-tails';
 
 /**
  * Deduplicated, candidate-filtered source indexing for Studio chat claim-group
@@ -10,7 +10,7 @@ import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tai
  */
 
 export type UniqueChatSrc = {
-  readonly sample: GroupedChatOccurrence;
+  readonly sample: GroupedOccurrence;
   readonly groupIds: number[];
   readonly groupIdSet: Set<number>;
 };
@@ -38,7 +38,7 @@ const chatExtraIdOf = (extra: ReadonlySet<string> | undefined, cache: ChatExtraI
   if (hit !== undefined) {
     return hit;
   }
-  const key = StudioMetricReduce.sortedUnique(extra);
+  const key = PrepGroundingReduce.sortedUnique(extra);
   let id = cache.byKey.get(key);
   if (id === undefined) {
     id = cache.nextId;
@@ -49,8 +49,8 @@ const chatExtraIdOf = (extra: ReadonlySet<string> | undefined, cache: ChatExtraI
   return id;
 };
 
-const chatOccSig = (occ: GroupedChatOccurrence, extraIds: ChatExtraIdCache): string =>
-  `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${StudioMetricReduce.sortedUnique(occ.aliasPairs)}\0${StudioMetricReduce.sortedUnique(occ.nounPairs)}\0${StudioMetricReduce.sortedUnique(occ.subjectStems)}\0${StudioMetricReduce.sortedUnique(occ.tailStems)}\0${chatExtraIdOf(occ.extraTail, extraIds)}`;
+const chatOccSig = (occ: GroupedOccurrence, extraIds: ChatExtraIdCache): string =>
+  `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${PrepGroundingReduce.sortedUnique(occ.aliasPairs)}\0${PrepGroundingReduce.sortedUnique(occ.nounPairs)}\0${PrepGroundingReduce.sortedUnique(occ.subjectStems)}\0${PrepGroundingReduce.sortedUnique(occ.tailStems)}\0${chatExtraIdOf(occ.extraTail, extraIds)}`;
 
 const addToChatSet = (dst: Set<string>, xs: Iterable<string>, also?: Set<string>): void => {
   for (const s of xs) {
@@ -61,7 +61,7 @@ const addToChatSet = (dst: Set<string>, xs: Iterable<string>, also?: Set<string>
 
 /** Collects candidate digits and queried stems to project chat `extraTail` sets linearly. */
 export function collectChatCandStemScope(
-  candOccs: ReadonlyArray<GroupedChatOccurrence>,
+  candOccs: ReadonlyArray<GroupedOccurrence>,
 ): ChatCandStemScope {
   const candDigits = new Set<string>();
   const candAllStems = new Set<string>();
@@ -86,7 +86,7 @@ export function collectChatCandStemScope(
 }
 
 function dedupChatSourceEntries(
-  sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
+  sourceOccs: ReadonlyArray<GroupedOccurrence>,
   candDigits: ReadonlySet<string>,
 ): UniqueChatSrc[] {
   const extraIds: ChatExtraIdCache = { bySet: new Map(), byKey: new Map(), nextId: 1 };
@@ -131,7 +131,7 @@ const getActiveChatExtra = (
 };
 
 function activeChatExtraForEntry(
-  src: GroupedChatOccurrence,
+  src: GroupedOccurrence,
   scope: ChatCandStemScope,
   cache: Map<ReadonlySet<string>, string[]>,
 ): string[] {
@@ -150,7 +150,7 @@ function activeChatExtraForEntry(
 }
 
 function recordChatExtraBucket(
-  src: GroupedChatOccurrence,
+  src: GroupedOccurrence,
   active: ReadonlyArray<string>,
   entry: UniqueChatSrc,
   scope: ChatCandStemScope,
@@ -169,20 +169,20 @@ function recordChatExtraBucket(
   const byDigit = extraBySetAndDigit.get(extra) ?? new Map<string, UniqueChatSrc[]>();
   extraBySetAndDigit.set(extra, byDigit);
   if (!byDigit.has(src.digits)) {
-    StudioMetricReduce.pushArr(extraSetsByDigit, src.digits, extra);
+    PrepGroundingReduce.pushArr(extraSetsByDigit, src.digits, extra);
   }
-  StudioMetricReduce.pushArr(byDigit, src.digits, entry);
+  PrepGroundingReduce.pushArr(byDigit, src.digits, entry);
   if (!seenExtraSets.has(extra)) {
     seenExtraSets.add(extra);
     for (const s of getActiveChatExtra(extra, scope, activeCache)) {
-      StudioMetricReduce.pushArr(extraSetsByStem, s, extra);
+      PrepGroundingReduce.pushArr(extraSetsByStem, s, extra);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + extraWeight);
     }
   }
 }
 
 function recordChatOwnStems(
-  src: GroupedChatOccurrence,
+  src: GroupedOccurrence,
   entry: UniqueChatSrc,
   active: ReadonlyArray<string>,
   inlineExtra: boolean,
@@ -196,7 +196,7 @@ function recordChatOwnStems(
     ...(inlineExtra ? active : []),
   ])) {
     if (inlineExtra || !src.extraTail?.has(s) || !candAllStems.has(s)) {
-      StudioMetricReduce.pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+      PrepGroundingReduce.pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
   }
@@ -204,7 +204,7 @@ function recordChatOwnStems(
 
 /** Deduplicates chat sources first, filters `extraTail` to queried stems, then indexes buckets linearly. */
 export function indexUniqueChatSources(
-  sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
+  sourceOccs: ReadonlyArray<GroupedOccurrence>,
   scope: ChatCandStemScope,
   hashState: ChatExactHashState,
 ): ChatSrcIndex {
@@ -230,11 +230,11 @@ export function indexUniqueChatSources(
   }
   for (const [idx, entry] of uniqueEntries.entries()) {
     const src = entry.sample;
-    if (!StudioMetricRel.chatOccHasAnyStem(src)) {
-      StudioMetricReduce.pushArr(emptyByDigits, src.digits, entry);
+    if (!PrepGroundingRel.occHasAnyStem(src)) {
+      PrepGroundingReduce.pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
-    StudioMetricReduce.pushArr(
+    PrepGroundingReduce.pushArr(
       exactByDigitHash,
       StudioMetricHash.chatSrcExactKeyOf(src, hashState),
       entry,
