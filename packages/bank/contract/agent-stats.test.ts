@@ -92,6 +92,13 @@ test('the check refuses each kind of bad document, and names the field', () => {
     ['months that do not add up', plus('github.agents.0.months.0.commits', 1), 'do not add up'],
     ['a total that is not the sum', plus('t3.total.runs', 1), 't3.total.runs is not the sum'],
     ['more merged than opened', set('t3.agents.0.merged', 10_000), 'merged'],
+    [
+      'an impossible February day',
+      set('t3.agents.0.lastUse', '2026-02-30'),
+      'lastUse is not a day',
+    ],
+    ['an impossible April day', set('t3.agents.0.lastUse', '2026-04-31'), 'lastUse is not a day'],
+    ['an impossible time date', set('asOf', '2026-11-31T12:00:00.000Z'), 'asOf is not a time'],
     ['a day after the document', set('t3.agents.0.lastUse', '2026-12-09'), 'lastUse is not a day'],
     [
       'tokens that are not the sum of their parts',
@@ -183,5 +190,25 @@ test('a refresh keeps the shape of each fact, so a line that quoted it can follo
   // A different measure has a different shape.
   expect(AgentStatsFacts.statsShapeOf(today[3]?.text ?? '')).not.toBe(
     AgentStatsFacts.statsShapeOf(today[4]?.text ?? ''),
+  );
+});
+
+test('lifetime usage keeps an agent that had no tokens in the recent window', () => {
+  const document = AgentStatsTest.statsDocument();
+  if (!document.usage) {
+    throw new Error('The usage fixture is missing.');
+  }
+  const agents = document.usage.agents.map((agent) => ({
+    ...agent,
+    since: agent.agent === 'codex' ? '2026-04-01' : '2026-08-01',
+    last90Days: agent.agent === 'codex' ? AgentStatsTest.tokensOf(0) : agent.last90Days,
+    allTime: AgentStatsTest.tokensOf(40e9),
+  }));
+  const facts = AgentStatsFacts.statsFactsOf({ ...document, usage: { ...document.usage, agents } });
+  expect(facts.find(({ key }) => key === 'usage-tokens-90-days')?.text).toBe(
+    'Used 20.0B tokens with Claude Code in the last 90 days, as T3 Code measures it',
+  );
+  expect(facts.find(({ key }) => key === 'usage-tokens-all-time')?.text).toBe(
+    'Used 80.0B tokens with Claude Code and Codex since April 2026, as T3 Code measures it',
   );
 });

@@ -21,6 +21,10 @@ export const addCertificationServer = serverChange(Credentials.addCertification,
       if (link === undefined) {
         return yield* refuse('invalid-value', Checks.notALink);
       }
+      const lengthProblem = Checks.linkLengthProblem(link);
+      if (lengthProblem) {
+        return yield* refuse('invalid-value', lengthProblem);
+      }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const certification = {
         id: input.id,

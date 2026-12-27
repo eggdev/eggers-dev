@@ -1,9 +1,9 @@
 import type { Waits } from '@repo/sync/contract/command';
 import type { CallOf, Fields } from '@repo/sync/contract/fields';
-import type { Load, Model, RecordRow } from '@repo/sync/contract/record';
+import type { Model, RecordRow } from '@repo/sync/contract/record';
 import type { Pool } from '@repo/sync/runtime/pool';
 import type { Order, ReadablePool, Where } from '@repo/sync/types/records';
-import { Context, Effect, Layer, Option, Queue, Stream } from 'effect';
+import { Context, Effect, Layer, Queue, Stream } from 'effect';
 
 /** The client boundary shared by web and native; persistence remains owned by the sync engine. */
 export type SyncClient = ReadablePool &
@@ -83,10 +83,6 @@ export function recordValue<Row extends RecordRow>(model: Model<Row>, id: string
   );
 }
 
-export const lastRejection = Stream.unwrap(
-  ClientSync.pipe(Effect.map((pool) => watchSnapshot(pool.lastRejection, pool.watchRejection))),
-);
-
 export const isHydrated: Stream.Stream<boolean, never, ClientSync> = Stream.unwrap(
   ClientSync.pipe(
     Effect.map((pool) =>
@@ -98,41 +94,9 @@ export const isHydrated: Stream.Stream<boolean, never, ClientSync> = Stream.unwr
   ),
 );
 
-export function pendingTransaction(transactionId: string) {
-  return Stream.unwrap(
-    ClientSync.pipe(
-      Effect.map((pool) =>
-        watchSnapshot(
-          () => pool.isPending(transactionId),
-          (changed) => {
-            const stopPending = pool.onPending(changed);
-            const stopChange = pool.onChange(changed);
-            return () => {
-              stopPending();
-              stopChange();
-            };
-          },
-        ),
-      ),
-    ),
-  );
-}
-
 export function runCommand<F extends Fields>(
   command: { readonly name: string; readonly input: F; readonly waits: Waits },
   input: CallOf<F>,
 ) {
   return ClientSync.pipe(Effect.map((pool) => pool.run(command, input)));
-}
-
-/** Loading a group must not prevent navigation while the client is offline. */
-export function loadGroup(load: Load, id: string) {
-  return ClientSync.pipe(
-    Effect.flatMap((pool) =>
-      Effect.promise((signal) => pool.loadGroup(load.group(id), signal)).pipe(
-        Effect.timeoutOption('3 seconds'),
-        Effect.map((result) => Option.isSome(result) && result.value),
-      ),
-    ),
-  );
 }

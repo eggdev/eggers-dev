@@ -1,4 +1,5 @@
 import * as Studio from '@features/studio/gate';
+import * as BankFields from '@features/studio/model/bank-fields';
 import * as ScreenModel from '@features/studio/model/bank-screen';
 import * as Checks from '@repo/bank/contract/checks';
 import type * as Coach from '@repo/bank/contract/coach';
@@ -22,9 +23,6 @@ import type { View } from 'effect/ui';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Info } from 'lucide';
-
-const { countLabel } = ScreenModel;
-export { countLabel };
 
 export function bankLink<M>(h: Html.H<M>, href: string, textLabel: string) {
   return button(h, {
@@ -143,11 +141,7 @@ export function privacySwitch<M>(
   );
 }
 
-export function coachList<M>(
-  h: Html.H<M>,
-  checks: ReadonlyArray<Coach.CoachCheck>,
-  _done?: string,
-) {
+export function coachList<M>(h: Html.H<M>, checks: ReadonlyArray<Coach.CoachCheck>) {
   return (
     Array.isReadonlyArrayNonEmpty(checks) &&
     bankSection(
@@ -195,10 +189,10 @@ export function deleteControl<M>(
   });
 }
 
-const typedField = ({ value }: { value: string }) => ScreenModel.FieldMessage.Typed({ value });
+const typedField = ({ value }: { value: string }) => BankFields.FieldMessage.Typed({ value });
 
-const BankField = Html.component(ScreenModel.fieldDefinition).make({
-  ...ScreenModel.fieldLogic,
+const BankField = Html.component(BankFields.fieldDefinition).make({
+  ...BankFields.fieldLogic,
   view: (h, { draft, focused }) => {
     const {
       id,
@@ -216,8 +210,8 @@ const BankField = Html.component(ScreenModel.fieldDefinition).make({
       placeholder,
       maxlength: max === undefined ? undefined : String(max),
     };
-    const blurred = ScreenModel.FieldMessage.Blurred();
-    const focus = ScreenModel.FieldMessage.Focused();
+    const blurred = BankFields.FieldMessage.Blurred();
+    const focus = BankFields.FieldMessage.Focused();
     const shown = (focused || error ? draft : null) ?? value;
     const control = multiline
       ? textarea(h)
@@ -243,7 +237,7 @@ const BankField = Html.component(ScreenModel.fieldDefinition).make({
       ? h.form
           .class('w-full')
           .on('submit', ({ fields }) =>
-            ScreenModel.FieldMessage.Submitted({ value: fields['value'] ?? draft ?? value }),
+            BankFields.FieldMessage.Submitted({ value: fields['value'] ?? draft ?? value }),
           )
           .children(wrapped)
       : wrapped;
@@ -266,11 +260,11 @@ export function bankField<M>(
   });
 }
 
-const BankMonth = Html.component(ScreenModel.monthDefinition).make({
-  ...ScreenModel.monthLogic,
+const BankMonth = Html.component(BankFields.monthDefinition).make({
+  ...BankFields.monthLogic,
   view: (h, model) => {
     const { id, label: fieldLabel, value, error } = h.props;
-    const { month, year } = ScreenModel.shownMonth(model, value);
+    const { month, year } = BankFields.shownMonth(model, value);
     const problem = model.problem || error;
     const described = problem ? `${id}-error` : undefined;
     return h.fieldset.class('flex flex-col gap-1').children(
@@ -279,7 +273,7 @@ const BankMonth = Html.component(ScreenModel.monthDefinition).make({
         nativeSelect(h, {
           value: month,
           attrs: { 'aria-label': `${fieldLabel} month`, 'aria-describedby': described },
-          onChange: (picked) => ScreenModel.MonthMessage.PickedMonth({ month: picked }),
+          onChange: (picked) => BankFields.MonthMessage.PickedMonth({ month: picked }),
           children: [
             { value: '', label: 'Month' },
             ...Checks.monthLabels.map((name, index) => ({
@@ -298,8 +292,8 @@ const BankMonth = Html.component(ScreenModel.monthDefinition).make({
             maxlength: '4',
           })
           .value(year)
-          .on('input', ({ value: typed }) => ScreenModel.MonthMessage.TypedYear({ year: typed }))
-          .on('blur', ScreenModel.MonthMessage.Blurred()),
+          .on('input', ({ value: typed }) => BankFields.MonthMessage.TypedYear({ year: typed }))
+          .on('blur', BankFields.MonthMessage.Blurred()),
       ),
       h.div
         .attrs({ id: `${id}-error`, role: 'alert', 'aria-live': 'polite' })
@@ -311,7 +305,7 @@ const BankMonth = Html.component(ScreenModel.monthDefinition).make({
 
 export function bankMonth<M>(
   h: Html.H<M>,
-  props: typeof ScreenModel.monthDefinition.props.Type,
+  props: typeof BankFields.monthDefinition.props.Type,
   change: (value: string) => M,
 ) {
   return BankMonth(h, { key: props.id, props, onEmit: { Changed: ({ value }) => change(value) } });

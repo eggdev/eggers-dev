@@ -5,19 +5,12 @@ import * as Work from '@features/studio/model/jobs-screen';
 import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as Guide from '@repo/jobs/contract/apply-guide';
-import * as BoardOpenings from '@repo/jobs/contract/board-openings';
 import * as Boards from '@repo/jobs/contract/boards';
-import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Query from '@repo/jobs/types/studio-query';
 import * as JobsHttp from '@repo/jobs/ui/http';
-import * as Fields from '@repo/sync/contract/fields';
-import * as StudioHttp from '@repo/sync/ui/studio-http';
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 
-const live = Schema.declare((value): value is BoardOpenings.BoardOpenings =>
-  Fields.matches(BoardOpenings.boardOpeningsFields, value),
-);
 const orderSchema = Schema.Literals(Openings.openingOrders.map((item) => item.value));
 const listedSchema = Schema.Literals(Openings.listedPeriods.map((item) => item.value));
 const action = UiSchema.TaggedEnum({
@@ -33,7 +26,7 @@ const action = UiSchema.TaggedEnum({
     matchByName: Schema.optionalKey(Schema.Boolean),
   },
 });
-class SaveCompany extends Command.Service<SaveCompany>()('StudioJobs/SaveCompany', {
+export class SaveCompany extends Command.Service<SaveCompany>()('StudioJobs/SaveCompany', {
   args: { action },
   success: Schema.String,
 }) {
@@ -46,17 +39,18 @@ class SaveCompany extends Command.Service<SaveCompany>()('StudioJobs/SaveCompany
         Track: ({ boardUrl, openingId, company, title, place, url, matchByName }) =>
           Effect.gen(function* () {
             const id = yield* JobAdd.newJobId;
-            const board = Boards.boardOf(boardUrl);
-            return yield* Work.runStudioCommand(Jobs.addJob, {
+            return yield* CompanyActions.trackOpening(
+              {
+                boardUrl,
+                id: openingId,
+                companyName: company,
+                title,
+                place,
+                url,
+                ...(matchByName === undefined ? {} : { uniqueName: matchByName }),
+              },
               id,
-              url,
-              read: Boolean(board && openingId),
-              ...(board && openingId ? { readUrl: Boards.postingUrlOf(board, openingId) } : {}),
-              ...(matchByName === undefined ? {} : { matchByName }),
-              company,
-              title,
-              place,
-            });
+            );
           }),
       }),
     ),
@@ -70,7 +64,7 @@ export const Message = UiSchema.TaggedEnum({
     page: Schema.NullOr(Query.companyDetail),
     problem: Schema.String,
   },
-  BoardRead: { key: Schema.String, data: Schema.NullOr(live) },
+  BoardRead: { key: Schema.String, data: Schema.NullOr(CompanyActions.boardOpeningsPayload) },
   LoadMoreJobs: {},
   LoadMoreOpenings: {},
   Filtered: {
@@ -96,7 +90,7 @@ const model = Schema.Struct({
   revision: Schema.Int,
   boardRevision: Schema.Int,
   boardKey: Schema.String,
-  live: Schema.NullOr(live),
+  live: Schema.NullOr(CompanyActions.boardOpeningsPayload),
   boardFailed: Schema.Boolean,
   visibilityKey: Schema.String,
   visibleOpenings: Schema.Int,
@@ -305,16 +299,12 @@ export const logic = {
     if (!url) {
       return [...owner, clock];
     }
-    const query = new URLSearchParams({ url });
     return [
       ...owner,
       clock,
       Subscription.make('studio-company-board', readKey, () =>
         Stream.fromEffect(
-          StudioHttp.StudioHttp.pipe(
-            Effect.flatMap((http) =>
-              http.getJson(`${BoardOpenings.readBoardOpenings.path}?${query}`, live),
-            ),
+          CompanyActions.readCompanyBoard(url).pipe(
             Effect.match({
               onSuccess: (data) => Message.BoardRead({ key: readKey, data }),
               onFailure: () => Message.BoardRead({ key: readKey, data: null }),

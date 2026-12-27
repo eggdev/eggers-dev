@@ -18,7 +18,6 @@ const { ChatMessage, hasContact } = ChatScreen;
 type Starter = { readonly label: string; readonly prompt: string };
 
 function startersFor(page: PublicPage): ReadonlyArray<Starter> {
-  const firstQuestion = page.questions[0];
   return [
     {
       label: 'AI in production',
@@ -26,10 +25,7 @@ function startersFor(page: PublicPage): ReadonlyArray<Starter> {
     },
     {
       label: 'Career',
-      prompt:
-        firstQuestion && firstQuestion.length > 0
-          ? `Give me the concise summary of ${page.first}’s career with real metrics.`
-          : `What has ${page.first} worked on?`,
+      prompt: `Give me the concise summary of ${page.first}’s career with real metrics.`,
     },
     {
       label: 'Check fit',

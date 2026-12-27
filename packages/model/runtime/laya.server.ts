@@ -72,21 +72,14 @@ function readResponseText(
   });
 }
 
-function cancelStream(target: { cancel: () => Promise<unknown> } | null | undefined) {
-  if (target) {
-    Effect.runFork(
-      Effect.tryPromise({
-        try: () => target.cancel(),
-        catch: () => failed('no-answer', 'Laya stream teardown failed.'),
-      }).pipe(Effect.ignore),
-    );
-  }
-}
-
 function releaseRequestScope(scope: RequestScope) {
   return Effect.sync(() => {
     scope.controller.abort();
-    cancelStream(scope.reader ?? scope.response?.body);
+    // The request is aborted even if cancellation stalls on a broken response.
+    const target = scope.reader ?? scope.response?.body;
+    if (target) {
+      Effect.runFork(Effect.promise(() => target.cancel()).pipe(Effect.ignoreCause));
+    }
   });
 }
 
@@ -116,7 +109,6 @@ function postJson(
         });
         scope.response = response;
         if (!response.ok) {
-          cancelStream(response.body);
           return yield* failed(
             problemOfStatus(response.status),
             `Laya answered ${response.status} on ${path}.`,

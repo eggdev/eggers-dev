@@ -91,15 +91,6 @@ export function evaluateOptics(
   return findings;
 }
 
-/** Builds a serializable filmstrip manifest for saved frames. */
-export function buildFilmstripManifest(
-  name: string,
-  viewport: { readonly width: number; readonly height: number },
-  frames: ReadonlyArray<FilmstripFrame>,
-): FilmstripManifest {
-  return { schemaVersion: 1, name, viewport, frames };
-}
-
 export type FilmstripOptions = {
   readonly interaction: () => Promise<void>;
   readonly undo?: () => Promise<void>;
@@ -129,17 +120,26 @@ export async function captureFilmstrip(
   };
 
   await snapFrame('before', 0, false);
-  const interaction = options.interaction();
   let previous = 0;
-  for (const offset of offsets) {
-    const wait = Math.max(0, offset - previous);
-    if (wait > 0) {
-      await page.waitForTimeout(wait);
+  const captureInMotion = async () => {
+    for (const offset of offsets) {
+      const wait = Math.max(0, offset - previous);
+      if (wait > 0) {
+        await page.waitForTimeout(wait);
+      }
+      previous = offset;
+      await snapFrame(`at-${offset}ms`, offset, false);
     }
-    previous = offset;
-    await snapFrame(`at-${offset}ms`, offset, false);
+  };
+  const interaction = (async () => {
+    await options.interaction();
+  })();
+  const results = await Promise.allSettled([interaction, captureInMotion()]);
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      throw result.reason;
+    }
   }
-  await interaction;
   await snapFrame('settled', previous, false);
 
   if (options.undo) {
@@ -154,7 +154,7 @@ export async function captureFilmstrip(
     }
   }
 
-  const manifest = buildFilmstripManifest(name, viewport, frames);
+  const manifest: FilmstripManifest = { schemaVersion: 1, name, viewport, frames };
   await writeFile(path.join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
 }
@@ -176,7 +176,7 @@ export async function auditOptics(
   const chromeAreaRatio = await page.evaluate(
     ({ width, height }) => {
       const selectors = 'header, nav, [role="banner"], [role="navigation"], [role="toolbar"]';
-      let area = 0;
+      const clipped: { left: number; right: number; top: number; bottom: number }[] = [];
       for (const el of document.querySelectorAll(selectors)) {
         const style = window.getComputedStyle(el);
         const rect = el.getBoundingClientRect();
@@ -189,9 +189,31 @@ export async function auditOptics(
         ) {
           continue;
         }
-        const clippedW = Math.max(0, Math.min(rect.right, width) - Math.max(rect.left, 0));
-        const clippedH = Math.max(0, Math.min(rect.bottom, height) - Math.max(rect.top, 0));
-        area += clippedW * clippedH;
+        const left = Math.max(rect.left, 0);
+        const right = Math.min(rect.right, width);
+        const top = Math.max(rect.top, 0);
+        const bottom = Math.min(rect.bottom, height);
+        if (right > left && bottom > top) {
+          clipped.push({ left, right, top, bottom });
+        }
+      }
+      const boundaries = [...new Set(clipped.flatMap(({ left, right }) => [left, right]))].toSorted(
+        (a, b) => a - b,
+      );
+      let area = 0;
+      for (const [index, left] of boundaries.entries()) {
+        const right = boundaries[index + 1];
+        if (right === undefined) {
+          break;
+        }
+        const spans = clipped
+          .filter((rect) => rect.left <= left && rect.right >= right)
+          .toSorted((a, b) => a.top - b.top);
+        let covered = 0;
+        for (const { top, bottom } of spans) {
+          area += (right - left) * Math.max(0, bottom - Math.max(top, covered));
+          covered = Math.max(covered, bottom);
+        }
       }
       return Number(Math.min(1, area / Math.max(1, width * height)).toFixed(4));
     },

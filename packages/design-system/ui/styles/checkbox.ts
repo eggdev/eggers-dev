@@ -106,9 +106,6 @@ export const checks = stylex.create({
     transitionProperty: 'background-color',
     transitionDuration: 'var(--speed-quick)',
   },
-  selected: {
-    backgroundColor: { default: color.hover, ':hover': { '@media (hover: hover)': color.hover } },
-  },
   // Web draws the selected background as a child over the row's inset focus ring, so a selected row shows no ring, as the source does.
   fill: {
     position: 'absolute',
@@ -151,23 +148,6 @@ export const checks = stylex.create({
     lineHeight: 'calc(var(--spacing) * 4.5)',
     color: color.fgMuted,
   },
-  demo: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: space[4] },
-  groupsDemo: { gap: space[8], alignItems: 'stretch' },
-  summary: { fontSize: 'calc(var(--spacing) * 3.5)', lineHeight: space[5], color: color.fgMuted },
-  channel: {
-    display: 'inline-flex',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 'calc(var(--spacing) * 1.5)',
-  },
-  dot: {
-    width: space[2],
-    height: space[2],
-    borderRadius: radius.pill,
-    backgroundColor: color.successFill,
-  },
-  code: { fontFamily: font.mono, fontSize: space[3], lineHeight: space[4] },
-  underline: { textDecorationLine: 'underline' },
   formProxy: { pointerEvents: 'none' },
   input: {
     position: 'absolute',

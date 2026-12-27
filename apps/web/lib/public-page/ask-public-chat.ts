@@ -66,7 +66,7 @@ export function readAnswer(
   const next = async (buffer: string): Promise<AnswerEnd> => {
     const { value, done } = await reader.read();
     if (done) {
-      return cutOff;
+      return endIn([buffer + decoder.decode()], onText) ?? cutOff;
     }
     const lines = (buffer + decoder.decode(value, { stream: true })).split('\n');
     const rest = lines.pop() ?? '';

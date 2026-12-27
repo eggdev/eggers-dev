@@ -49,6 +49,7 @@ export const oneCopy = Journey.journey('a profile edit in the studio shows on th
   Steps.webOnly(Steps.onSecond(Steps.see(Steps.heading(name, 1))), oneDevice),
   Steps.webOnly(Steps.onSecond(Steps.see(Steps.text(headline))), oneDevice),
   Steps.webOnly(Steps.onSecond(Steps.accessible('public page with the profile')), oneDevice),
+  Steps.onSecond(Steps.serverHead('/llms.txt', { status: 200 })),
   // The profile has no pitch, so the headline describes the page.
   Steps.onSecond(
     Steps.serverHead('/', {

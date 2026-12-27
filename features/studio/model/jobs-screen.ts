@@ -1,4 +1,5 @@
 import * as JobList from '@features/studio/model/jobs-list';
+import * as Workbench from '@features/studio/model/resume-workbench-screen';
 import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as Applications from '@repo/jobs/contract/applications';
@@ -38,32 +39,7 @@ export function runStudioCommand<F extends Fields.Fields>(
   command: { readonly name: string; readonly input: F; readonly waits: SyncCommand.Waits },
   input: Fields.CallOf<F>,
 ) {
-  return Effect.gen(function* () {
-    const pool = yield* SyncClient.ClientSync;
-    const id = yield* JobsClient.runCommand(command, input);
-    const settled = SyncClient.watchSnapshot(
-      () => {
-        const last = pool.lastRejection();
-        if (last?.transactionId === id) {
-          return last.reason;
-        }
-        return pool.isPending(id) ? null : '';
-      },
-      (changed) => {
-        const stopPending = pool.onPending(changed);
-        const stopRejection = pool.watchRejection(changed);
-        return () => {
-          stopPending();
-          stopRejection();
-        };
-      },
-    );
-    const result = yield* settled.pipe(
-      Stream.filter((reason) => reason !== null),
-      Stream.runHead,
-    );
-    return Option.getOrElse(result, () => '');
-  });
+  return JobsClient.runCommand(command, input).pipe(Effect.flatMap(Workbench.syncResult));
 }
 
 export function withSyncClient<Args, A, R>(

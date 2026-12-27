@@ -94,6 +94,24 @@ test('a client right before the oldest kept event still gets the events after it
   ).toEqual([5]);
 });
 
+function trimmedDuringBacklog(log: Log, db: Database2.SqlDatabase): Log {
+  let trimmed = false;
+  return {
+    ...log,
+    backlog: (organizationId, after, groups) =>
+      log.backlog(organizationId, after, groups).pipe(
+        Stream.tap(() =>
+          trimmed
+            ? Effect.void
+            : Effect.gen(function* () {
+                trimmed = true;
+                yield* Trim.trimLog(db, new Date(Date.now() + 60_000));
+              }),
+        ),
+      ),
+  };
+}
+
 test('a trim that runs while the backlog is read ends the pull with ServerBehind', async () => {
   const failure = await run(
     Effect.gen(function* () {
@@ -104,22 +122,7 @@ test('a trim that runs while the backlog is read ends the pull with ServerBehind
       const db = yield* Database2.Database;
       // One event a page. The trim runs after the first page of the backlog,
       // so events 3 and 4 are gone before the client reads them.
-      let trimmed = false;
-      const trimmedDuringBacklog: Log = {
-        ...log,
-        backlog: (organizationId, after, groups) =>
-          log.backlog(organizationId, after, groups).pipe(
-            Stream.tap(() =>
-              trimmed
-                ? Effect.void
-                : Effect.gen(function* () {
-                    trimmed = true;
-                    yield* Trim.trimLog(db, new Date(Date.now() + 60_000));
-                  }),
-            ),
-          ),
-      };
-      return yield* pull(trimmedDuringBacklog, 1, 10);
+      return yield* pull(trimmedDuringBacklog(log, db), 1, 10);
     }),
   );
   expect(failure).toMatchObject({ _tag: 'ServerBehind', oldest: 5 });
@@ -140,24 +143,9 @@ test('a trim that runs while the backlog is read sends no delta at the head befo
         Effect.succeed([{ ...upsert('f'), groups: ['space:y'] }]),
       );
       const db = yield* Database2.Database;
-      let trimmed = false;
-      const trimmedDuringBacklog: Log = {
-        ...log,
-        backlog: (organizationId, after, groups) =>
-          log.backlog(organizationId, after, groups).pipe(
-            Stream.tap(() =>
-              trimmed
-                ? Effect.void
-                : Effect.gen(function* () {
-                    trimmed = true;
-                    yield* Trim.trimLog(db, new Date(Date.now() + 60_000));
-                  }),
-            ),
-          ),
-      };
       const requests = yield* Queue.unbounded<LoadRequest>();
       const sent: SyncMessage[] = [];
-      const ended = yield* feed(trimmedDuringBacklog, {
+      const ended = yield* feed(trimmedDuringBacklog(log, db), {
         organizationId: 'org-a',
         userId: 'u',
         lastSyncId: 1,

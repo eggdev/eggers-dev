@@ -1,4 +1,5 @@
 import * as StudioGate from '@features/studio/gate';
+import * as Evidence from '@features/studio/model/job-evidence';
 import * as Screen from '@features/studio/model/resume-workbench-screen';
 import * as Parts from '@features/studio/web/resume-workbench-parts';
 import * as SlopSans from '@features/studio/web/slop-sans';
@@ -314,7 +315,7 @@ function problemText(
   const detail =
     flagged && problem === 'refused'
       ? 'Automatic resume generation is blocked because this listing contains suspicious instructions.'
-      : Screen.fitProblemText[problem];
+      : Evidence.fitProblemText(problem);
   return general
     ? detail
     : `The studio could not write this resume. ${detail}${retained ? ' The last resume stays below.' : ''}`;

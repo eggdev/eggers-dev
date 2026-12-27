@@ -38,7 +38,6 @@ export type ClientOptions = {
   readonly url: string;
   readonly connectionReady: Effect.Effect<void>;
   readonly stamps?: Stamps;
-  readonly headers?: Readonly<globalThis.Record<string, string>>;
 };
 
 /**
@@ -123,7 +122,6 @@ export function acquireClient(
           url: options.url,
           onSessionEnded,
           contracts,
-          ...(options.headers ? { headers: options.headers } : {}),
         }),
       ),
       Effect.forkScoped,

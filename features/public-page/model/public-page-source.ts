@@ -33,8 +33,6 @@ export type PublicPage = {
   readonly headline: string;
   readonly pitch: string;
   readonly contact: Contact;
-  /** The questions that the page suggests, written from the visitor's side. */
-  readonly questions: ReadonlyArray<string>;
   /** Whether the public chat answers. It is false while the model has no key: the page then hides the chat. */
   readonly chat: boolean;
   /** Whether the public PDF has a resume to show. */

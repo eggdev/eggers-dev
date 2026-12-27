@@ -33,7 +33,8 @@ export function nativeSelect<M, R = never>(h: Html.H<M>, options: NativeSelectOp
     ? controlled.on('change', ({ value }: { value: string }) => options.onChange?.(value))
     : controlled;
 
-  return h.div.class(stylex.props(selectInput.wrapper).className).children(
+  const root = options.key === undefined ? h.div : h.div.key(options.key);
+  return root.class(stylex.props(selectInput.wrapper).className).children(
     changed.children(
       ...options.children.map((child) =>
         isSelectOption(child)

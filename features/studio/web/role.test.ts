@@ -30,7 +30,6 @@ test('the role editor flags a reversed date range', () => {
   expect(Screen.roleEdit(role, 'end', '2023-12').problem).toContain(
     'The end comes before the start',
   );
-  expect(RoleScreen.props.make({ roleId: 'role', pulseVersion: 0 }).roleId).toBe('role');
 });
 
 test('RoleScreen gates on hydration, renders projects as Workspace rows, and hides empty Technologies', async () => {

@@ -3,6 +3,7 @@ import { publicLlmsTxtOf } from '@repo/chat/contract/llms-txt';
 import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import { resumePdf } from '@repo/jobs/contract/resume-pdf';
 
+import { schemeBoot } from '@/lib/boot-script';
 import * as Crawl from '@/lib/public-page/crawl';
 import * as ReadPublic from '@/lib/public-page/read-public';
 import type { ApiEnv } from '@/lib/public-page/read-public';
@@ -16,8 +17,6 @@ export type PublicPageAssets = {
   readonly styles: ReadonlyArray<string>;
   readonly preloads: ReadonlyArray<string>;
 };
-
-const schemeBoot = `<script>(function(){try{var d=document.documentElement,c=localStorage.getItem('eggers-dev:scheme'),q=matchMedia('(prefers-color-scheme: dark)');d.classList.toggle('dark',c==='dark'||(c!=='light'&&q.matches));var s=new URLSearchParams(location.search).get('slop');if(s==='1'||s==='0')localStorage.setItem('eggers-dev:slop-sans',s==='1'?'on':'off');if(localStorage.getItem('eggers-dev:slop-sans')==='on')d.dataset.slopSans='on';}catch(e){}})();</script>`;
 
 function renderPublicDocument(
   page: Parameters<typeof Seo.seoOf>[0],
@@ -35,7 +34,7 @@ function renderPublicDocument(
           .map((src) => `<script type="module" src="${src}"></script>`)
           .join('')}`
       : '';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}${schemeBoot}${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicPageHtml.renderPublicPageBodyHtml(page)}${bootstrap}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}<script>${schemeBoot}</script>${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicPageHtml.renderPublicPageBodyHtml(page)}${bootstrap}</body></html>`;
 }
 
 function maybeHead(

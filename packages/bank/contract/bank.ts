@@ -163,8 +163,7 @@ export type Project = RowOf<typeof projectRecord>;
 
 /**
  * A fact: one true sentence of one project. A private fact stays off the
- * public page. `source` is in `fact-source.ts`. `tier` is in `factTiers`:
- * read a missing one as ''.
+ * public page. Read a missing tier as ''.
  */
 export const factRecord = ContractRecord.record('Fact', {
   fields: {

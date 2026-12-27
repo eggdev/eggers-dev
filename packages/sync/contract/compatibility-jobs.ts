@@ -89,10 +89,10 @@ function bodyChanges(
   before: ManifestRoute['body'],
   after: ManifestRoute['body'],
 ): ManifestChange[] {
-  if (ChangeDoors.same(before, after)) {
-    return [];
-  }
-  if (before === 'none' && after !== 'none') {
+  if (before === 'none') {
+    if (after === 'none') {
+      return [];
+    }
     return [
       ChangeDoors.oneWay(
         `route-body-changed:${name}`,
@@ -100,16 +100,13 @@ function bodyChanges(
       ),
     ];
   }
-  if (before !== 'none' && after === 'none') {
+  if (after === 'none') {
     return [
       ChangeDoors.twoWay(
         `route-body-changed:${name}`,
         `${name} reads no body now, so a body that a caller sends is ignored.`,
       ),
     ];
-  }
-  if (before === 'none' || after === 'none') {
-    return [];
   }
   return fieldChanges('route-body', name, before, after);
 }

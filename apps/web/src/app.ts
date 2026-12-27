@@ -3,7 +3,7 @@ import * as Routes from '@repo/application/ui/routes';
 import * as Workspace from '@repo/design-system/ui/web/workspace';
 import * as JobsClient from '@repo/jobs/ui/client';
 import { Schema, Stream } from 'effect';
-import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
+import { Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Briefcase, Building2, Home, Layers, User } from 'lucide';
 
@@ -70,12 +70,6 @@ export const WebApp = Html.component({
   }),
   update: {
     ChangedRoute: ($, { route, index }) => {
-      const next = Routes.redirect(route);
-      if (next) {
-        return $.evolve({ route: next, index }).run(
-          Router.replace(Routes.WebRoute, next).pipe(Command.asNoop),
-        );
-      }
       let { lastCompanyPath } = $.model;
       if (route._tag === 'Company') {
         lastCompanyPath = Routes.WebRoute.print(route);
@@ -87,22 +81,10 @@ export const WebApp = Html.component({
     PulseReceived: ($, { pulse }) => $.evolve({ pulse }),
   },
   subscriptions: ({ model }) => {
-    const redirectTarget = Routes.redirect(model.route);
     const routerSub = Router.subscription(Routes.WebRoute, model.route, (route, location) =>
       Message.ChangedRoute({ route, action: location.action, index: location.index }),
     );
-    if (!redirectTarget) {
-      return [pulseSubscription, routerSub];
-    }
-    return [
-      pulseSubscription,
-      routerSub,
-      Subscription.make('route-redirect', Routes.WebRoute.printPath(model.route), () =>
-        Stream.succeed(
-          Message.ChangedRoute({ route: model.route, action: 'replace', index: model.index }),
-        ),
-      ),
-    ];
+    return [pulseSubscription, routerSub];
   },
   head: () => [Head.titleTemplate((title) => (title === 'Studio' ? title : `${title} · Studio`))],
   view: (h, { route, pulse, lastCompanyPath }) => {

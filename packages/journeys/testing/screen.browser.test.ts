@@ -368,3 +368,37 @@ if (target) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('chrome area counts nested navigation once and includes a child that extends beyond its parent', async () => {
+  const { page, close } = await pageWith(`
+    <header style="width: 400px; height: 60px;">
+      <nav style="width: 200px; height: 100px;"></nav>
+    </header>
+  `);
+  try {
+    const { metrics } = await Filmstrip.auditOptics(page);
+    expect(metrics.chromeAreaRatio).toBeCloseTo((400 * 60 + 200 * 40) / (400 * 300), 4);
+  } finally {
+    await close();
+  }
+});
+
+test('filmstrip reports an interaction that rejects while frames are captured', async () => {
+  const { page, close } = await pageWith('<p>Before</p>');
+  const outputDir = mkdtempSync(path.join(tmpdir(), 'filmstrip-rejection-'));
+  try {
+    const refusal = new Error('The interaction failed.');
+    await expect(
+      Filmstrip.captureFilmstrip(page, 'failed', {
+        outputDir,
+        offsetsMs: [0],
+        interaction: () => Promise.reject(refusal),
+      }),
+    ).rejects.toThrow(refusal.message);
+    expect(await Bun.file(path.join(outputDir, 'at-0ms.png')).exists()).toBe(true);
+    expect(await Bun.file(path.join(outputDir, 'manifest.json')).exists()).toBe(false);
+  } finally {
+    await close();
+    rmSync(outputDir, { recursive: true, force: true });
+  }
+});

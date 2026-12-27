@@ -102,7 +102,7 @@ export const TooltipControl = Html.component(spec).make({
         sideOffset: p.props.sideOffset ?? 4,
         alignOffset: p.props.alignOffset,
         positionMethod: 'fixed',
-        collisionPadding: 0,
+        collisionPadding: p.props.collisionPadding ?? 0,
       },
       onEmit: {
         RequestedOpen: () => message.SetOpen({ open: true }),

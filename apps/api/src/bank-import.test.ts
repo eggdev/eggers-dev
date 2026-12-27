@@ -1,121 +1,38 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import * as Import from '@repo/bank/testing/import';
-import type { RequestHeaders } from '@repo/identity/service/actors';
-import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
-import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused';
-import { Cause, ConfigProvider, Effect, Exit, Layer } from 'effect';
-import { SignJWT, exportJWK, generateKeyPair } from 'jose';
-import type { JWK } from 'jose';
+import { Effect } from 'effect';
 
 import * as Access from '@/access';
-import * as Socket from '@/test/socket';
+import * as Mcp from '@/test/mcp';
 
-/*
- * The service token of the machine import, against a stand-in for
- * Cloudflare Access: a team with its own signing key, whose certs address
- * serves the public half. Every person and token is invented.
- */
-const team = await generateKeyPair('RS256');
-const ownerEmail = 'avery@example.test';
-const studioAudience = 'aud-studio-test';
-const importAudience = 'aud-bank-import-test';
-const importClientId = 'b4nk.access';
-const statsAudience = 'aud-agent-stats-test';
-const statsClientId = 'c0ffee.access';
-let certs: ReturnType<typeof Bun.serve>;
-let teamDomain = '';
-
+let team: Awaited<ReturnType<typeof Mcp.startAccessTeam>>;
 beforeAll(async () => {
-  const jwk: JWK = {
-    ...(await exportJWK(team.publicKey)),
-    kid: 'team-key',
-    alg: 'RS256',
-  };
-  certs = Bun.serve({
-    port: 0,
-    fetch: (request) =>
-      new URL(request.url).pathname === '/cdn-cgi/access/certs'
-        ? Response.json({ keys: [jwk] })
-        : new Response('not found', { status: 404 }),
-  });
-  teamDomain = certs.url.origin;
+  team = await Mcp.startAccessTeam();
 });
-afterAll(() => certs.stop(true));
+afterAll(() => team.stop());
 
-/** An Access token of the team: a service token's by default, or a person's with `email`. */
-function signed(claims: { aud: string; commonName?: string; email?: string }) {
-  return new SignJWT({
-    ...(claims.commonName ? { common_name: claims.commonName, type: 'app' } : {}),
-    ...(claims.email ? { email: claims.email } : {}),
-  })
-    .setProtectedHeader({ alg: 'RS256', kid: 'team-key' })
-    .setIssuer(teamDomain)
-    .setAudience(claims.aud)
-    .setIssuedAt()
-    .setExpirationTime('5m')
-    .sign(team.privateKey);
-}
-
-const importToken = () => signed({ aud: importAudience, commonName: importClientId });
-const assertion = (value: string) => ({ 'cf-access-jwt-assertion': value });
-
-/** The settings of the stand-in team, with both machine scopes set up or none. */
-const config = (setUp: boolean) =>
-  ConfigProvider.layer(
-    ConfigProvider.fromEnv({
-      env: {
-        ACCESS_TEAM_DOMAIN: teamDomain,
-        ACCESS_AUD: studioAudience,
-        ACCESS_OWNER_EMAIL: ownerEmail,
-        ...(setUp
-          ? {
-              ACCESS_BANK_IMPORT_AUD: importAudience,
-              ACCESS_BANK_IMPORT_CLIENT_ID: importClientId,
-              ACCESS_AGENT_STATS_AUD: statsAudience,
-              ACCESS_AGENT_STATS_CLIENT_ID: statsClientId,
-            }
-          : {}),
-      },
-    }),
-  );
-
-const serviceTokens = (setUp = true) =>
-  Access.ServiceTokensAccess.pipe(Layer.provide(config(setUp)), Layer.orDie);
-
-/** What the machine callers answer for these headers and this scope: the actor, or the reason. */
-async function machineOf(headers: RequestHeaders, scope: ServiceTokenScope, setUp = true) {
-  const exit = await Effect.runPromiseExit(
-    Effect.gen(function* () {
-      return yield* (yield* ServiceTokens).actorFor(headers, scope);
-    }).pipe(Effect.provide(serviceTokens(setUp))),
-  );
-  if (Exit.isSuccess(exit)) {
-    return exit.value;
-  }
-  const failure = Cause.squash(exit.cause);
-  return failure instanceof ServiceTokenRefused ? failure.reason : 'fault';
-}
+const importToken = () => team.signed({ aud: Mcp.importAudience, commonName: Mcp.importClientId });
 
 test('only the import token, on its own application, passes for the bank import', async () => {
   const cases: [string, Promise<string> | string, ServiceTokenScope, unknown][] = [
     ['the import token', importToken(), 'bank-import', Access.owner],
     [
       'another token on the import application',
-      signed({ aud: importAudience, commonName: statsClientId }),
+      team.signed({ aud: Mcp.importAudience, commonName: Mcp.statsClientId }),
       'bank-import',
       'refused',
     ],
     [
       "the owner's own token on the import application",
-      signed({ aud: importAudience, email: ownerEmail }),
+      team.signed({ aud: Mcp.importAudience, email: Mcp.ownerEmail }),
       'bank-import',
       'refused',
     ],
     [
       'the stats token',
-      signed({ aud: statsAudience, commonName: statsClientId }),
+      team.signed({ aud: Mcp.statsAudience, commonName: Mcp.statsClientId }),
       'bank-import',
       'no-token',
     ],
@@ -123,10 +40,12 @@ test('only the import token, on its own application, passes for the bank import'
     ['no token at all', '', 'bank-import', 'no-token'],
   ];
   for (const [name, value, scope, expected] of cases) {
-    const actual: unknown = await machineOf(assertion(await value), scope);
+    const actual: unknown = await team.machineOf(Mcp.assertion(await value), scope);
     expect(actual, name).toEqual(expected);
   }
-  expect(await machineOf(assertion(await importToken()), 'bank-import', false)).toBe('not-set-up');
+  expect(await team.machineOf(Mcp.assertion(await importToken()), 'bank-import', false)).toBe(
+    'not-set-up',
+  );
 });
 
 type Answer = {
@@ -149,18 +68,6 @@ function callerOf(base: string) {
     );
 }
 
-const baseUrl = Socket.syncUrl.pipe(
-  Effect.map((url) => url.replace('ws', 'http').replace(/\/sync$/u, '')),
-);
-
-const fullApi = (setUp: boolean) =>
-  Socket.testServerWith(
-    Layer.orDie(Access.ActorsAccess.pipe(Layer.provide(config(setUp)))),
-    undefined,
-    undefined,
-    serviceTokens(setUp),
-  );
-
 /** Whether each item of an answer was added, or would be. */
 const added = (answer: Answer) =>
   (answer.body['items'] as ReadonlyArray<globalThis.Record<string, unknown>>).map(
@@ -171,13 +78,17 @@ test('on the whole API, the import token imports a block once, and every other c
   const text = `\`\`\`bank-import\n${JSON.stringify(Import.minedBlock)}\n\`\`\``;
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const call = callerOf(yield* baseUrl);
-      const machine = assertion(yield* Effect.promise(importToken));
-      const stats = assertion(
-        yield* Effect.promise(() => signed({ aud: statsAudience, commonName: statsClientId })),
+      const call = callerOf(yield* Mcp.baseUrl);
+      const machine = Mcp.assertion(yield* Effect.promise(importToken));
+      const stats = Mcp.assertion(
+        yield* Effect.promise(() =>
+          team.signed({ aud: Mcp.statsAudience, commonName: Mcp.statsClientId }),
+        ),
       );
-      const person = assertion(
-        yield* Effect.promise(() => signed({ aud: importAudience, email: ownerEmail })),
+      const person = Mcp.assertion(
+        yield* Effect.promise(() =>
+          team.signed({ aud: Mcp.importAudience, email: Mcp.ownerEmail }),
+        ),
       );
       return {
         stranger: yield* call({}, { text }),
@@ -191,7 +102,7 @@ test('on the whole API, the import token imports a block once, and every other c
         unknownRole: yield* call(machine, { text, roleId: 'r-gone' }),
         roles: yield* call(machine, { text: '', dryRun: true }),
       };
-    }).pipe(Effect.provide(fullApi(true))),
+    }).pipe(Effect.provide(team.fullApi(true))),
   );
   expect(result.stranger.status).toBe(401);
   expect(result.stats.status).toBe(401);
@@ -218,11 +129,11 @@ test('on the whole API, the import token imports a block once, and every other c
 test('until its secrets are set, the import route answers 503', async () => {
   const answer = await Effect.runPromise(
     Effect.gen(function* () {
-      const call = callerOf(yield* baseUrl);
-      return yield* call(assertion(yield* Effect.promise(importToken)), {
+      const call = callerOf(yield* Mcp.baseUrl);
+      return yield* call(Mcp.assertion(yield* Effect.promise(importToken)), {
         text: '',
       });
-    }).pipe(Effect.provide(fullApi(false))),
+    }).pipe(Effect.provide(team.fullApi(false))),
   );
   expect(answer).toEqual({
     status: 503,

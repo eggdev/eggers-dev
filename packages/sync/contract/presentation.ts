@@ -119,14 +119,3 @@ export function presentation<const Name extends string, const F extends RecordFi
       : { chromeBudget: Object.freeze({ ...definition.chromeBudget }) }),
   });
 }
-
-/** Type guard identifying a `presentation()` declaration. */
-export function isPresentation(value: unknown): value is PresentationDeclaration {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Reflect.get(value, 'kind') === 'presentation' &&
-    typeof Reflect.get(value, 'record') === 'string' &&
-    knownArchetypes.has(String(Reflect.get(value, 'archetype')))
-  );
-}

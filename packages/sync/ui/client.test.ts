@@ -68,16 +68,15 @@ test('the Effect command uses the same optimistic pool and stamps as the existin
   );
   expect(id).toBe('id-1');
   expect(pool.get(card, 'a')?.title).toBe('Draft');
-  const [ids, row, pending] = await Effect.runPromise(
+  const [ids, row] = await Effect.runPromise(
     Effect.all([
       Stream.runCollect(Client.recordIds(card).pipe(Stream.take(1))),
       Stream.runCollect(Client.recordValue(card, 'a').pipe(Stream.take(1))),
-      Stream.runCollect(Client.pendingTransaction(id).pipe(Stream.take(1))),
     ]).pipe(Effect.provide(Client.ClientSync.layer(pool))),
   );
   expect(ids).toEqual([['a']]);
   expect(row).toEqual([{ id: 'a', title: 'Draft' }]);
-  expect(pending).toEqual([true]);
+  expect(pool.isPending(id)).toBe(true);
 });
 
 test('a rejected queued write rolls back through the record stream', async () => {

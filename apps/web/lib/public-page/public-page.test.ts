@@ -18,7 +18,6 @@ const samplePage: PublicPage = {
     place: 'London',
     links: [{ label: 'GitHub', url: 'https://github.com/ada' }],
   },
-  questions: ['What did Ada do on Analytical Engine?'],
   chat: true,
   resume: true,
   updatedAt: '2026-12-01T00:00:00.000Z',

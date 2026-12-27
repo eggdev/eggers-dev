@@ -151,7 +151,6 @@ export function pulseForRoute(route: Routes.WebRoute, pulse: StudioPulseVersions
       JobAdd: () => pulse.jobsRev,
       JobApplications: () => pulse.jobsRev,
       JobWatching: () => pulse.companiesRev + pulse.boardsRev,
-      JobCompaniesAlias: () => companiesPulse,
       Companies: () => companiesPulse,
       Company: () => companiesPulse,
       Bank: () => 0,
@@ -232,11 +231,6 @@ export function renderStudioScreen<M>(
       JobWatching: () =>
         LazyWatching(h, {
           fallback: () => screenSkeleton(h, 'Watching'),
-          props: { pulseVersion },
-        }),
-      JobCompaniesAlias: () =>
-        LazyCompanies(h, {
-          fallback: () => screenSkeleton(h, 'Companies'),
           props: { pulseVersion },
         }),
       Companies: (current) =>

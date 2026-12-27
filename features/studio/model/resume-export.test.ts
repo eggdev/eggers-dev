@@ -380,19 +380,6 @@ test('coverage scores found 1, unclear 0.5 and missing 0, offers a bank fact for
   expect(score).toBeCloseTo(2 / 6);
 });
 
-const resumeOf = (id: string, count: number) => ({ id, lines: lines.slice(0, count) });
-
-test('a resume for another posting at the same company is named, whatever the case or suffix', () => {
-  const first = { id: 'a', company: 'Fernwick Maps' };
-  const jobs = [first, { id: 'b', company: 'fernwick maps, Inc.' }, { id: 'c', company: 'Other' }];
-  const named = ResumeCoverage.sameCompanyResumes(first, jobs, [
-    resumeOf('b', 2),
-    resumeOf('c', 1),
-  ]);
-  expect(named.map((other) => other.id)).toEqual(['b']);
-  expect(ResumeCoverage.sameCompanyResumes(first, jobs, [resumeOf('b', 0)])).toEqual([]);
-});
-
 test('multi-entry and line-broken summaries collapse into one continuous paragraph across text, PDF, and DOCX exports', async () => {
   const multiLines: Resume['lines'] = [
     reworded('Summary', 'Platform engineer\nwho keeps queues fast.', []),

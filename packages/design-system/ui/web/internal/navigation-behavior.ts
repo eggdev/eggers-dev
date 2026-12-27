@@ -1,13 +1,9 @@
+import { waiter as makeWaiter } from '@repo/design-system/ui/web/internal/waiter';
+import type { Waiter } from '@repo/design-system/ui/web/internal/waiter';
 import { Effect, Queue, Stream } from 'effect';
 import type { Schema } from 'effect';
 import { Mount } from 'effect/ui';
 import type { Command } from 'effect/ui';
-
-/** A wait that a new one replaces, run on the effect clock. */
-export type Waiter = {
-  readonly start: (ms: number, action: () => void) => void;
-  readonly cancel: () => void;
-};
 
 export type BehaviorContext<Args, Msg> = {
   readonly node: HTMLElement;
@@ -57,21 +53,7 @@ export const behaviorOf =
             const fork = Effect.runForkWith(yield* Effect.context<never>());
             const waiters: Waiter[] = [];
             const waiter = (): Waiter => {
-              let pending: AbortController | undefined;
-              const cancel = () => {
-                pending?.abort();
-                pending = undefined;
-              };
-              const made: Waiter = {
-                start: (ms, action) => {
-                  cancel();
-                  pending = new AbortController();
-                  fork(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(action))), {
-                    signal: pending.signal,
-                  });
-                },
-                cancel,
-              };
+              const made = makeWaiter(fork);
               waiters.push(made);
               return made;
             };

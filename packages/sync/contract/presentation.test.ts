@@ -26,10 +26,9 @@ const validDefinition = {
   specimen: 'sheet-dismissal',
 };
 
-test('presentation creates a frozen declaration and satisfies isPresentation', () => {
+test('presentation creates a frozen declaration', () => {
   const declared = Presentation.presentation(sampleRecord, validDefinition);
 
-  expect(Presentation.isPresentation(declared)).toBe(true);
   expect(Object.isFrozen(declared)).toBe(true);
   expect(declared).toMatchObject({
     kind: 'presentation',
@@ -38,7 +37,6 @@ test('presentation creates a frozen declaration and satisfies isPresentation', (
     lead: ['title'],
     specimen: 'sheet-dismissal',
   });
-  expect(Presentation.isPresentation({ kind: 'record', name: 'Task' })).toBe(false);
 });
 
 test('presentation rejects empty lead, empty chromeDeleted, and out-of-range chrome budgets', () => {

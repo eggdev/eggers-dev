@@ -83,7 +83,7 @@ export function toNullableMs(value: Date | number | null | undefined): number | 
   return toMs(value);
 }
 
-/** Decodes a stored JSON text column; returns `value` unchanged when already parsed. */
+/** Reads a stored JSON column, copying already parsed values through JSON serialization. */
 export function fromJson<T>(value: unknown, fallback: T): T {
   if (value === null || value === undefined) {
     return fallback;

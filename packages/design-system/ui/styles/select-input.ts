@@ -273,29 +273,12 @@ export const selectInput = stylex.create({
     alignItems: 'center',
   },
   marked: { backgroundColor: color.accent, borderColor: color.accent, color: color.onAccent },
-  active: { backgroundColor: color.hover },
   empty: {
     paddingBlock: space[6],
     textAlign: 'center',
     fontSize: 'calc(var(--spacing) * 3.5)',
     color: color.fg,
   },
-  combo: { width: 'calc(var(--spacing) * 50)' },
-  comboTrigger: { backgroundColor: color.transparent },
-  comboList: { padding: space[1] },
-  row: {
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space[8],
-    flexWrap: 'wrap',
-  },
-  col: { display: 'flex', flexDirection: 'column', gap: space[8] },
-  gallery: { minHeight: 'calc(var(--spacing) * 105)' },
-  compact: { gap: space[4], width: 'calc(var(--spacing) * 90)', maxWidth: '100%' },
-  w180: { width: 'calc(var(--spacing) * 45)' },
-  w140: { width: 'calc(var(--spacing) * 35)' },
-  w160: { width: 'calc(var(--spacing) * 40)' },
 });
 /** @public */
 export const selectInputNative = {

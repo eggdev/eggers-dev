@@ -297,3 +297,27 @@ test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and
     expect(disconnected.failure.problem).toBe('not-connected');
   }
 });
+
+test('detects catalog technologies from Clerk, PostHog, Mastra and SQLAlchemy packages', () => {
+  for (const [dependency, technology] of [
+    ['@clerk/nextjs', 'Clerk'],
+    ['@clerk/backend', 'Clerk'],
+    ['posthog-js', 'PostHog'],
+    ['posthog-node', 'PostHog'],
+    ['@mastra/core', 'Mastra'],
+    ['sqlalchemy', 'SQLAlchemy'],
+  ] as const) {
+    expect(
+      GithubManifest.detectManifestTechnologies(
+        [
+          {
+            path: 'package.json',
+            content: JSON.stringify({ dependencies: { [dependency]: '1' } }),
+          },
+        ],
+        [],
+        [],
+      ),
+    ).toContain(technology);
+  }
+});

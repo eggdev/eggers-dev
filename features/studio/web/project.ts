@@ -1,7 +1,8 @@
 import * as Studio from '@features/studio/gate';
 import * as SharedModel from '@features/studio/model/bank-screen';
 import * as ScreenModel from '@features/studio/model/project-screen';
-import * as Shared from '@features/studio/web/bank';
+import * as BankScreenWeb from '@features/studio/web/bank';
+import * as Shared from '@features/studio/web/bank-parts';
 import * as Parts from '@features/studio/web/project-parts';
 import * as AgentStats from '@repo/bank/contract/agent-stats';
 import type * as Bank from '@repo/bank/contract/bank';
@@ -226,7 +227,7 @@ export const ProjectScreen = Html.component(ScreenModel.definition)
           Shared.coachList(h, Coach.projectChecks(project, facts)),
           model.stats &&
             (project.id === AgentStats.agentStatsProjectId || facts.some(AgentStats.isStatsFact)) &&
-            Shared.agentStatsPanel(h, model.stats),
+            BankScreenWeb.agentStatsPanel(h, model.stats),
           tabs(h, {
             key: project.id,
             value: ScreenModel.tabOf(h.props.tab),
@@ -245,7 +246,7 @@ export const ProjectScreen = Html.component(ScreenModel.definition)
             h,
             'Delete project',
             Array.isReadonlyArrayNonEmpty(facts)
-              ? `Delete this project and its ${Shared.countLabel(facts.length, 'fact')}?`
+              ? `Delete this project and its ${SharedModel.countLabel(facts.length, 'fact')}?`
               : 'Delete this project?',
             Message.Changed({ change: Change.Deleted() }),
             `delete-project-${project.id}`,

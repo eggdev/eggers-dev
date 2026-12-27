@@ -10,9 +10,6 @@ import type { ReadablePool } from '@repo/sync/types/records';
 import * as Client from '@repo/sync/ui/client';
 import { Effect, Stream } from 'effect';
 
-export const roleIds = Client.recordIds(Bank.roleRecord);
-
-export const role = (id: string) => Client.recordValue(Bank.roleRecord, id);
 export const agentStats = Client.recordValue(AgentStats.agentStatsRecord, AgentStats.agentStatsId);
 
 function records<Row extends RecordRow>(pool: ReadablePool, model: Model<Row>): Row[] {
@@ -38,8 +35,6 @@ export const bank = snapshot((pool) => {
   const { roles, projects, facts } = treeRecords(pool);
   return Tree.bankTree(roles, projects, facts);
 });
-
-export const factCount = Stream.map(bank, Tree.factCountOf).pipe(Stream.changes);
 
 export const technologies = snapshot((pool) => records(pool, Bank.technologyRecord));
 

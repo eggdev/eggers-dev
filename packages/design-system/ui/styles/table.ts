@@ -11,8 +11,6 @@ export const table = stylex.create({
     lineHeight: space[5],
   },
   fixed: { tableLayout: 'fixed' },
-  header: {},
-  body: {},
   footer: { backgroundColor: color.accent, color: color.onAccent, fontWeight: weight.medium },
   row: {
     borderBottomWidth: 1,

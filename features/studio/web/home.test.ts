@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test';
 import * as Screen from '@features/studio/model/home-screen';
 import * as Web from '@features/studio/web/home';
 import { Effect } from 'effect';
-import { Story } from 'effect/ui/testing';
+import { HtmlScene } from 'effect/ui/html/testing';
+import { Locator, Story } from 'effect/ui/testing';
 
 test('Home carries completed turns into the interview', () =>
   Effect.runSync(
@@ -46,6 +47,22 @@ test('Home detects hidden pasted markup before issuing a chat command', () =>
           .send(Screen.Message.Sent())
           .expectNone();
         expect(story.model.talks[0]?.reply?.text).toStartWith('Blocked this paste');
+      }),
+    ),
+  ));
+
+test('the offline composer labels its knowledge bank shortcut with its destination', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const props = { pulseVersion: 0 };
+        const story = yield* Story.make(Web.HomeScreen, props);
+        story.send(Screen.Message.ModelChanged({ connected: false }));
+        const scene = HtmlScene.start(Web.HomeScreen, props).given(story.model);
+        const actions = Locator.attr('aria-label', 'Quick actions').all(scene.root)[0];
+        expect(
+          actions && Locator.attr('href', '/studio/bank').all(actions).map(Locator.textOf),
+        ).toEqual(['Open knowledge bank', 'Add a project']);
       }),
     ),
   ));

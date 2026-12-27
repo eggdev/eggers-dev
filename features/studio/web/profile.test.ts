@@ -57,6 +57,11 @@ test('general resume status stays empty until resumeLoaded resolves', () =>
         expect(story.model.resumeLoaded).toBe(false);
         expect(Screen.summaryStatuses(story.model, profile).generalResume).toBe('');
 
+        story.send(Message.GeneralResumeFailed());
+        expect(Screen.summaryStatuses(story.model, profile).generalResume).toBe(
+          'Could not read the general resume.',
+        );
+
         story.send(Message.GeneralResumeChanged({ resume: null }));
         expect(story.model.resumeLoaded).toBe(true);
         expect(Screen.summaryStatuses(story.model, profile).generalResume).toBe('Not written yet');

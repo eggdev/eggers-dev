@@ -238,6 +238,7 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
       const prefsRead = yield* Mcp.callTool(send, 41, 'get_preferences');
       const companyAdd = yield* Mcp.callTool(send, 42, 'manage_company', {
         operation: 'add',
+        id: '',
         name: 'Northstar',
         boardUrl: 'https://boards.greenhouse.io/northstar',
       });
@@ -334,6 +335,7 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
         badPrefs,
         prefs,
         prefsRead,
+        companyId,
         companies,
         companyRemove,
         jobEdit,
@@ -367,6 +369,9 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
     (out.prefsRead.data['preferences'] as { targetStages: ReadonlyArray<string> }).targetStages,
   ).toEqual(['early', 'growth']);
   expect((out['companies'].data['companies'] as ReadonlyArray<unknown>).length).toBe(1);
+  expect(out.companyId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+  );
   expect(out.companyRemove.data['deleted']).toBe(true);
   expect(out.jobEdit.isError).toBe(false);
   expect(out.jobStage.isError).toBe(false);
@@ -389,4 +394,70 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
   expect(out.prepAllowed.isError).toBe(false);
   expect(out.jobDel.data['deleted']).toBe(true);
   expect(out.jobDel.data['cascadedContacts']).toBe(1);
+});
+
+test('a public-only bank read hides every child of a private role and keeps roleless projects', async () => {
+  const snapshots = await Effect.runPromise(
+    Effect.gen(function* () {
+      const send = Mcp.mcpCaller(
+        yield* Mcp.baseUrl,
+        Mcp.assertion(yield* Effect.promise(team.mcpToken)),
+      );
+      yield* Mcp.callTool(send, 1, 'manage_role', {
+        operation: 'add',
+        id: 'private-role',
+        employer: 'Quiet Labs',
+        private: true,
+      });
+      yield* Mcp.callTool(send, 2, 'manage_project', {
+        operation: 'add',
+        id: 'private-child',
+        roleId: 'private-role',
+        name: 'Private role project',
+      });
+      yield* Mcp.callTool(send, 3, 'manage_fact', {
+        operation: 'add',
+        id: 'private-child-fact',
+        projectId: 'private-child',
+        text: 'Private role fact.',
+      });
+      yield* Mcp.callTool(send, 4, 'manage_technology', {
+        operation: 'add',
+        projectId: 'private-child',
+        name: 'TypeScript',
+      });
+      yield* Mcp.callTool(send, 5, 'manage_project', {
+        operation: 'add',
+        id: 'roleless-project',
+        name: 'Independent work',
+      });
+      return {
+        full: (yield* Mcp.callTool(send, 6, 'get_bank')).data,
+        publicOnly: (yield* Mcp.callTool(send, 7, 'get_bank', { includePrivate: false })).data,
+        privateRole: (yield* Mcp.callTool(send, 8, 'get_bank', {
+          includePrivate: false,
+          roleId: 'private-role',
+        })).data,
+      };
+    }).pipe(Effect.provide(team.fullApi(true))),
+  );
+  expect(snapshots.full).toMatchObject({
+    roles: [{ id: 'private-role' }],
+    projects: expect.arrayContaining([expect.objectContaining({ id: 'private-child' })]),
+    facts: [{ projectId: 'private-child', id: 'private-child-fact' }],
+    technologies: [{ projectId: 'private-child', name: 'TypeScript' }],
+  });
+  expect(snapshots.publicOnly).toMatchObject({
+    roles: [],
+    projects: [{ id: 'roleless-project' }],
+    facts: [],
+    technologies: [],
+    suggestions: [],
+  });
+  expect(snapshots.privateRole).toMatchObject({
+    roles: [],
+    projects: [],
+    facts: [],
+    technologies: [],
+  });
 });

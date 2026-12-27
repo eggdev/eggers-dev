@@ -1,4 +1,6 @@
 import * as ModelConfig from '@repo/model/config/model';
+import * as Completion from '@repo/model/runtime/openai-completion.server';
+import type { Usage } from '@repo/model/runtime/openai-completion.server';
 import * as ModelService from '@repo/model/service/model';
 import type { ModelAnswer, ModelChatRequest, ModelRequest } from '@repo/model/service/model';
 import { ModelProvider } from '@repo/model/service/provider';
@@ -6,7 +8,7 @@ import type { Charge, Provider } from '@repo/model/service/provider';
 import * as Spend from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
-import { Effect, Layer, Option, Redacted, Schema, Stream } from 'effect';
+import { Effect, Layer, Option, Redacted, Stream } from 'effect';
 
 /**
  * Google Gemini through its OpenAI-compatible REST endpoint, with zero extra
@@ -19,48 +21,6 @@ const endpoint = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/c
 const attemptTimeoutMs = 90_000;
 
 const failed = (problem: ModelProblem, detail: string) => new ModelFailed({ problem, detail });
-
-const Usage = Schema.Struct({
-  prompt_tokens: Schema.optional(Schema.Number),
-  completion_tokens: Schema.optional(Schema.Number),
-  prompt_tokens_details: Schema.optional(
-    Schema.NullOr(Schema.Struct({ cached_tokens: Schema.optional(Schema.NullOr(Schema.Number)) })),
-  ),
-});
-type Usage = typeof Usage.Type;
-
-const Text = Schema.Struct({ content: Schema.optional(Schema.NullOr(Schema.String)) });
-
-const Completion = Schema.Struct({
-  choices: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        message: Schema.optional(Schema.NullOr(Text)),
-        delta: Schema.optional(Schema.NullOr(Text)),
-        finish_reason: Schema.optional(Schema.NullOr(Schema.String)),
-      }),
-    ),
-  ),
-});
-
-const Usages = Schema.Struct({ usage: Schema.optional(Schema.NullOr(Usage)) });
-
-const completionOf = (raw: unknown) =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(Completion)(raw));
-
-const usageIn = (raw: unknown) =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(Usages)(raw))?.usage ?? undefined;
-
-const usageOf = (usage: Usage | undefined) => {
-  const prompt = usage?.prompt_tokens ?? 0;
-  const cached = Math.min(usage?.prompt_tokens_details?.cached_tokens ?? 0, prompt);
-  return {
-    inputTokens: prompt - cached,
-    outputTokens: usage?.completion_tokens ?? 0,
-    cacheReadTokens: cached,
-    cacheWriteTokens: 0,
-  };
-};
 
 const costOf = (usage: Usage | undefined) => {
   if (usage?.prompt_tokens === undefined || usage.completion_tokens === undefined) {
@@ -102,54 +62,6 @@ function failureOfError(error: unknown): ModelFailed {
   return failed('no-answer', 'The call to Google Gemini failed before an answer.');
 }
 
-type End = { readonly stop: string | null; readonly usage: Usage | undefined };
-
-const ended = (model: string, { stop, usage }: End, maxTokens: number) => {
-  const counts = usageOf(usage);
-  const check = Effect.suspend(() => {
-    if (stop === 'content_filter') {
-      return Effect.fail(failed('refused', 'A content filter stopped the answer.'));
-    }
-    if (stop === 'length' || counts.outputTokens >= maxTokens) {
-      return Effect.fail(
-        failed('too-long', `The answer stopped at ${counts.outputTokens} tokens.`),
-      );
-    }
-    if (stop === null) {
-      return Effect.fail(failed('no-answer', 'The answer ended with no finish reason.'));
-    }
-    if (stop !== 'stop') {
-      return Effect.fail(failed('unreadable', `The answer stopped at ${stop}.`));
-    }
-    return Effect.succeed(counts);
-  });
-  return Effect.logInfo('A model call ended', {
-    model,
-    stopReason: stop ?? 'none',
-    ...counts,
-  }).pipe(Effect.andThen(check));
-};
-
-const logFailure =
-  (model: string) =>
-  ({ problem, detail }: ModelFailed) =>
-    Effect.logWarning('A model call failed', { model, problem, detail });
-
-const parse = (text: string, detail: string) =>
-  Effect.try({ try: (): unknown => JSON.parse(text), catch: () => failed('unreadable', detail) });
-
-function messagesOf(request: ModelChatRequest) {
-  const [first, ...rest] = request.turns;
-  const later = first
-    ? [first.answer, ...rest.flatMap((turn) => [turn.said, turn.answer]), request.said]
-    : [];
-  return [
-    { role: 'system', content: request.instructions },
-    { role: 'user', content: `${request.context}\n\n${first?.said ?? request.said}` },
-    ...later.map((content, index) => ({ role: index % 2 === 0 ? 'assistant' : 'user', content })),
-  ];
-}
-
 export type GoogleOptions = {
   readonly apiKey: string;
   readonly model: string;
@@ -164,7 +76,7 @@ export function askWith<A>(
   const callFetch = options.fetch ?? globalThis.fetch;
   const body = JSON.stringify({
     model: options.model,
-    messages: messagesOf({ ...request, turns: [], said: request.question }),
+    messages: Completion.messagesOf({ ...request, turns: [], said: request.question }),
     max_tokens: request.maxTokens,
     response_format: {
       type: 'json_schema',
@@ -192,11 +104,11 @@ export function askWith<A>(
       try: () => response.text(),
       catch: failureOfError,
     });
-    const raw = yield* parse(rawText, 'The answer was not JSON.');
-    const usage = usageIn(raw);
+    const raw = yield* Completion.parse(rawText, 'The answer was not JSON.');
+    const usage = Completion.usageIn(raw);
     yield* chargeOf(charge, usage);
-    const [choice] = completionOf(raw)?.choices ?? [];
-    const counts = yield* ended(
+    const [choice] = Completion.completionOf(raw)?.choices ?? [];
+    const counts = yield* Completion.ended(
       options.model,
       { stop: choice?.finish_reason ?? null, usage },
       request.maxTokens,
@@ -205,26 +117,13 @@ export function askWith<A>(
     if (text === '') {
       return yield* failed('unreadable', 'The answer held no text.');
     }
-    const json = yield* parse(text, 'The answer content was not JSON.');
+    const json = yield* Completion.parse(text, 'The answer content was not JSON.');
     return yield* Option.match(request.decode(json), {
       onNone: () => Effect.fail(failed('unreadable', 'The answer was not in the shape asked for.')),
       onSome: (output) => Effect.succeed({ output, usage: counts }),
     });
-  }).pipe(Effect.tapError(logFailure(options.model)));
+  }).pipe(Effect.tapError(Completion.logFailure(options.model)));
 }
-
-const plus = (sum: Usage | undefined, usage: Usage | undefined): Usage | undefined =>
-  usage
-    ? {
-        prompt_tokens: (sum?.prompt_tokens ?? 0) + (usage.prompt_tokens ?? 0),
-        completion_tokens: (sum?.completion_tokens ?? 0) + (usage.completion_tokens ?? 0),
-        prompt_tokens_details: {
-          cached_tokens:
-            (sum?.prompt_tokens_details?.cached_tokens ?? 0) +
-            (usage.prompt_tokens_details?.cached_tokens ?? 0),
-        },
-      }
-    : sum;
 
 export function chatWith(
   options: GoogleOptions,
@@ -236,15 +135,11 @@ export function chatWith(
     const controller = new AbortController();
     const payload = JSON.stringify({
       model: options.model,
-      messages: messagesOf(request),
+      messages: Completion.messagesOf(request),
       max_tokens: request.maxTokens,
       stream: true,
       stream_options: { include_usage: true },
     });
-    let stop: string | null = null;
-    let summed: Usage | undefined;
-    let total: Usage | undefined;
-    let hasText = false;
     const opened = Effect.tryPromise({
       try: () =>
         callFetch(endpoint, {
@@ -268,55 +163,14 @@ export function chatWith(
           : Effect.fail(failed('unreadable', 'Google Gemini answered a talk with no stream.'));
       }),
     );
-    return Stream.fromEffect(opened).pipe(
-      Stream.flatMap((stream) =>
-        Stream.fromReadableStream({ evaluate: () => stream, onError: failureOfError }),
-      ),
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.map((line) => /^data:\s?(.*)$/u.exec(line.trim())?.[1] ?? ''),
-      Stream.takeWhile((data) => data !== '[DONE]'),
-      Stream.filter((data) => data !== ''),
-      Stream.mapEffect((data) => parse(data, 'An event of the stream was not JSON.')),
-      Stream.map((raw) => {
-        const usage = usageIn(raw);
-        const chunk = completionOf(raw);
-        if (!chunk?.choices || chunk.choices.length === 0) {
-          total = usage ?? total;
-          return '';
-        }
-        summed = plus(summed, usage);
-        const [choice] = chunk.choices;
-        stop = choice?.finish_reason ?? stop;
-        const piece = choice?.delta?.content ?? '';
-        hasText ||= piece.trim() !== '';
-        return piece;
-      }),
-      Stream.filter((piece) => piece !== ''),
-      Stream.onEnd(
-        Effect.suspend(() =>
-          Effect.andThen(
-            stop === null ? Effect.void : chargeOf(charge, total ?? summed),
-            ended(options.model, { stop, usage: total ?? summed }, request.maxTokens),
-          ),
-        ).pipe(
-          Effect.andThen(
-            Effect.suspend(() =>
-              hasText ? Effect.void : Effect.fail(failed('unreadable', 'The answer held no text.')),
-            ),
-          ),
-        ),
-      ),
-      Stream.tapError(logFailure(options.model)),
-      Stream.ensuring(
-        Effect.suspend(() => {
-          controller.abort();
-          return Effect.logDebug('A model talk closed', {
-            model: options.model,
-            ...usageOf(total ?? summed),
-          });
-        }),
-      ),
+    return Completion.completionStream(
+      options.model,
+      request.maxTokens,
+      controller,
+      opened,
+      failureOfError,
+      (usage) => chargeOf(charge, usage),
+      'cumulative',
     );
   });
 }

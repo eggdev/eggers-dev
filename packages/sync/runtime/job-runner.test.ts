@@ -4,12 +4,12 @@ import * as Define from '@repo/sync/contract/define';
 import * as EngineGroups from '@repo/sync/contract/engine-groups';
 import { job as declareJob } from '@repo/sync/contract/job';
 import * as ContractRecord from '@repo/sync/contract/record';
-import * as Jobs from '@repo/sync/repo/jobs';
 import * as RuntimeJobRunner from '@repo/sync/runtime/job-runner.server';
 import * as Database2 from '@repo/sync/service/database';
 import * as ServiceEventLog from '@repo/sync/service/event-log';
 import * as ServiceJobs from '@repo/sync/service/jobs';
 import * as Database3 from '@repo/sync/testing/database';
+import { jobsNamed } from '@repo/sync/testing/jobs';
 import type { Change } from '@repo/sync/types/protocol';
 import { Cause, Effect, Exit, Layer } from 'effect';
 
@@ -86,7 +86,7 @@ test('a job exists only when the transaction that asked for it commits', async (
             .pipe(Effect.andThen(Effect.fail('rolled back'))),
         )
         .pipe(Effect.ignore);
-      return (yield* Jobs.jobsNamed(db, 'test/card')).map((job) => job.id);
+      return (yield* jobsNamed(db, 'test/card')).map((job) => job.id);
     }),
   );
   expect(names).toEqual(['kept']);
@@ -103,7 +103,7 @@ test('a job runs once, its ID ignores a repeat, and its commit reaches the event
       yield* outbox.enqueue(db, card, { id: 'c1' }, options);
       const first = yield* RuntimeJobRunner.runDueJobs([card]);
       const second = yield* RuntimeJobRunner.runDueJobs([card]);
-      const [job] = yield* Jobs.jobsNamed(db, 'test/card');
+      const [job] = yield* jobsNamed(db, 'test/card');
       const events = yield* db`
         SELECT sync_id FROM sync_events WHERE transaction_id = ${'job:card-1'}
       `;
@@ -121,20 +121,20 @@ test('a failed job waits longer each time, then stays failed with its error', as
       const outbox = yield* ServiceJobs.Outbox;
       yield* outbox.enqueue(db, broken, {}, { id: 'b1', organizationId: null });
       yield* RuntimeJobRunner.runDueJobs([broken]);
-      const [retried] = yield* Jobs.jobsNamed(db, 'test/broken');
+      const [retried] = yield* jobsNamed(db, 'test/broken');
       // Make the job due at once, four more times, to reach the last attempt.
       for (let attempt = 0; attempt < 4; attempt += 1) {
         yield* db`UPDATE sync_jobs SET run_at = ${Date.now() - 1000}`;
         yield* RuntimeJobRunner.runDueJobs([broken]);
       }
-      const [failed] = yield* Jobs.jobsNamed(db, 'test/broken');
+      const [failed] = yield* jobsNamed(db, 'test/broken');
       return [retried, failed];
     }),
   );
   expect(after?.status).toBe('pending');
   expect(after?.attempts).toBe(1);
-  expect(after?.lastError).toContain('The vendor is down.');
-  expect(after && after.runAt.getTime()).toBeGreaterThan(Date.now());
+  expect(after?.last_error).toContain('The vendor is down.');
+  expect(after && after.run_at).toBeGreaterThan(Date.now());
   expect(last?.status).toBe('failed');
   expect(last?.attempts).toBe(5);
   expect([
@@ -156,12 +156,12 @@ test('a schedule asks for one job each interval, and a job with no runner fails'
       yield* RuntimeJobRunner.askForScheduledJobs([schedule]);
       yield* RuntimeJobRunner.askForScheduledJobs([schedule]);
       yield* RuntimeJobRunner.runDueJobs<never>([]);
-      return yield* Jobs.jobsNamed(db, 'test/card');
+      return yield* jobsNamed(db, 'test/card');
     }),
   );
   expect(jobs).toHaveLength(1);
   expect(jobs[0]?.id).toStartWith('schedule:test/hourly:');
-  expect(jobs[0]?.lastError).toBe('This server has no job named test/card.');
+  expect(jobs[0]?.last_error).toBe('This server has no job named test/card.');
 });
 
 test('a job that a contract declares and no runner lists stops the runner at its start', async () => {

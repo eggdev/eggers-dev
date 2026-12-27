@@ -7,7 +7,6 @@ export const studioPaths = {
   home: '/studio',
   jobs: '/studio/jobs',
   companies: '/studio/companies',
-  availableJobs: '/studio/companies?view=jobs',
   company: (id: string) => `/studio/companies/${encodeURIComponent(id)}` as const,
   /** The watched companies and the preferences. */
   watching: '/studio/jobs/watching',
@@ -44,7 +43,6 @@ export type StudioHref =
       | 'home'
       | 'jobs'
       | 'companies'
-      | 'availableJobs'
       | 'watching'
       | 'addJob'
       | 'applications'
@@ -57,12 +55,3 @@ export type StudioHref =
   | ReturnType<
       (typeof studioPaths)['jobsAt' | 'job' | 'company' | 'project' | 'role' | 'importToRole']
     >;
-
-/**
- * The one way into the studio, at Home. The studio needs nothing before its
- * first screen: its source loads with the shell.
- * See docs/principles/one-gate-per-feature.md.
- */
-export function openStudio(navigate: (href: StudioHref) => void) {
-  navigate(studioPaths.home);
-}

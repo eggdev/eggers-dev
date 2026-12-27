@@ -5,10 +5,6 @@
 const designSystemWidgetReason = 'Handles widget-internal ARIA keyboard navigation and editing.';
 
 const designSystemWidgetFiles = [
-  'packages/design-system/ui/native/ix-expanding-search.ts',
-  'packages/design-system/ui/native/ix-tag-input.ts',
-  'packages/design-system/ui/native/number-input.ts',
-  'packages/design-system/ui/native/tag-input.ts',
   'packages/design-system/ui/web/accordion.ts',
   'packages/design-system/ui/web/advanced-bar-chart.ts',
   'packages/design-system/ui/web/advanced-line-annotation.ts',

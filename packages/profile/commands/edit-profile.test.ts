@@ -129,17 +129,17 @@ test('the server refuses a howIWork string past 220 characters', async () => {
   });
 });
 
-test('the server refuses a preview image that is not an https address', async () => {
+test('the server refuses a preview image that is not a web address', async () => {
   const refused = await server(
     Effect.gen(function* () {
       const db = yield* Database2.Database;
       return yield* editProfileServer
-        .run({ previewImage: 'http://example.com/a.png', at }, { db, actor: Actor.testActor })
+        .run({ previewImage: 'ftp://example.com/a.png', at }, { db, actor: Actor.testActor })
         .pipe(Effect.flip);
     }),
   );
   expect(refused).toMatchObject({
     code: 'invalid-value',
-    reason: 'Use an address that starts with https://.',
+    reason: 'Enter the web address of an image, such as https://example.com/photo.jpg.',
   });
 });

@@ -1,6 +1,6 @@
 import * as StudioGate from '@features/studio/gate';
+import * as Evidence from '@features/studio/model/job-evidence';
 import * as Screen from '@features/studio/model/linkedin-screen';
-import * as Workbench from '@features/studio/model/resume-workbench-screen';
 import * as BankParts from '@features/studio/web/bank-parts';
 import * as SlopSans from '@features/studio/web/slop-sans';
 import * as Alert from '@repo/design-system/ui/web/alert';
@@ -176,7 +176,7 @@ function failure(copy: LinkedIn.LinkedIn | null) {
   }
   return problem === 'unreadable'
     ? 'The studio could not use this draft. Write it again using your current sources.'
-    : Workbench.fitProblemText[problem];
+    : Evidence.fitProblemText(problem);
 }
 
 function linkedinSkeleton<M>(h: Html.H<M>) {

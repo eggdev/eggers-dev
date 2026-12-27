@@ -48,7 +48,7 @@ function countRows(filename: string, requireAllTables = false): globalThis.Recor
         throw new Error(`Expected migrated table "${table}" to exist.`);
       }
       out[table] = exists
-        ? Number((db.query(`SELECT COUNT(*) AS c FROM "${table}"`).get() as { c: number }).c)
+        ? (db.query<{ c: number }, []>(`SELECT COUNT(*) AS c FROM "${table}"`).get()?.c ?? 0)
         : 0;
     }
     return out;
@@ -328,10 +328,10 @@ async function runMigrationsAndVerify(filename: string, expectBackupRows: boolea
   const beforeSnapshot = MigrationTables.readSnapshotFromFile(filename, 'before', expectBackupRows);
   const probe = new BunSqlite(filename, { readonly: true });
   const orgRow = probe
-    .query(
+    .query<{ organization_id: string }, []>(
       'SELECT organization_id FROM jobs_jobs GROUP BY organization_id ORDER BY COUNT(*) DESC LIMIT 1',
     )
-    .get() as { organization_id: string } | null;
+    .get();
   probe.close();
   const orgId = orgRow?.organization_id ?? 'owner';
   const program = Effect.gen(function* () {

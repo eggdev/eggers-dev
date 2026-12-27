@@ -7,28 +7,13 @@
  */
 import { readFileSync } from 'node:fs';
 
+import * as Fixtures from '@features/studio/journeys/company-fixtures';
 import { expect } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
-
-async function loadMoreRows(page: Page, rows: Locator, expectedCount: number) {
-  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toBeVisible();
-  const sentinel = page.locator('[data-infinite-sentinel]');
-  await expect(sentinel).toBeAttached();
-  await sentinel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await expect(rows).toHaveCount(expectedCount);
-}
-
-async function ensureFiltersOpen(page: Page, controlLabel: string) {
-  const control = page.getByLabel(controlLabel, { exact: true });
-  if (!(await control.isVisible())) {
-    await page.getByRole('button', { name: /^Filters/u }).click();
-  }
-  await expect(control).toBeVisible();
-}
 
 const companies = Companies.companiesOf(
   readFileSync('packages/jobs/contract/companies.txt', 'utf-8'),
@@ -42,30 +27,7 @@ if (selected?.status !== 'board') {
 }
 const employer = selected;
 const boardUrl = `https://jobs.ashbyhq.com/${employer.board}`;
-const openings = [
-  {
-    id: 'senior',
-    title: 'Senior Engineer',
-    department: 'Engineering',
-    workplace: 'Remote',
-    postedAt: '2026-12-01T12:00:00Z',
-    pay: '210,000–250,000 USD a year',
-  },
-  {
-    id: 'designer',
-    title: 'Product Designer',
-    department: 'Design',
-    workplace: 'Hybrid',
-    postedAt: '2026-11-10T09:00:00Z',
-  },
-  {
-    id: 'support',
-    title: 'Support Engineer',
-    department: 'Support',
-    workplace: 'Remote',
-    postedAt: '',
-  },
-].map((row) => ({ ...row, place: 'London', url: `${boardUrl}/${row.id}` }));
+const openings = Fixtures.openingsAt(boardUrl);
 
 function directoryRows(page: Page) {
   return page
@@ -107,7 +69,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
     page.getByText(`Showing 25 of ${companies.length.toLocaleString('en-US')} companies`),
   ).toBeVisible();
   const firstHref = await rows.first().getByRole('link').first().getAttribute('href');
-  await loadMoreRows(page, rows, 50);
+  await Fixtures.loadMoreRows(page, rows, 50);
   expect(await rows.first().getByRole('link').first().getAttribute('href')).toBe(firstHref);
   await expect(
     page.getByText(`Showing 50 of ${companies.length.toLocaleString('en-US')} companies`),
@@ -139,7 +101,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   const roles = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(roles.first().getByRole('link')).toHaveText('Senior Engineer');
   await expect(roles.last()).toContainText('Unknown');
-  await ensureFiltersOpen(page, 'Sort openings');
+  await Fixtures.ensureFiltersOpen(page, 'Sort openings');
   await page.getByLabel('Sort openings').press('ArrowDown');
   await expect(page.getByLabel('Sort openings')).toHaveValue('oldest');
   await expect(roles.first().getByRole('link')).toHaveText('Product Designer');
@@ -153,7 +115,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.getByLabel('Search openings').fill('engineer London');
   await expect(roles).toHaveCount(2);
-  await ensureFiltersOpen(page, 'Listed');
+  await Fixtures.ensureFiltersOpen(page, 'Listed');
   await page.getByLabel('Listed', { exact: true }).press('End');
   await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
   await expect(roles).toHaveCount(1);
@@ -168,7 +130,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await tab.click();
   await expect(page).toHaveURL(detailUrl);
   await expect(page.getByRole('button', { name: 'Refresh openings' })).toBeEnabled();
-  await ensureFiltersOpen(page, 'Listed');
+  await Fixtures.ensureFiltersOpen(page, 'Listed');
   await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
   await expect(roles).toHaveCount(1);
   const beforeRefresh = reads;
@@ -181,7 +143,7 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await page.reload();
   await expect(page).toHaveURL(detailUrl);
   await expect(page.getByLabel('Search openings')).toHaveValue('engineer London');
-  await ensureFiltersOpen(page, 'Listed');
+  await Fixtures.ensureFiltersOpen(page, 'Listed');
   await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
   await expect(roles).toHaveCount(1);
   await expect(roles.first()).toContainText('Support Engineer');
@@ -200,8 +162,7 @@ test('distinguish a board failure, a board with no openings and an employer with
         : { status: 502, json: { reason: 'The job board did not answer.' } },
     );
   });
-  await page.goto('/studio/jobs/companies');
-  await expect(page).toHaveURL(/\/studio\/companies$/u);
+  await page.goto('/studio/companies');
   const directoryTable = page.getByRole('table', { name: 'Company directory' });
   await page.getByLabel('Search companies').fill(employer.domain);
   await directoryTable.getByRole('link', { name: employer.name }).first().click();

@@ -1,6 +1,5 @@
 /**
  * studio-open: The owner opens the studio, reads Home, and opens Jobs.
- * State: draft. The places read the sample source of a development build, until each feature reads real information.
  * Contract: Space, StudioPulse
  * Actor and platform: the dev actor, web and native
  * Entry: the `/studio` route, until a button or link calls the gate

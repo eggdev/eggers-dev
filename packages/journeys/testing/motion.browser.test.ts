@@ -146,3 +146,55 @@ test('a resting box that settles before the jump still reads as a jump', async (
   expect(motion.reduced.between).toBeGreaterThan(0);
   expect(motion.reduced.steps).toBe(2);
 }, 30_000);
+
+test('an interaction failure removes both geometry listeners and the active sampler', async () => {
+  const tab = await browser.newPage();
+  try {
+    await tab.setContent(page('linear', '0s'));
+    await tab.evaluate(() => {
+      const events = new Set(['transitionrun', 'animationstart']);
+      const listeners = new Set<unknown>();
+      Reflect.set(window, 'motionListenerCount', () => listeners.size);
+      const add = document.addEventListener.bind(document);
+      const remove = document.removeEventListener.bind(document);
+      document.addEventListener = (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions,
+      ) => {
+        if (events.has(type)) {
+          listeners.add(listener);
+        }
+        add(type, listener, options);
+      };
+      document.removeEventListener = (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | EventListenerOptions,
+      ) => {
+        if (events.has(type)) {
+          listeners.delete(listener);
+        }
+        remove(type, listener, options);
+      };
+    });
+    const refusal = new Error('Could not start the motion.');
+    await expect(
+      Motion.expectMotion(tab, {
+        name: 'the sheet',
+        element: tab.locator('#sheet'),
+        axis: 'x',
+        interaction: () => Promise.reject(refusal),
+        undo: () => Promise.resolve(),
+      }),
+    ).rejects.toThrow(refusal.message);
+    expect(
+      await tab.evaluate(() => ({
+        listeners: Reflect.get(window, 'motionListenerCount')(),
+        active: Reflect.has(window, '__clutchMotion'),
+      })),
+    ).toEqual({ listeners: 0, active: false });
+  } finally {
+    await tab.close();
+  }
+});

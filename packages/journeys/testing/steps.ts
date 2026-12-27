@@ -14,7 +14,7 @@ import type {
 } from '@repo/journeys/types/steps';
 import type { RecordDeclaration, RecordFields } from '@repo/sync/contract/record';
 
-/** A button, by its accessible name. */
+/** An option, by its accessible name. */
 export function option(name: string): Target {
   return { kind: 'option', name };
 }

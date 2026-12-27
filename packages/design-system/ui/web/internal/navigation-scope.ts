@@ -1,5 +1,5 @@
-import type { Waiter } from '@repo/design-system/ui/web/internal/navigation-behavior';
 import type { NavigationMessage } from '@repo/design-system/ui/web/internal/navigation-menu-model';
+import type { Waiter } from '@repo/design-system/ui/web/internal/waiter';
 
 /** What the root behavior is given by the view. */
 export type RootArgs = {

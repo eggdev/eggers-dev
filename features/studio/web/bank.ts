@@ -23,21 +23,6 @@ import { Array } from 'effect';
 import { Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-export const {
-  BankImportReport,
-  bankBack,
-  bankField,
-  bankLink,
-  bankMonth,
-  bankPage,
-  bankSection,
-  coachList,
-  countLabel,
-  deleteControl,
-  privacySwitch,
-  saveStatus,
-} = BankParts;
-
 function projectRow<M>(h: Html.H<M>, hit: BankSearch.ProjectHit) {
   const { project, facts, matches } = hit;
   const snippet = matches[0]?.text;
@@ -59,7 +44,7 @@ function projectRow<M>(h: Html.H<M>, hit: BankSearch.ProjectHit) {
         title: project.name.trim() || 'Untitled project',
         href: Studio.studioPaths.project(project.id),
         ...(meta ? { meta } : {}),
-        updated: countLabel(facts.length, 'fact'),
+        updated: ScreenModel.countLabel(facts.length, 'fact'),
       }),
     );
 }
@@ -87,7 +72,7 @@ function roleGroup<M>(h: Html.H<M>, hit: BankSearch.BankHits['roles'][number], s
         title: name,
         href: Studio.studioPaths.role(role.id),
         ...(meta ? { meta } : {}),
-        updated: countLabel(projects.length, 'project'),
+        updated: ScreenModel.countLabel(projects.length, 'project'),
       }),
       Array.isReadonlyArrayNonEmpty(projects) &&
         h.div.attrs({ role: 'list' }).children(projects.map((project) => projectRow(h, project))),
@@ -109,13 +94,13 @@ function addButton(h: Html.H<Msg>, textLabel: string, kind: 'job' | 'side' | 'pr
 
 function summaryOf(tree: Tree.BankTree, jobCount: number, sideCount: number) {
   const summary = [
-    countLabel(jobCount, 'role'),
-    countLabel(Tree.projectsIn(tree).length, 'project'),
+    ScreenModel.countLabel(jobCount, 'role'),
+    ScreenModel.countLabel(Tree.projectsIn(tree).length, 'project'),
   ];
   if (sideCount) {
-    summary.splice(1, 0, countLabel(sideCount, 'side project'));
+    summary.splice(1, 0, ScreenModel.countLabel(sideCount, 'side project'));
   }
-  return `${summary.join(', ')} and ${countLabel(Tree.factCountOf(tree), 'fact')}`;
+  return `${summary.join(', ')} and ${ScreenModel.countLabel(Tree.factCountOf(tree), 'fact')}`;
 }
 
 function searchField(h: Html.H<Msg>, query: string) {
@@ -138,7 +123,7 @@ function credentialLink(h: Html.H<Msg>, { education, certifications }: BankModel
   const certs = certifications.length;
   const detail =
     schools || certs
-      ? `${countLabel(schools, 'school')}, ${countLabel(certs, 'certification')}`
+      ? `${ScreenModel.countLabel(schools, 'school')}, ${ScreenModel.countLabel(certs, 'certification')}`
       : 'Add schools and certifications';
   return Workspace.row(h, {
     title: 'Education and certifications',
@@ -153,14 +138,14 @@ function bankGroups(h: Html.H<Msg>, hits: BankSearch.BankHits) {
   return [
     ...jobs.map((hit) => roleGroup(h, hit, false)),
     Array.isReadonlyArrayNonEmpty(side) &&
-      bankSection(
+      BankParts.bankSection(
         h,
         'Side projects',
         side.map((hit) => roleGroup(h, hit, true)),
         addButton(h, 'Add side project', 'side'),
       ),
     Array.isReadonlyArrayNonEmpty(hits.outside) &&
-      bankSection(
+      BankParts.bankSection(
         h,
         'No employer',
         h.div.attrs({ role: 'list' }).children(hits.outside.map((hit) => projectRow(h, hit))),
@@ -291,11 +276,11 @@ export const BankScreen = Html.component(ScreenModel.definition)
   .make({
     ...ScreenModel.logic,
     view: (h, model) =>
-      bankPage(
+      BankParts.bankPage(
         h,
         'Knowledge bank',
         [
-          BankImportReport(h, { props: { place: '', fallback: true } }),
+          BankParts.BankImportReport(h, { props: { place: '', fallback: true } }),
           h.div.attrs({ role: 'status', 'aria-live': 'polite' }).children(
             model.failed &&
               Alert.alert(h, {
@@ -315,7 +300,7 @@ export const BankScreen = Html.component(ScreenModel.definition)
           actions: h.div
             .class('flex flex-wrap gap-2')
             .children(
-              bankLink(h, Studio.studioPaths.importWork, 'Import career data'),
+              BankParts.bankLink(h, Studio.studioPaths.importWork, 'Import career data'),
               addButton(h, 'Add a role', 'job'),
             ),
         },
@@ -361,7 +346,7 @@ export function agentStatsPanel<M>(h: Html.H<M>, stats: AgentStats.AgentStats) {
   const usage = document?.usage;
   const t3 = document?.t3;
   const github = document?.github;
-  return bankSection(h, 'Usage summary', [
+  return BankParts.bankSection(h, 'Usage summary', [
     Typography.muted(h).children(`Updated ${StatsFacts.dayText(stats.asOf.slice(0, 10))}`),
     usage &&
       agentRows(

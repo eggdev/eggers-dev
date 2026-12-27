@@ -1,4 +1,6 @@
 import * as Model from '@repo/model/config/model';
+import * as Completion from '@repo/model/runtime/openai-completion.server';
+import type { Usage } from '@repo/model/runtime/openai-completion.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
 import * as ModelService from '@repo/model/service/model';
@@ -8,7 +10,7 @@ import type { Charge } from '@repo/model/service/provider';
 import * as Spend from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { Effect, Layer, Option, Stream } from 'effect';
 
 /**
  * The default model: Cloudflare Workers AI through the Worker's `AI` binding,
@@ -67,57 +69,6 @@ export function failureOf(error: unknown): ModelFailed {
  */
 const reasoningEfforts = { low: 'low', medium: 'high', high: 'max' } as const;
 
-const Usage = Schema.Struct({
-  neurons: Schema.optional(Schema.NullOr(Schema.Number)),
-  prompt_tokens: Schema.optional(Schema.Number),
-  completion_tokens: Schema.optional(Schema.Number),
-  prompt_tokens_details: Schema.optional(
-    Schema.NullOr(Schema.Struct({ cached_tokens: Schema.optional(Schema.NullOr(Schema.Number)) })),
-  ),
-});
-type Usage = typeof Usage.Type;
-
-/** The text of a message or a delta. Its `reasoning` is left out, so it never reaches the caller. */
-const Text = Schema.Struct({ content: Schema.optional(Schema.NullOr(Schema.String)) });
-
-/**
- * The text of one chat completion, or one chunk of its stream. An answer
- * holds a `message`, a chunk a `delta`. The stream closes with an event of
- * Workers AI that holds no `choices`, only the usage of the whole call. The
- * usage decodes apart, so a malformed answer keeps its usage.
- */
-const Completion = Schema.Struct({
-  choices: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        message: Schema.optional(Schema.NullOr(Text)),
-        delta: Schema.optional(Schema.NullOr(Text)),
-        finish_reason: Schema.optional(Schema.NullOr(Schema.String)),
-      }),
-    ),
-  ),
-});
-const completionOf = (raw: unknown) =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(Completion)(raw));
-
-const Usages = Schema.Struct({ usage: Schema.optional(Schema.NullOr(Usage)) });
-
-/** The usage of an answer or an event, read apart from its text, or undefined when it has none. */
-const usageIn = (raw: unknown) =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(Usages)(raw))?.usage ?? undefined;
-
-/** The usage of a call, as counts only. The cached part of the prompt is apart from the rest. */
-const usageOf = (usage: Usage | null | undefined) => {
-  const prompt = usage?.prompt_tokens ?? 0;
-  const cached = Math.min(usage?.prompt_tokens_details?.cached_tokens ?? 0, prompt);
-  return {
-    inputTokens: prompt - cached,
-    outputTokens: usage?.completion_tokens ?? 0,
-    cacheReadTokens: cached,
-    cacheWriteTokens: 0,
-  };
-};
-
 /**
  * What a call cost, when its usage is whole and valid: its neurons, or its
  * tokens at the model's prices. Otherwise undefined, and the hold stays.
@@ -138,65 +89,6 @@ const chargeOf = (charge: Charge, usage: Usage | undefined) => {
   return usd === undefined ? Effect.void : charge(usd);
 };
 
-/** How a call ended: the last finish reason the model named, and its usage. */
-type End = { readonly stop: string | null; readonly usage: Usage | undefined };
-
-/**
- * Logs the end of a call, and fails when the answer is not whole. Only
- * `stop`, the model's own end of its turn, is whole. A filter is `refused`.
- * A stop at the token limit, as `length` or as many output tokens as it may
- * write, its thinking included, is `too-long`. No finish reason at all is
- * `no-answer`, and any other reason `unreadable`.
- */
-const ended = ({ stop, usage }: End, maxTokens: number) => {
-  const counts = usageOf(usage);
-  const check = Effect.suspend(() => {
-    if (stop === 'content_filter') {
-      return Effect.fail(failed('refused', 'A content filter stopped the answer.'));
-    }
-    if (stop === 'length' || counts.outputTokens >= maxTokens) {
-      return Effect.fail(
-        failed('too-long', `The answer stopped at ${counts.outputTokens} tokens.`),
-      );
-    }
-    if (stop === null) {
-      return Effect.fail(failed('no-answer', 'The answer ended with no finish reason.'));
-    }
-    if (stop !== 'stop') {
-      return Effect.fail(failed('unreadable', `The answer stopped at ${stop}.`));
-    }
-    return Effect.succeed(counts);
-  });
-  return Effect.logInfo('A model call ended', {
-    model: ModelService.workersAiModel,
-    stopReason: stop ?? 'none',
-    ...counts,
-  }).pipe(Effect.andThen(check));
-};
-
-const logFailure = ({ problem, detail }: ModelFailed) =>
-  Effect.logWarning('A model call failed', { model: ModelService.workersAiModel, problem, detail });
-
-/** JSON text, parsed. The error of JSON.parse can quote the text, so it is not kept. */
-const parse = (text: string, detail: string) =>
-  Effect.try({ try: (): unknown => JSON.parse(text), catch: () => failed('unreadable', detail) });
-
-/**
- * The messages of a prompt: the instructions as the system message, then the
- * context and the first message in one user message, then each later turn.
- */
-function messagesOf(request: ModelChatRequest) {
-  const [first, ...rest] = request.turns;
-  const later = first
-    ? [first.answer, ...rest.flatMap((turn) => [turn.said, turn.answer]), request.said]
-    : [];
-  return [
-    { role: 'system', content: request.instructions },
-    { role: 'user', content: `${request.context}\n\n${first?.said ?? request.said}` },
-    ...later.map((content, index) => ({ role: index % 2 === 0 ? 'assistant' : 'user', content })),
-  ];
-}
-
 /** The options of one call: the gateway when one is set, and the signal that cancels it. */
 const optionsOf = (gateway: string | undefined, signal: AbortSignal) =>
   gateway === undefined ? { signal } : { signal, gateway: { id: gateway } };
@@ -213,7 +105,7 @@ export function askWith<A>(
   charge: Charge,
 ): Effect.Effect<ModelAnswer<A>, ModelFailed> {
   const inputs = {
-    messages: messagesOf({ ...request, turns: [], said: request.question }),
+    messages: Completion.messagesOf({ ...request, turns: [], said: request.question }),
     max_completion_tokens: request.maxTokens,
     reasoning_effort: reasoningEfforts[request.effort],
     response_format: {
@@ -230,40 +122,29 @@ export function askWith<A>(
       try: (signal) => ai.run(ModelService.workersAiModel, inputs, optionsOf(gateway, signal)),
       catch: failureOf,
     });
-    const usage = usageIn(raw);
+    const usage = Completion.usageIn(raw);
     yield* chargeOf(charge, usage);
-    const [choice] = completionOf(raw)?.choices ?? [];
-    const counts = yield* ended({ stop: choice?.finish_reason ?? null, usage }, request.maxTokens);
+    const [choice] = Completion.completionOf(raw)?.choices ?? [];
+    const counts = yield* Completion.ended(
+      ModelService.workersAiModel,
+      { stop: choice?.finish_reason ?? null, usage },
+      request.maxTokens,
+    );
     const text = choice?.message?.content?.trim() ?? '';
     if (text === '') {
       return yield* failed('unreadable', 'The answer held no text.');
     }
-    const json = yield* parse(text, 'The answer was not JSON.');
+    const json = yield* Completion.parse(text, 'The answer was not JSON.');
     return yield* Option.match(request.decode(json), {
       onNone: () => Effect.fail(failed('unreadable', 'The answer was not in the shape asked for.')),
       onSome: (output) => Effect.succeed({ output, usage: counts }),
     });
-  }).pipe(Effect.tapError(logFailure));
+  }).pipe(Effect.tapError(Completion.logFailure(ModelService.workersAiModel)));
 }
 
 /** Whether Workers AI answered a stream, as it does with `stream: true`. */
 const isStream = (value: unknown): value is ReadableStream<Uint8Array> =>
   value instanceof ReadableStream;
-
-/** Adds the counts of one chunk's usage to the counts so far. */
-const plus = (sum: Usage | undefined, usage: Usage | undefined): Usage | undefined =>
-  usage
-    ? {
-        prompt_tokens: (sum?.prompt_tokens ?? 0) + (usage.prompt_tokens ?? 0),
-        completion_tokens: (sum?.completion_tokens ?? 0) + (usage.completion_tokens ?? 0),
-        neurons: (sum?.neurons ?? 0) + (usage.neurons ?? 0),
-        prompt_tokens_details: {
-          cached_tokens:
-            (sum?.prompt_tokens_details?.cached_tokens ?? 0) +
-            (usage.prompt_tokens_details?.cached_tokens ?? 0),
-        },
-      }
-    : sum;
 
 /**
  * The text of one talk, piece by piece, from the Server-Sent Events of
@@ -287,15 +168,11 @@ export function chatWith(
   return Stream.suspend(() => {
     const controller = new AbortController();
     const inputs = {
-      messages: messagesOf(request),
+      messages: Completion.messagesOf(request),
       max_completion_tokens: request.maxTokens,
       reasoning_effort: reasoningEfforts[request.effort],
       stream: true,
     };
-    let stop: string | null = null;
-    let summed: Usage | undefined;
-    let total: Usage | undefined;
-    let text = false;
     const opened = Effect.tryPromise({
       try: () => ai.run(ModelService.workersAiModel, inputs, optionsOf(gateway, controller.signal)),
       catch: failureOf,
@@ -304,56 +181,14 @@ export function chatWith(
         failed('unreadable', 'Workers AI answered a talk with no stream.'),
       ),
     );
-    // The stream of the body cancels its reader when it ends, early too.
-    return Stream.fromEffect(opened).pipe(
-      Stream.flatMap((body) =>
-        Stream.fromReadableStream({ evaluate: () => body, onError: failureOf }),
-      ),
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.map((line) => /^data:\s?(.*)$/u.exec(line.trim())?.[1] ?? ''),
-      Stream.takeWhile((data) => data !== '[DONE]'),
-      Stream.filter((data) => data !== ''),
-      Stream.mapEffect((data) => parse(data, 'An event of the stream was not JSON.')),
-      Stream.map((raw) => {
-        const usage = usageIn(raw);
-        const chunk = completionOf(raw);
-        if (chunk?.choices === undefined) {
-          total = usage ?? total;
-          return '';
-        }
-        summed = plus(summed, usage);
-        const [choice] = chunk.choices;
-        stop = choice?.finish_reason ?? stop;
-        const piece = choice?.delta?.content ?? '';
-        text ||= piece.trim() !== '';
-        return piece;
-      }),
-      Stream.filter((piece) => piece !== ''),
-      Stream.onEnd(
-        Effect.suspend(() =>
-          Effect.andThen(
-            stop === null ? Effect.void : chargeOf(charge, total),
-            ended({ stop, usage: total ?? summed }, request.maxTokens),
-          ),
-        ).pipe(
-          Effect.andThen(
-            Effect.suspend(() =>
-              text ? Effect.void : Effect.fail(failed('unreadable', 'The answer held no text.')),
-            ),
-          ),
-        ),
-      ),
-      Stream.tapError(logFailure),
-      Stream.ensuring(
-        Effect.suspend(() => {
-          controller.abort();
-          return Effect.logDebug('A model talk closed', {
-            model: ModelService.workersAiModel,
-            ...usageOf(total ?? summed),
-          });
-        }),
-      ),
+    return Completion.completionStream(
+      ModelService.workersAiModel,
+      request.maxTokens,
+      controller,
+      opened,
+      failureOf,
+      (usage) => chargeOf(charge, usage),
+      'chunk-deltas',
     );
   });
 }

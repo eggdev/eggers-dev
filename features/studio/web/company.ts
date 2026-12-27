@@ -146,6 +146,7 @@ function openingRows(
                           title: item.title,
                           place: item.place,
                           url: item.url,
+                          matchByName: item.matchByName,
                         }),
                       }),
                     }),
@@ -230,9 +231,15 @@ function openingRowsSource(
     );
   }
   if (board) {
-    return board.openings.map((opening) => ({ ...opening, pay: opening.pay ?? '' }));
+    return board.openings.map((opening) => ({
+      ...opening,
+      pay: opening.pay ?? '',
+      matchByName: false,
+    }));
   }
-  return detail.jobs.filter((job) => job.listed).map((job) => ({ ...job, studioJobId: job.id }));
+  return detail.jobs
+    .filter((job) => job.listed)
+    .map((job) => ({ ...job, studioJobId: job.id, matchByName: false }));
 }
 
 function liveOpenings(

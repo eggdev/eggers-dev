@@ -1,7 +1,7 @@
 import * as Studio from '@features/studio/gate';
 import * as SharedCommand from '@features/studio/model/bank-screen';
 import * as ScreenModel from '@features/studio/model/role-screen';
-import * as Shared from '@features/studio/web/bank';
+import * as Shared from '@features/studio/web/bank-parts';
 import type * as Bank from '@repo/bank/contract/bank';
 import * as Checks from '@repo/bank/contract/checks';
 import * as Coach from '@repo/bank/contract/coach';
@@ -176,7 +176,7 @@ function projectsSection(h: Html.H<Msg>, { role, projects }: Tree.RoleNode) {
                   title: project.name.trim() || 'Untitled project',
                   href: Studio.studioPaths.project(project.id),
                   ...(project.private ? { meta: badge(h).children('Private') } : {}),
-                  updated: Shared.countLabel(facts.length, 'fact'),
+                  updated: SharedCommand.countLabel(facts.length, 'fact'),
                 }),
               ),
           ),
@@ -253,7 +253,7 @@ export const RoleScreen = Html.component(ScreenModel.definition)
       const noun = side ? 'side project' : 'role';
       const facts = projects.reduce((sum, project) => sum + project.facts.length, 0);
       const linked = Array.isReadonlyArrayNonEmpty(projects)
-        ? `, its ${Shared.countLabel(projects.length, 'project')} and their ${Shared.countLabel(facts, 'fact')}`
+        ? `, its ${SharedCommand.countLabel(projects.length, 'project')} and their ${SharedCommand.countLabel(facts, 'fact')}`
         : '';
       const uses = Rollup.technologiesOf(
         projects.map((item) => item.project),

@@ -13,7 +13,11 @@ import type { Plugin, ViteDevServer } from 'vite';
 
 import { bootScript } from './lib/boot-script.ts';
 import { chunkModules } from './lib/chunk-modules.ts';
+import { readNodeBody, nodeHeaders, writeWebResponse } from './lib/dev-http.ts';
 import { devRouteAction } from './lib/dev-route-policy.ts';
+import { notFoundHtml } from './lib/not-found-html.ts';
+import type { handlePublicRequest } from './lib/public-page/routes.ts';
+import type { htmlSecurityHeaders, isKnownStudioPath } from './lib/security-headers.ts';
 
 function apiProxyAgent(origin: URL, env = process.env): Agent {
   const file = path.join(env['PORTLESS_STATE_DIR'] || path.join(homedir(), '.portless'), 'ca.pem');
@@ -46,21 +50,33 @@ const apiPaths = [
   '/studio/mcp',
 ];
 
-const publicPaths = new Set(['/', '/resume.pdf', '/robots.txt', '/sitemap.xml', '/public/chat']);
+const publicPaths = new Set([
+  '/',
+  '/resume.pdf',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/llms.txt',
+  '/public/chat',
+]);
 
 const PublicHandlerModule = Schema.Struct({
-  handlePublicRequest: Schema.Any,
+  handlePublicRequest: Schema.declare(
+    (value): value is typeof handlePublicRequest => typeof value === 'function',
+  ),
 });
-const notFoundHtml =
-  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Not found</title></head><body style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 0 auto; padding: 3rem 1rem"><h1>Page not found</h1><p><a href="/">Back to the public page</a></p></body></html>';
 
 const SecurityModule = Schema.Struct({
-  isKnownStudioPath: Schema.Any,
-  htmlSecurityHeaders: Schema.Any,
+  isKnownStudioPath: Schema.declare(
+    (value): value is typeof isKnownStudioPath => typeof value === 'function',
+  ),
+  htmlSecurityHeaders: Schema.declare(
+    (value): value is typeof htmlSecurityHeaders => typeof value === 'function',
+  ),
 });
 
 async function handleDevNonPublicRoute(
   server: ViteDevServer,
+  options: DevRouteOptions,
   pathname: string,
   method: string,
   res: ServerResponse,
@@ -70,8 +86,7 @@ async function handleDevNonPublicRoute(
     const raw = await server.ssrLoadModule('/lib/security-headers.ts');
     const sec = Schema.decodeUnknownSync(SecurityModule)(raw);
     const action = devRouteAction(pathname, {
-      publicDir: path.join(root, 'public'),
-      apiPaths,
+      ...options,
       isKnownStudioPath: sec.isKnownStudioPath,
     });
     if (action === 'passthrough' || action === 'studio') {
@@ -86,13 +101,11 @@ async function handleDevNonPublicRoute(
       res.end(method === 'HEAD' ? undefined : 'Not found');
       return;
     }
-    const headers = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(
-      sec.htmlSecurityHeaders([], {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'no-store',
-        'x-robots-tag': 'noindex, nofollow',
-      }),
-    );
+    const headers = sec.htmlSecurityHeaders([], {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-robots-tag': 'noindex, nofollow',
+    });
     for (const [key, value] of Object.entries(headers)) {
       res.setHeader(key, value);
     }
@@ -163,51 +176,6 @@ function publicAssetsPlugin(): Plugin {
   };
 }
 
-function readNodeBody(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  if (!req.method || req.method === 'GET' || req.method === 'HEAD') {
-    const empty: Uint8Array<ArrayBuffer> | undefined = undefined;
-    return Promise.resolve(empty);
-  }
-  return new Promise((resolve, reject) => {
-    const chunks: Uint8Array[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolve(new Uint8Array(Buffer.concat(chunks))));
-    req.on('error', reject);
-  });
-}
-
-function nodeHeaders(req: IncomingMessage): Headers {
-  const headers = new Headers();
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (typeof value === 'string') {
-      headers.set(key, value);
-    } else if (globalThis.Array.isArray(value)) {
-      headers.set(key, value.join(', '));
-    }
-  }
-  return headers;
-}
-
-async function writeWebResponse(method: string, response: Response, res: ServerResponse) {
-  res.statusCode = response.status;
-  for (const [key, value] of response.headers.entries()) {
-    res.setHeader(key, value);
-  }
-  if (method === 'HEAD' || !response.body) {
-    res.end();
-    return;
-  }
-  const reader = response.body.getReader();
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) {
-      break;
-    }
-    res.write(value);
-  }
-  res.end();
-}
-
 async function serveDevPublic(
   server: ViteDevServer,
   devApiUrl: string,
@@ -227,7 +195,7 @@ async function serveDevPublic(
     headers: nodeHeaders(req),
     body: body ?? null,
   });
-  const response: Response | null = await mod.handlePublicRequest(
+  const response = await mod.handlePublicRequest(
     request,
     { DEV_API_URL: devApiUrl, DEV: true },
     { scripts: ['/src/public-main.ts'], styles: ['/global.css'], preloads: [] },
@@ -257,7 +225,12 @@ async function runDevPublic(
   }
 }
 
-function devPublicMiddleware(devApiUrl: string): Plugin {
+type DevRouteOptions = {
+  readonly publicDir: string;
+  readonly apiPaths: ReadonlyArray<string>;
+};
+
+function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugin {
   return {
     name: 'eggers-dev:dev-public-routes',
     apply: 'serve',
@@ -275,15 +248,14 @@ function devPublicMiddleware(devApiUrl: string): Plugin {
         const method = req.method ?? 'GET';
         if (method === 'GET' || method === 'HEAD') {
           const fast = devRouteAction(pathname, {
-            publicDir: path.join(root, 'public'),
-            apiPaths,
+            ...options,
             isKnownStudioPath: () => false,
           });
           if (fast === 'passthrough') {
             next();
             return;
           }
-          void handleDevNonPublicRoute(server, pathname, method, res, next);
+          void handleDevNonPublicRoute(server, options, pathname, method, res, next);
           return;
         }
         next();
@@ -485,7 +457,7 @@ export default defineConfig(({ mode }) => {
       proxy,
     },
     plugins: [
-      devPublicMiddleware(devApiUrl),
+      devPublicMiddleware(devApiUrl, { publicDir: path.join(root, 'public'), apiPaths }),
       bootScriptPlugin(),
       stylexWarmupPlugin(stylexPlugin),
       stylexPlugin,

@@ -131,7 +131,18 @@ async function sampleMotion(element: Locator, interaction: () => Promise<void>) 
       }
     };
     const started = Promise.withResolvers<null>();
-    const state = { done: false, result: promise };
+    // Install the observer before the interaction, which can outlast the sampler.
+    const result = promise.then(
+      (value) => ({ value, error: '' }),
+      (error: Error) => ({ value: null, error: error.message }),
+    );
+    let frameId = 0;
+    const cleanup = () => {
+      cancelAnimationFrame(frameId);
+      document.removeEventListener('transitionrun', count, true);
+      document.removeEventListener('animationstart', count, true);
+    };
+    const state = { done: false, result, cleanup };
     Reflect.set(window, '__clutchMotion', state);
     const start = performance.now();
     let calm = 0;
@@ -158,31 +169,51 @@ async function sampleMotion(element: Locator, interaction: () => Promise<void>) 
         frames.splice(0, frames.length - 1);
         started.resolve(null);
       } else if (!ready && now - start > 3000) {
+        cleanup();
+        Reflect.deleteProperty(window, '__clutchMotion');
         started.reject(new Error('The element kept moving for 3 s before the motion.'));
         return;
       }
       if (state.done && calm >= 6 && !running()) {
-        document.removeEventListener('transitionrun', count, true);
-        document.removeEventListener('animationstart', count, true);
+        cleanup();
         resolve(sampled);
       } else if (now - start > 6000) {
+        cleanup();
         reject(new Error('The element did not settle within 6 s of the motion.'));
       } else {
-        requestAnimationFrame(tick);
+        frameId = requestAnimationFrame(tick);
       }
     };
-    requestAnimationFrame(tick);
+    frameId = requestAnimationFrame(tick);
     return started.promise;
   });
-  await interaction();
-  return handle.evaluate(() => {
-    const state: { done: boolean; result: Promise<Sampled> } = Reflect.get(
-      window,
-      '__clutchMotion',
-    );
-    state.done = true;
-    return state.result;
-  });
+  try {
+    await interaction();
+    return await handle.evaluate(async () => {
+      const state: {
+        done: boolean;
+        result: Promise<{ readonly value: Sampled | null; readonly error: string }>;
+      } = Reflect.get(window, '__clutchMotion');
+      state.done = true;
+      const result = await state.result;
+      if (result.value === null) {
+        throw new Error(result.error);
+      }
+      return result.value;
+    });
+  } finally {
+    // A navigation or close already disposed the old document and all its listeners.
+    try {
+      await handle.evaluate(() => {
+        const state: { cleanup: () => void } | undefined = Reflect.get(window, '__clutchMotion');
+        state?.cleanup();
+        Reflect.deleteProperty(window, '__clutchMotion');
+      });
+    } catch {
+      // When the target disappeared with its document, the browser already cleaned up.
+    }
+    await handle.dispose();
+  }
 }
 
 /** The frames of one run, and the geometry transitions and animations that ran during it. */
@@ -222,10 +253,8 @@ export type MotionExpectation = {
 /** Each rule of `expectMotion` that `motion` breaks, as a sentence. */
 export function motionProblems(
   { name, axis, run, reduced }: Motion,
-  instantOrOptions: boolean | MotionExpectation = false,
+  options: MotionExpectation = {},
 ) {
-  const options: MotionExpectation =
-    typeof instantOrOptions === 'boolean' ? { instant: instantOrOptions } : instantOrOptions;
   const instant = options.instant ?? false;
   const maxOvershootPx = options.maxOvershootPx ?? tolerancePx;
   return [

@@ -17,8 +17,6 @@ export type GroupWaits = {
   readonly requested: () => ReadonlyArray<string>;
   /** Notes that a page of the backfill of a group came. */
   readonly paged: (group: string) => void;
-  /** The groups whose pages came, and that are not loaded or refused yet. */
-  readonly loading: () => ReadonlySet<string>;
   /** Wakes when a gate asks for a group. Only the engine uses it, for the length of one pull. */
   readonly onRequest: (listener: (group: string) => void) => () => void;
   /** Each group whose pages came and that did not load stops loading. It returns `true` when there was one. */
@@ -76,7 +74,6 @@ export function groupWaits(): GroupWaits {
     refuse: (group) => end(group, false),
     requested: () => [...waiters.keys()],
     paged: (group) => paged.add(group),
-    loading: () => paged,
     onRequest(listener) {
       listeners.add(listener);
       return () => {

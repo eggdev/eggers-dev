@@ -37,10 +37,8 @@ export function technologyKeyOf(name: string): string {
     .slice(0, Limits.bankLimits.technology);
 }
 
-const terms = (entry: CatalogEntry) => [
-  ...(entry.nameMatch === 'none' ? [] : [entry.name]),
-  ...Catalog.matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, '')),
-];
+const terms = (entry: CatalogEntry) =>
+  Catalog.matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, ''));
 
 let index: Map<string, CatalogEntry> | undefined;
 

@@ -68,7 +68,7 @@ function splitSectionStatements(section: string): string[] {
   const out: string[] = [];
   let current = '';
   let i = 0;
-  let beginDepth = 0;
+  let triggerDepth = 0;
   let afterCreateTrigger = false;
   const flush = () => {
     const trimmed = current.trim();
@@ -76,7 +76,7 @@ function splitSectionStatements(section: string): string[] {
       out.push(trimmed);
     }
     current = '';
-    beginDepth = 0;
+    triggerDepth = 0;
     afterCreateTrigger = false;
   };
   while (i < section.length) {
@@ -100,16 +100,19 @@ function splitSectionStatements(section: string): string[] {
       const upper = word.toUpperCase();
       if (upper === 'TRIGGER' && /^\s*CREATE\s+(?:TEMP\s+|TEMPORARY\s+)?$/iu.test(current)) {
         afterCreateTrigger = true;
-      } else if (upper === 'BEGIN' && afterCreateTrigger) {
-        beginDepth += 1;
-      } else if (upper === 'END' && beginDepth > 0) {
-        beginDepth -= 1;
+      } else if (
+        (upper === 'BEGIN' && afterCreateTrigger) ||
+        (upper === 'CASE' && triggerDepth > 0)
+      ) {
+        triggerDepth += 1;
+      } else if (upper === 'END' && triggerDepth > 0) {
+        triggerDepth -= 1;
       }
       current += word;
       i = end;
       continue;
     }
-    if (ch === ';' && beginDepth === 0) {
+    if (ch === ';' && triggerDepth === 0) {
       flush();
     } else {
       current += ch;

@@ -222,7 +222,7 @@ function composer(h: H, model: Screen.Model, busy: boolean) {
               variant: 'outline',
               size: 'sm',
               element: h.a.attr('href', StudioGate.studioPaths.bank),
-            }).children('Interview me'),
+            }).children('Open knowledge bank'),
         actions.map(({ label, href }) =>
           button(h, {
             variant: 'outline',

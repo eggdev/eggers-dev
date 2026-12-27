@@ -6,8 +6,7 @@ import type { ImportRun } from '@repo/bank/contract/import-run';
  * the owner pasted on each import screen, so a refused item never costs the
  * owner the text, and the last Add with the IDs of its plan, so the screen
  * it opens can report it and a retry adds only what is missing. Nothing
- * here is saved on the device, and `forgetImports` drops it all when the
- * session ends. This module loads with the app, so it imports no screen.
+ * here is saved beyond the session. This module loads with the app, so it imports no screen.
  */
 
 /** The last Add: where it went, its run, and where to paste again. */
@@ -30,7 +29,6 @@ function setLast(next: LastImport | undefined) {
   }
 }
 
-/** Follows the last Add, for `useSyncExternalStore`. */
 export function watchLastImport(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

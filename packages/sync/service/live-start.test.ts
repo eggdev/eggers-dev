@@ -18,13 +18,7 @@ const cardRecord = Record.record('Card', {
 });
 const cards = Define.defineContract('cards', { records: [cardRecord], commands: [], loads: [] });
 
-/**
- * The database of the test, as Drizzle sees it, with one change: the first
- * read of the head of a log tells `reading`, then waits for `release`. Drizzle
- * logs each query before it runs it, so the logger holds that read. With
- * `fails`, that read then dies, as when the database goes away. Each other
- * query passes the limit guard of the test database.
- */
+/** Pauses the first log-head read until the test releases it or makes it fail. */
 const heldHead = (
   reading: Deferred.Deferred<true>,
   release: Deferred.Deferred<true>,
