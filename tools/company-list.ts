@@ -307,11 +307,9 @@ async function main() {
     }
   }
 
-  const catalog = Catalog.catalogOf(await Bun.file(catalogFile).text()).map(
-    (row): CatalogBoardRow => ({
-      candidate: { provider: row.board.provider, name: row.board.name },
-      company: row.company,
-    }),
+  const catalog = Catalog.catalogOf(await Bun.file(catalogFile).text()).flatMap(
+    ({ board: { provider, name }, company }): CatalogBoardRow[] =>
+      provider === 'workday' ? [] : [{ candidate: { provider, name }, company }],
   );
   const named = slugs.filter((slug) => (pages.get(slug)?.name ?? '') !== '');
   let done = 0;

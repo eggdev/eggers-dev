@@ -117,6 +117,41 @@ test('an unreadable source link refuses the save before creating a job', async (
   expect(boards.reads.size).toBe(0);
 });
 
+test('adding a Workday job link reads its detail endpoint without reading the board', async () => {
+  const boards = Jobs2.fakeBoards();
+  const path = Fixtures.workdayPath(platform.id);
+  const url = Fixtures.workdayBoardUrl + path;
+  boards.answer(url, Fixtures.workdayDetail({ ...platform, remote: true }));
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addJobServer, {
+        id: 'w1',
+        url: url.replace('/ExternalCareers', '/en-US/ExternalCareers'),
+        read: true,
+        at: nextAt(),
+      });
+      yield* runJobs;
+      return yield* Jobs.readJobs(yield* Database2.Database, org);
+    }).pipe(Effect.provide(Jobs2.JobsTest(boards))),
+  );
+  expect(result.jobs[0]).toMatchObject({
+    id: 'w1',
+    source: 'link',
+    url,
+    readState: 'done',
+    readProblem: '',
+    title: platform.title,
+    place: platform.place,
+    posting: 'Run it.',
+    workplace: 'Remote',
+    employment: 'Full-time',
+    postedAt: '2026-11-20T00:00:00.000Z',
+    postingKey: `workday:brambleway.wd12.ExternalCareers:${path}`,
+  });
+  expect([...boards.reads.values()]).toEqual([1]);
+  expect([...boards.reads.keys()][0]).toEndWith(path);
+});
+
 test('a pull and a read of one posting keep the time it went up and the details its board gives', async () => {
   const boards = Jobs2.fakeBoards();
   boards.answer(

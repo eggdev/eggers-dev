@@ -134,6 +134,12 @@ export function boardOfJob(found: {
     return { ...linked, postingId: '' };
   }
   const [first = '', second = '', third = ''] = found.postingKey.split(':');
+  if (first === 'workday') {
+    const site = Boards.workdaySiteOf(second);
+    return site && Boards.workdayPostingPathOf(third)
+      ? Boards.boardOf(`https://${site.host}/${site.site}`)
+      : undefined;
+  }
   const provider = providers.find((item) => item === first);
   if (!provider) {
     return undefined;

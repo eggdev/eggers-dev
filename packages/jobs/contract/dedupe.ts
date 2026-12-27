@@ -11,7 +11,7 @@
  */
 
 /** Whether a posting key names a posting on a job board. */
-export const isBoardKey = (key: string) => /^(?:greenhouse|lever|ashby):/u.test(key);
+export const isBoardKey = (key: string) => /^(?:greenhouse|lever|ashby|workday):/u.test(key);
 
 /** Endings of a company name that do not tell two companies apart. */
 const companyEndings =

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import * as Boards from '@repo/jobs/contract/boards';
 import * as Sources from '@repo/jobs/contract/sources';
 
 test('the X cap is one constant of 50 posts a day, and each run asks for a share X allows', () => {
@@ -17,6 +18,26 @@ test('the X cap is one constant of 50 posts a day, and each run asks for a share
   expect(Sources.xResultsFor(41)).toBe(0);
   expect(Sources.xResultsFor(40)).toBe(10);
   expect(Sources.xResultsFor(60)).toBe(0);
+});
+
+test('boardOfJob recovers a Workday site from its link or posting key', () => {
+  const url = 'https://brambleway.wd12.myworkdayjobs.com/ExternalCareers';
+  const expected = Boards.boardOf(url);
+  expect(
+    Sources.boardOfJob({
+      url: 'https://brambleway.wd12.myworkdayjobs.com/fr-CA/ExternalCareers/details/Role_R1',
+      postingKey: '',
+    }),
+  ).toEqual(expected);
+  expect(
+    Sources.boardOfJob({
+      url: 'https://brambleway.example/careers',
+      postingKey: 'workday:brambleway.wd12.ExternalCareers:/details/Role_R1',
+    }),
+  ).toEqual(expected);
+  expect(
+    Sources.boardOfJob({ url: '', postingKey: 'workday:bad.region.ExternalCareers:/job/../Role' }),
+  ).toBeUndefined();
 });
 
 test('the catalog holds at most what 144 runs of 50 boards read in a day', () => {

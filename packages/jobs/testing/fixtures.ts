@@ -29,10 +29,7 @@ export function greenhouseJson(name: string, postings: ReadonlyArray<FakePosting
       language: 'en',
       metadata: null,
       // Greenhouse writes the HTML of a posting as entities.
-      content: posting.html
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;'),
+      content: Bun.escapeHTML(posting.html),
       departments: [{ id: 7, name: 'Engineering', parent_id: null, child_ids: [] }],
       offices: [],
       pay_input_ranges: [
@@ -89,6 +86,39 @@ export function ashbyJson(name: string, postings: ReadonlyArray<FakePosting>) {
       jobUrl: `https://jobs.ashbyhq.com/${name}/${posting.id}`,
       applyUrl: `https://jobs.ashbyhq.com/${name}/${posting.id}/application`,
     })),
+  };
+}
+
+export const workdayBoardUrl = 'https://brambleway.wd12.myworkdayjobs.com/ExternalCareers';
+
+export const workdayPath = (id: string) => `/job/Oslo/Role_R${id}`;
+
+/** One page of the Workday CXS list, with only the fields visible in a listing. */
+export function workdayPage(postings: ReadonlyArray<FakePosting>, total = postings.length) {
+  return {
+    total,
+    jobPostings: postings.map((posting) => ({
+      externalPath: workdayPath(posting.id),
+      title: posting.title,
+      locationsText: posting.place,
+      postedOn: 'Posted Today',
+    })),
+  };
+}
+
+/** A Workday CXS detail response. */
+export function workdayDetail(posting: FakePosting) {
+  return {
+    jobPostingInfo: {
+      title: posting.title,
+      location: posting.place,
+      jobDescription: posting.html,
+      jobReqId: `R${posting.id}`,
+      externalUrl: workdayBoardUrl + workdayPath(posting.id),
+      startDate: '2026-11-20',
+      timeType: 'Full time',
+      remoteType: posting.remote ? 'Remote' : 'On-site',
+    },
   };
 }
 

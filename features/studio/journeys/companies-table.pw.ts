@@ -167,7 +167,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await expect(page.getByText(/Showing 50 of /u)).toBeVisible();
 
   const other = companies.find(
-    (company) => company.status === 'other-ats' && company.provider === 'workday',
+    (company) => company.status === 'other-ats' && company.provider === 'icims',
   );
   if (other?.status !== 'other-ats') {
     throw new Error('The table journey needs an external board.');
@@ -176,7 +176,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await page
     .getByRole('button', { name: `Expand openings for ${other.name}`, exact: true })
     .click();
-  await expect(page.getByText('Workday does not publish a public JSON feed here.')).toBeVisible();
+  await expect(page.getByText('iCIMS does not publish a public JSON feed here.')).toBeVisible();
   expect(employerReads).toBe(1);
   expect(adyenReads).toBe(1);
 });

@@ -12,8 +12,8 @@ import * as PostingDetails from '@repo/jobs/service/posting-details';
 import { Option, Schema } from 'effect';
 
 /**
- * The postings of the three job boards, read from the JSON of their public
- * APIs. Each provider has its own shape, and each parser turns it into one
+ * Postings from Greenhouse, Lever and Ashby, read from their public APIs.
+ * Workday reads its pages and details in `workday.ts`. Each provider has its own shape and turns it into one
  * `Posting`. A schema checks the shape first, so a board that sends
  * something else is a board the studio cannot read. Every text is cut to
  * its field, and the posting is plain text.
@@ -328,7 +328,7 @@ function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
  */
 const boardReaders: Readonly<
   globalThis.Record<
-    Board['provider'],
+    Exclude<Board['provider'], 'workday'>,
     (json: unknown, keep: KeepPosting) => ReadonlyArray<Posting> | undefined
   >
 > = {
@@ -362,7 +362,7 @@ export function postingsOf(
   json: unknown,
   keep: KeepPosting = keepEach,
 ): ReadonlyArray<Posting> | undefined {
-  return boardReaders[board.provider](json, keep);
+  return board.provider === 'workday' ? undefined : boardReaders[board.provider](json, keep);
 }
 
 /**
@@ -371,7 +371,10 @@ export function postingsOf(
  * JSON is the board, and the posting is the one with the ID.
  */
 const postingReaders: Readonly<
-  globalThis.Record<Board['provider'], (board: Board, json: unknown) => Posting | undefined>
+  globalThis.Record<
+    Exclude<Board['provider'], 'workday'>,
+    (board: Board, json: unknown) => Posting | undefined
+  >
 > = {
   greenhouse: (_board, json) =>
     Option.getOrUndefined(
@@ -390,5 +393,5 @@ const postingReaders: Readonly<
 };
 
 export function onePostingOf(board: Board, json: unknown): Posting | undefined {
-  return postingReaders[board.provider](board, json);
+  return board.provider === 'workday' ? undefined : postingReaders[board.provider](board, json);
 }

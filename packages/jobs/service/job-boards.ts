@@ -2,6 +2,7 @@ import type { Board } from '@repo/jobs/contract/boards';
 import * as BoardUrls from '@repo/jobs/service/board-urls';
 import * as Postings from '@repo/jobs/service/postings';
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
+import * as Workday from '@repo/jobs/service/workday';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer } from 'effect';
 import type { Duration } from 'effect';
@@ -42,6 +43,43 @@ function problemOfStatus(status: number): BoardUnread['problem'] {
   return status >= 500 || status === 429 ? 'no-answer' : 'unreadable';
 }
 
+function limitedText(response: Response, url: string) {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => response.body?.getReader()),
+    (reader) =>
+      Effect.gen(function* () {
+        if (!reader) {
+          return '';
+        }
+        const decoder = new TextDecoder();
+        let size = 0;
+        let text = '';
+        while (true) {
+          const chunk = yield* Effect.tryPromise({
+            try: () => reader.read(),
+            catch: (cause) =>
+              unread('no-answer', `The answer of ${url} broke off: ${String(cause)}`),
+          });
+          if (chunk.done) {
+            return text + decoder.decode();
+          }
+          size += chunk.value.byteLength;
+          if (size > largestAnswer) {
+            return yield* unread('unreadable', `${url} sent more than ${largestAnswer} bytes.`);
+          }
+          text += decoder.decode(chunk.value, { stream: true });
+        }
+      }),
+    (reader) =>
+      reader
+        ? Effect.forkChild(Effect.promise(() => reader.cancel()).pipe(Effect.ignoreCause), {
+            // Start cancellation without letting a stalled body hold up the request's timeout.
+            startImmediately: true,
+          }).pipe(Effect.asVoid)
+        : Effect.void,
+  );
+}
+
 /**
  * Reads the JSON at one address of a provider's API: one request, no retry,
  * a time limit, no redirect and a size limit. The address is built from a
@@ -51,6 +89,7 @@ export function readJson(
   url: string,
   headers: globalThis.Record<string, string> = {},
   within: Duration.Input = answerWithin,
+  body?: string,
 ) {
   return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
@@ -59,6 +98,7 @@ export function readJson(
           signal,
           redirect: 'manual',
           headers: { accept: 'application/json', 'user-agent': userAgent, ...headers },
+          ...(body === undefined ? {} : { method: 'POST', body }),
         }),
       catch: (cause) => unread('no-answer', `The request to ${url} failed: ${String(cause)}`),
     });
@@ -72,15 +112,9 @@ export function readJson(
     if (length > largestAnswer) {
       return yield* unread('unreadable', `${url} sent ${length} bytes.`);
     }
-    const body = yield* Effect.tryPromise({
-      try: () => response.text(),
-      catch: (cause) => unread('no-answer', `The answer of ${url} broke off: ${String(cause)}`),
-    });
-    if (body.length > largestAnswer) {
-      return yield* unread('unreadable', `${url} sent ${body.length} characters.`);
-    }
+    const text = yield* limitedText(response, url);
     return yield* Effect.try({
-      try: (): unknown => JSON.parse(body),
+      try: (): unknown => JSON.parse(text),
       catch: () => unread('unreadable', `${url} sent something that is not JSON.`),
     });
   }).pipe(
@@ -91,31 +125,43 @@ export function readJson(
   );
 }
 
+const readWorkdayJson = (url: string, body?: string) =>
+  readJson(
+    url,
+    body === undefined ? {} : { 'content-type': 'application/json' },
+    answerWithin,
+    body,
+  );
+
 /** The job boards through the public API of each provider. */
 export const JobBoardsLive = Layer.succeed(JobBoards)({
   readBoard: (board, keep) =>
-    readJson(BoardUrls.boardApiUrl(board)).pipe(
-      Effect.flatMap((json) => {
-        const postings = Postings.postingsOf(board, json, keep);
-        return postings
-          ? Effect.succeed(postings)
-          : Effect.fail(
-              unread('unreadable', `The board ${board.name} is not in the shape of its API.`),
-            );
-      }),
-    ),
+    board.provider === 'workday'
+      ? Workday.readBoard(board, readWorkdayJson, keep)
+      : readJson(BoardUrls.boardApiUrl(board)).pipe(
+          Effect.flatMap((json) => {
+            const postings = Postings.postingsOf(board, json, keep);
+            return postings
+              ? Effect.succeed(postings)
+              : Effect.fail(
+                  unread('unreadable', `The board ${board.name} is not in the shape of its API.`),
+                );
+          }),
+        ),
   readPosting: (board) =>
-    readJson(BoardUrls.postingApiUrl(board)).pipe(
-      Effect.flatMap((json) => {
-        const posting = Postings.onePostingOf(board, json);
-        return posting
-          ? Effect.succeed(posting)
-          : Effect.fail(
-              unread(
-                board.provider === 'ashby' ? 'gone' : 'unreadable',
-                `No posting ${board.postingId} on ${board.name}.`,
-              ),
-            );
-      }),
-    ),
+    board.provider === 'workday'
+      ? Workday.readPosting(board, readWorkdayJson)
+      : readJson(BoardUrls.postingApiUrl(board)).pipe(
+          Effect.flatMap((json) => {
+            const posting = Postings.onePostingOf(board, json);
+            return posting
+              ? Effect.succeed(posting)
+              : Effect.fail(
+                  unread(
+                    board.provider === 'ashby' ? 'gone' : 'unreadable',
+                    `No posting ${board.postingId} on ${board.name}.`,
+                  ),
+                );
+          }),
+        ),
 });
