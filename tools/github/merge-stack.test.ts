@@ -1,27 +1,11 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { expect, test } from 'bun:test';
 
 import * as FakeRun from '@tools/github/fake-run';
 import * as MergeFake from '@tools/github/merge-fake';
 import * as Pr from '@tools/github/pr';
+import { useStateHome } from '@tools/testing/state-home';
 
-/** An empty local CI state folder, so no test reads this machine's job logs. */
-let stateDir = '';
-const saved = process.env['XDG_STATE_HOME'];
-beforeEach(async () => {
-  stateDir = await mkdtemp(path.join(tmpdir(), 'local-ci-state-'));
-  process.env['XDG_STATE_HOME'] = stateDir;
-});
-afterEach(async () => {
-  if (saved === undefined) {
-    delete process.env['XDG_STATE_HOME'];
-  } else {
-    process.env['XDG_STATE_HOME'] = saved;
-  }
-  await rm(stateDir, { recursive: true, force: true });
-});
+useStateHome();
 
 /** GitHub's answer to a plain merge of a PR in a linked stack. */
 const stacked =

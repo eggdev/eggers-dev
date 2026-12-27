@@ -8,6 +8,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { isGallery, collectStrings, splitClass, staticText, keyOf } from './effect-ui-ast.mjs';
+
 /** The index of the system that tools/check-design-system.ts writes. */
 export const indexFile = '.clutch/design-system.json';
 
@@ -135,11 +137,6 @@ export function isExempt(file, packageRoots = ['packages/design-system']) {
   );
 }
 
-/** Gallery demos show the components, so the product rules skip them. */
-export function isGallery(file) {
-  return /(?:^|\/)gallery(?:-[^/]+)?\.[cm]?[jt]sx?$/u.test(file);
-}
-
 /** The text of a finding as the baseline keys it: each run of whitespace reads as one space. */
 export const baselineText = (text) => text.replaceAll(/\s+/gu, ' ').trim();
 
@@ -204,63 +201,6 @@ function baselineReporter(context, rule) {
       context.report({ node: { range }, messageId, data });
     }
   };
-}
-
-/** Each string literal and template part under a node. */
-function strings(node, found = []) {
-  if (!node || typeof node !== 'object') {
-    return found;
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      strings(item, found);
-    }
-  } else if (node.type === 'Literal' && typeof node.value === 'string') {
-    found.push(node.value);
-  } else if (node.type === 'TemplateElement') {
-    found.push(node.value.cooked ?? node.value.raw);
-  } else {
-    for (const [key, value] of Object.entries(node)) {
-      if (!['parent', 'loc', 'range', 'start', 'end'].includes(key)) {
-        strings(value, found);
-      }
-    }
-  }
-  return found;
-}
-
-/** The utility of a class, without its variants, `!` or leading `-`, as `splitClass` in class-policy.mjs. */
-function utilityOf(token) {
-  let depth = 0;
-  let start = 0;
-  for (const [index, char] of [...token].entries()) {
-    if (char === '[' || char === '(') {
-      depth += 1;
-    } else if (char === ']' || char === ')') {
-      depth -= 1;
-    } else if (char === ':' && depth === 0) {
-      start = index + 1;
-    }
-  }
-  return token.slice(start).replaceAll(/^!|!$/gu, '').replace(/^-/u, '');
-}
-
-/** The literal string of a node, or null. */
-function literalText(node) {
-  if (node?.type === 'Literal' && typeof node.value === 'string') {
-    return node.value;
-  }
-  return node?.type === 'TemplateLiteral' && node.expressions.length === 0
-    ? (node.quasis[0].value.cooked ?? '')
-    : null;
-}
-
-/** The name of a non-computed object property, or null. */
-function keyOf(property) {
-  if (property.type !== 'Property' || property.computed) {
-    return null;
-  }
-  return property.key.type === 'Identifier' ? property.key.name : String(property.key.value);
 }
 
 /** The properties of each object argument of a call. */
@@ -392,10 +332,11 @@ const noRestyle = {
       const classes = (range, value) =>
         flag(
           range,
-          strings(value)
-            .flatMap((text) => text.split(/\s+/u))
+          collectStrings(value, [], true)
+            .flatMap(({ text }) => text.split(/\s+/u))
             .filter(
-              (token) => token && !classPatterns.some((pattern) => pattern.test(utilityOf(token))),
+              (token) =>
+                token && !classPatterns.some((pattern) => pattern.test(splitClass(token).utility)),
             ),
           ' ',
         );
@@ -420,7 +361,7 @@ const noRestyle = {
       for (const { method, member, call: link } of chainOf(node)) {
         const range = [member.property.range[0], link.range[1]];
         const [first, second] = link.arguments;
-        const named = ['attr', 'prop'].includes(method) ? literalText(first) : null;
+        const named = ['attr', 'prop'].includes(method) ? staticText(first) : null;
         if (method === 'class' || named === 'class' || named === 'className') {
           classes(range, named ? second : link.arguments);
         } else if (method === 'style' || named === 'style') {
@@ -455,10 +396,10 @@ const maxLabelChars = {
           .flatMap(({ call: link }) => link.arguments),
       ];
       for (const label of labels) {
-        const { length } = [...(literalText(label) ?? '')];
+        const { length } = [...(staticText(label) ?? '')];
         if (length > max) {
           report(label.range, 'long', {
-            label: literalText(label),
+            label: staticText(label),
             length,
             max,
             component: call.name,
@@ -592,7 +533,7 @@ const useDesignSystem = {
           ((callee.object.name === 'document' && callee.property.name === 'createElement') ||
             (callee.object.name === 'h' && callee.property.name === 'el'))
         ) {
-          const tag = literalText(node.arguments[0]);
+          const tag = staticText(node.arguments[0]);
           if (tag) {
             flagWeb(node.arguments[0], tag.toLowerCase());
           }

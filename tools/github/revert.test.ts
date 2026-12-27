@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 
+import * as FakeRun from '@tools/github/fake-run';
 import * as Revert from '@tools/github/revert';
 import type { Target } from '@tools/github/revert';
-import type { Result, Run } from '@tools/github/stack';
+import type { Result } from '@tools/github/stack';
 import * as Changeset from '@tools/release/changeset';
 
 const sha = 'abc1234def5678';
@@ -10,8 +11,6 @@ const dir = '/tmp/clutch-revert-test';
 
 /** A fake runner for a merge commit with two parents. `answers` override by command prefix. */
 function fake(answers: [string, Partial<Result> | Partial<Result>[]][] = []) {
-  const calls: string[] = [];
-  const used = new Map<string, number>();
   const defaults: [string, Partial<Result>][] = [
     ['git ls-remote', { ok: false }],
     ['git show-ref', { ok: false }],
@@ -19,20 +18,7 @@ function fake(answers: [string, Partial<Result> | Partial<Result>[]][] = []) {
     ['gh api user', { out: 'eggdev\n' }],
     ['gh pr create', { out: 'https://github.com/acme/shop/pull/90\n' }],
   ];
-  const run: Run = (command) => {
-    const line = command.join(' ');
-    calls.push(line);
-    const [prefix, value] =
-      [...answers, ...defaults].find(([start]) => line.startsWith(start)) ?? [];
-    let answer = value;
-    if (Array.isArray(value) && prefix !== undefined) {
-      const index = used.get(prefix) ?? 0;
-      used.set(prefix, index + 1);
-      answer = value[Math.min(index, value.length - 1)];
-    }
-    return Promise.resolve({ ok: true, out: '', err: '', ...(answer as Partial<Result>) });
-  };
-  return { run, calls };
+  return FakeRun.fake([...answers, ...defaults]);
 }
 
 const target: Target = {

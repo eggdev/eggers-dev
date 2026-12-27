@@ -1,6 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-
 import * as CheckBase from '@tools/check-base';
 import * as KickoffStrip from '@tools/kickoff-strip';
 
@@ -20,38 +17,9 @@ import * as KickoffStrip from '@tools/kickoff-strip';
  * push to `main`, whose base is the zero commit.
  */
 const migration = /^(?:apps|features|packages)\/(?:.+\/)?migrations\/.+\.sql$/u;
-const dialectPattern = /\bdialect\s*:\s*['"]([^'"]+)['"]/u;
-
 function git(root: string, ...args: string[]): string | null {
   const run = Bun.spawnSync(['git', '-C', root, ...args]);
   return run.exitCode === 0 ? run.stdout.toString().trim() : null;
-}
-
-/**
- * Whether the package switched database dialect or dropped `drizzle.config.ts`
- * (moving from Drizzle to Effect SQL migrations) between `base` and the working tree.
- */
-function packageMigrationsDir(file: string): string | null {
-  return /^(packages\/[^/]+\/repo\/migrations)\//u.exec(file)?.[1] ?? null;
-}
-
-function migrationToolChanged(root: string, base: string, migrationFile: string): boolean {
-  const pkgMatch = /^(packages\/[^/]+)\/repo\/migrations\//u.exec(migrationFile);
-  if (!pkgMatch?.[1]) {
-    return false;
-  }
-  const configPath = `${pkgMatch[1]}/drizzle.config.ts`;
-  const before = git(root, 'show', `${base}:${configPath}`);
-  if (before === null) {
-    return false;
-  }
-  const afterPath = path.join(root, configPath);
-  if (!existsSync(afterPath)) {
-    return true;
-  }
-  const beforeDialect = dialectPattern.exec(before)?.[1];
-  const afterDialect = dialectPattern.exec(readFileSync(afterPath, 'utf-8'))?.[1];
-  return Boolean(beforeDialect && afterDialect && beforeDialect !== afterDialect);
 }
 
 function describe(status: string, after: string | undefined): string {
@@ -78,17 +46,7 @@ export function checkMigrations(root: string, base: string | null, starter = fal
     if (status === undefined || before === undefined) {
       throw new Error(`git diff returned a malformed migration entry: ${line}`);
     }
-    if (
-      status.startsWith('A') ||
-      (starter && status.startsWith('D')) ||
-      !migration.test(before) ||
-      ((status.startsWith('D') ||
-        (status === 'R100' &&
-          after !== undefined &&
-          packageMigrationsDir(before) !== null &&
-          packageMigrationsDir(before) === packageMigrationsDir(after))) &&
-        migrationToolChanged(root, base, before))
-    ) {
+    if (status.startsWith('A') || (starter && status.startsWith('D')) || !migration.test(before)) {
       continue;
     }
     errors.push(`${before} ${describe(status, after)}. It reached main, so it never changes.`);

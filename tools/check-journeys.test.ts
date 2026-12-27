@@ -266,12 +266,13 @@ test('core passwordless sign-in accepts runtime email and inbox actions', async 
 });
 
 for (const [imports, aliases, action] of [
-  ['tool', '', 'tool(command, {})'],
-  ['tool as invoke', '', 'invoke(command, {})'],
-  ['tool as invoke, webOnly, onSecond', '', "webOnly(onSecond(invoke(command, {})), 'web only')"],
+  ['holds', '', "holds(record, 'title', [])"],
   ['holds as poolHolds, webOnly', '', "webOnly(poolHolds(record, 'title', []), 'pool')"],
-  ['serverHolds as server', '', "server(load, 'id', 'title', [])"],
-  ['tool as invoke', 'const alias = invoke; const another = alias;', 'another(command, {})'],
+  [
+    'holds as invoke',
+    'const alias = invoke; const another = alias;',
+    "another(record, 'title', [])",
+  ],
 ]) {
   test(`UI-only rejects contract step ${action}`, async () => {
     const source = `import { journey } from '@repo/journeys/testing/journey';
@@ -283,7 +284,7 @@ export const pay = journey('pays', [open('/'), ${action}]);`;
       CheckJourneys.checkJourneys,
     );
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain('cannot use tool, holds or serverHolds');
+    expect(problems[0]).toContain('cannot use holds');
     expect(
       await inRepo(
         { [file]: header('Invoice') + source, 'contract.json': contract },
@@ -296,7 +297,7 @@ export const pay = journey('pays', [open('/'), ${action}]);`;
 test('UI-only rejects a namespaced contract step inside a wrapper', async () => {
   const source = `import { journey } from '@repo/journeys/testing/journey';
 import * as steps from '@repo/journeys/testing/steps';
-export const pay = journey('pays', [steps.open('/'), steps.webOnly(steps.tool(command, {}), 'web')]);`;
+export const pay = journey('pays', [steps.open('/'), steps.webOnly(steps.holds(record, 'title', []), 'web')]);`;
   expect(
     await inRepo({ [file]: header('none (UI only)') + source }, CheckJourneys.checkJourneys),
   ).toHaveLength(1);

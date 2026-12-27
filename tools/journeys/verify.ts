@@ -164,9 +164,6 @@ export function measuredJourney(root: string, id: string, since: number): Measur
 /** Runs the journeys, then prints the report. Returns the exit code. */
 export async function verifyMain(root: string, ids: ReadonlyArray<string>): Promise<number> {
   const since = Date.now();
-  const web = Journeys.journeys(root)
-    .filter((journey) => journey.platform === 'web')
-    .map((journey) => journey.id);
   let runnerCode = 0;
   if (ids.length === 0) {
     runnerCode = await Run.main(root, '--all');
@@ -175,7 +172,10 @@ export async function verifyMain(root: string, ids: ReadonlyArray<string>): Prom
       runnerCode = Math.max(runnerCode, await Run.main(root, id));
     }
   }
-  const selected = ids.length === 0 ? web : [...ids];
+  const selected =
+    ids.length === 0
+      ? Run.localWebJourneys(root, Journeys.journeys(root)).map((journey) => journey.id)
+      : ids;
   const report = reportOf(
     selected.map((id) => measuredJourney(root, id, since)),
     runnerCode,

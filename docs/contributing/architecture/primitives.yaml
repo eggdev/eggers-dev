@@ -7,17 +7,6 @@ groups:
     name: Product
 
 primitives:
-  - id: review-runtime
-    group: repository
-    name: Review runtime
-    kind: tool
-    summary: Central durable review-session queue, lease fencing and cleanup quarantine.
-    code:
-      - packages/runtime/
-    docs:
-      - packages/runtime/README.md
-      - docs/contributing/architecture/review-runtime.md
-
   - id: repository-tools
     group: repository
     name: Repository tools

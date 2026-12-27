@@ -114,7 +114,6 @@ function pullRequestsOf(payload: string): ReadonlyMap<string, boolean> {
   return found;
 }
 
-/** The completed runs of the agents, each with the time it ran. */
 /** The provider instances of local experiments, which the stats leave out on purpose. */
 const experiments = new Set(['qwen', 'pi']);
 

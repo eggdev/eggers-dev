@@ -27,8 +27,6 @@ export type FlowOptions = {
   readonly arguments?: Readonly<Record<string, string>>;
   /** The URL scheme of the app, which a step that opens a path needs. */
   readonly scheme?: string;
-  /** Where a `tool` step calls the agent tools, and the headers that name the actor of the run. */
-  readonly tools?: { readonly url: string; readonly headers: Readonly<Record<string, string>> };
 };
 
 /** The Maestro flow of a journey, the clicks before each outcome, and what the flow leaves out. */

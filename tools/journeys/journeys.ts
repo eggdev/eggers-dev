@@ -242,10 +242,9 @@ export function hasContractSteps(source: ts.SourceFile): boolean {
       }
     }
   }
-  const contractBuilders = new Set(['tool', 'holds', 'serverHolds']);
   function usesContract(node: ts.Node): boolean {
     return (
-      (ts.isCallExpression(node) && contractBuilders.has(nameOf(node.expression) ?? '')) ||
+      (ts.isCallExpression(node) && nameOf(node.expression) === 'holds') ||
       (ts.forEachChild(node, usesContract) ?? false)
     );
   }

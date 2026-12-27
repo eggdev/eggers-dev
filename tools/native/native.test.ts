@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as Build from '@tools/native/build';
 import type { Fingerprint, FingerprintTool } from '@tools/native/build';
 import * as DeviceHost from '@tools/native/device-host';
+import * as NativeFingerprint from '@tools/native/fingerprint';
 import { inRepo } from '@tools/testing/in-repo';
 
 const mobile = { 'apps/mobile/package.json': JSON.stringify({ dependencies: { expo: '55.0.0' } }) };
@@ -13,7 +14,7 @@ const print = (hash: string, file = 'ios/Podfile'): Fingerprint => ({
   sources: [{ id: file, filePath: file }],
 });
 const recorded = (fingerprint: Fingerprint) => ({
-  [`apps/mobile/${Build.recordName}`]: JSON.stringify({ ios: fingerprint }),
+  [`apps/mobile/${NativeFingerprint.recordName}`]: JSON.stringify({ ios: fingerprint }),
 });
 
 /** A promise of `value`, for a fake that answers at once. */
@@ -54,7 +55,7 @@ function runBuild(files: Record<string, string>, args: string[], options = {}) {
       log: (line) => lines.push(line),
       ...options,
     });
-    const file = path.join(root, 'apps/mobile', Build.recordName);
+    const file = path.join(root, 'apps/mobile', NativeFingerprint.recordName);
     const record = existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : null;
     const host = DeviceHost.poolHost({ env: opened, exists: () => true });
     return {
@@ -98,7 +99,7 @@ test('a changed fingerprint finds the build, and writes the new record', async (
   expect(result.exitCode).toBe(0);
   expect(calls).toEqual(['build mobile b']);
   expect(result.log).toContain('app.json');
-  expect(result.log).toContain(`Commit apps/mobile/${Build.recordName}`);
+  expect(result.log).toContain(`Commit apps/mobile/${NativeFingerprint.recordName}`);
   expect(result.log).toContain('The ios build of fingerprint b is at tmp/native/b/App.app.');
   expect(result.record.ios.hash).toBe('b');
   expect(result.installed).toBeNull();

@@ -29,7 +29,7 @@ export const openPr = (
       reviewDecision: '',
       reviewRequests: [],
       latestReviews: [],
-      statusCheckRollup: [],
+      statusCheckRollup: [{ __typename: 'StatusContext', context: 'validate', state: 'SUCCESS' }],
       ...fields,
     }),
   },
@@ -52,6 +52,7 @@ export function mergingWithFinding(
   return FakeRun.fake([
     ...first,
     ...trusted(headSha),
+    ['gh api repos/{owner}/{repo}/rules/branches/', { out: '["validate"]' }],
     FakeRun.trunk,
     ['gh pr view 17 --json mergeCommit', { out: 'm3rge' }],
     openPr('17', headSha),

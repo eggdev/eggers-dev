@@ -64,7 +64,6 @@ test('the collector writes a document the studio takes, and keeps going when a s
 });
 
 test('the upload sends the service token as Access headers, and refuses to run without it', async () => {
-  using dir = Fixtures.tempDir('agent-stats-upload-');
   const document = {
     version: 1 as const,
     asOf: Fixtures.asOf,
@@ -87,10 +86,9 @@ test('the upload sends the service token as Access headers, and refuses to run w
   expect(sent[0]?.url).toBe('https://studio.example.test/studio/agent-stats');
   expect(sent[0]?.headers.get('cf-access-client-id')).toBe('id.access');
   expect(sent[0]?.headers.get('cf-access-client-secret')).toBe('not-printed');
-  expect(AgentStats.upload(document, 'https://studio.example.test', {})).rejects.toThrow(
+  await expect(AgentStats.upload(document, 'https://studio.example.test', {})).rejects.toThrow(
     'CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are not set.',
   );
-  expect(dir.root).toBeTruthy();
 });
 
 test('an ssh machine with no label is Machine 2, 3 and on, never its host name', () => {

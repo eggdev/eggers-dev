@@ -3,13 +3,16 @@ import path from 'node:path';
 
 import * as AgentHooksPayload from '@tools/agent-hooks/payload';
 import type { HookContext, Outcome, Payload } from '@tools/agent-hooks/payload';
+import { Schema } from 'effect';
 
 /** The list of guardrail files. It is a guardrail file too. */
 export const guardrailList = 'tools/guardrail-files.json';
 
 export function guardrailPatterns(root: string): string[] {
-  const list = JSON.parse(readFileSync(path.join(root, guardrailList), 'utf-8'));
-  return list.patterns;
+  const list = Schema.decodeUnknownSync(Schema.Struct({ patterns: Schema.Array(Schema.String) }))(
+    JSON.parse(readFileSync(path.join(root, guardrailList), 'utf-8')),
+  );
+  return [...list.patterns];
 }
 
 /**

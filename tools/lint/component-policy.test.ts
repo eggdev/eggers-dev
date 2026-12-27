@@ -5,7 +5,6 @@ import path from 'node:path';
 
 import * as System from '@tools/design-system/system';
 import * as ComponentPolicyMjs from '@tools/lint/component-policy.mjs';
-import * as LintCounts from '@tools/lint/lint-counts';
 
 const root = path.resolve(import.meta.dir, '../..');
 
@@ -430,21 +429,4 @@ test('require-button-variant flags product Button calls without an explicit vari
       .filter((line) => line.includes(' require-button-variant '))
       .map((line) => line.split(' ')[0]),
   ).toEqual(['features/notes/web/bad.ts', 'features/notes/web/ns-bad.ts']);
-});
-
-test('lint-counts prints one path:count line for each file that breaks the rule', () => {
-  expect(LintCounts.ruleCode('repo-components/design-system-only')).toBe(
-    'repo-components(design-system-only)',
-  );
-  expect(
-    LintCounts.countLines(
-      [
-        { code: 'repo-components(design-system-only)', filename: 'apps/b.tsx' },
-        { code: 'repo-components(design-system-only)', filename: 'apps/a.tsx' },
-        { code: 'repo-classes(no-dark-variant)', filename: 'apps/a.tsx' },
-        { code: 'repo-components(design-system-only)', filename: 'apps/b.tsx' },
-      ],
-      'repo-components/design-system-only',
-    ),
-  ).toEqual(['apps/a.tsx:1', 'apps/b.tsx:2']);
 });

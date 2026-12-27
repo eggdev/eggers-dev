@@ -339,7 +339,7 @@ function headerProblems(root: string, journey: Journey): string[] {
   const contract = Journeys.fieldOf(header, 'Contract');
   if (contract === 'none (UI only)' && Journeys.hasContractSteps(syntax)) {
     problems.push(
-      `${journey.file}: Contract: none (UI only) cannot use tool, holds or serverHolds steps. Name their records, commands or loads in contract.json.`,
+      `${journey.file}: Contract: none (UI only) cannot use holds steps. Name their records in contract.json.`,
     );
   }
   if (contract && contract !== 'none (UI only)') {

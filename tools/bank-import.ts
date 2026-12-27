@@ -1,7 +1,10 @@
 import { parseArgs } from 'node:util';
 
 import * as Import from '@repo/bank/contract/import';
+import * as ImportReport from '@repo/bank/contract/import-report';
 import type { ImportRoleSummary, ReportItem } from '@repo/bank/contract/import-report';
+import * as RoleKind from '@repo/bank/contract/role-kind';
+import { Schema } from 'effect';
 
 /*
  * The machine import: sends each bank-import block of a file to the studio,
@@ -33,18 +36,44 @@ export function blocksOf(text: string): ReadonlyArray<string> {
 }
 
 /** What the studio answers, as far as the report reads it. */
-export type ImportAnswer = {
-  readonly status: number;
-  readonly body: {
-    readonly reason?: string;
-    readonly problem?: string;
-    readonly dryRun?: boolean;
-    readonly roles?: ReadonlyArray<ImportRoleSummary>;
-    readonly home?: { readonly id: string; readonly employer: string } | null;
-    readonly ignored?: ReadonlyArray<string>;
-    readonly items?: ReadonlyArray<ReportItem>;
-  };
+const itemFields = {
+  kind: Schema.Literals(ImportReport.reportItemKinds),
+  label: Schema.String,
+  project: Schema.optionalKey(Schema.String),
+  id: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(Schema.String),
 };
+const bodySchema = Schema.Struct({
+  reason: Schema.optionalKey(Schema.String),
+  problem: Schema.optionalKey(Schema.String),
+  dryRun: Schema.optionalKey(Schema.Boolean),
+  roles: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        kind: Schema.Literals(RoleKind.roleKinds),
+        employer: Schema.String,
+        title: Schema.String,
+        start: Schema.String,
+        end: Schema.String,
+      }),
+    ),
+  ),
+  home: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ id: Schema.String, employer: Schema.String })),
+  ),
+  ignored: Schema.optionalKey(Schema.Array(Schema.String)),
+  items: Schema.optionalKey(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({ ...itemFields, added: Schema.Boolean }),
+        Schema.Struct({ ...itemFields, wouldAdd: Schema.Boolean }),
+      ]),
+    ),
+  ),
+});
+
+export type ImportAnswer = { readonly status: number; readonly body: typeof bodySchema.Type };
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -81,15 +110,21 @@ async function sendBlock(
     redirect: 'manual',
   });
   const text = await response.text();
+  let body: unknown;
   try {
-    return {
-      status: response.status,
-      body: JSON.parse(text) as ImportAnswer['body'],
-    };
+    body = JSON.parse(text);
   } catch {
-    // Access answers a sign-in page or a redirect, not JSON, when it refuses the token.
-    return { status: response.status, body: { reason: text.slice(0, 200) } };
+    if (!response.ok) {
+      return { status: response.status, body: { reason: text.slice(0, 200) } };
+    }
   }
+  if (
+    !Schema.is(bodySchema)(body) ||
+    (response.ok && !body.problem && !body.items && !body.roles)
+  ) {
+    throw new Error('Invalid bank import response from the studio.');
+  }
+  return { status: response.status, body };
 }
 
 /** The roles of the bank as a table, newest first. */

@@ -171,3 +171,13 @@ test('a machine whose hosts change stays one machine in the cache, so no day cou
   const renamed = Usage.mergedUsage(cache, [{ ...both, label: 'Mini' }]);
   expect(Object.keys(renamed.machines)).toHaveLength(1);
 });
+
+test('malformed machine caches are rebuilt while intact machine history survives', () => {
+  const good = Usage.mergedUsage(Usage.emptyUsageCache, [
+    Usage.readUsageSummary(Fixtures.spark, 'DGX Spark'),
+  ]);
+  expect(Usage.usageCacheOf(good)).toEqual(good);
+  for (const machines of [undefined, null, [], { test: { hosts: [1] } }]) {
+    expect(Usage.usageCacheOf({ version: 2, machines })).toEqual(Usage.emptyUsageCache);
+  }
+});

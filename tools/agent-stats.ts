@@ -11,7 +11,7 @@ import type {
 } from '@repo/bank/contract/agent-stats';
 import { readAgentStats } from '@repo/bank/contract/agent-stats-check';
 import * as Github from '@tools/agent-stats/github';
-import type { GithubCache, Search } from '@tools/agent-stats/github';
+import type { Search } from '@tools/agent-stats/github';
 import * as RawLogs from '@tools/agent-stats/raw-logs';
 import * as T3Runs from '@tools/agent-stats/t3-runs';
 import * as Usage from '@tools/agent-stats/usage';
@@ -57,8 +57,8 @@ export type CollectDeps = {
 
 const summaryFile = 'userdata/usage-summary-cache-v1.json';
 
-async function readJson<T>(file: string, empty: T): Promise<T> {
-  return existsSync(file) ? (JSON.parse(await Bun.file(file).text()) as T) : empty;
+async function readJson(file: string): Promise<unknown> {
+  return existsSync(file) ? JSON.parse(await Bun.file(file).text()) : null;
 }
 
 const log = (line: string) => process.stderr.write(`${line}\n`);
@@ -125,10 +125,7 @@ async function collectUsage(
   }
   Usage.checkDistinctHosts(reads);
   const cacheFile = path.join(options.cacheDir, 'usage-days.json');
-  const cache = Usage.mergedUsage(
-    Usage.usageCacheOf(await readJson<unknown>(cacheFile, null)),
-    reads,
-  );
+  const cache = Usage.mergedUsage(Usage.usageCacheOf(await readJson(cacheFile)), reads);
   await Bun.write(cacheFile, JSON.stringify(cache));
   return Usage.usageStatsOf(cache, asOf, today);
 }
@@ -141,11 +138,12 @@ async function collectGithub(
 ): Promise<GithubStats> {
   const login = options.githubLogin || (await deps.githubLogin());
   const cacheFile = path.join(options.cacheDir, 'github.json');
+  const stored = await readJson(cacheFile);
   const { stats, cache } = await Github.readGithub(
     deps.search,
     login,
     asOf,
-    await readJson<GithubCache>(cacheFile, Github.emptyGithubCache),
+    Github.isGithubCache(stored) ? stored : Github.emptyGithubCache,
   );
   await Bun.write(cacheFile, JSON.stringify(cache));
   return stats;

@@ -273,7 +273,7 @@ test('after an edit to a design-context file, check-design-context runs', async 
   });
 });
 
-test('injectDesignContext infers surface and platform, dedupes per session, and skips missing CLI', async () => {
+test('injectDesignContext infers surface and platform, and skips missing CLI', async () => {
   expect(InjectDesignContext.uiEditTarget(['tools/check-terms.ts'])).toBeNull();
   expect(InjectDesignContext.uiEditTarget(['features/studio/web/jobs.test.ts'])).toBeNull();
   expect(InjectDesignContext.uiEditTarget(['features/studio/web/jobs.ts'])).toEqual({
@@ -311,4 +311,29 @@ test('injectDesignContext infers surface and platform, dedupes per session, and 
       expect(runner.commands).toEqual([]);
     },
   );
+});
+
+test('a successful design context runs once per session and target', async () => {
+  await inRepo({ 'docs/design/genome.md': '# Design', 'apps/cli/src/main.ts': '' }, (root) => {
+    const runner = fakeRunner([
+      { exitCode: 0, output: 'Crisp.' },
+      { exitCode: 0, output: 'Next.' },
+    ]);
+    const edit = (session: string) =>
+      InjectDesignContext.injectDesignContext(
+        {
+          tool_name: 'Edit',
+          session_id: session,
+          tool_input: { file_path: path.join(root, 'features/studio/web/jobs.ts') },
+        },
+        { agent: 'claude', root },
+        { runner: runner.runner, cacheDir: path.join(root, '.cache-hooks') },
+      );
+    expect(edit('first').stdout).toContain('Crisp.');
+    expect(edit('first')).toEqual({ exitCode: 0 });
+    expect(edit('second').stdout).toContain('Next.');
+    const command =
+      'bun apps/cli/src/main.ts design context --surface studio --platform web --task edit';
+    expect(runner.commands).toEqual([command, command]);
+  });
 });

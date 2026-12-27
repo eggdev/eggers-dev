@@ -169,23 +169,14 @@ test('decisions need a known status that names a later record, a revisit-if, the
   ]);
 });
 
-test('kickoff slots are pending while KICKOFF.md exists, and inline code that names a slot is not a slot', async () => {
-  const docs = {
-    'docs/contributing/project-intent.md': '# Intent\n\n<!-- kickoff: who are the users -->\n',
-    'AGENTS.md': 'Kickoff writes `<!-- kickoff: … -->` slots.\n',
-  };
-  expect(await inRepo({ ...docs, 'KICKOFF.md': '' }, CheckKickoffSlots.checkKickoffSlots)).toEqual({
-    pending: true,
-    slots: [
-      {
-        file: 'docs/contributing/project-intent.md',
-        line: 3,
-        text: 'who are the users',
-      },
-    ],
-  });
-  const done = await inRepo(docs, CheckKickoffSlots.checkKickoffSlots);
-  expect(done.pending).toBe(false);
+test('slots in inline code and fenced examples are ignored', () => {
+  const slot = '<!-- kickoff: write the intent -->';
+  expect(
+    CheckKickoffSlots.findSlots(
+      'docs/a.md',
+      ['`<!-- kickoff: write the intent -->`', '```', slot, '```', slot].join('\n'),
+    ),
+  ).toEqual([{ file: 'docs/a.md', line: 5, text: 'write the intent' }]);
 });
 
 test('user docs reject missing frontmatter, bad fields, a wrong id and a duplicate id, and skip README.md', async () => {

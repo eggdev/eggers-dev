@@ -8,6 +8,7 @@ import * as BuildMachine from '@tools/native/build-machine';
 import type { BuildRequest } from '@tools/native/build-machine';
 import * as NativeDeviceHost from '@tools/native/device-host';
 import type { DeviceHost, Platform } from '@tools/native/device-host';
+import * as NativeFingerprint from '@tools/native/fingerprint';
 import * as Preflight from '@tools/native/preflight';
 import type { PreflightCheck, PreflightOptions } from '@tools/native/preflight-checks';
 
@@ -19,8 +20,6 @@ import type { PreflightCheck, PreflightOptions } from '@tools/native/preflight-c
  * fingerprint of its last build in `native-fingerprint.json`, so a review sees
  * a native change. See docs/contributing/setup/native.md#native-builds.
  */
-export const recordName = 'native-fingerprint.json';
-
 export type Fingerprint = {
   readonly hash: string;
   readonly sources: ReadonlyArray<{ readonly id?: string; readonly filePath?: string }>;
@@ -42,7 +41,7 @@ const platforms: ReadonlyArray<Platform> = ['ios', 'android'];
 /**
  * The app ID that one native app declares in its app.json: `expo.ios.bundleIdentifier`
  * for iOS, or `expo.android.package` for Android. It is undefined when the app
- * declares none. The reach rule and the native journeys both read it here.
+ * declares none.
  */
 export function appIdOfApp(root: string, app: string, platform: Platform): string | undefined {
   const config = path.join(root, 'apps', app, 'app.json');
@@ -54,52 +53,6 @@ export function appIdOfApp(root: string, app: string, platform: Platform): strin
   };
   const id = platform === 'ios' ? expo?.ios?.bundleIdentifier : expo?.android?.package;
   return id || undefined;
-}
-
-/** Whether at least one native app declares an app ID for the platform. */
-export function declaresAppId(root: string, platform: Platform): boolean {
-  return Apps.nativeApps(root).some((app) => Boolean(appIdOfApp(root, app, platform)));
-}
-
-/**
- * Loads `@expo/fingerprint` from the native app. The template's app lists it in
- * its devDependencies, so the lookup starts from that app's folder.
- */
-export async function expoFingerprint(appRoot: string): Promise<FingerprintTool> {
-  let entry: string;
-  try {
-    entry = Bun.resolveSync('@expo/fingerprint', appRoot);
-  } catch {
-    throw new NativeDeviceHost.DeviceHostError(
-      `${appRoot} cannot load @expo/fingerprint. Add it to the app's devDependencies at an exact version. See docs/contributing/setup/native.md#native-builds.`,
-    );
-  }
-  const fingerprint = await import(entry);
-  return {
-    create: async (root, platform, environment) => {
-      if (!environment) {
-        return fingerprint.createFingerprintAsync(root, { platforms: [platform] });
-      }
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          '-e',
-          'const tool = await import(Bun.resolveSync("@expo/fingerprint", process.cwd())); console.log(JSON.stringify(await tool.createFingerprintAsync(process.cwd(), {platforms:[process.argv[1]]})));',
-          platform,
-        ],
-        { cwd: root, env: { ...process.env, ...environment }, stdout: 'pipe', stderr: 'pipe' },
-      );
-      const [output, error, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      if (code !== 0) {
-        throw new NativeDeviceHost.DeviceHostError(`Fingerprint failed: ${error.trim()}`);
-      }
-      return JSON.parse(output.trim().split('\n').at(-1) ?? '') as Fingerprint;
-    },
-  };
 }
 
 /** The ids of the sources that differ between two fingerprints. */
@@ -328,14 +281,14 @@ export async function nativeBuild(options: BuildOptions): Promise<number> {
     return 1;
   }
   const appRoot = path.join(options.root, 'apps', target.app);
-  const recordFile = path.join(appRoot, recordName);
+  const recordFile = path.join(appRoot, NativeFingerprint.recordName);
   try {
     const run: Run = {
       target,
       appRoot,
       relative: path.relative(options.root, recordFile),
       recorded: existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, 'utf-8')) : {},
-      tool: await (options.tool ?? expoFingerprint)(appRoot),
+      tool: await (options.tool ?? NativeFingerprint.expoFingerprint)(appRoot),
       save: (next) => writeFileSync(recordFile, `${JSON.stringify(next, null, 2)}\n`),
       log,
     };

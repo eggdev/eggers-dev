@@ -7,6 +7,8 @@ import type { Search } from '@tools/agent-stats/github';
 test('GitHub attribution counts each agent by month from its first match, and a later run reads only open months', async () => {
   const first = Fixtures.fakeSearch(Fixtures.github);
   const read = await Github.readGithub(first.search, 'octo', Fixtures.asOf);
+  expect(Github.isGithubCache(read.cache)).toBe(true);
+  expect(Github.isGithubCache({ version: 1, queries: { old: { months: [] } } })).toBe(false);
   expect(read.stats.agents).toEqual([
     {
       agent: 'claude-code',
@@ -68,7 +70,7 @@ test('searches wait their turn, and a refusal of the rate limit waits longer bef
   expect(waits).toEqual([60_000, 7000]);
   expect(search.calls()).toBe(3);
   refusals = 5;
-  expect(search('commits', 'c', false)).rejects.toThrow('secondary rate limit');
+  await expect(search('commits', 'c', false)).rejects.toThrow('secondary rate limit');
 });
 
 test('a month whose search GitHub cut short is read again the next day, not kept as complete', async () => {

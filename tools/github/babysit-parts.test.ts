@@ -91,7 +91,17 @@ test('a cancelled check is not red, and the log is found among the oldest commen
               { databaseId: 1, author: { login: 'app/bot' }, body: log, createdAt: 'x', url: '' },
             ],
           },
-          reviews: { nodes: [] },
+          reviews: {
+            nodes: [
+              {
+                databaseId: 4,
+                author: { login: 'reviewer', __typename: 'Bot' },
+                body: 'Please fix',
+                submittedAt: 'x',
+                url: '',
+              },
+            ],
+          },
         },
       },
     },
@@ -105,7 +115,7 @@ test('a cancelled check is not red, and the log is found among the oldest commen
   expect(read.authorIsBot).toBe(true);
   expect(read.logId).toBe(1);
   expect(read.log.answered).toEqual([5]);
-  expect(read.comments.length).toBe(1);
+  expect(read.comments.map((c) => c.author)).toEqual(['app/bot', 'reviewer[bot]']);
   // GitHub's GraphQL API gives a bot's login with no "[bot]", so the read adds it, as the REST API writes it.
   expect(read.threads[0]?.comments.map((c) => c.author)).toEqual(['renovate[bot]', 'eggdev']);
 });

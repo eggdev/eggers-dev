@@ -25,6 +25,7 @@ export function unprovenCore(
   root: string,
   ran: ReadonlyArray<Journey>,
   runsOf: (journey: Journey) => ReadonlyArray<DeviceRun>,
+  env: Record<string, string | undefined> = process.env,
 ): string[] {
   return ran.flatMap((journey) => {
     const name = Journeys.fieldOf(
@@ -35,7 +36,7 @@ export function unprovenCore(
       return [];
     }
     const runs = runsOf(journey);
-    return Journeys.webDevices.flatMap((device) => {
+    return Journeys.activeWebDevices(env).flatMap((device) => {
       const at = `${journey.file} on ${device.name}`;
       const last = runs.find((run) => run.device === device.name)?.attempts.at(-1);
       const seen = (last?.outcomes ?? []).map((outcome) => outcome.name);

@@ -178,3 +178,14 @@ test('the token goes only to https or localhost', async () => {
   );
   expect(studio.requests).toEqual([]);
 });
+
+test('malformed successful imports cannot report zero changes as a success', async () => {
+  for (const answer of [{}, { items: [{ label: 42 }] }, { roles: 'bad' }]) {
+    const send = Object.assign(() => Promise.resolve(Response.json(answer)), {
+      preconnect: () => {},
+    });
+    await expect(BankImport.listRoles('https://studio.example', env, send)).rejects.toThrow(
+      'Invalid bank import response',
+    );
+  }
+});

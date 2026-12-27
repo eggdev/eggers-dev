@@ -63,20 +63,8 @@ export function addJob(tree: Tree, options: JobOptions) {
     { '@repo/sync': 'workspace:*', effect: WorkspaceTs.versionOf(tree, 'effect') },
     ['../sync'],
   );
-  const contract = `${names(options.package).propertyName}Contract`;
   const file = `${directory}/runtime/server.server.ts`;
-  WorkspaceTs.ensureFile(
-    tree,
-    file,
-    [
-      `import * as Contract from '@repo/${options.package}/contract/${options.package}';`,
-      "import * as ServerPackage from '@repo/sync/service/server-package.server';",
-      '',
-      '/** The server half of this package. The server app lists it in `packages`. */',
-      `export const ${names(options.package).propertyName}Server = ServerPackage.serverPackage(Contract.${contract}, { changes: [], jobs: [], routes: [] });`,
-      '',
-    ].join('\n'),
-  );
+  WorkspaceTs.ensureFile(tree, file, WorkspaceTs.serverRegistration(options.package));
   WorkspaceTs.register(
     tree,
     file,

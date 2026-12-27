@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
 import type { Tree } from '@nx/devkit';
-import { installPackagesTask, readJson, updateJson, writeJson } from '@nx/devkit';
+import { installPackagesTask, names, readJson, updateJson, writeJson } from '@nx/devkit';
 import * as Apps from '@tools/apps';
 import type { Manifest } from '@tools/apps';
 import type { ArrayTarget } from '@tools/generators/shared/registry.ts';
@@ -226,4 +226,17 @@ export function afterWrite(tree: Tree, install: boolean) {
       stdio: 'inherit',
     });
   };
+}
+
+/** The first version of `runtime/server.server.ts`: the package's server half, with empty lists. */
+export function serverRegistration(packageName: string) {
+  const base = names(packageName).propertyName;
+  return [
+    `import * as Contract from '@repo/${packageName}/contract/${packageName}';`,
+    "import * as ServerPackage from '@repo/sync/service/server-package.server';",
+    '',
+    '/** The server half of this package. The server app lists it in `packages`. */',
+    `export const ${base}Server = ServerPackage.serverPackage(Contract.${base}Contract, { changes: [], jobs: [], routes: [] });`,
+    '',
+  ].join('\n');
 }

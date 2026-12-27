@@ -6,8 +6,8 @@
  */
 
 /** What the gate does with a PR whose screens are missing, from the weakest to the strictest. */
-const gateModes = ['off', 'observe', 'enforce'] as const;
-type GateMode = (typeof gateModes)[number];
+export const gateModes = ['off', 'observe', 'enforce'] as const;
+export type GateMode = (typeof gateModes)[number];
 
 export type ScreensConfig = {
   gate: GateMode;
@@ -52,17 +52,22 @@ const globs = (value: unknown, key: string, fallback: string[]) => {
   return value as string[];
 };
 
+export function gateMode(section: string, gate: unknown): GateMode {
+  const mode = gateModes.find((each) => each === gate);
+  if (!mode) {
+    throw new Error(
+      `${section}.gate in clutch.yaml is ${JSON.stringify(gate)}. Use ${gateModes.join(', ')}.`,
+    );
+  }
+  return mode;
+}
+
 /** `screens` in the text of a clutch.yaml, with the defaults for each key it leaves out. A bad value throws. */
 export function screensConfig(yaml: string): ScreensConfig {
   const parsed = (yaml.trim() ? Bun.YAML.parse(yaml) : null) as { screens?: unknown } | null;
   const screens = (parsed?.screens ?? {}) as Record<string, unknown>;
   const gate = screens['gate'] ?? defaultScreens.gate;
-  const mode = gateModes.find((each) => each === gate);
-  if (!mode) {
-    throw new Error(
-      `screens.gate in clutch.yaml is ${JSON.stringify(gate)}. Use ${gateModes.join(', ')}.`,
-    );
-  }
+  const mode = gateMode('screens', gate);
   return {
     gate: mode,
     paths: globs(screens['paths'], 'paths', defaultScreens.paths),

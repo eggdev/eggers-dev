@@ -3,22 +3,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import * as FakeRun from '@tools/github/fake-run';
 import * as Pr from '@tools/github/pr';
 import type { Camera } from '@tools/github/screens-capture';
 import type { Result, Run } from '@tools/github/stack';
 import * as ConsoleGuard from '@tools/testing/console-guard';
-
-/** A fake runner. It answers each command from `answers` by prefix and records the calls. */
-function fake(answers: [string, Partial<Result>][]) {
-  const calls: string[] = [];
-  const run: Run = (command) => {
-    const line = command.join(' ');
-    calls.push(line);
-    const answer = answers.find(([prefix]) => line.startsWith(prefix))?.[1] ?? {};
-    return Promise.resolve({ ok: true, out: '', err: '', ...answer });
-  };
-  return { run, calls };
-}
 
 /** A fake writer that records each file instead of writing it. */
 const written: string[] = [];
@@ -30,7 +19,7 @@ const noWrite = (file: string) => {
 const trunk: [string, Partial<Result>] = ['gh repo view', { out: 'main\n' }];
 
 test('open on the default branch base creates a ready PR and links no stack', async () => {
-  const gh = fake([
+  const gh = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-024\n' }],
     ['gh pr list --state open --head cl-024', { out: '[]' }],
@@ -62,7 +51,7 @@ test('open on the default branch base creates a ready PR and links no stack', as
 });
 
 test('doctor reports a gh that does not match mise.toml, and a missing sign-in', async () => {
-  const old = fake([
+  const old = FakeRun.fake([
     ['gh --version', { out: 'gh version 2.45.0 (2026-03-17)' }],
     ['gh auth status', { ok: false }],
   ]);
@@ -73,20 +62,20 @@ test('doctor reports a gh that does not match mise.toml, and a missing sign-in',
   ConsoleGuard.allowConsole('error', 'gh is not signed in. Run: gh auth login');
   expect(await Pr.runPr(['doctor'], old.run, noWrite)).toBe(1);
 
-  const ready = fake([['gh --version', { out: 'gh version 2.103.3 (2026-10-26)' }]]);
+  const ready = FakeRun.fake([['gh --version', { out: 'gh version 2.103.3 (2026-10-26)' }]]);
   expect(await Pr.runPr(['doctor'], ready.run, noWrite)).toBe(0);
   expect(ready.calls.some((call) => call.startsWith('gh extension'))).toBe(false);
 });
 
 test('--help prints the usage, runs no command and exits 0', async () => {
-  const gh = fake([]);
+  const gh = FakeRun.fake([]);
   expect(await Pr.runPr(['--help'], gh.run, noWrite)).toBe(0);
   expect(gh.calls).toEqual([]);
   expect(Pr.usage).toContain('bun run pr merge <number>');
 });
 
 test('a wrong command or missing flag gives the usage', async () => {
-  const gh = fake([]);
+  const gh = FakeRun.fake([]);
   await expect(Pr.runPr(['close', '1'], gh.run, noWrite)).rejects.toThrow('Usage: bun run pr');
   await expect(Pr.runPr(['open', '--title', 'fix: x'], gh.run, noWrite)).rejects.toThrow(
     'open needs --title and --body-file',
@@ -94,7 +83,7 @@ test('a wrong command or missing flag gives the usage', async () => {
 });
 
 test('a rejected push names --force, and --force pushes with a lease', async () => {
-  const rejected = fake([
+  const rejected = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-024\n' }],
     ['git push', { ok: false }],
@@ -103,7 +92,7 @@ test('a rejected push names --force, and --force pushes with a lease', async () 
     Pr.runPr(['open', '--title', 'fix: x', '--body-file', 'b.md'], rejected.run, noWrite),
   ).rejects.toThrow('run open again with --force');
 
-  const forced = fake([
+  const forced = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-024\n' }],
     [
@@ -122,7 +111,7 @@ test('a rejected push names --force, and --force pushes with a lease', async () 
 });
 
 test('open refuses a PR title that is not a conventional commit', async () => {
-  const gh = fake([trunk]);
+  const gh = FakeRun.fake([trunk]);
   await expect(
     Pr.runPr(['open', '--title', 'Add it', '--body-file', 'b.md'], gh.run, noWrite),
   ).rejects.toThrow('The PR title must be a conventional commit.');
@@ -131,7 +120,7 @@ test('open refuses a PR title that is not a conventional commit', async () => {
 
 test('open adds a changeset from the title when the branch has none, and keeps an existing one', async () => {
   written.length = 0;
-  const bare = fake([
+  const bare = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-032\n' }],
     ['git diff --name-only --diff-filter=A', { out: '' }],
@@ -152,7 +141,7 @@ test('open adds a changeset from the title when the branch has none, and keeps a
   );
 
   written.length = 0;
-  const ready = fake([
+  const ready = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-032\n' }],
     ['git diff --name-only --diff-filter=A', { out: '.changeset/cl-032.md\n' }],
@@ -167,7 +156,7 @@ test('open adds a changeset from the title when the branch has none, and keeps a
 
 test('an added .changeset/README.md is not a changeset', async () => {
   written.length = 0;
-  const gh = fake([
+  const gh = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-032b\n' }],
     ['git diff --name-only --diff-filter=A', { out: '.changeset/README.md\n' }],
@@ -184,7 +173,7 @@ const clock = { now: () => 0, sleep: () => Promise.resolve() };
 
 test('open opens the PR as the user, with no workflow', async () => {
   let created = false;
-  const gh = fake([trunk, ['git branch --show-current', { out: 'cl-024\n' }]]);
+  const gh = FakeRun.fake([trunk, ['git branch --show-current', { out: 'cl-024\n' }]]);
   const run: Run = (command, options) => {
     const line = command.join(' ');
     if (line.startsWith('gh pr create')) {
@@ -207,7 +196,7 @@ test('open opens the PR as the user, with no workflow', async () => {
     'gh pr create --base main --head cl-024 --title fix: x --body-file body.md',
   );
   expect(gh.calls.some((call) => call.includes('workflow'))).toBe(false);
-  const refused = fake([
+  const refused = FakeRun.fake([
     trunk,
     ['git branch --show-current', { out: 'cl-024\n' }],
     ['gh pr create', { ok: false, err: 'a pull request already exists' }],
@@ -218,7 +207,7 @@ test('open opens the PR as the user, with no workflow', async () => {
 });
 
 test('merge refuses while GitHub wants a review, and names who must review', async () => {
-  const pending = fake([
+  const pending = FakeRun.fake([
     trunk,
     [
       'gh pr view 14',
@@ -237,7 +226,7 @@ test('merge refuses while GitHub wants a review, and names who must review', asy
     '#14 needs an approving review from @eggdev, the core team before it merges.',
   );
   expect(pending.calls.some((call) => call.startsWith('gh pr merge'))).toBe(false);
-  const changes = fake([
+  const changes = FakeRun.fake([
     trunk,
     [
       'gh pr view 15',
@@ -256,7 +245,7 @@ test('merge refuses while GitHub wants a review, and names who must review', asy
     '#15 has changes requested by @eggdev.',
   );
   // A ruleset's code owner review: no reviewDecision, but blocked with the owner requested.
-  const ruleset = fake([
+  const ruleset = FakeRun.fake([
     trunk,
     [
       'gh pr view 16',
@@ -303,7 +292,7 @@ test('open captures the screens of a visible change, and puts them on the eviden
       ]);
     };
     const head = 'a'.repeat(40);
-    const gh = fake([
+    const gh = FakeRun.fake([
       trunk,
       ['git branch --show-current', { out: 'cl-040\n' }],
       ['git diff --name-only --diff-filter=A', { out: '.changeset/cl-040.md\n' }],
@@ -335,7 +324,7 @@ test('open captures the screens of a visible change, and puts them on the eviden
 });
 
 test('pr shots takes one PR number', async () => {
-  const gh = fake([
+  const gh = FakeRun.fake([
     ['git branch --show-current', { out: 'cl-040\n' }],
     ['gh pr view 41', { ok: false, err: 'no pull requests found' }],
   ]);

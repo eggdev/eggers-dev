@@ -33,21 +33,9 @@ export const validateTargets = [
 /**
  * Each observed check target. `validate` runs each one after the blocking
  * targets, and prints a finding as a warning. An observed check never changes
- * the exit code. A new check starts here, and a later pull request moves it to
- * a blocking list. check-scope holds that rule. See
- * docs/contributing/setup/checks.md#observed-checks.
+ * the exit code.
  */
-export const observedTargets: string[] = [
-  'check-proofs',
-  'check-sentences',
-  'check-terms',
-  'check-docs-temporal',
-  'check-ticket-ids',
-  'test-browser',
-  'check-effect-copies',
-  'check-destructive-automation',
-  'check-native-fingerprint',
-];
+export const observedTargets = ['test-browser'];
 
 /**
  * The time a `validate --changed` run should take, in seconds. Above it, the

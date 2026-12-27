@@ -8,6 +8,7 @@ import type {
   UsageMachine,
   UsageStats,
 } from '@repo/bank/contract/agent-stats';
+import { Schema } from 'effect';
 
 /*
  * The tokens of T3 Code's Usage tab, per machine. T3 Code keeps a summary
@@ -202,7 +203,6 @@ export function readUsageSummary(json: string, label: string): MachineRead {
   };
 }
 
-/** A short hash of a machine's host IDs, so the document names no host. */
 /** A short hash of a text, so the document and the cache name no host. */
 const hashOf = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 12);
 
@@ -233,11 +233,36 @@ export type UsageCache = {
 
 export const emptyUsageCache: UsageCache = { version: 2, machines: {} };
 
-/** The cache of a file: a cache of another version starts empty, and its days come back with the next reads. */
+const tokenSchema = Schema.Struct({
+  total: Schema.Number,
+  uncachedInput: Schema.Number,
+  cachedInput: Schema.Number,
+  cacheCreation: Schema.Number,
+  output: Schema.Number,
+  reasoning: Schema.Number,
+  costUsd: Schema.Number,
+});
+const isUsageCache = Schema.is(
+  Schema.Struct({
+    version: Schema.Literal(2),
+    machines: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        hosts: Schema.Array(Schema.String),
+        label: Schema.String,
+        source: Schema.Literals(['t3-summary', 'raw-logs']),
+        since: Schema.String,
+        until: Schema.String,
+        sessions: Schema.Record(Schema.String, Schema.Number),
+        days: Schema.Record(Schema.String, Schema.Record(Schema.String, tokenSchema)),
+      }),
+    ),
+  }),
+);
+
+/** Rebuild old or malformed cache entries from the next machine reads. */
 export const usageCacheOf = (value: unknown): UsageCache =>
-  typeof value === 'object' && value !== null && Reflect.get(value, 'version') === 2
-    ? (value as UsageCache)
-    : emptyUsageCache;
+  isUsageCache(value) ? value : emptyUsageCache;
 
 /**
  * The cache with each read. A read takes over each kept machine that shares
