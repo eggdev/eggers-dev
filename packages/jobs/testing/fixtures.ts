@@ -29,10 +29,7 @@ export function greenhouseJson(name: string, postings: ReadonlyArray<FakePosting
       language: 'en',
       metadata: null,
       // Greenhouse writes the HTML of a posting as entities.
-      content: posting.html
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;'),
+      content: Bun.escapeHTML(posting.html),
       departments: [{ id: 7, name: 'Engineering', parent_id: null, child_ids: [] }],
       offices: [],
       pay_input_ranges: [
