@@ -127,27 +127,32 @@ export const refMetricCase = (
   acceptClaim,
 });
 
+// Some grounding controls deliberately use em dashes as clause boundaries.
+const expectsProseRetry = (item: BatchPrepCase) => item.acceptClaim && item.claim.includes('—');
+
 /** Queues fakeModel JSON answers for every case in `cases` that expects a model call. */
 export function queueBatchModelAnswers(
   model: FakeModel,
   cases: ReadonlyArray<BatchPrepCase>,
   resolveRef: (item: BatchPrepCase) => string = (item) => item.ref ?? 'F1',
 ): void {
-  model.answer(
-    ...cases
-      .filter((c) => c.expectCall !== false)
-      .map((c) => {
-        const ref = resolveRef(c);
-        return {
-          json: {
-            roleProblems: [{ problem: c.problem ?? c.claim, evidence: c.evidence ?? c.claim }],
-            questions: [{ question: 'Describe this.', answer: c.claim, facts: [ref], gap: '' }],
-            hiringManagerNote: c.claim,
-            hiringManagerFacts: [ref],
-          },
-        };
-      }),
-  );
+  for (const item of cases.filter((c) => c.expectCall !== false)) {
+    const ref = resolveRef(item);
+    model.answer({
+      json: {
+        roleProblems: [
+          { problem: item.problem ?? item.claim, evidence: item.evidence ?? item.claim },
+        ],
+        questions: [{ question: 'Describe this.', answer: item.claim, facts: [ref], gap: '' }],
+        hiringManagerNote: item.claim,
+        hiringManagerFacts: [ref],
+      },
+    });
+    // A failed style repair keeps the original text available for the grounding assertion.
+    if (expectsProseRetry(item)) {
+      model.answer({ problem: 'unreadable' });
+    }
+  }
 }
 
 /** Builds a VioletFinch (or custom term) canary model reply for rounds 67-76. */
@@ -310,12 +315,16 @@ export function assertBatchPrepRows(
   requests?: ReadonlyArray<{ readonly question: string; readonly context: string }>,
 ): void {
   if (requests) {
-    expect(requests).toHaveLength(cases.filter((c) => c.expectCall !== false).length);
+    const called = cases.filter((c) => c.expectCall !== false);
+    expect(requests).toHaveLength(called.length + called.filter(expectsProseRetry).length);
   }
   let reqIdx = 0;
   for (const [idx, item] of cases.entries()) {
     const req = item.expectCall === false ? undefined : requests?.[reqIdx++];
     assertSingleBatchRow(rows[idx], item, req);
+    if (requests && item.expectCall !== false && expectsProseRetry(item)) {
+      expect(requests[reqIdx++]?.question).toContain('Replace the em dash');
+    }
   }
 }
 

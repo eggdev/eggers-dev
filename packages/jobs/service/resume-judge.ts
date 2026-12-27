@@ -1,3 +1,4 @@
+import * as ProseSlop from '@repo/jobs/contract/prose-slop';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
@@ -147,15 +148,18 @@ export function judge(
       return { draft: narrowed, kind: 'refused', reason: trapped };
     }
   }
-  const checkLength =
-    verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');
-  const long = checkLength
-    ? (Resume.lengthProblem(
-        narrowed.text,
-        narrowed.part === 'Summary' ? summaryLength : undefined,
-      ) ?? over)
-    : null;
-  return long ? { draft: narrowed, kind: 'refused', reason: long } : verdict;
+  const summary = narrowed.part === 'Summary';
+  if (verdict.kind === 'refused' || (verdict.kind === 'quote' && !summary)) {
+    return verdict;
+  }
+  const reason =
+    Resume.lengthProblem(narrowed.text, summary ? summaryLength : undefined) ??
+    over ??
+    ProseSlop.proseSlopProblem(narrowed.text, {
+      surface: summary ? 'resume-summary' : 'resume-bullet',
+      sources: verdict.sources,
+    });
+  return reason ? { draft: narrowed, kind: 'refused', reason } : verdict;
 }
 
 export const wordCount = (text: string) => text.split(/\s+/u).filter(Boolean).length;

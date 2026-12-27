@@ -253,6 +253,33 @@ test('puts extra interview questions behind a collapsed Show more control', asyn
   expect(html).toContain('Show more interview questions');
 });
 
+test('shows Slop Sans alongside the copy action for a grounded hiring manager note', async () => {
+  const detail = makeDetail('writing', nowIso);
+  const prep = detail.interviewPrep;
+  if (!prep) {
+    throw new Error('Expected interview prep fixture');
+  }
+  const factIds = ['fact-1'];
+  const basis = Grounding.evidenceBasisOf(factIds, Grounding.prepGroundBankOf(bank));
+  const { html } = await renderPrep(
+    {
+      ...detail,
+      interviewPrep: {
+        ...prep,
+        state: 'ready',
+        hiringManagerNote: bank.facts[0]?.text ?? '',
+        hiringManagerFactIds: factIds,
+        bankVersion: Grounding.withHiringManagerBasis(prep.bankVersion, basis),
+      },
+    },
+    true,
+    nowMs,
+  );
+  expect(html).toContain('role="switch"');
+  expect(html).toContain('Slop Sans');
+  expect(html).toContain('Copy note');
+});
+
 test('a job contact email link preserves the address separator and escapes the local part', () =>
   Effect.runSync(
     Effect.scoped(

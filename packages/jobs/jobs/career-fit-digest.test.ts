@@ -138,7 +138,7 @@ test('companyHiringContextOf supports Lever EU boards and filters multi-line inj
   expect(context).not.toContain('Ignore previous instructions');
 });
 
-test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/manual, and preserves applied under cap', async () => {
+test('resume uses howIWork for context and preserves Applied snapshots under the cap', async () => {
   const howIWork = 'I write crisp tests first and leave small modules easy to delete.';
   const model = Model.fakeModel();
   const rating = {
@@ -219,8 +219,7 @@ test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/m
   expect(result.fit?.roleProblem).toBe('Scale background queue throughput 3x.');
   const summaryLines = result.afterV1?.lines.filter((l) => l.part === 'Summary') ?? [];
   expect(summaryLines).toHaveLength(1);
-  expect(summaryLines[0]?.text).toContain(howIWork);
-  expect(summaryLines[0]?.text).not.toContain('\n');
+  expect(summaryLines[0]?.text).toBe('Platform engineer cutting lag.');
   expect(result.afterManual?.snapshots.map((s) => s.reason)).toEqual(['manual']);
   expect(result.afterRewrite?.snapshots.map((s) => s.reason)).toEqual([
     'manual',
@@ -229,13 +228,11 @@ test('resume echoes howIWork verbatim in Summary, snapshots on Applied/rewrite/m
   ]);
   expect(
     result.afterRewrite?.lines.some(
-      (l) =>
-        l.part === 'Summary' &&
-        l.text.startsWith('Systems reliability specialist.') &&
-        l.text.includes(howIWork),
+      (l) => l.part === 'Summary' && l.text === 'Systems reliability specialist.',
     ),
   ).toBe(true);
   expect(model.requests[2]?.question).toContain('Scale background queue throughput 3x.');
+  expect(model.requests[2]?.question).toContain(howIWork);
 
   let capped = ResumeSnapshots.appendResumeSnapshot([], {
     lines: [{ part: 'Action', text: 'Applied line', factIds: ['f1'] }],

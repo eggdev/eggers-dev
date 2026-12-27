@@ -290,3 +290,77 @@ test('stale interview-prep worker never overwrites a replacement prep run', asyn
     { problem: 'Fresh problem 4 regions', evidence: 'Across 4 regions.' },
   ]);
 });
+
+test.each(['clean retry', 'provider failure', 'decode failure', 'ungrounded retry'])(
+  'interview prep targets flagged prose and keeps grounded sections on %s',
+  async (outcome) => {
+    const model = Model.fakeModel();
+    const question = 'How did you improve tail latency?';
+    const initial = 'I cut tail p99 latency to 28 ms — across 4 regions.';
+    const clean = 'I cut tail p99 latency to 28 ms across 4 regions.';
+    const goodAnswer = {
+      question: 'What was the result?',
+      answer: 'Cut tail p99 latency from 120 ms to 28 ms.',
+      facts: ['F1'],
+      gap: '',
+    };
+    const answerOf = (text: string) => ({ question, answer: text, facts: ['F1'], gap: '' });
+    model.answer({
+      json: {
+        roleProblems: [{ problem: 'Keep latency low', evidence: 'Keep latency low' }],
+        questions: [answerOf(initial), goodAnswer],
+        hiringManagerNote: initial,
+        hiringManagerFacts: ['F1'],
+      },
+    });
+    if (outcome === 'provider failure') {
+      model.answer({ problem: 'not-connected' });
+    } else if (outcome === 'decode failure') {
+      model.answer({ json: { hiringManagerNote: clean } });
+    } else {
+      model.answer({
+        json: {
+          roleProblems: [],
+          questions: [answerOf(clean), { ...goodAnswer, answer: 'Cut latency to 28 ms.' }],
+          hiringManagerNote:
+            outcome === 'ungrounded retry' ? clean.replace('28 ms', '29 ms') : clean,
+          hiringManagerFacts: ['F1'],
+        },
+      });
+    }
+
+    const prep = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedBank;
+        yield* act(addJobServer, {
+          id: 'j-prose',
+          url: '',
+          read: false,
+          company: 'Harbor Systems',
+          title: 'Staff Engineer',
+          place: 'Remote',
+          posting: 'Keep latency low.',
+          at: nextAt(),
+        });
+        yield* act(writeInterviewPrepServer, { id: 'j-prose', at: nextAt() });
+        yield* runJobs;
+        return yield* InterviewPrep2.findInterviewPrep(yield* Database2.Database, org, 'j-prose');
+      }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
+    );
+
+    expect(model.requests).toHaveLength(2);
+    expect(model.requests[1]?.question).toContain('Replace the em dash');
+    expect(model.requests[1]?.question).toContain(question);
+    expect(model.requests[1]?.question).not.toContain(goodAnswer.question);
+    expect(prep?.state).toBe('ready');
+    expect(prep?.hiringManagerNote).toBe(outcome === 'clean retry' ? clean : initial);
+    expect(prep?.hiringManagerFactIds).toEqual(['f1']);
+    expect(prep?.questions.map(({ answer, factIds }) => [answer, factIds])).toEqual([
+      [outcome === 'provider failure' || outcome === 'decode failure' ? initial : clean, ['f1']],
+      [goodAnswer.answer, ['f1']],
+    ]);
+    expect(prep?.roleProblems).toEqual([
+      { problem: 'Keep latency low', evidence: 'Keep latency low' },
+    ]);
+  },
+);

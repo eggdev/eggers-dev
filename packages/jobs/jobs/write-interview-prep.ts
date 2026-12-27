@@ -17,6 +17,7 @@ import type { JobRow } from '@repo/jobs/repo/rows-jobs';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import * as InterviewPrep3 from '@repo/jobs/service/interview-prep';
 import type { CheckedInterviewPrep } from '@repo/jobs/service/interview-prep';
+import * as InterviewPrepProse from '@repo/jobs/service/interview-prep-prose';
 import * as PromptGuardModule from '@repo/jobs/service/prompt-guard';
 import * as Publication from '@repo/jobs/service/publication.server';
 import * as ModelModule from '@repo/model/service/model';
@@ -119,22 +120,21 @@ function draftInterviewPrepOutcome(params: {
       avoidTerms.length > 0
         ? PromptScrub.redactTrapTerms(bankPrompt.context, avoidTerms)
         : bankPrompt.context;
-    const answer = yield* model
-      .ask({
-        instructions: InterviewPrep3.interviewPrepInstructions,
-        context,
-        question: InterviewPrep3.interviewPrepQuestionOf({
-          job: cleanJob,
-          fit: cleanFit,
-          hiringContext,
-          contacts,
-        }),
-        schema: InterviewPrep3.interviewPrepAnswerSchema,
-        decode: InterviewPrep3.decodeInterviewPrepAnswer,
-        maxTokens: prepTokens,
-        effort: 'medium',
-      })
-      .pipe(Effect.result);
+    const request = {
+      instructions: InterviewPrep3.interviewPrepInstructions,
+      context,
+      question: InterviewPrep3.interviewPrepQuestionOf({
+        job: cleanJob,
+        fit: cleanFit,
+        hiringContext,
+        contacts,
+      }),
+      schema: InterviewPrep3.interviewPrepAnswerSchema,
+      decode: InterviewPrep3.decodeInterviewPrepAnswer,
+      maxTokens: prepTokens,
+      effort: 'medium',
+    } satisfies ModelModule.ModelRequest<InterviewPrep3.InterviewPrepAnswer>;
+    const answer = yield* model.ask(request).pipe(Effect.result);
     if (Result.isFailure(answer)) {
       return { problem: 'unreadable' as const } satisfies DraftPrepOutcome;
     }
@@ -156,7 +156,13 @@ function draftInterviewPrepOutcome(params: {
     ) {
       return { problem: 'unreadable' as const } satisfies DraftPrepOutcome;
     }
-    return { problem: '' as const, prep } satisfies DraftPrepOutcome;
+    const revised = yield* InterviewPrepProse.rewriteInterviewPrepProse(
+      prep,
+      bankPrompt,
+      { missingTechs, avoidTerms },
+      request,
+    );
+    return { problem: '' as const, prep: revised } satisfies DraftPrepOutcome;
   });
 }
 

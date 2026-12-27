@@ -1,3 +1,4 @@
+import * as ProseSlop from '@repo/jobs/contract/prose-slop';
 import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
 import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
@@ -28,6 +29,8 @@ const bulletInstructionsOf = (general: boolean) => `${
 Answer with slots: one entry for each slot of the question, with its slotId, part (Context, Action or Result) and text.
 
 How to write a bullet:
+- ${ProseSlop.plainProseInstruction}
+- Start with the actual action. Skip openers such as "Served as", "Acted as", "Responsible for", and "Worked on". Use consistent punctuation and omit the trailing period on a single-sentence bullet.
 - One accomplishment in each bullet: 16 to 28 words, at most 195 characters, at most 4 technologies. Pick at most 3 elements (quantitative result, what, how, need, impact, context, keyword) so the line stays sharp and never collapses into jargon.
 - Prefer concrete, neutral, results-oriented past-tense verbs (such as Led, Built, Designed, Implemented, Developed, Architected, Reduced, Increased, Launched, Migrated) whenever the facts support direct ownership. Write as the person, with no pronoun: "Cut…", never "I cut…" or "We cut…". Vary the first verb from slot to slot. Never invent a stronger verb or drop an honest qualifier ("helped", "assisted with", "part of") when a fact states a supporting role. Avoid generic filler ("Responsible for", "Worked on", "proven", "dedicated", "passionate", "synergy", "detail-oriented", "team player", "coding", "computer skills").
 - Pass the "So what?" test and lead with the outcome when the facts hold one, in the shape "accomplished X, as measured by Y, by doing Z". Keep any denominator, timeframe or scale anchor the facts give (such as "in 6 months", "across 3 properties", "5-engineer team"). The first slot of each role is that role's headline: make it the sharpest line.
@@ -259,7 +262,6 @@ export function fallbackOf(
     const text = [
       ...summarySentencesOf(profile.headline),
       ...summarySentencesOf(profile.pitch),
-      ...(profile.howIWork?.trim() ? summarySentencesOf(profile.howIWork) : []),
     ].find(
       (candidate) =>
         !used.has(candidate) && lengthProblem(candidate, { words: 45, characters: 360 }) === null,

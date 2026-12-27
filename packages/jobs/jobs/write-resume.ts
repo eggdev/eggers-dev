@@ -5,7 +5,6 @@ import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import * as ResumeClaims from '@repo/jobs/contract/resume-claims';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as WriteResumeCommit from '@repo/jobs/jobs/write-resume-commit';
@@ -51,44 +50,6 @@ function careerOf(bank: BankRecords) {
     roles: jobs.map(ResumeSlots.roleHeaderOf),
     since: starts.length > 0 ? ResumeSlots.monthText(starts.toSorted()[0] ?? '') : '',
   };
-}
-
-/** Appends `howIWork` inline onto the single summary line so the summary never holds a line break. */
-function withHowIWork(
-  summary: ReadonlyArray<ResumeLine>,
-  howIWork: string,
-  grounding: ResumeModule.Grounding,
-): ReadonlyArray<ResumeLine> {
-  const baseSummary = summary[0];
-  if (!howIWork) {
-    return baseSummary ? [baseSummary] : [];
-  }
-  if (!baseSummary) {
-    return [
-      {
-        part: 'Summary' as const,
-        text: howIWork,
-        factIds: [],
-        basis: ResumeGrounding.basisOf(grounding.sourcesOf({ part: 'Summary', factIds: [] }) ?? []),
-      },
-    ];
-  }
-  if (ResumeClaims.normalized(baseSummary.text).toLowerCase().includes(howIWork.toLowerCase())) {
-    return [baseSummary];
-  }
-  const merged = ResumeSlots.joinSummaryText([baseSummary.text, howIWork]);
-  if (merged.length > Resume.resumeLimits.line) {
-    return [baseSummary];
-  }
-  return [
-    {
-      ...baseSummary,
-      text: merged,
-      basis: ResumeGrounding.basisOf(
-        grounding.sourcesOf({ part: 'Summary', factIds: baseSummary.factIds }) ?? [],
-      ),
-    },
-  ];
 }
 
 /**
@@ -174,9 +135,7 @@ const writtenLines = (
       grounding,
       profile,
     );
-    const howIWork = ResumeClaims.normalized(profile.howIWork ?? '');
-    const summaryLines = withHowIWork(summary, howIWork, grounding);
-    return { problem: '' as const, lines: [...summaryLines, ...bullets] };
+    return { problem: '' as const, lines: [...summary, ...bullets] };
   });
 
 /**
