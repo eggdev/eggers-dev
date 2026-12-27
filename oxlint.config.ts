@@ -232,12 +232,6 @@ export default defineConfig({
       },
     },
     {
-      files: ['**/packages/sync/ui/**/*.{ts,tsx}'],
-      rules: {
-        'no-restricted-imports': ['error', { paths: [effectHooks] }],
-      },
-    },
-    {
       files: [
         '**/apps/*/**/*.{ts,tsx}',
         '**/features/*/**/*.{ts,tsx}',

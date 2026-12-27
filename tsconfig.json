@@ -7,9 +7,6 @@
       "path": "./packages/journeys"
     },
     {
-      "path": "./packages/runtime"
-    },
-    {
       "path": "./packages/design-system"
     },
     {

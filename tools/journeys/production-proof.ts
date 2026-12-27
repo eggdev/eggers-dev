@@ -32,7 +32,7 @@ const isJourneyData = (value: unknown): value is JourneyData =>
  * test. One window covers the whole batch, and the batch imports one journey
  * at a time, so no import runs after another one restored the variable.
  */
-async function compileMode<A>(read: () => Promise<A>): Promise<A> {
+export async function compileMode<A>(read: () => Promise<A>): Promise<A> {
   const previous = process.env['JOURNEY_COMPILE'];
   process.env['JOURNEY_COMPILE'] = '1';
   try {
@@ -46,11 +46,15 @@ async function compileMode<A>(read: () => Promise<A>): Promise<A> {
   }
 }
 
+export async function loadJourneys(root: string, journey: Journey) {
+  const loaded: Record<string, unknown> = await import(path.join(root, journey.file));
+  return Object.values(loaded).filter(isJourneyData);
+}
+
 /** The steps of a journey in data form, or why they cannot be read. Call it inside `compileMode`. */
 async function stepsOf(root: string, journey: Journey) {
   try {
-    const loaded: Record<string, unknown> = await import(path.join(root, journey.file));
-    const found = Object.values(loaded).filter(isJourneyData);
+    const found = await loadJourneys(root, journey);
     return found.length === 1 ? (found[0]?.steps ?? 'none') : 'none';
   } catch (error) {
     return error instanceof Error ? error.message : String(error);

@@ -1,12 +1,7 @@
 import type { PublicPage } from '@features/public-page/model/public-page-source';
 
 import { publicPageOf } from '@/lib/public-page/public-page-of';
-import {
-  readBank,
-  readChatStatus,
-  readProfile,
-  readPublicResume,
-} from '@/lib/public-page/read-public';
+import * as ReadPublic from '@/lib/public-page/read-public';
 import type { ApiEnv } from '@/lib/public-page/read-public';
 import * as Security from '@/lib/security-headers';
 
@@ -29,11 +24,11 @@ function unavailableResponse(): Response {
 const noBank = { roles: [], projects: [] };
 
 async function chatOf(env: ApiEnv, request?: Request) {
-  const chat = await readChatStatus(env, request);
+  const chat = await ReadPublic.readChatStatus(env, request);
   if (!chat) {
     return { chat, bank: noBank };
   }
-  const read = await readBank(env, request);
+  const read = await ReadPublic.readBank(env, request);
   if (read === 'unavailable') {
     console.error('The public page could not read the bank, so it suggests no question.');
   }
@@ -46,9 +41,9 @@ export type PublicPageRead =
 
 export async function readPublicPage(env: ApiEnv, request?: Request): Promise<PublicPageRead> {
   const [profile, chat, resume] = await Promise.all([
-    readProfile(env, request),
+    ReadPublic.readProfile(env, request),
     chatOf(env, request),
-    readPublicResume(env, request),
+    ReadPublic.readPublicResume(env, request),
   ]);
   if (profile === 'unavailable') {
     return { ok: false, response: unavailableResponse() };

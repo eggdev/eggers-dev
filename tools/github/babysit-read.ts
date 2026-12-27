@@ -68,7 +68,7 @@ const query = `query($owner: String!, $name: String!, $number: Int!) {
       comments(first: 50) { nodes { databaseId author { login __typename } body createdAt url } } } }
     oldest: comments(first: 20) { nodes { databaseId author { login __typename } body createdAt url } }
     comments(last: 100) { nodes { databaseId author { login __typename } body createdAt url } }
-    reviews(last: 50) { nodes { databaseId author { login } state body submittedAt url commit { oid } } }
+    reviews(last: 50) { nodes { databaseId author { login __typename } state body submittedAt url commit { oid } } }
   } } }`;
 
 type Node = {
@@ -90,7 +90,7 @@ type Context = {
 };
 type ReviewNode = {
   databaseId: number;
-  author: { login: string } | null;
+  author: Node['author'];
   state: string;
   body: string;
   submittedAt: string;
@@ -194,14 +194,14 @@ export async function readPr(
     .filter((r) => r.body.trim())
     .map((r) => ({
       id: r.databaseId,
-      author: r.author?.login ?? 'ghost',
+      author: login(r.author),
       body: r.body,
       at: r.submittedAt,
       url: r.url,
     }));
   // The owner's latest review, in any state, must approve this head. A later
   // comment-only review undoes it, which `ownerApproved` in auto-merge.ts skips.
-  const ownerReview = pr.reviews.nodes.findLast((r) => r.author?.login === owner);
+  const ownerReview = pr.reviews.nodes.findLast((r) => login(r.author) === owner);
   const compare = await run([
     'gh',
     'api',

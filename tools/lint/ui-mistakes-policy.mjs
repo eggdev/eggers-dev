@@ -20,7 +20,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { classVisitors, isTestFile, splitClass, unwrap } from './effect-ui-ast.mjs';
+import { repositoryOf, baselineText } from './component-policy.mjs';
+import {
+  staticText,
+  keyOf,
+  propVal,
+  classVisitors,
+  isTestFile,
+  splitClass,
+  unwrap,
+} from './effect-ui-ast.mjs';
 
 /**
  * A loading state in words: "Loading", "Fetching", "Please wait", or an `-ing`
@@ -50,29 +59,6 @@ const hiddenNames = new Set(['aria-label', 'accessibilityLabel']);
 const labelledBy = new Set(['aria-labelledby', 'accessibilityLabelledBy', 'id', 'nativeID']);
 /** The attributes that name an element for a screen reader. */
 const nameAttributes = new Set([...hiddenNames, 'aria-labelledby', 'accessibilityLabelledBy']);
-
-/** The text of a string literal or a template literal with no expressions, or null. */
-function staticText(node) {
-  if (node?.type === 'Literal' && typeof node.value === 'string') {
-    return node.value;
-  }
-  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
-    return node.quasis.map((quasi) => quasi.value.cooked).join('');
-  }
-  return null;
-}
-
-/** The name of an object property's key: `label` for `label:` and `'aria-label':`, or null. */
-const keyOf = (property) =>
-  property.type === 'Property' && !property.computed
-    ? (property.key.name ?? property.key.value ?? null)
-    : null;
-
-/** The value of the property `name` in an object expression, or undefined. */
-const propertyValue = (object, name) =>
-  object?.type === 'ObjectExpression'
-    ? object.properties.find((property) => keyOf(property) === name)?.value
-    : undefined;
 
 /** The method that a call names: `children` for `x.children(...)`, or null. */
 const methodOf = (call) =>
@@ -172,11 +158,11 @@ function namedBy(options, keys, names, unknown = false) {
   if (options?.type !== 'ObjectExpression') {
     return options === undefined ? false : unknown;
   }
-  const attrs = propertyValue(options, 'attrs');
+  const attrs = propVal(options, 'attrs');
   return (
     options.properties.some((property) => property.type === 'SpreadElement') ||
-    keys.some((key) => propertyValue(options, key) !== undefined) ||
-    [...names].some((name) => propertyValue(attrs, name) !== undefined)
+    keys.some((key) => propVal(options, key) !== undefined) ||
+    [...names].some((name) => propVal(attrs, name) !== undefined)
   );
 }
 /** Options tied to a visible label: `label`, `id`, or `attrs` that point at one. */
@@ -248,23 +234,6 @@ export function isExempt(file) {
     isTestFile(file)
   );
 }
-
-const roots = new Map();
-/** The repository that holds a file. See `repositoryOf` in `component-policy.mjs`. */
-function repositoryOf(file) {
-  const folder = path.dirname(file);
-  if (!roots.has(folder)) {
-    const manifest = path.join(folder, 'package.json');
-    const isRoot =
-      existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf-8')).workspaces !== undefined;
-    const parent = path.dirname(folder);
-    roots.set(folder, isRoot || parent === folder ? folder : repositoryOf(folder));
-  }
-  return roots.get(folder);
-}
-
-/** The text of a finding as the baseline keys it: each run of whitespace reads as one space. */
-const baselineText = (text) => text.replaceAll(/\s+/gu, ' ').trim();
 
 const baselines = new Map();
 /** The old findings of a repository, by file, rule and text, read once a run. */
@@ -381,9 +350,8 @@ const placeholderLabel = productRule(
     };
     /** A component call: `DatePicker(h, { placeholder: 'Pick a date' })`, or `attrs: { placeholder }`. */
     const checkOptions = (node, options) => {
-      const attrs = propertyValue(options, 'attrs');
-      const placeholder =
-        propertyValue(options, 'placeholder') ?? propertyValue(attrs, 'placeholder');
+      const attrs = propVal(options, 'attrs');
+      const placeholder = propVal(options, 'placeholder') ?? propVal(attrs, 'placeholder');
       // A search field names itself with its icon, and an image placeholder is no text.
       if (placeholder === undefined || /search|image|img|avatar/iu.test(componentOf(node))) {
         return;
@@ -448,7 +416,7 @@ function showsText(node) {
     const options = componentOf(node) === null ? undefined : optionsOf(node);
     return (
       (methodOf(node) === 'children' && node.arguments.some((item) => staticText(item)?.trim())) ||
-      ['title', 'label'].some((key) => staticText(propertyValue(options, key))) ||
+      ['title', 'label'].some((key) => staticText(propVal(options, key))) ||
       [node.callee, ...node.arguments].some((child) => showsText(child))
     );
   }
@@ -486,10 +454,10 @@ const controlLabel = productRule(
         return;
       }
       const options = optionsOf(node);
-      const attrs = propertyValue(options, 'attrs');
+      const attrs = propVal(options, 'attrs');
       const { calls, outer } = chainOf(node);
       const ariaLabel =
-        [...hiddenNames].some((name) => propertyValue(attrs, name) !== undefined) ||
+        [...hiddenNames].some((name) => propVal(attrs, name) !== undefined) ||
         setsAttribute(calls, hiddenNames);
       // An `id` lets a `Label` with `htmlFor` name the control.
       const associated = labelledOptions(options) || setsAttribute(calls, labelledBy);
@@ -524,7 +492,7 @@ const vagueActionLabel = productRule(
     return {
       CallExpression(node) {
         if (isButton(componentOf(node))) {
-          check(propertyValue(optionsOf(node), 'label'));
+          check(propVal(optionsOf(node), 'label'));
         }
         if (methodOf(node) === 'children') {
           const { root } = innerCalls(node);
@@ -684,7 +652,7 @@ const noInputSublabel = productRule(
   ({ report }) => ({
     CallExpression(node) {
       if (/^[fF]ield$/u.test(componentOf(node))) {
-        const description = propertyValue(optionsOf(node), 'description');
+        const description = propVal(optionsOf(node), 'description');
         if (description) {
           report({ node: description, messageId: 'description' });
         }

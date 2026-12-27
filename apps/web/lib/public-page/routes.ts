@@ -7,7 +7,7 @@ import * as Crawl from '@/lib/public-page/crawl';
 import * as ReadPublic from '@/lib/public-page/read-public';
 import type { ApiEnv } from '@/lib/public-page/read-public';
 import * as Seo from '@/lib/public-page/seo';
-import { siteOrigin } from '@/lib/public-page/site-origin';
+import * as SiteOrigin from '@/lib/public-page/site-origin';
 import { readPublicPage } from '@/lib/public-page/source';
 import * as Security from '@/lib/security-headers';
 
@@ -59,7 +59,7 @@ async function handleSitemap(request: Request, env: ApiEnv): Promise<Response> {
   if (!result.ok) {
     return result.response;
   }
-  const xml = Crawl.sitemapXml(result.page, siteOrigin(request, env.SITE_ORIGIN));
+  const xml = Crawl.sitemapXml(result.page, SiteOrigin.siteOrigin(request, env.SITE_ORIGIN));
   return maybeHead(request.method, xml, {
     'content-type': 'application/xml; charset=utf-8',
     'cache-control': 'no-cache',
@@ -99,7 +99,7 @@ async function handleLlmsTxt(request: Request, env: ApiEnv): Promise<Response> {
   if (profile === null) {
     return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
   }
-  const body = publicLlmsTxtOf(profile, bank, siteOrigin(request, env.SITE_ORIGIN));
+  const body = publicLlmsTxtOf(profile, bank, SiteOrigin.siteOrigin(request, env.SITE_ORIGIN));
   return maybeHead(request.method, body, {
     'content-type': 'text/plain; charset=utf-8',
     'cache-control': 'private, no-cache',
@@ -128,7 +128,11 @@ async function handleHome(
   if (!result.ok) {
     return result.response;
   }
-  const html = renderPublicDocument(result.page, siteOrigin(request, env.SITE_ORIGIN), assets);
+  const html = renderPublicDocument(
+    result.page,
+    SiteOrigin.siteOrigin(request, env.SITE_ORIGIN),
+    assets,
+  );
   const hashes = await Security.inlineScriptHashes(html);
   return maybeHead(
     request.method,
@@ -151,7 +155,7 @@ export function handlePublicRequest(
 
   if (pathname === '/robots.txt' && readOnly) {
     return Promise.resolve(
-      maybeHead(request.method, Crawl.robotsTxt(siteOrigin(request, env.SITE_ORIGIN)), {
+      maybeHead(request.method, Crawl.robotsTxt(SiteOrigin.siteOrigin(request, env.SITE_ORIGIN)), {
         'content-type': 'text/plain; charset=utf-8',
         'cache-control': 'no-cache',
       }),

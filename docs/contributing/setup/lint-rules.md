@@ -202,7 +202,7 @@ passes and code that fails.
 | `tagged-errors`    | `throw`, an `async` function or `new Promise` in `service/` and `.server.ts` files of a `type:package` package           |
 | `no-react-effects` | `React.useEffect` and the other effect hooks through a default or namespace import of React, outside `packages/sync/ui/` |
 
-A `type:tool` package, such as `packages/runtime`, is exempt from
+A `type:tool` package, is exempt from
 `tagged-errors`.
 
 ## Determinism

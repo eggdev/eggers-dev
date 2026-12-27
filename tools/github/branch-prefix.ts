@@ -1,14 +1,3 @@
-/**
- * The one rule for an agent's branch prefix, from clutch.yaml. auto-merge,
- * babysit, `pr`, `clutch worktree`, `clutch tickets` and `clutch metrics` all
- * read it here, so a branch that one of them makes is a branch that the others
- * know as an agent's.
- *
- * The CLI's TypeScript project cannot import a file under tools/, so
- * apps/cli/src/worktree/branch-prefix.ts holds the same text, byte for byte.
- * Its test fails when the two differ: change both together.
- */
-
 /** The prefix when clutch.yaml names neither `pr.branchPrefix` nor a project. */
 export const defaultBranchPrefix = 'clutch/cl-';
 
@@ -51,31 +40,3 @@ export function configuredBranchPrefix(config: unknown) {
 /** The prefix of an agent's branch: the configured one, else `clutch/cl-`. */
 export const branchPrefixOf = (config: unknown) =>
   configuredBranchPrefix(config) ?? defaultBranchPrefix;
-
-/** The part of a prefix up to and with its last `/`: `shop/` for `shop/shop-`, and nothing for `shop-`. */
-function prefixDir(prefix: string) {
-  return prefix.slice(0, prefix.lastIndexOf('/') + 1);
-}
-
-/**
- * The namespace of a branch with no id, such as `shop/cart`: the configured
- * prefix's part before its last `/`, else the sanitized project name, else
- * `clutch`.
- */
-export function branchNamespaceOf(config: unknown) {
-  const dir = prefixDir(configuredBranchPrefix(config) ?? '').replace(/\/$/u, '');
-  return dir || projectSlug(text(config, 'project')) || 'clutch';
-}
-
-/**
- * The branch of an issue or a ticket: the prefix, the number of the id, and
- * the slug. The prefix stands for the id's letters, as `pr open`, `pr ready`
- * and `pr sync` read it, so CL-201 in a project with the prefix `shop/shop-`
- * is `shop/shop-201-cart`, and SHOP-1000 with the prefix `shop-` is
- * `shop-1000-cart`. Each one starts with the prefix, so auto-merge and
- * babysit know it as an agent's.
- */
-export function idBranch(prefix: string, id: string, slug: string) {
-  const number = id.slice(id.indexOf('-') + 1).toLowerCase();
-  return `${prefix}${number}-${slug}`;
-}

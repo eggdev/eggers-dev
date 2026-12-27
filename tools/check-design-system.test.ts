@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -21,13 +20,6 @@ async function makeTempDesignSystem(files: Record<string, string>) {
   }
   return root;
 }
-
-test('the repository design system passes adapter parity and shared options checks', () => {
-  if (!existsSync(path.join(repoRoot, 'packages/design-system/ui/native'))) {
-    return;
-  }
-  expect(checkParity(repoRoot)).toEqual([]);
-});
 
 test('missing web or native component files and exports fail the parity check', async () => {
   const root = await makeTempDesignSystem({

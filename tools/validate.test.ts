@@ -168,10 +168,13 @@ test('validate runs a real observed target with Nx, and stops one at its limit',
   }
 }, 30_000);
 
-test('prose checks are observed and absent from the blocking root checks', async () => {
-  const manifest = await Bun.file(path.join(import.meta.dir, '../package.json')).json();
-  for (const target of ['check-sentences', 'check-terms', 'check-docs-temporal']) {
-    expect(Validate.observedTargets).toContain(target);
+test('observed targets exist and do not already run in the blocking checks', async () => {
+  const root = path.join(import.meta.dir, '..');
+  const manifest = await Bun.file(path.join(root, 'package.json')).json();
+  const journeys = await Bun.file(path.join(root, 'packages/journeys/package.json')).json();
+  expect(Validate.observedTargets).toContain('test-browser');
+  for (const target of Validate.observedTargets) {
+    expect(journeys.nx.targets[target] ?? manifest.nx.targets[target]).toBeDefined();
     expect(manifest.nx.targets.checks.dependsOn).not.toContain(target);
   }
 });

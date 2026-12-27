@@ -1,6 +1,6 @@
 /**
  * Renovate runs this as a post-upgrade task (renovate.json), so each Renovate
- * branch carries the changeset that check-changeset asks for. Renovate's
+ * branch carries a patch changeset. Renovate's
  * container has Node.js but not Bun, so this is plain JavaScript. It reads the
  * branch name and the PR title from the data file that Renovate writes, one per
  * line, and writes a patch changeset named after the branch. See

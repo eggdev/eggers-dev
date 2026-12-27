@@ -7,7 +7,7 @@ import { Option } from 'effect';
 import { devRouteAction } from '@/lib/dev-route-policy';
 import * as Security from '@/lib/security-headers';
 import { createWorkerHandler } from '@/lib/worker-handler';
-import { pulseForRoute } from '@/src/studio-screens';
+import * as StudioScreens from '@/src/studio-screens';
 
 const assets = {
   scripts: ['/assets/public.js'],
@@ -88,9 +88,29 @@ test('studio-screens passes companiesRev to Job and resumesRev to Profile', () =
   const jobRoute = Option.getOrThrow(Routes.WebRoute.parse('/studio/jobs/job-1'));
   const profileRoute = Option.getOrThrow(Routes.WebRoute.parse('/studio/profile'));
   expect([
-    pulseForRoute(jobRoute, { jobsRev: 1, companiesRev: 0, resumesRev: 2, boardsRev: 0 }),
-    pulseForRoute(jobRoute, { jobsRev: 1, companiesRev: 5, resumesRev: 2, boardsRev: 0 }),
-    pulseForRoute(profileRoute, { jobsRev: 0, companiesRev: 0, resumesRev: 0, boardsRev: 0 }),
-    pulseForRoute(profileRoute, { jobsRev: 0, companiesRev: 0, resumesRev: 3, boardsRev: 0 }),
+    StudioScreens.pulseForRoute(jobRoute, {
+      jobsRev: 1,
+      companiesRev: 0,
+      resumesRev: 2,
+      boardsRev: 0,
+    }),
+    StudioScreens.pulseForRoute(jobRoute, {
+      jobsRev: 1,
+      companiesRev: 5,
+      resumesRev: 2,
+      boardsRev: 0,
+    }),
+    StudioScreens.pulseForRoute(profileRoute, {
+      jobsRev: 0,
+      companiesRev: 0,
+      resumesRev: 0,
+      boardsRev: 0,
+    }),
+    StudioScreens.pulseForRoute(profileRoute, {
+      jobsRev: 0,
+      companiesRev: 0,
+      resumesRev: 3,
+      boardsRev: 0,
+    }),
   ]).toEqual([3, 8, 0, 3]);
 });

@@ -1,20 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import type * as Build from '@tools/native/build';
 import type { BuildConfiguration } from '@tools/native/build-identity';
 import * as NativeBuildMachine from '@tools/native/build-machine';
 import type { BuildMachine, Runner } from '@tools/native/build-machine';
 import * as NativeDeviceHost from '@tools/native/device-host';
 import type { DeviceHost, Platform } from '@tools/native/device-host';
+import * as NativeFingerprint from '@tools/native/fingerprint';
 
 /** Strict absolute path pattern safe to interpolate into remote shell commands. */
 export const safeAbsolutePathPattern = /^\/[A-Za-z0-9._/@-]+$/u;
-const recordName = 'native-fingerprint.json';
-
-type PreflightFingerprintTool = {
-  readonly create: (appRoot: string, platform: Platform) => Promise<{ readonly hash: string }>;
-};
-
 /** One check performed during native preflight. */
 export type PreflightCheck = {
   readonly id: 'build-host' | 'disk-space' | 'fingerprint' | 'metro' | 'device-host';
@@ -46,7 +42,7 @@ export type PreflightOptions = {
   readonly env?: NodeJS.ProcessEnv;
   readonly runner?: Pick<Runner, 'capture'>;
   readonly machine?: () => BuildMachine;
-  readonly fingerprintTool?: (appRoot: string) => Promise<PreflightFingerprintTool>;
+  readonly fingerprintTool?: (appRoot: string) => Promise<Build.FingerprintTool>;
   readonly probeMetro?: (url: string) => Promise<string | null>;
   readonly host?: () => DeviceHost;
   readonly log?: (line: string) => void;
@@ -60,22 +56,6 @@ const result = (
 ): PreflightCheck => ({ id, status, detail, ...(fix ? { fix } : {}) });
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-async function defaultFingerprint(appRoot: string): Promise<PreflightFingerprintTool> {
-  let entry: string;
-  try {
-    entry = Bun.resolveSync('@expo/fingerprint', appRoot);
-  } catch (error) {
-    throw new NativeDeviceHost.DeviceHostError(
-      `${appRoot} cannot load @expo/fingerprint. Add it to the app's devDependencies at an exact version.`,
-      { cause: error },
-    );
-  }
-  const mod = await import(entry);
-  return {
-    create: (root, platform) => mod.createFingerprintAsync(root, { platforms: [platform] }),
-  };
-}
 
 /** Parses POSIX `df -kP <path>` output into available GiB, or null when unparseable. */
 export function parseDfAvailableGb(stdout: string): number | null {
@@ -248,7 +228,7 @@ export async function checkFingerprint(
   platform: Platform,
   options: PreflightOptions,
 ): Promise<PreflightCheck> {
-  const file = path.join(appRoot, recordName);
+  const file = path.join(appRoot, NativeFingerprint.recordName);
   const rel = path.relative(root, file);
   const recordFix = `Run \`mise exec -- bun run native:build --platform ${platform} --record\` and commit ${rel}.`;
   if (!existsSync(file)) {
@@ -278,7 +258,7 @@ export async function checkFingerprint(
       recordFix,
     );
   }
-  const tool = await (options.fingerprintTool ?? defaultFingerprint)(appRoot);
+  const tool = await (options.fingerprintTool ?? NativeFingerprint.expoFingerprint)(appRoot);
   const current = await tool.create(appRoot, platform);
   if (current.hash !== savedHash) {
     const detail = `${rel} is stale for ${platform} (recorded ${savedHash.slice(0, 8)}, current ${current.hash.slice(0, 8)}).`;
@@ -369,12 +349,15 @@ export function checkDeviceHost(
   if (!options.requireDevice && !env['AGENT_DEVICE']?.trim()) {
     return null;
   }
-  let host: DeviceHost;
   try {
-    host = options.host ? options.host() : NativeDeviceHost.poolHost({ env });
+    const host = options.host ? options.host() : NativeDeviceHost.poolHost({ env });
     if (!options.host) {
       NativeDeviceHost.agentDeviceOf(env);
     }
+    const probe = host.device(['devices', '--json']);
+    return probe.exitCode === 0
+      ? result('device-host', 'pass', `Device host (${config.deviceHostKind}) responded cleanly.`)
+      : classifyPoolFailure(config.deviceHostKind, probe.exitCode, probe.output.trim());
   } catch (error) {
     const provider = config.deviceHostKind === 'simlock' ? 'SimLock' : 'T3 Code device_open';
     return result(
@@ -384,8 +367,4 @@ export function checkDeviceHost(
       `Open a device with ${provider} and pass AGENT_DEVICE=<path>.`,
     );
   }
-  const probe = host.device(['devices', '--json']);
-  return probe.exitCode === 0
-    ? result('device-host', 'pass', `Device host (${config.deviceHostKind}) responded cleanly.`)
-    : classifyPoolFailure(config.deviceHostKind, probe.exitCode, probe.output.trim());
 }

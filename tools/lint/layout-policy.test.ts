@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import * as LayoutPolicyMjs from '@tools/lint/layout-policy.mjs';
+import * as LintImports from '@tools/testing/lint-imports';
 
 const root = path.resolve(import.meta.dir, '../..');
 
@@ -15,51 +14,25 @@ const shell = 'apps/app/app/_layout+ssg.tsx';
  * holds in a project whose `oxlint.config.ts` has not turned the rule on yet.
  * Lists `file line` for each finding of the rule.
  */
-async function lint(
-  files: Record<string, string>,
-  env: Record<string, string> = {},
-): Promise<string[]> {
-  const directory = await mkdtemp(path.join(tmpdir(), 'layout-rule-'));
-  try {
-    for (const [name, source] of Object.entries({
-      'package.json': '{ "workspaces": ["apps/*", "features/*", "packages/*"] }',
-      ...files,
-    })) {
-      await mkdir(path.dirname(path.join(directory, name)), { recursive: true });
-      await writeFile(path.join(directory, name), source);
-    }
-    await writeFile(
-      path.join(directory, 'oxlint.json'),
-      JSON.stringify({
+async function lint(files: Record<string, string>): Promise<string[]> {
+  const diagnostics = await LintImports.runOxlint(
+    {
+      'package.json': '{"workspaces":["apps/*","features/*","packages/*"]}',
+      'oxlint.json': JSON.stringify({
         plugins: [],
         jsPlugins: [
           { name: 'repo-layout', specifier: path.resolve(root, 'tools/lint/layout-policy.mjs') },
         ],
         rules: { 'repo-layout/no-viewport-reads': ['error', { shell: [shell] }] },
       }),
-    );
-    const run = Bun.spawnSync(
-      [
-        path.resolve(root, 'node_modules/.bin/oxlint'),
-        '-c',
-        'oxlint.json',
-        '--format',
-        'json',
-        '.',
-      ],
-      { cwd: directory, env: { ...process.env, REPO_LINT_ALL: undefined, ...env } },
-    );
-    const result = JSON.parse(run.stdout.toString());
-    return result.diagnostics
-      .filter((item: { code: string }) => item.code === 'repo-layout(no-viewport-reads)')
-      .map(
-        (item: { filename: string; labels: { span: { line: number } }[] }) =>
-          `${item.filename} ${item.labels[0]?.span.line}`,
-      )
-      .toSorted();
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+      ...files,
+    },
+    { cwd: true, config: 'oxlint.json' },
+  );
+  return diagnostics
+    .filter((item) => item.code === 'repo-layout(no-viewport-reads)')
+    .map((item) => `${item.filename} ${item.labels[0]?.span.line}`)
+    .toSorted();
 }
 
 /** One window width read on each line. */
@@ -79,27 +52,6 @@ test('each window width read fails in a component', async () => {
   expect(await lint({ 'features/notes/ui/card.tsx': widthReads })).toEqual(
     Array.from({ length: 9 }, (_, index) => `features/notes/ui/card.tsx ${index + 1}`),
   );
-});
-
-test('useWindowDimensions and Dimensions.get from React Native fail', async () => {
-  expect(
-    await lint({
-      'packages/notes/ui/list.tsx': [
-        "import { Dimensions, useWindowDimensions as useSize } from 'react-native';",
-        "import * as RN from 'react-native';",
-        'export function List() {',
-        '  const { width } = useSize();',
-        '  const narrow = RN.useWindowDimensions().width < 600;',
-        "  return [width, narrow, Dimensions.get('window').width, RN.Dimensions.get('screen')];",
-        '}',
-      ].join('\n'),
-    }),
-  ).toEqual([
-    'packages/notes/ui/list.tsx 4',
-    'packages/notes/ui/list.tsx 5',
-    'packages/notes/ui/list.tsx 6',
-    'packages/notes/ui/list.tsx 6',
-  ]);
 });
 
 test('a query that lint cannot read fails', async () => {
@@ -203,29 +155,6 @@ test('queries that do not read the width, local names and other fields pass', as
       'features/notes/ui/sizes.ts': 'export const useWindowDimensions = () => 0;',
     }),
   ).toEqual([]);
-});
-
-test('the rule skips the files that the ratchet counts, unless REPO_LINT_ALL is set', async () => {
-  const read = 'export const width = window.innerWidth;';
-  const files = {
-    '.clutch/ratchets.json': JSON.stringify({
-      schemaVersion: 1,
-      ratchets: {
-        'no-viewport-reads': {
-          command: 'bun tools/lint/lint-counts.ts repo-layout/no-viewport-reads',
-          files: '{apps,features,packages}/**/*.{ts,tsx}',
-          counts: { 'features/notes/ui/old.tsx': 1 },
-        },
-      },
-    }),
-    'features/notes/ui/old.tsx': read,
-    'features/notes/ui/new.tsx': read,
-  };
-  expect(await lint(files)).toEqual(['features/notes/ui/new.tsx 1']);
-  expect(await lint(files, { REPO_LINT_ALL: '1' })).toEqual([
-    'features/notes/ui/new.tsx 1',
-    'features/notes/ui/old.tsx 1',
-  ]);
 });
 
 test('readsWidth finds each width feature and no other feature', () => {

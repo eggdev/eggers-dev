@@ -21,10 +21,8 @@ export async function runOxlint(
   files: Record<string, string>,
   options: {
     readonly config?: string;
-    readonly targets?: ReadonlyArray<string>;
     readonly cwd?: boolean;
     readonly env?: Record<string, string | undefined>;
-    readonly prepare?: (directory: string) => Promise<void> | void;
   } = {},
 ): Promise<OxlintDiagnostic[]> {
   const directory = await mkdtemp(path.join(tmpdir(), 'lint-rule-'));
@@ -36,10 +34,7 @@ export async function runOxlint(
         await writeFile(filePath, source);
       }),
     );
-    await options.prepare?.(directory);
     const configArg = options.config ?? path.resolve(root, 'oxlint.config.ts');
-    const targets = options.targets ?? ['.'];
-    const targetArgs = options.cwd ? targets : targets.map((t) => path.resolve(directory, t));
     const proc = Bun.spawn(
       [
         path.resolve(root, 'node_modules/.bin/oxlint'),
@@ -47,7 +42,7 @@ export async function runOxlint(
         configArg,
         '--format',
         'json',
-        ...targetArgs,
+        options.cwd ? '.' : directory,
       ],
       {
         ...(options.cwd ? { cwd: directory } : {}),

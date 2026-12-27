@@ -14,8 +14,7 @@ Clutch has two kinds of surface.
   `mise exec -- bun run dev`. It reuses running servers and prints the
   portless URLs. Open the web URL in a browser to check a screen or a sync
   flow. See [local development](./local-development.md).
-- **The template tooling.** The installer CLI, the session-queue library and
-  the review helpers. Their tests use real SQLite and disposable subprocesses.
+- **The review helpers.** Their tests use disposable subprocesses.
   They need no app server or browser.
 
 The starter has no sign-in flow. Install the Bun dependencies. The review

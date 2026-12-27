@@ -6,7 +6,7 @@ import type { PublicPage } from '@features/public-page/model/public-page-source'
 import * as Crawl from '@/lib/public-page/crawl';
 import * as Routes from '@/lib/public-page/routes';
 import * as Seo from '@/lib/public-page/seo';
-import { originOf } from '@/lib/public-page/site-origin';
+import * as SiteOrigin from '@/lib/public-page/site-origin';
 
 const samplePage: PublicPage = {
   name: 'Ada Lovelace',
@@ -170,6 +170,6 @@ describe('public page SSR and SEO', () => {
     const req = new Request('http://internal/path', {
       headers: { 'x-forwarded-host': 'eggers.dev', 'x-forwarded-proto': 'https' },
     });
-    expect(originOf(req)).toBe('https://eggers.dev');
+    expect(SiteOrigin.originOf(req)).toBe('https://eggers.dev');
   });
 });

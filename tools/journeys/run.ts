@@ -237,6 +237,12 @@ export function collect(
   return { runsOf: (journey: Journey) => runs.get(journey.id) ?? [], failed };
 }
 
+export function localWebJourneys(root: string, all: ReadonlyArray<Journey>) {
+  return all.filter(
+    (item) => item.platform === 'web' && ProductionProof.productionField(root, item) !== 'only',
+  );
+}
+
 /** The journeys that `id` selects: one by its ID, or each non-`only` web journey for `--all` and `--hunt`. */
 function select(
   root: string,
@@ -247,9 +253,7 @@ function select(
     return all.filter((item) => item.platform === 'web');
   }
   if (id === '--hunt' || id === '--all') {
-    return all.filter(
-      (item) => item.platform === 'web' && ProductionProof.productionField(root, item) !== 'only',
-    );
+    return localWebJourneys(root, all);
   }
   const journey = all.find((item) => item.id === id);
   if (journey === undefined) {
@@ -320,7 +324,7 @@ async function runJourneys(
   if (failed.length > 0) {
     return 1;
   }
-  const unproven = CoreProof.unprovenCore(root, selected, runsOf);
+  const unproven = CoreProof.unprovenCore(root, selected, runsOf, sink.env);
   for (const problem of unproven) {
     sink.error(problem);
   }

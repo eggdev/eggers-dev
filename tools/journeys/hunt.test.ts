@@ -131,6 +131,7 @@ async function huntWith(write: (scratch: string) => Report | undefined) {
       1,
       { env: {}, log: () => {}, error: (line) => errors.push(line) },
       (env) => {
+        expect(env['JOURNEY_ALL_DEVICES']).toBe('1');
         const written = write(scratch);
         if (written !== undefined) {
           mkdirSync(path.dirname(env['JOURNEY_REPORT'] ?? ''), { recursive: true });

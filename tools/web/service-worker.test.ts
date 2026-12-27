@@ -38,16 +38,6 @@ test('the built files are each file to serve, without build data and the worker 
   expect(files).toEqual(['assets/entry-a.js', 'index.html', 'notes.html']);
 });
 
-test('the precache list holds each page and file of the build once, and `/` for the home page', () => {
-  expect(ServiceWorker.precacheList(['index.html', 'notes.html', 'assets/entry-a.js'])).toEqual([
-    '/',
-    '/assets/entry-a.js',
-    '/index.html',
-    '/notes.html',
-  ]);
-  expect(ServiceWorker.precacheList(['assets/entry-a.js'])).toEqual(['/assets/entry-a.js']);
-});
-
 test('the sync chunks are the transport and its imports, without first-screen chunks', () => {
   expect(ServiceWorker.syncChunks(manifest, page)).toEqual([
     '/assets/effect-f.js',
@@ -60,18 +50,6 @@ test('a new build gets a new cache name, and the worker caches the list it was g
   const two = ServiceWorker.serviceWorkerSource(['/', '/assets/b.js'], 'two');
   expect(cacheNameOf(one)).not.toBe(cacheNameOf(two));
   expect(one).toContain('const urls = ["/","/assets/a.js"]');
-});
-
-test('a navigation gets the page of its path, or the home page', () => {
-  const urls = ['/', '/index.html', '/notes.html', '/team/index.html'];
-  expect(ServiceWorker.serviceWorkerSource(urls, 'version')).toContain(
-    'pageFor(urls, url.pathname)',
-  );
-  expect(
-    ['/', '/notes', '/notes/', '/team', '/missing'].map((path) =>
-      ServiceWorker.pageFor(urls, path),
-    ),
-  ).toEqual(['/index.html', '/notes.html', '/notes.html', '/team/index.html', '/index.html']);
 });
 
 test('the build writes the sync chunks into the boot script, and needs the marker', () => {
@@ -90,18 +68,18 @@ const version = (html: string) =>
 test('HTML contents change the worker even when the asset URLs do not change', async () => {
   expect(await version('first')).not.toBe(await version('second'));
   const worker = ServiceWorker.serviceWorkerSource(['/index.html'], 'new');
-  expect(worker).not.toContain('skipWaiting');
-  expect(worker).not.toContain('clients.claim');
   expect(worker).toContain('caches.open(cacheName).then((cache) => cache.match(key))');
 });
 
 test('assets-only mode excludes HTML pages and sends all navigations to the network', () => {
-  const urls = ServiceWorker.precacheList(
-    ['index.html', 'public.html', 'assets/entry-a.js', 'fonts/inter.woff2'],
-    { includePages: false },
-  );
+  const urls = ServiceWorker.precacheList([
+    'index.html',
+    'public.html',
+    'assets/entry-a.js',
+    'fonts/inter.woff2',
+  ]);
   expect(urls).toEqual(['/assets/entry-a.js', '/fonts/inter.woff2']);
-  const worker = ServiceWorker.serviceWorkerSource(urls, 'v2', { navigations: 'network' });
+  const worker = ServiceWorker.serviceWorkerSource(urls, 'v2');
   expect(worker).toContain("if (event.request.mode === 'navigate') return;");
   expect(worker).toContain('self.skipWaiting()');
   expect(worker).toContain('self.clients.claim()');

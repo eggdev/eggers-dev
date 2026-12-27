@@ -41,19 +41,6 @@ function clientRegistration(packageName: string) {
   ].join('\n');
 }
 
-/** The first version of `runtime/server.server.ts`: the package's server half, with empty lists. */
-function serverRegistration(packageName: string) {
-  const base = names(packageName).propertyName;
-  return [
-    `import * as Contract from '@repo/${packageName}/contract/${packageName}';`,
-    "import * as ServerPackage from '@repo/sync/service/server-package.server';",
-    '',
-    '/** The server half of this package. The server app lists it in `packages`. */',
-    `export const ${base}Server = ServerPackage.serverPackage(Contract.${base}Contract, { changes: [], jobs: [], routes: [] });`,
-    '',
-  ].join('\n');
-}
-
 /**
  * Declares a command in the package contract, then writes its server half in
  * `commands/<name>.server.ts`. A command that shows at once also gets its
@@ -127,7 +114,7 @@ export function addCommand(tree: Tree, options: CommandOptions) {
   WorkspaceTs.ensureFile(
     tree,
     `${directory}/runtime/server.server.ts`,
-    serverRegistration(options.package),
+    WorkspaceTs.serverRegistration(options.package),
   );
   if (options.waits === 'local') {
     WorkspaceTs.register(

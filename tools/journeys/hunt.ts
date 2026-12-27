@@ -207,7 +207,11 @@ export async function hunt(
   const report = huntReport(root);
   rmSync(report, { force: true });
   await run(
-    { JOURNEY_REPORT: report, JOURNEY_INBOX: JSON.stringify(Journeys.inboxCommandOf(root) ?? []) },
+    {
+      JOURNEY_ALL_DEVICES: '1',
+      JOURNEY_REPORT: report,
+      JOURNEY_INBOX: JSON.stringify(Journeys.inboxCommandOf(root) ?? []),
+    },
     ['--repeat-each', String(repeat)],
     Journeys.webDevices.length * repeat,
   );

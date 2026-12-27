@@ -8,7 +8,7 @@ import path from 'node:path';
  * See docs/contributing/decisions/0011-verified-workflows-with-lemmascript.md.
  */
 
-export const manifestFile = 'LemmaScript-files.txt';
+const manifestFile = 'LemmaScript-files.txt';
 const machineSuffix = '.machine.ts';
 
 /** Parses non-empty, non-comment file paths from `LemmaScript-files.txt`. */
@@ -108,31 +108,6 @@ export function checkProofManifest(root: string): string[] {
 /** Whether there is nothing to prove: the manifest lists no proof, and no workflow machine exists. */
 export const skipsProofs = (root: string) =>
   proofEntries(root).length === 0 && machineFiles(root).length === 0;
-
-/**
- * Drops each manifest entry under a path that `removed` names: a file, or a
- * folder that ends with `/`. Comments and blank lines stay. Returns whether
- * it changed the manifest. kickoff-strip runs it after it removes paths.
- */
-export function pruneProofManifest(root: string, removed: ReadonlyArray<string>) {
-  const manifestPath = path.join(root, manifestFile);
-  if (!existsSync(manifestPath)) {
-    return false;
-  }
-  const text = readFileSync(manifestPath, 'utf-8');
-  const gone = (entry: string) =>
-    removed.some((item) => (item.endsWith('/') ? entry.startsWith(item) : entry === item));
-  const kept = text.split('\n').filter((line) => {
-    const [entry] = parseProofManifest(line);
-    return entry === undefined || !gone(entry);
-  });
-  const next = kept.join('\n');
-  if (next === text) {
-    return false;
-  }
-  writeFileSync(manifestPath, next);
-  return true;
-}
 
 /** Computes a content-addressed SHA-256 fingerprint for all manifest machines, proofs and toolchain versions. */
 export function proofFingerprint(

@@ -4,7 +4,7 @@ import * as PublicChat from '@features/public-page/web/public-chat';
 import { Effect, Layer, Option, Schema } from 'effect';
 import { BrowserHost } from 'effect/ui/html';
 
-import { askPublicChat } from '@/lib/public-page/ask-public-chat';
+import * as AskPublicChat from '@/lib/public-page/ask-public-chat';
 
 const dataElement = document.querySelector('#public-page-data');
 const mountElement = document.querySelector('#public-chat-root');
@@ -15,7 +15,7 @@ if (dataElement?.textContent && mountElement) {
   );
   if (Option.isSome(decoded) && decoded.value.chat) {
     mountElement.textContent = '';
-    const island = PublicChat.makePublicChatIsland(askPublicChat);
+    const island = PublicChat.makePublicChatIsland(AskPublicChat.askPublicChat);
     const main = BrowserHost.mount(island, Effect.succeed({ page: decoded.value }), mountElement);
     Layer.launch(main).pipe(Effect.runFork);
   }

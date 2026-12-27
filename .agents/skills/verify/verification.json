@@ -27,24 +27,6 @@
     ]
   ],
   "flows": {
-    "session-queue": {
-      "platform": "library",
-      "role": "trusted runtime controller with disposable SQLite",
-      "paths": [
-        "packages/runtime/**"
-      ],
-      "ownsStack": true,
-      "commands": [
-        [
-          "mise",
-          "exec",
-          "--",
-          "bun",
-          "test",
-          "packages/runtime"
-        ]
-      ]
-    },
     "review-tools": {
       "platform": "cli",
       "role": "agent using disposable verification and issue fixtures",

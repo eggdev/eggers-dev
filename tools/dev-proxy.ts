@@ -31,10 +31,7 @@ export function operatorRefusal(
 }
 
 /** `prefs` reads `tailscale debug prefs` only when status names no operator. */
-export function linuxOperator(
-  fromStatus: unknown,
-  prefs: () => string | undefined,
-): string | undefined {
+function linuxOperator(fromStatus: unknown, prefs: () => string | undefined): string | undefined {
   if (process.platform !== 'linux' || process.getuid?.() === 0) {
     return undefined;
   }

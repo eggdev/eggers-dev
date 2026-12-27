@@ -1,4 +1,6 @@
 import type { Proposal } from '@tools/check-proposals';
+import * as ScreensGate from '@tools/github/screens-gate';
+import type { GateMode } from '@tools/github/screens-gate';
 
 /**
  * The direction of a PR. A change to a file that a user can see names, in its
@@ -7,11 +9,6 @@ import type { Proposal } from '@tools/check-proposals';
  * comes before the code. Pure, so `pr status` and its tests read the same
  * decision. See .agents/skills/deliver/references/pull-requests.md#direction.
  */
-
-/** What the gate does with a PR that names no direction, from the weakest to the strictest. */
-const gateModes = ['off', 'observe', 'enforce'] as const;
-type GateMode = (typeof gateModes)[number];
-
 export type ProposalsConfig = { gate: GateMode };
 
 export const defaultProposals: ProposalsConfig = { gate: 'enforce' };
@@ -21,13 +18,7 @@ export function proposalsConfig(yaml: string): ProposalsConfig {
   const parsed = (yaml.trim() ? Bun.YAML.parse(yaml) : null) as { proposals?: unknown } | null;
   const proposals = (parsed?.proposals ?? {}) as Record<string, unknown>;
   const gate = proposals['gate'] ?? defaultProposals.gate;
-  const mode = gateModes.find((each) => each === gate);
-  if (!mode) {
-    throw new Error(
-      `proposals.gate in clutch.yaml is ${JSON.stringify(gate)}. Use ${gateModes.join(', ')}.`,
-    );
-  }
-  return { gate: mode };
+  return { gate: ScreensGate.gateMode('proposals', gate) };
 }
 
 /** A proposal record that a PR names: `docs/design/proposals/<slug>.md`. */

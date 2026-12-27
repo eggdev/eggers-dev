@@ -3,7 +3,7 @@ import * as JobsPublicResume from '@repo/jobs/contract/public-resume';
 import * as ProfileChecks from '@repo/profile/contract/checks';
 import * as Fields from '@repo/sync/contract/fields';
 
-import { siteOrigin } from '@/lib/public-page/site-origin';
+import * as SiteOrigin from '@/lib/public-page/site-origin';
 
 const readTimeout = 10_000;
 const retryAfter = 500;
@@ -157,7 +157,7 @@ function boundedBody(request: Request): Promise<string | null> {
 }
 
 function requestProblem(request: Request, env: ApiEnv): Response | undefined {
-  const site = siteOrigin(request, env.SITE_ORIGIN);
+  const site = SiteOrigin.siteOrigin(request, env.SITE_ORIGIN);
   if (!site || request.headers.get('origin') !== site) {
     return refused(403, 'The chat answers only its own page.');
   }

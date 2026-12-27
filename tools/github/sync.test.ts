@@ -194,3 +194,12 @@ test('sync finds the fork point in the base PR force pushes when this clone reco
   expect(gh.calls).toContain('git rebase --onto origin/low old1111');
   expect(gh.calls).not.toContain('git rebase origin/low');
 });
+
+test('sync stops before validation and push when tracker conflicts exhaust the rebase limit', async () => {
+  const step = 'git -c core.editor=true rebase --continue';
+  const gh = syncAnswers([{ ok: false }], [{ out: '.clutch/TRACKER.md' }], [[step, { ok: false }]]);
+  await expect(Pr.runPr(['sync', '7'], gh.run, FakeRun.noWrite)).rejects.toThrow('100');
+  expect(gh.calls.filter((call) => call === step)).toHaveLength(100);
+  expect(gh.calls).not.toContain('bun run validate');
+  expect(gh.calls.some((call) => call.startsWith('git push'))).toBe(false);
+});

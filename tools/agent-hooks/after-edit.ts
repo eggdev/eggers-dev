@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import * as AgentHooksPayload from '@tools/agent-hooks/payload';
 import type { Outcome, Payload, Run } from '@tools/agent-hooks/payload';
+import { Schema } from 'effect';
 
 const lintable = /\.[cm]?[jt]sx?$/u;
 const styles = /\.css$/u;
@@ -37,9 +38,12 @@ function designContextFiles(files: ReadonlyArray<string>): string[] {
  */
 function designFiles(files: ReadonlyArray<string>, root: string) {
   const index = path.join(root, '.clutch/design-system.json');
-  const packageRoots: string[] = existsSync(index)
-    ? ((JSON.parse(readFileSync(index, 'utf-8')) as { packageRoots?: string[] }).packageRoots ?? [])
-    : [];
+  const parsed: unknown = existsSync(index) ? JSON.parse(readFileSync(index, 'utf-8')) : {};
+  const { packageRoots = [] } = Schema.decodeUnknownSync(
+    Schema.Struct({
+      packageRoots: Schema.optionalKey(Schema.Array(Schema.String)),
+    }),
+  )(parsed);
   return files.filter(
     (file) =>
       file.endsWith('.meta.ts') ||

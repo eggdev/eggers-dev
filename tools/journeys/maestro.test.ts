@@ -1,6 +1,4 @@
 import { expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 
 import * as Steps from '@repo/journeys/testing/steps';
 import type { JourneyData } from '@repo/journeys/types/steps';
@@ -286,44 +284,4 @@ test('a step on a field with a value calls a native command of agent-device from
     { evalScript: `\${device.submit(${selector})}` },
     { evalScript: `\${device.gone(${selector}, 10000)}` },
   ]);
-});
-
-const tools = {
-  url: 'http://api.example.localhost:1355/mcp',
-  headers: { 'x-dev-organization-id': 'run-1' },
-};
-
-/** Whether a loaded export is the data of a journey: a title and a list of steps. */
-function isJourney(value: unknown): value is JourneyData {
-  return typeof value === 'object' && value !== null && 'steps' in value && 'title' in value;
-}
-
-test('each data journey of this repository compiles to a native flow', async () => {
-  const root = path.resolve(import.meta.dir, '../..');
-  if (!existsSync(path.join(root, 'apps/native'))) {
-    return;
-  }
-  const files = [...new Bun.Glob('features/*/journeys/*.journey.ts').scanSync({ cwd: root })];
-  const previous = process.env['JOURNEY_COMPILE'];
-  process.env['JOURNEY_COMPILE'] = '1';
-  try {
-    for (const file of files.toSorted()) {
-      const loaded: Record<string, unknown> = await import(path.join(root, file));
-      const found = Object.values(loaded).filter((value) => isJourney(value));
-      // One journey to a file, and each step has a native form or the `webOnly` mark.
-      expect({ file, journeys: found.length }).toEqual({ file, journeys: 1 });
-      for (const data of found) {
-        // A generated journey opens its own route, which needs the URL scheme of the app.
-        expect(toMaestro(data, 'com.example', { tools, scheme: 'example' }).flow).toStartWith(
-          'appId: com.example\n---\n',
-        );
-      }
-    }
-  } finally {
-    if (previous === undefined) {
-      delete process.env['JOURNEY_COMPILE'];
-    } else {
-      process.env['JOURNEY_COMPILE'] = previous;
-    }
-  }
 });

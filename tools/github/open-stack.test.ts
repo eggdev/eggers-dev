@@ -92,3 +92,23 @@ test('open refuses a stacked base before the push: no open PR on it, or another 
   expect(await Pr.runPr([...args, '--force'], kept.run, FakeRun.noWrite)).toBe(0);
   expect(kept.calls).toContain('git push --set-upstream --force-with-lease origin HEAD');
 });
+
+test('updating a stack without --base checks only the changes since the existing base', async () => {
+  const gh = FakeRun.fake([
+    FakeRun.trunk,
+    ['git branch --show-current', { out: 'topic' }],
+    [
+      'gh pr list --state open --head topic',
+      { out: '[{"number":12,"baseRefName":"lower","url":"u","isDraft":false}]' },
+    ],
+  ]);
+  expect(
+    await Pr.runPr(
+      ['open', '--title', 'fix: update', '--body-file', 'body.md'],
+      gh.run,
+      FakeRun.noWrite,
+    ),
+  ).toBe(0);
+  expect(gh.calls).toContain('git diff --name-only origin/lower...HEAD');
+  expect(gh.calls.some((call) => call.includes('origin/main...HEAD'))).toBe(false);
+});
