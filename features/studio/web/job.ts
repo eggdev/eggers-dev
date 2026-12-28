@@ -20,6 +20,7 @@ import * as Applications from '@repo/jobs/contract/applications';
 import * as Boards from '@repo/jobs/contract/boards';
 import * as Jobs from '@repo/jobs/contract/jobs';
 import * as Alerts from '@repo/jobs/contract/prompt-guard';
+import * as SearchLinks from '@repo/jobs/contract/search-links';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Array } from 'effect';
 import { Component } from 'effect/ui';
@@ -275,6 +276,7 @@ export const JobScreen = Html.component(Screen.definition)
       const otherCompanyContacts = data
         ? data.companyContacts.filter((c) => !data.contacts.some((own) => own.id === c.id))
         : [];
+      const warmPathLinks = data ? SearchLinks.warmPathLinksOf(data.job) : [];
       return Workspace.collection(h, {
         title: job?.title.trim() || 'Job',
         back: h.a.attr('href', Studio.studioPaths.jobs).class(Work.linkStyle).children('Jobs'),
@@ -349,6 +351,31 @@ export const JobScreen = Html.component(Screen.definition)
                         onPress: Message.EditContact({ contact: null }),
                       }),
                   Work.liveStatus(h, state.status.contacts, true),
+                  warmPathLinks.length > 0 &&
+                    h.div.class('flex flex-col gap-1.5 pt-1').children(
+                      Typography.muted(h).children('Ask for a warm intro before applying'),
+                      h.div
+                        .attrs({ role: 'list', 'aria-label': 'Warm-path search links' })
+                        .class('flex flex-wrap gap-x-4 gap-y-2')
+                        .children(
+                          warmPathLinks.map((link) =>
+                            h.div
+                              .key(link.id)
+                              .attr('role', 'listitem')
+                              .children(
+                                h.a
+                                  .attrs({
+                                    href: link.href,
+                                    target: '_blank',
+                                    rel: 'noopener noreferrer',
+                                    title: link.detail,
+                                  })
+                                  .class(Work.linkStyle)
+                                  .children(link.label),
+                              ),
+                          ),
+                        ),
+                    ),
                   Array.isReadonlyArrayNonEmpty(otherCompanyContacts) &&
                     collapsible(h, {
                       key: 'company-contacts',

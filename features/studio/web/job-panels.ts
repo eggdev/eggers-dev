@@ -14,6 +14,7 @@ import * as FitChecks from '@repo/jobs/contract/fit-checks';
 import * as Grounding from '@repo/jobs/contract/interview-prep-grounding';
 import type * as Jobs from '@repo/jobs/contract/jobs';
 import * as Alerts from '@repo/jobs/contract/prompt-guard';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import type * as Query from '@repo/jobs/types/studio-query';
 import { Array } from 'effect';
 import type { View } from 'effect/ui';
@@ -373,6 +374,40 @@ function prepStatus(
   ];
 }
 
+function questionsToAskCard(
+  h: Html.H<Msg>,
+  prep: NonNullable<Detail['interviewPrep']>,
+  grounding: Evidence.PrepGrounding,
+) {
+  const items = (prep.questionsToAsk ?? []).filter(
+    (item) =>
+      PromptRules.isCleanFitText(item.question, grounding.avoidTerms) &&
+      PromptRules.isCleanFitText(item.why, grounding.avoidTerms),
+  );
+  if (items.length === 0) {
+    return null;
+  }
+  return h.div.class('flex flex-col gap-2').children(
+    Typography.h3(h).children('Questions to ask'),
+    h.div
+      .attrs({ role: 'list', 'aria-label': 'Questions to ask' })
+      .class('flex flex-col gap-3')
+      .children(
+        items.map((item, index) =>
+          h.div
+            .key(`ask-${index}`)
+            .attr('role', 'listitem')
+            .attr('data-outward-copy', 'true')
+            .class('flex flex-col gap-1')
+            .children(
+              bodyText(h).children(item.question),
+              item.why && Typography.muted(h).children(item.why),
+            ),
+        ),
+      ),
+  );
+}
+
 function prepContent(
   h: Html.H<Msg>,
   prep: NonNullable<Detail['interviewPrep']>,
@@ -407,6 +442,7 @@ function prepContent(
           ),
         ),
       ),
+    questionsToAskCard(h, prep, grounding),
     hiringManagerCard(h, prep, grounding, copiedNote),
   );
 }
@@ -427,7 +463,10 @@ export function prepPanel(
   const writing = prep?.state === 'writing' && !stalled;
   const hasContent =
     prep !== null &&
-    (prep.roleProblems.length > 0 || prep.questions.length > 0 || prep.hiringManagerNote !== '');
+    (prep.roleProblems.length > 0 ||
+      prep.questions.length > 0 ||
+      (prep.questionsToAsk?.length ?? 0) > 0 ||
+      prep.hiringManagerNote !== '');
   const showAction = (connected === true || (connected === null && prep !== null)) && hasEvidence;
   const grounding = Evidence.prepGroundingOf(job, fit, bank);
   return h.section.class(`${panel} min-h-44`).children(

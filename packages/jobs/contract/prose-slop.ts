@@ -3,7 +3,8 @@ export type ProseSurface =
   | 'resume-summary'
   | 'linkedin'
   | 'hiring-manager-note'
-  | 'prep-answer';
+  | 'prep-answer'
+  | 'prep-question-to-ask';
 
 type ProseOptions = { readonly surface: ProseSurface; readonly sources?: ReadonlyArray<string> };
 

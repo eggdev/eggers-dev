@@ -81,6 +81,20 @@ test('interview prep enforces Hard Invariant 4, marks gaps when unbacked, auto-q
           gap: 'No Terraform experience in the bank yet.',
         },
       ],
+      questionsToAsk: [
+        {
+          question: 'Have you calibrated directly with the hiring manager on must-haves?',
+          why: 'Checks whether screening matches the real role bar.',
+        },
+        {
+          question: 'Which tracing bottleneck across 4 regions will this role own on day one?',
+          why: 'Clarifies immediate ownership.',
+        },
+        {
+          question: 'Can you explain the 999 shard outage?',
+          why: 'Ungrounded number should be rejected.',
+        },
+      ],
       hiringManagerNote: 'Cut tail p99 latency to 28 ms across 4 regions at Acme Cloud.',
       hiringManagerFacts: ['F1'],
     },
@@ -144,6 +158,16 @@ test('interview prep enforces Hard Invariant 4, marks gaps when unbacked, auto-q
   expect(result.ready?.hiringManagerNote).toBe(
     'Cut tail p99 latency to 28 ms across 4 regions at Acme Cloud.',
   );
+  expect(result.ready?.questionsToAsk).toEqual([
+    {
+      question: 'Have you calibrated directly with the hiring manager on must-haves?',
+      why: 'Checks whether screening matches the real role bar.',
+    },
+    {
+      question: 'Which tracing bottleneck across 4 regions will this role own on day one?',
+      why: 'Clarifies immediate ownership.',
+    },
+  ]);
   expect(result.ready?.hiringManagerFactIds).toEqual(['f1']);
   expect(result.afterDelete).toBeUndefined();
 });
@@ -162,6 +186,16 @@ test('flagged listing blocks auto-prep on Interviewing, refuses manual trigger w
           answer: 'Cut tail p99 latency from 120 ms to 28 ms across 4 regions.',
           facts: ['F1'],
           gap: '',
+        },
+      ],
+      questionsToAsk: [
+        {
+          question: 'What concrete edge routing problem does this role own on day one?',
+          why: 'Clarifies immediate scope.',
+        },
+        {
+          question: 'Will this role use canaryword?',
+          why: 'Trap term should be stripped.',
         },
       ],
       hiringManagerNote: 'Cut tail p99 latency to 28 ms. canaryword',
@@ -212,6 +246,12 @@ test('flagged listing blocks auto-prep on Interviewing, refuses manual trigger w
   expect(outcome.refused._tag).toBe('Failure');
   expect(outcome.ready?.state).toBe('ready');
   expect(outcome.ready?.roleProblems).toHaveLength(1);
+  expect(outcome.ready?.questionsToAsk).toEqual([
+    {
+      question: 'What concrete edge routing problem does this role own on day one?',
+      why: 'Clarifies immediate scope.',
+    },
+  ]);
   // Trap term "canaryword" caused hiringManagerNote to be dropped cleanly
   expect(outcome.ready?.hiringManagerNote).toBe('');
   expect(outcome.ready?.hiringManagerFactIds).toEqual([]);
@@ -364,3 +404,83 @@ test.each(['clean retry', 'provider failure', 'decode failure', 'ungrounded retr
     ]);
   },
 );
+
+test('questionsToAsk enforces trap terms, caps at 4, and rewrites flagged prose slop in one pass', async () => {
+  const model = Model.fakeModel();
+  model.answer({
+    json: {
+      roleProblems: [{ problem: 'Keep latency low across 4 regions', evidence: '4 regions' }],
+      questions: [],
+      questionsToAsk: [
+        {
+          question: 'Have you aligned directly with the hiring manager — on must-haves?',
+          why: 'Helps you leverage clarity before the loop.',
+        },
+        {
+          question: 'What concrete problem across 4 regions does this role own on day one?',
+          why: 'Shows whether scope is real.',
+        },
+        {
+          question: 'What caused the hiring manager to pass on recent candidates?',
+          why: 'Surfaces hidden hiring bar.',
+        },
+        {
+          question: 'What trade-off governs multi-region failover across 4 regions?',
+          why: 'Probes an architectural trade-off in the posting.',
+        },
+        {
+          question: 'Fifth question should be capped.',
+          why: 'Over limit of 4.',
+        },
+      ],
+      hiringManagerNote: '',
+      hiringManagerFacts: [],
+    },
+  });
+  model.answer({
+    json: {
+      roleProblems: [],
+      questions: [],
+      questionsToAsk: [
+        {
+          question: 'Have you aligned directly with the hiring manager on must-haves?',
+          why: 'Checks whether the screen matches the real hiring bar.',
+        },
+      ],
+      hiringManagerNote: '',
+      hiringManagerFacts: [],
+    },
+  });
+
+  const prep = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seedBank;
+      yield* act(addJobServer, {
+        id: 'j-ask-prose',
+        url: '',
+        read: false,
+        company: 'Harbor Systems',
+        title: 'Staff Engineer',
+        place: 'Remote',
+        posting: 'Keep latency low across 4 regions with multi-region failover.',
+        at: nextAt(),
+      });
+      yield* act(writeInterviewPrepServer, { id: 'j-ask-prose', at: nextAt() });
+      yield* runJobs;
+      return yield* InterviewPrep2.findInterviewPrep(yield* Database2.Database, org, 'j-ask-prose');
+    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
+  );
+
+  expect(model.requests).toHaveLength(2);
+  expect(model.requests[1]?.question).toContain('Replace the em dash');
+  expect(model.requests[1]?.question).toContain('leverage');
+  expect(prep?.state).toBe('ready');
+  expect(prep?.questionsToAsk).toHaveLength(4);
+  expect(prep?.questionsToAsk[0]).toEqual({
+    question: 'Have you aligned directly with the hiring manager on must-haves?',
+    why: 'Checks whether the screen matches the real hiring bar.',
+  });
+  expect(prep?.questionsToAsk.map((item) => item.question)).not.toContain(
+    'Fifth question should be capped.',
+  );
+});

@@ -30,8 +30,158 @@ type ExternalSearchLink = {
   readonly detail: string;
 };
 
+type WarmPathJob = {
+  readonly company: string;
+  readonly title: string;
+};
+
+type WarmPathLink = {
+  readonly id: 'hiring-manager' | 'team-engineers' | 'recruiters';
+  readonly label: string;
+  readonly href: string;
+  readonly detail: string;
+};
+
+const warmPathDomainKeywords: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(?:ai|artificial intelligence)\b/iu, 'AI'],
+  [/\b(?:ml|machine learning)\b/iu, 'ML'],
+  [/\bplatform\b/iu, 'Platform'],
+  [/\bproduct\b/iu, 'Product'],
+  [/\b(?:infrastructure|infra)\b/iu, 'Infrastructure'],
+  [/\bmobile\b/iu, 'Mobile'],
+  [/\bdata\b/iu, 'Data'],
+  [/\bsecurity\b/iu, 'Security'],
+  [/\bsystems?\b/iu, 'Systems'],
+  [/\b(?:frontend|front-end)\b/iu, 'Frontend'],
+  [/\b(?:backend|back-end)\b/iu, 'Backend'],
+  [/\bcloud\b/iu, 'Cloud'],
+  [/\bpayments?\b/iu, 'Payments'],
+  [/\bsearch\b/iu, 'Search'],
+];
+
+const hiringManagerTitles = [
+  'Engineering Manager',
+  'Director of Engineering',
+  'VP of Engineering',
+  'Head of Engineering',
+] as const;
+
+const teamEngineerBaseTitles = [
+  'Staff Software Engineer',
+  'Principal Engineer',
+  'Senior Software Engineer',
+] as const;
+
+const recruiterTitles = [
+  'Technical Recruiter',
+  'Engineering Recruiter',
+  'Talent Acquisition',
+] as const;
+
+const roleNoiseWords = new Set([
+  'senior',
+  'sr',
+  'sr.',
+  'staff',
+  'principal',
+  'lead',
+  'distinguished',
+  'founding',
+  'junior',
+  'jr',
+  'jr.',
+  'associate',
+  'entry',
+  'mid',
+  'remote',
+  'hybrid',
+  'onsite',
+  'on-site',
+  'full-time',
+  'fulltime',
+  'part-time',
+  'contract',
+  'us',
+  'usa',
+  'uk',
+  'eu',
+  'canada',
+  'emea',
+  'apac',
+  'ii',
+  'iii',
+  'iv',
+  'v',
+]);
+
+const nonIcRoleRe = /\b(?:manager|director|vp|vice president|head|chief|recruiter|talent)\b/iu;
+const levelTokenRe = /^(?:l\d|ic\d|e\d|p\d|m\d|\d+)$/iu;
+
+function extractDomainKeyword(title: string, company: string): string {
+  const companyLow = company.toLowerCase();
+  for (const [pattern, keyword] of warmPathDomainKeywords) {
+    if (pattern.test(title) && !companyLow.includes(keyword.toLowerCase())) {
+      return keyword;
+    }
+  }
+  return '';
+}
+
+function stripCompanyTokens(text: string, company: string): string {
+  const companyWords = company
+    .toLowerCase()
+    .split(/[^a-z0-9]+/u)
+    .filter((word) => word.length >= 2);
+  if (companyWords.length === 0) {
+    return text;
+  }
+  const companySet = new Set(companyWords);
+  return text
+    .split(/\s+/u)
+    .filter((token) => !companySet.has(token.toLowerCase().replaceAll(/[^a-z0-9]/gu, '')))
+    .join(' ');
+}
+
 function sanitizeTerm(raw: string): string {
   return raw.replaceAll('"', '').replaceAll(/\s+/gu, ' ').trim();
+}
+
+function cleanRoleKeywordOf(title: string, company: string, domain: string): string {
+  const withoutParens = title
+    .replaceAll(/\([^)]*\)/gu, ' ')
+    .replaceAll(/\[[^\]]*\]/gu, ' ')
+    .split(/\s+[-|—–]\s+/u)[0];
+  const primary = sanitizeTerm(withoutParens ?? '');
+  if (!primary || nonIcRoleRe.test(primary)) {
+    return '';
+  }
+  const firstSegment =
+    primary
+      .split(/[,/]/u)
+      .map((segment) => sanitizeTerm(stripCompanyTokens(segment, company)))
+      .find(Boolean) ?? '';
+  const kept = firstSegment
+    .split(/\s+/u)
+    .map((word) => word.replaceAll(/^[^a-zA-Z0-9+#.-]+|[^a-zA-Z0-9+#.-]+$/gu, ''))
+    .filter((word) => {
+      if (!word) {
+        return false;
+      }
+      const low = word.toLowerCase();
+      return !roleNoiseWords.has(low) && !levelTokenRe.test(low);
+    })
+    .slice(0, 4);
+  const phrase = kept.join(' ');
+  const generic =
+    phrase.toLowerCase() === 'software engineer' || phrase.toLowerCase() === 'engineer';
+  const candidate = generic && domain ? `${domain} Engineer` : phrase;
+  if (
+    !candidate ||
+    teamEngineerBaseTitles.some((base) => base.toLowerCase() === candidate.toLowerCase())
+  ) {
+    return '';
+  }
+  return candidate;
 }
 
 function uniqueTerms(values: ReadonlyArray<string>, limit: number): ReadonlyArray<string> {
@@ -110,6 +260,61 @@ export function searchLinksOf(
       label: 'Search Google Jobs (last 24h)',
       href: googleSearchUrl({ q: googleJobsQuery, ibp: 'htl;jobs', tbs: 'qdr:d' }),
       detail: 'Google Jobs listings from the last 24 hours',
+    },
+  ];
+}
+
+/**
+ * Returns targeted LinkedIn people-search links via Google for finding a warm
+ * intro path at the job's company, or an empty list when company is blank.
+ */
+export function warmPathLinksOf(job: WarmPathJob): ReadonlyArray<WarmPathLink> {
+  const company = sanitizeTerm(job.company);
+  if (!company) {
+    return [];
+  }
+  const title = sanitizeTerm(job.title);
+  const domain = extractDomainKeyword(title, company);
+  const roleKeyword = cleanRoleKeywordOf(title, company, domain);
+
+  const hmQuery = [
+    'site:linkedin.com/in',
+    `"${company}"`,
+    domain ? `"${domain}"` : '',
+    quotedGroup(hiringManagerTitles),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const teamTitles = roleKeyword
+    ? [...teamEngineerBaseTitles, roleKeyword]
+    : teamEngineerBaseTitles;
+  const teamQuery = ['site:linkedin.com/in', `"${company}"`, quotedGroup(teamTitles)].join(' ');
+
+  const recruiterQuery = [
+    'site:linkedin.com/in',
+    `"${company}"`,
+    quotedGroup(recruiterTitles),
+  ].join(' ');
+
+  return [
+    {
+      id: 'hiring-manager',
+      label: 'Find hiring manager',
+      href: googleSearchUrl({ q: hmQuery }),
+      detail: `Search LinkedIn for engineering managers or directors at ${company}`,
+    },
+    {
+      id: 'team-engineers',
+      label: 'Find team engineers',
+      href: googleSearchUrl({ q: teamQuery }),
+      detail: `Search LinkedIn for engineers on the team at ${company}`,
+    },
+    {
+      id: 'recruiters',
+      label: 'Find recruiters',
+      href: googleSearchUrl({ q: recruiterQuery }),
+      detail: `Search LinkedIn for technical recruiters at ${company}`,
     },
   ];
 }

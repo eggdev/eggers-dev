@@ -19,6 +19,8 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
       VALUES ('a', 'job', 'Fernwick', 'Robotics engineer', 'typed', 12345, 45678, 'watch')`);
       yield* db.unsafe(`INSERT INTO jobs_resumes (organization_id, id, state, updated_at)
       VALUES ('a', 'job', 'ready', 12345)`);
+      yield* db.unsafe(`INSERT INTO jobs_interview_prep (organization_id, id, state, updated_at)
+      VALUES ('a', 'job', 'ready', 12345)`);
       yield* db.unsafe(`INSERT INTO jobs_contacts (organization_id, id, job_id, created_at, updated_at)
       VALUES ('a', 'contact', 'job', 12345, 45678)`);
       yield* db.unsafe(`INSERT INTO jobs_board_summaries (organization_id, id, board_url, checked_at)
@@ -41,6 +43,9 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
       const contact = yield* db.unsafe("SELECT company_id FROM jobs_contacts WHERE id = 'contact'");
       const resume = yield* db.unsafe(
         "SELECT job_id, updated_at FROM jobs_resumes WHERE id = 'job'",
+      );
+      const prep = yield* db.unsafe(
+        "SELECT questions_to_ask FROM jobs_interview_prep WHERE id = 'job'",
       );
       const summary = yield* db.unsafe(
         "SELECT updated_at FROM jobs_board_summaries WHERE id = 'greenhouse:fernwick'",
@@ -72,6 +77,7 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
         board,
         contact,
         resume,
+        prep,
         summary,
         records,
         updatedJob,
@@ -83,16 +89,18 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
     }).pipe(Effect.provide(Database3.DatabaseTest())),
   );
 
-  expect(data.applied).toHaveLength(18);
+  expect(data.applied).toHaveLength(19);
   expect(data.applied.map((row) => row.name)).toContain('20261221200155_nervous_shooting_star');
   expect(data.applied.map((row) => row.name)).toContain('0016_perf_indexes');
   expect(data.applied.map((row) => row.name)).toContain('0016_backfill_prompt_alerts');
+  expect(data.applied.map((row) => row.name)).toContain('0017_interview_prep_questions_to_ask');
   expect(data.applied.map((row) => row.name)).toContain('0017_server_side_sync_groups');
   expect(data.job).toEqual([{ job_id: 'job' }]);
   expect(data.board).toEqual([{ posting_id: 'posting' }]);
   expect(data.contact).toEqual([{ company_id: 'watch' }]);
   expect(data.updatedContact).toEqual([{ company_id: 'renamed' }]);
   expect(data.resume).toEqual([{ job_id: 'job', updated_at: 12_345 }]);
+  expect(data.prep).toEqual([{ questions_to_ask: '[]' }]);
   expect(data.summary).toEqual([{ updated_at: 12_345 }]);
   expect(data.records).toEqual([
     { groups: '["jobs-server:a"]', data: '{"id":"job"}', deleted: 0 },

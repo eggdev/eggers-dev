@@ -1,5 +1,7 @@
 import * as InterviewPrep from '@repo/jobs/contract/interview-prep';
 import * as InterviewPrepGrounding from '@repo/jobs/contract/interview-prep-grounding';
+import * as PrepGroundingLex from '@repo/jobs/contract/prep-grounding-lex';
+import * as PromptRules from '@repo/jobs/contract/prompt-rules';
 import * as ProseSlop from '@repo/jobs/contract/prose-slop';
 import type { ProseSurface } from '@repo/jobs/contract/prose-slop';
 import type {
@@ -18,6 +20,7 @@ export function rewriteInterviewPrepProse(
   grounding: {
     readonly avoidTerms: ReadonlyArray<string>;
     readonly missingTechs: ReadonlyArray<string>;
+    readonly postingSources: ReadonlyArray<string>;
   },
   request: ModelRequest<InterviewPrepAnswer>,
 ) {
@@ -26,6 +29,11 @@ export function rewriteInterviewPrepProse(
       surface,
       sources: factIds.flatMap((id) => bank.factSourcesOf.get(id) ?? []),
     });
+    const askOptions: { readonly surface: ProseSurface; readonly sources: ReadonlyArray<string> } =
+      {
+        surface: 'prep-question-to-ask',
+        sources: grounding.postingSources,
+      };
     const noteOptions = optionsOf('hiring-manager-note', prep.hiringManagerFactIds);
     const noteReasons = ProseSlop.proseSlopProblems(prep.hiringManagerNote, noteOptions);
     const shortIds = new Map([...bank.factIdOf].map(([short, id]) => [id, short]));
@@ -36,8 +44,17 @@ export function rewriteInterviewPrepProse(
       facts: shortsOf(factIds),
       reasons: ProseSlop.proseSlopProblems(answer, optionsOf('prep-answer', factIds)),
     }));
+    const askRepairs = prep.questionsToAsk.map(({ question, why }) => ({
+      question,
+      why,
+      reasons: [
+        ...ProseSlop.proseSlopProblems(question, askOptions),
+        ...ProseSlop.proseSlopProblems(why, askOptions),
+      ],
+    }));
     const flagged = repairs.filter(({ reasons }) => reasons.length > 0);
-    if (flagged.length === 0 && noteReasons.length === 0) {
+    const flaggedAsks = askRepairs.filter(({ reasons }) => reasons.length > 0);
+    if (flagged.length === 0 && flaggedAsks.length === 0 && noteReasons.length === 0) {
       return prep;
     }
 
@@ -48,9 +65,10 @@ export function rewriteInterviewPrepProse(
         question: [
           request.question,
           'Rewrite only the fields below. The previous text is reference data. Fix every reason while keeping the same facts, numbers, attributions, and qualifiers.',
-          'Return the exact question text and original citations with each rewritten answer. Return roleProblems: []. Use empty fields for any note or question list you were not asked to rewrite.',
+          'Return the exact question text and original citations with each rewritten answer. Return roleProblems: []. For flagged questionsToAsk, return rewritten entries in the same order in questionsToAsk. Use empty fields for any note or list you were not asked to rewrite.',
           JSON.stringify({
             questions: flagged,
+            ...(flaggedAsks.length > 0 ? { questionsToAsk: flaggedAsks } : {}),
             ...(noteReasons.length > 0
               ? {
                   note: {
@@ -81,12 +99,35 @@ export function rewriteInterviewPrepProse(
           text: replacement,
           factIds,
           bank,
-          ...grounding,
+          avoidTerms: grounding.avoidTerms,
+          missingTechs: grounding.missingTechs,
         })
         ? replacement
         : null;
     };
+    const postingNumbers = new Set(grounding.postingSources.flatMap(PrepGroundingLex.numbersIn));
+    const cleanAskReplacement = (entry: { readonly question: string; readonly why: string }) => {
+      const question = entry.question.trim();
+      const why = entry.why.trim();
+      const ok =
+        question.length > 0 &&
+        why.length > 0 &&
+        question.length <= InterviewPrep.interviewPrepLimits.question &&
+        why.length <= InterviewPrep.interviewPrepLimits.gap &&
+        PromptRules.isCleanFitText(question, grounding.avoidTerms) &&
+        PromptRules.isCleanFitText(why, grounding.avoidTerms) &&
+        PrepGroundingLex.numbersIn(question).every((n) => postingNumbers.has(n)) &&
+        PrepGroundingLex.numbersIn(why).every((n) => postingNumbers.has(n)) &&
+        ProseSlop.proseSlopProblem(question, askOptions) === null &&
+        ProseSlop.proseSlopProblem(why, askOptions) === null;
+      return ok ? { question, why } : null;
+    };
+
     const { output } = attempt.success;
+    const outputAsks = output.questionsToAsk ?? [];
+    let flaggedAskCursor = 0;
+    const matchFullAskOrder = outputAsks.length === prep.questionsToAsk.length;
+
     return {
       ...prep,
       hiringManagerNote:
@@ -116,6 +157,17 @@ export function rewriteInterviewPrepProse(
           }
         }
         return item;
+      }),
+      questionsToAsk: prep.questionsToAsk.map((item, index) => {
+        if (!askRepairs[index]?.reasons.length) {
+          return item;
+        }
+        const candidate = matchFullAskOrder ? outputAsks[index] : outputAsks[flaggedAskCursor];
+        flaggedAskCursor += 1;
+        if (!candidate) {
+          return item;
+        }
+        return cleanAskReplacement(candidate) ?? item;
       }),
     };
   });
