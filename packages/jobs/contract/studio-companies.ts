@@ -128,7 +128,7 @@ export function buildBaseCompanyDirectory(
       careers: company.careers,
       board,
       boardKey: parsedBoard ? BoardSummaries.boardSummaryKeyOf(parsedBoard) : '',
-      boardUrlLower: board ? board.url.toLowerCase() : '',
+      boardUrlLower: parsedBoard ? Boards.boardUrlOf(parsedBoard).toLowerCase() : '',
       metadata: meta,
       searchable:
         `${company.name} ${company.domain} ${meta?.headquarters ?? ''} ${meta?.sector ?? ''}`.toLowerCase(),

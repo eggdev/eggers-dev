@@ -9,11 +9,9 @@ import * as DirectoryBoards from '@repo/jobs/service/directory-boards';
 import { Context } from 'effect';
 
 /**
- * The board catalog: companies whose public job boards on Greenhouse, Lever
- * or Ashby the studio reads once a day, past the companies the owner
- * watches. `catalog.txt` holds it, one board a line, with its source and
- * license at the top; `tools/job-catalog.ts` writes it. The Worker bundles
- * the text, as it bundles the migrations.
+ * The studio's daily board sweep combines the Greenhouse, Lever and Ashby
+ * catalog with supported company directory boards, including Workday.
+ * `tools/job-catalog.ts` writes the base catalog in `catalog.txt`.
  */
 
 /** One board of the catalog: its provider, its board name and the company name. */
