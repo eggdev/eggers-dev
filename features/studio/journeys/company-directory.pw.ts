@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import * as Fixtures from '@features/studio/journeys/company-fixtures';
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import * as Boards from '@repo/jobs/contract/boards';
 import * as Companies from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
@@ -177,17 +178,69 @@ test('distinguish a board failure, a board with no openings and an employer with
     .getByRole('link', { name: 'Companies' })
     .click();
   const other = companies.find(
-    (company) => company.status === 'other-ats' && company.provider === 'workday',
+    (company) => company.status === 'other-ats' && company.provider === 'smartrecruiters',
   );
   if (other?.status !== 'other-ats') {
     throw new Error('The directory journey needs an external board.');
   }
   await page.getByLabel('Search companies').fill(other.domain);
   await directoryTable.getByRole('link', { name: other.name }).first().click();
-  await expect(page.getByRole('link', { name: 'Workday jobs' })).toHaveAttribute('href', other.url);
-  await expect(page.getByRole('table', { name: 'Company openings' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'SmartRecruiters jobs' })).toHaveAttribute(
+    'href',
+    other.url,
+  );
+  await expect(page.getByRole('region', { name: 'Current openings' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Watch company' })).toHaveCount(0);
   await page.goto('/studio/companies/does-not-exist');
   await expect(page.getByText('This company could not be found in the directory.')).toBeVisible();
+});
+
+test('read and watch a Workday board from its directory detail', async ({
+  page,
+  baseURL,
+}, info) => {
+  const company = companies.find((entry) => entry.domain === 'bankofamerica.com');
+  const board = company?.status === 'other-ats' ? Boards.boardOf(company.url) : undefined;
+  if (company?.status !== 'other-ats' || board?.provider !== 'workday') {
+    throw new Error('The directory journey needs a readable Workday board.');
+  }
+  const url = Boards.boardUrlOf(board);
+  const opening = {
+    id: '/job/Charlotte/Platform-Engineer_R101',
+    title: 'Platform Engineer',
+    place: 'Charlotte',
+    department: 'Engineering',
+    workplace: 'Hybrid',
+    postedAt: '2026-12-05T12:00:00Z',
+    url: Boards.postingUrlOf(board, '/job/Charlotte/Platform-Engineer_R101'),
+  };
+  await ownOrganization(page.context(), baseURL);
+  await page.route('**/studio/boards/openings?**', async (route) => {
+    expect(new URL(route.request().url()).searchParams.get('url')).toBe(url);
+    await route.fulfill({ json: { openings: [opening], checkedAt: opening.postedAt } });
+  });
+  await page.goto('/studio/companies');
+  await page.getByLabel('Search companies').fill(company.domain);
+  await page
+    .getByRole('table', { name: 'Company directory' })
+    .getByRole('link', { name: company.name })
+    .click();
+  await expect(page.getByRole('link', { name: 'Workday jobs' })).toHaveAttribute(
+    'href',
+    company.url,
+  );
+  await expect(
+    page
+      .getByRole('table', { name: 'Company openings' })
+      .getByRole('link', { name: opening.title }),
+  ).toHaveAttribute('href', opening.url);
+  await page.getByRole('button', { name: 'Watch company' }).click();
+  await expect(page.getByText('Watching in Studio')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('workday-company.png') });
+  await page.reload();
+  await page.getByRole('button', { name: 'Stop watching' }).click();
+  await expect(page.getByText('Watching in Studio')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Watch company' })).toBeEnabled();
 });
 
 test('an employer from Studio links its tracked opening back to the saved job', async ({

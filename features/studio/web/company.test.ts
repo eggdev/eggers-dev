@@ -46,8 +46,9 @@ test('reads the company filters from the URL and grows the visible results by 25
     expect(story.model.visibleOpenings).toBe(25);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test('shows only the skeleton while the live board is pending and reveals openings once loaded', () => {
-  const boardUrl = 'https://jobs.ashbyhq.com/fernwick';
+test('shows the skeleton before a Workday board loads and reveals its openings when ready', () => {
+  const boardUrl = 'https://fernwick.wd5.myworkdayjobs.com/External';
+  const openingUrl = `${boardUrl}/job/Remote/Staff-Systems-Engineer_R101`;
   const props = { companyId: 'fernwick', pulseVersion: 0 };
   const detail: typeof Query.companyDetail.Type = {
     company: {
@@ -55,7 +56,7 @@ test('shows only the skeleton while the live board is pending and reveals openin
       name: 'Fernwick',
       domain: 'fernwick.example',
       careers: '',
-      board: { provider: 'ashby', url: boardUrl },
+      board: { provider: 'Workday', url: 'https://fernwick.wd5.myworkdayjobs.com/en-US/External' },
       watched: false,
       watch: null,
       metadata: null,
@@ -72,7 +73,7 @@ test('shows only the skeleton while the live board is pending and reveals openin
         companyId: 'fernwick',
         title: 'Platform Engineer',
         place: 'Remote',
-        url: `${boardUrl}/1`,
+        url: `${boardUrl}/job/Remote/Platform-Engineer_R100`,
         source: 'pull',
         foundBy: '',
         stage: 'Saved',
@@ -133,13 +134,13 @@ test('shows only the skeleton while the live board is pending and reveals openin
       checkedAt: '2026-12-23T00:00:00.000Z',
       openings: [
         {
-          id: 'op-1',
+          id: '/job/Remote/Staff-Systems-Engineer_R101',
           title: 'Staff Systems Engineer',
           place: 'Remote',
           department: 'Systems',
           workplace: 'Remote',
           postedAt: '2026-12-20T00:00:00.000Z',
-          url: `${boardUrl}/op-1`,
+          url: openingUrl,
         },
       ],
     },
@@ -158,11 +159,11 @@ test('shows only the skeleton while the live board is pending and reveals openin
       Screen.SaveCompany.make({
         action: Screen.action.Track({
           boardUrl,
-          openingId: 'op-1',
+          openingId: '/job/Remote/Staff-Systems-Engineer_R101',
           company: 'Fernwick',
           title: 'Staff Systems Engineer',
           place: 'Remote',
-          url: `${boardUrl}/op-1`,
+          url: openingUrl,
           matchByName: true,
         }),
       }),

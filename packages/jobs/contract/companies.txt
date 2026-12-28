@@ -1,4 +1,4 @@
-# Tech companies, with their website, careers page and job board.
+# Companies with their website, careers page and job board.
 # Each line is: name, domain, status, provider, board, careers URL, separated by tabs. An unknown field is empty.
 # Status: board = a Greenhouse, Lever or Ashby board the studio can read, named in the board column.
 #         other-ats = a job board of another provider, whose address is in the board column.
@@ -8,6 +8,7 @@
 # Rule: only facts are taken from it, the company name and its website. Its ranks, tiers, votes and every other field it compiled are not stored or shown.
 # Its /api/ and /ph/ paths, which its robots.txt disallows, are never called. Pages were fetched one at a time, at least a second apart.
 # Each board was confirmed with one request to its provider's public posting API on 2026-12-05. Careers pages come from each company's own site.
+# Enterprise Workday additions were confirmed via the public jobs API on 2026-12-28 UTC.
 # The compiled list is part of this repository and under its license.
 0x	0x.org	board	ashby	0x	https://0x.org/careers
 10x Banking	10xbanking.com	not-found			
@@ -32,7 +33,7 @@ Ada	ada.cx	not-found
 Adapty	adapty.io	board	ashby	adapty-io	https://adapty.io/careers/
 Adevinta	adevinta.com	careers-page			https://adevinta.com/careers/
 Adidas	adidas-group.com	careers-page			https://company.adidas.com/en/magazine/careers/the-supernova-rise-3-adaptive-creating-a-performance-shoe-for-people-with-disabilities
-Adobe	adobe.com	not-found			
+Adobe	adobe.com	other-ats	workday	https://adobe.wd5.myworkdayjobs.com/external_experienced	https://careers.adobe.com/
 ADP	adp.com	not-found			
 Adyen	adyen.com	board	greenhouse	adyen	
 Aeva	aeva.com	board	lever	aeva	https://www.aeva.com/careers/
@@ -65,7 +66,7 @@ Algorand	algorand.com	not-found
 Alibaba	alibabagroup.com	careers-page			https://www.alibabagroup.com/en-US/careers
 Allica Bank	allica.bank	board	ashby	allica-bank	https://www.allica.bank/careers
 Alloy	alloy.com	board	greenhouse	alloy	https://www.alloy.com/about/jobs
-Allstate	al.st	not-found			
+Allstate	allstate.com	other-ats	workday	https://allstate.wd5.myworkdayjobs.com/allstate_careers	https://www.allstate.jobs/
 AllTrails	alltrails.com	board	lever	alltrails	
 Ally Financial	ally.com	other-ats	workday	https://ally.wd1.myworkdayjobs.com/Ally	https://www.ally.com/about/careers/
 Alma	helloalma.com	board	ashby	alma	https://helloalma.com/careers/
@@ -76,6 +77,7 @@ Amber Group	ambergroup.io	board	lever	ambergroup	https://ambergroup.io/careers
 Ambience Healthcare	ambiencehealthcare.com	board	ashby	ambiencehealthcare	https://www.ambiencehealthcare.com/careers
 Amca	amca.com	board	greenhouse	amca	https://www.amca.com/careers
 AMD	amd.com	other-ats	icims	https://internal-amd.icims.com	https://www.amd.com/en/corporate/careers.html
+Amentum	amentum.com	other-ats	workday	https://pae.wd1.myworkdayjobs.com/Amentum_Careers	https://www.amentumcareers.com/
 American Airlines	jobs.aa.com	not-found			
 American Express	americanexpress.com	careers-page			https://www.americanexpress.com/en-us/careers/
 American Terawatt	americanterawatt.com	not-found			
@@ -107,7 +109,7 @@ Applied Materials	appliedmaterials.com	not-found
 AppLovin	applovin.com	board	greenhouse	applovin	https://applovin.com/en/careers
 AppsFlyer	appsflyer.com	board	greenhouse	appsflyer	
 Apptronik	apptronik.com	board	greenhouse	apptronik	https://apptronik.com/careers/job-listings
-Aptiv	aptiv.com	careers-page			https://www.aptiv.com/en/jobs
+Aptiv	aptiv.com	other-ats	workday	https://aptiv.wd5.myworkdayjobs.com/APTIV_CAREERS	https://www.aptiv.com/en/jobs
 Aptos Labs	aptoslabs.com	board	greenhouse	aptoslabs	https://aptoslabs.com/careers
 AQR Capital Management	aqr.com	board	greenhouse	aqr	https://www.aqr.com/Our-Firm/Careers
 Aqua Security	aquasec.com	careers-page			https://www.aquasec.com/careers/
@@ -132,7 +134,7 @@ AssemblyAI	assemblyai.com	board	greenhouse	assemblyai	https://www.assemblyai.com
 Astranis	astranis.com	board	greenhouse	astranis	https://www.astranis.com/careers
 Astronomer	astronomer.io	board	ashby	astronomer	https://www.astronomer.io/careers/
 At-Bay	at-bay.com	board	greenhouse	atbayjobs	https://www.at-bay.com/about/careers/
-AT&T	att.com	not-found			
+AT&T	att.com	other-ats	workday	https://att.wd1.myworkdayjobs.com/ATTGeneral	https://www.att.jobs/
 Ataccama	ataccama.com	board	lever	ataccama	
 Atlan	atlan.com	board	ashby	atlan	https://atlan.com/careers/
 Atlassian	atlassian.com	other-ats	icims	https://globalcareers-atlassian.icims.com	https://www.atlassian.com/company/careers
@@ -165,7 +167,7 @@ Balyasny	bamfunds.com	careers-page			https://www.bamfunds.com/careers
 Bandai Namco	bandainamco.co.jp	not-found			
 Bandwidth	bandwidth.com	board	greenhouse	bandwidth	https://www.bandwidth.com/careers/
 Bank of America	bankofamerica.com	other-ats	workday	https://ghr.wd1.myworkdayjobs.com/en-us/lateral-us	https://careers.bankofamerica.com/en-us
-Barclays	home.barclays	careers-page			https://home.barclays/careers/
+Barclays	home.barclays	other-ats	workday	https://barclays.wd3.myworkdayjobs.com/External_Career_Site_Barclays	https://home.barclays/careers/
 Base	basepowercompany.com	careers-page			https://www.basepowercompany.com/careers
 Baseten	baseten.co	board	ashby	baseten	https://www.baseten.co/resources/careers/
 Basis	getbasis.ai	board	ashby	basis-ai	https://www.getbasis.ai/careers
@@ -195,13 +197,13 @@ Bitwise	bitwiseinvestments.com	careers-page			https://bitwiseinvestments.com/car
 BlaBlaCar	blablacar.com	board	lever	blablacar	
 Black Forest Labs	bfl.ai	board	ashby	black-forest-labs	https://bfl.ai/careers
 Black Sesame Technologies	bst.ai	careers-page			https://www.blacksesame.com/en/join-us/
-BlackRock	blackrock.com	careers-page			https://careers.blackrock.com/
+BlackRock	blackrock.com	other-ats	workday	https://blackrock.wd1.myworkdayjobs.com/BlackRock_Professional	https://careers.blackrock.com/
 Blackstone	blackstone.com	other-ats	workday	https://blackstone.wd1.myworkdayjobs.com/en-US/Blackstone_Careers	https://www.blackstone.com/careers/careers-blackstone/
 Bland AI	bland.ai	board	ashby	bland	https://www.bland.ai/careers
 Block	block.xyz	board	greenhouse	block	https://block.xyz/careers/jobs
 Blockworks	blockworks.com	board	ashby	Blockworks	https://blockworks.com/careers
 Bloomberg	bloomberg.com	not-found			
-Blue Origin	blueorigin.com	not-found			
+Blue Origin	blueorigin.com	other-ats	workday	https://blueorigin.wd5.myworkdayjobs.com/BlueOrigin	https://www.blueorigin.com/careers
 BlueVoyant	bluevoyant.com	not-found			
 BMO	bmo.com	not-found			
 BMW	bmwgroup.com	not-found			
@@ -227,6 +229,7 @@ Brevan Howard	brevanhoward.com	careers-page			https://careers.brevanhoward.com/g
 Brex	brex.com	board	greenhouse	brex	https://www.brex.com/careers
 Bridgewater Associates	bridgewater.com	careers-page			https://www.bridgewater.com/careers
 Bright Data	brightdata.com	careers-page			https://brightdata.com/careers
+Bristol Myers Squibb	bms.com	other-ats	workday	https://bristolmyerssquibb.wd5.myworkdayjobs.com/BMS	https://careers.bms.com/
 Broadcom	broadcom.com	careers-page			https://www.broadcom.com/company/careers
 Broadridge	broadridge.com	other-ats	workday	https://broadridge.wd5.myworkdayjobs.com/Careers	https://broadridge.wd5.myworkdayjobs.com/Careers
 Brookhaven National Laboratory	bnl.gov	other-ats	workday	https://bnl.wd1.myworkdayjobs.com/en-US/Externa	https://www.bnl.gov/careers/
@@ -243,7 +246,7 @@ BVNK	bvnk.com	board	greenhouse	bvnk	https://www.bvnk.com/eu/careers
 Bybit	bybit.com	board	greenhouse	bybit	
 BYD	byd.com	not-found			
 CACI	caci.com	careers-page			https://careers.caci.com/
-Cadence	cadence.com	not-found			
+Cadence	cadence.com	other-ats	workday	https://cadence.wd1.myworkdayjobs.com/External_Careers	https://www.cadence.com/en_US/home/company/careers.html
 Cal AI	calai.app	careers-page			https://calai.app/jobs
 Cal.com	cal.com	careers-page			https://cal.com/jobs
 Calendly	calendly.com	board	greenhouse	calendly	https://calendly.com/careers
@@ -258,7 +261,7 @@ Capacities	capacities.io	not-found
 Capco	capco.com	board	greenhouse	capco	https://www.capco.com/Careers/Job-Search
 Capcom	capcom.com	not-found			
 Capgemini	capgemini.com	careers-page			https://www.capgemini.com/careers/
-Capital One	capitalone.com	not-found			
+Capital One	capitalone.com	other-ats	workday	https://capitalone.wd12.myworkdayjobs.com/Capital_One	https://www.capitalonecareers.com/
 Capula	capulaglobal.com	not-found			
 Careem	careem.com	board	greenhouse	careem	https://www.careem.com/en-ae/careers/
 CarGurus	cargurus.com	board	greenhouse	cargurus	
@@ -271,6 +274,7 @@ Caterpillar	caterpillar.com	not-found
 Cato Networks	catonetworks.com	board	greenhouse	catonetworks	https://www.catonetworks.com/careers/
 Caxton Associates	caxton.com	other-ats	workable	https://apply.workable.com/caxton	https://www.caxton.com/careers/
 CD Projekt	cdprojekt.com	not-found			
+CDW	cdw.com	other-ats	workday	https://cdw.wd5.myworkdayjobs.com/Careers	https://www.cdwjobs.com/
 Celestia Labs	celestia.org	board	lever	celestia	https://celestia.org/careers/
 Celigo	celigo.com	board	greenhouse	celigo	https://www.celigo.com/careers/
 Cellares	cellares.com	board	lever	cellares	https://www.cellares.com/careers/
@@ -299,7 +303,7 @@ Chipotle	chipotle.com	careers-page			https://jobs.chipotle.com/
 Choco	choco.com	careers-page			https://choco.com/us/careers
 Chubb	chubb.com	not-found			
 CIBC	cibc.com	other-ats	workday	https://cibc.wd3.myworkdayjobs.com/search	https://www.cibc.com/en/about-cibc/careers.html
-Ciena	ciena.com	not-found			
+Ciena	ciena.com	other-ats	workday	https://ciena.wd5.myworkdayjobs.com/Careers	https://www.ciena.com/about/careers
 Ciklum	ciklum.com	careers-page			https://jobs.ciklum.com/
 Circle	circle.com	board	ashby	circle	https://careers.circle.com/us/en
 CircleCI	circleci.com	board	greenhouse	circleci	https://circleci.com/careers/
@@ -339,7 +343,7 @@ CoinSwitch	coinswitch.co	not-found
 CoinTracker	cointracker.io	board	ashby	cointracker	
 Collibra	collibra.com	board	greenhouse	collibra	https://www.collibra.com/company/careers
 Column	column.com	board	ashby	column	https://column.com/careers/
-Comcast	comca.st	careers-page			https://bitly.com/pages/careers/
+Comcast	comcast.com	other-ats	workday	https://comcast.wd115.myworkdayjobs.com/Comcast_Careers	https://jobs.comcast.com/
 Comet	comet.com	careers-page			https://www.comet.com/site/about-us/careers/
 Commonwealth Fusion Systems	cfs.energy	board	lever	cfsenergy	https://cfs.energy/careers/
 Commure	commure.com	board	ashby	Commure	https://www.commure.com/careers
@@ -367,6 +371,7 @@ Coupang	aboutcoupang.com	board	greenhouse	coupang
 Courier	courier.com	not-found			
 Coursera	bit.ly	board	greenhouse	coursera	https://bitly.com/pages/careers/
 Cowbell	cowbell.insure	board	greenhouse	cowbellcyber	https://cowbell.insure/careers/
+Cox Enterprises	coxenterprises.com	other-ats	workday	https://cox.wd1.myworkdayjobs.com/cox_external_career_site_1	https://jobs.coxenterprises.com/
 CrateDB	cratedb.com	careers-page			https://cratedb.com/company/career
 CRED	careers.cred.club	board	lever	cred	https://careers.cred.club/careers
 CrewAI	crewai.com	other-ats	workable	https://apply.workable.com/crewai	
@@ -466,6 +471,7 @@ Elastic	elastic.co	board	greenhouse	elastic	https://www.elastic.co/careers
 Electronic Arts	ea.com	careers-page			https://www.ea.com/careers
 Element Capital	elementcapital.com	not-found			
 EleutherAI	eleuther.ai	not-found			
+Elevance Health	elevancehealth.com	other-ats	workday	https://elevancehealth.wd1.myworkdayjobs.com/ANT	https://careers.elevancehealth.com/
 ElevenLabs	elevenlabs.io	board	ashby	elevenlabs	https://elevenlabs.io/careers
 Eli Lilly	lilly.com	careers-page			https://careers.lilly.com/us/en
 EliseAI	eliseai.com	board	ashby	EliseAI	https://eliseai.com/careers
@@ -523,7 +529,7 @@ Fathom Analytics	usefathom.com	not-found
 FedEx	careers.fedex.com	other-ats	workday	https://fedex.wd1.myworkdayjobs.com/FXE-LAC_External_Career_Site	https://careers.fedex.com/jobs
 Fermilab	fnal.gov	not-found			
 Fern	buildwithfern.com	careers-page			https://buildwithfern.com/careers
-Fidelity Investments	go.fidelity.com	careers-page			https://jobs.fidelity.com/en/
+Fidelity Investments	go.fidelity.com	other-ats	workday	https://fmr.wd1.myworkdayjobs.com/FidelityCareers	https://jobs.fidelity.com/en/
 Field AI	fieldai.com	board	lever	field-ai	https://www.fieldai.com/careers
 Figma	figma.com	board	greenhouse	figma	https://www.figma.com/careers/
 Figure AI	figure.ai	careers-page			https://www.figure.ai/careers
@@ -567,7 +573,7 @@ Fujitsu	fujitsu.com	not-found
 FullStory	fullstory.com	board	ashby	fullstory	https://www.fullstory.com/careers/
 FunPlus	funplus.com	careers-page			https://funplus.com/careers/
 G-Research	gresearch.com	careers-page			https://www.gresearch.com/careers/life-at-g-research/
-Gap	gapinc.com	careers-page			https://www.gapinc.com/en-us/careers
+Gap	gapinc.com	other-ats	workday	https://gapinc.wd1.myworkdayjobs.com/GAPInc	https://www.gapinc.com/en-us/careers
 Garmin	garmin.com	careers-page			https://www.garmin.com/en-US/careers/
 Gatik	gatik.ai	careers-page			https://archive.gatik.ai/careers/
 GE Aerospace	geaerospace.com	other-ats	workday	https://geaerospace.wd5.myworkdayjobs.com/GE_ExternalSite	https://careers.geaerospace.com/global/en/home
@@ -580,7 +586,7 @@ General Agents	generalagents.com	not-found
 General Dynamics	generaldynamics.com	careers-page			https://www.gd.com/careers/
 General Intuition	generalintuition.com	board	ashby	generalintuition-medal	https://jobs.ashbyhq.com/generalintuition-medal
 General Matter	generalmatter.com	board	greenhouse	generalmatter	https://generalmatter.com/careers/
-General Motors	gm.com	careers-page			https://search-careers.gm.com/en/working-at-gm/
+General Motors	gm.com	other-ats	workday	https://generalmotors.wd5.myworkdayjobs.com/Careers_GM	https://search-careers.gm.com/en/working-at-gm/
 Generalist	generalistai.com	board	ashby	generalist	https://generalistai.com/careers
 Generate Biomedicines	generatebiomedicines.com	board	greenhouse	generatebiomedicines	https://generatebiomedicines.com/careers/
 Genesis AI	genesis.ai	careers-page			https://www.genesis.ai/careers
@@ -618,6 +624,7 @@ Groww	groww.in	board	greenhouse	groww	https://groww.in/careers
 Grubhub	grubhub.com	other-ats	workday	https://wonder.wd1.myworkdayjobs.com/en-US/Grubhub_Careers&quot;,	https://www.grubhub.com/about/careers
 GSA Capital	gsacapital.com	board	greenhouse	gsacapital	https://gsacapital.com/join-us
 GSR	gsr.io	board	greenhouse	gsrmarkets	https://www.gsr.io/careers
+Guardian Life	guardianlife.com	other-ats	workday	https://guardianlife.wd5.myworkdayjobs.com/Guardian-Life-Careers	https://www.guardianlife.com/careers
 Guidewire	guidewire.com	not-found			
 Gumloop	gumloop.com	board	ashby	gumloop	https://www.gumloop.com/careers
 Gumtree	gumtree.com	careers-page			https://www.gumtree.com/jobs
@@ -672,6 +679,7 @@ HubSpot	hubspot.com	board	greenhouse	hubspotjobs	https://careers.hubspot.com/en/
 Hudson Bay Capital	hudsonbaycapital.com	careers-page			https://www.hudsonbaycapital.com/careers
 Hudson River Trading	hudson-trading.com	not-found			
 Hugging Face	huggingface.co	other-ats	workable	https://apply.workable.com/huggingface	https://huggingface.co/join
+Humana	humana.com	other-ats	workday	https://humana.wd5.myworkdayjobs.com/Humana_External_Career_Site	https://careers.humana.com/
 humans&	humansand.ai	board	ashby	humans-and	https://humansand.ai/careers
 Huntress	huntress.com	board	greenhouse	huntress	https://www.huntress.com/company/careers
 Hyperbrowser	hyperbrowser.ai	careers-page			https://www.hyperbrowser.ai/careers
@@ -754,6 +762,7 @@ Klook	klook.com	not-found
 Knock	knock.app	board	ashby	knock	
 Kochava	kochava.com	board	lever	kochava	https://www.kochava.com/company/careers/
 Kodiak	kodiak.ai	board	greenhouse	kodiak	https://kodiak.ai/careers
+Kohl's	kohls.com	other-ats	workday	https://kohls.wd504.myworkdayjobs.com/kohlscareers	https://careers.kohls.com/
 KOHO	koho.ca	board	ashby	koho	https://www.koho.ca/careers/
 Konami	konami.com	not-found			
 KPMG	kpmg.com	careers-page			https://kpmg.com/xx/en/careers.html
@@ -813,6 +822,7 @@ Los Alamos National Laboratory	lanl.gov	careers-page			https://www.lanl.gov/care
 Lovable	lovable.dev	board	ashby	lovable	https://lovable.dev/careers
 Lowe's	talent.lowes.com	not-found			
 LPL Financial	lpl.com	careers-page			https://www.lpl.com/careers
+LSEG	lseg.com	other-ats	workday	https://lseg.wd3.myworkdayjobs.com/Careers	https://www.lseg.com/en/careers
 LTIMindtree	ltimindtree.com	careers-page			https://www.ltm.com/careers
 Lucanet	lucanet.com	careers-page			https://www.lucanet.com/en/careers/
 Lucid Motors	lucidmotors.com	board	greenhouse	lucidmotors	https://lucidmotors.com/careers
@@ -828,14 +838,14 @@ Magnite	magnite.com	other-ats	workday	https://osv-rubicon.wd5.myworkdayjobs.com/
 MaintainX	getmaintainx.com	board	ashby	maintainx	https://www.getmaintainx.com/careers
 Mambu	mambu.com	other-ats	icims	https://careers-mambu.icims.com	https://mambu.com/en/careers
 Man Group	man.com	board	greenhouse	mangroup	https://www.man.com/careers
-Manulife	manulife.com	not-found			
+Manulife	manulife.com	other-ats	workday	https://manulife.wd3.myworkdayjobs.com/MFCJH_Jobs	https://www.manulife.com/en/careers.html
 Marex	marex.com	careers-page			https://www.marex.com/careers/career-opportunities
 Maritime	maritime.sh	not-found			
 Marqeta	marqeta.com	board	ashby	marqeta-inc	https://www.marqeta.com/company/careers
 Marriott	marriott.com	not-found			
 Marsh	marsh.com	careers-page			https://careers.marsh.com/global/en
 Marshall Wace	mwam.com	careers-page			https://www.mwam.com/join-us/
-Mastercard	mastercard.com	not-found			
+Mastercard	mastercard.com	other-ats	workday	https://mastercard.wd1.myworkdayjobs.com/CorporateCareers	https://careers.mastercard.com/
 Match Group	mtch.com	board	lever	matchgroup	https://mtch.com/careers/
 Materialize	materialize.com	board	ashby	materialize	https://materialize.com/careers/
 MatX	matx.com	board	ashby	matx	https://matx.com/jobs
@@ -846,7 +856,7 @@ McDonald's	corporate.mcdonalds.com	not-found
 McKinsey & Company	mckinsey.com	not-found			
 Medium	job-boards.greenhouse.io	board	greenhouse	medium	https://www.greenhouse.com/careers
 Medra	medra.ai	board	ashby	medraai	https://www.medra.ai/careers
-Medtronic	medtronic.com	careers-page			https://www.medtronic.com/careers
+Medtronic	medtronic.com	other-ats	workday	https://medtronic.wd1.myworkdayjobs.com/MedtronicCareers	https://www.medtronic.com/careers
 Meesho	meesho.io	board	lever	meesho	https://www.meesho.io/jobs
 Meituan	meituan.com	not-found			
 Melius	melius.com	board	ashby	melius	https://jobs.ashbyhq.com/melius
@@ -901,7 +911,7 @@ Moon Active	moonactive.com	board	ashby	moonactive	https://www.moonactive.com/car
 MoonPay	moonpay.com	board	lever	moonpay	https://www.moonpay.com/careers
 Moonshot AI	moonshot.ai	not-found			
 Moonvalley	moonvalley.com	careers-page			https://www.moonvalley.com/careers
-Morgan Stanley	morganstanley.com	careers-page			https://www.morganstanley.com/careers/career-opportunities-search
+Morgan Stanley	morganstanley.com	other-ats	workday	https://ms.wd5.myworkdayjobs.com/External	https://www.morganstanley.com/careers/career-opportunities-search
 Morningstar	morningstar.com	careers-page			https://www.morningstar.com/careers
 MotherDuck	motherduck.com	board	ashby	MotherDuck	https://motherduck.com/careers/
 Motion	usemotion.com	careers-page			https://www.usemotion.com/careers
@@ -956,8 +966,9 @@ Nokia	nokia.com	careers-page			https://www.nokia.com/careers/
 Noma Security	noma.security	careers-page			https://noma.security/careers
 Nomic AI	nomic.ai	careers-page			https://www.nomic.ai/careers
 Nominal	nominal.io	careers-page			https://nominal.io/careers
+Nordstrom	nordstrom.com	other-ats	workday	https://nordstrom.wd501.myworkdayjobs.com/nordstrom_careers	https://careers.nordstrom.com/
 Northern Trust	northerntrust.com	other-ats	workday	https://ntrs.wd1.myworkdayjobs.com/en-US/northerntrust	https://www.northerntrust.com/united-states/about-us/careers
-Northrop Grumman	northropgrumman.com	careers-page			https://www.northropgrumman.com/careers
+Northrop Grumman	northropgrumman.com	other-ats	workday	https://ngc.wd1.myworkdayjobs.com/Northrop_Grumman_External_Site	https://www.northropgrumman.com/careers
 Notion	notion.com	board	ashby	notion	https://www.notion.com/careers
 Nous Research	nousresearch.com	board	ashby	nousresearch	https://nousresearch.com/careers
 Novartis	novartis.com	other-ats	workday	https://novartis.wd3.myworkdayjobs.com/Novartis_Careers	https://www.novartis.com/careers
@@ -1015,6 +1026,7 @@ Owner	owner.com	board	ashby	owner	https://www.owner.com/careers
 Oxylabs	oxylabs.io	careers-page			https://career.oxylabs.io/
 Oyster	oysterhr.com	board	ashby	oyster	https://www.oysterhr.com/careers
 PACCAR	paccar.com	careers-page			https://www.paccar.com/careers/
+Pacific Life	pacificlife.com	other-ats	workday	https://pacificlife.wd1.myworkdayjobs.com/PacificLifeCareers	https://www.pacificlife.com/home/careers.html
 Pacific Northwest National Laboratory	pnnl.gov	other-ats	icims	https://careers-pnnl.icims.com	https://careers.pnnl.gov/
 PagerDuty	pagerduty.com	board	greenhouse	pagerduty	https://careers.pagerduty.com/home
 Palantir	palantir.com	board	lever	palantir	https://www.palantir.com/careers
@@ -1039,7 +1051,7 @@ Paychex	paychex.com	other-ats	icims	https://internal-paychex.icims.com	https://c
 Payhawk	payhawk.com	careers-page			https://payhawk.com/en-us/careers
 Paylocity	paylocity.com	careers-page			https://www.paylocity.com/careers/
 Payoneer	payoneer.com	board	greenhouse	payoneer	
-PayPal	paypal.com	not-found			
+PayPal	paypal.com	other-ats	workday	https://paypal.wd1.myworkdayjobs.com/jobs	https://careers.pypl.com/
 PayPay	paypay.ne.jp	board	greenhouse	paypay	https://about.paypay.ne.jp/career/
 Paystand	paystand.com	board	greenhouse	paystand	https://www.paystand.com/careers
 Paytm	paytm.com	board	lever	paytm	https://paytm.com/careers/
@@ -1078,7 +1090,7 @@ Playrix	playrix.com	careers-page			https://playrix.com/careers
 Playtika	playtika.com	careers-page			https://www.playtika.com/careers/
 Pleo	pleo.io	board	ashby	pleo	https://www.pleo.io/en/careers
 Plivo	plivo.com	careers-page			https://www.plivo.com/jobs/
-PNC	pnc.com	not-found			
+PNC	pnc.com	other-ats	workday	https://pnc.wd5.myworkdayjobs.com/External	https://careers.pnc.com/
 Point72	point72.com	board	greenhouse	point72	https://point72.com/students-early-career/
 PointClickCare	pointclickcare.com	board	lever	pointclickcare	
 Polestar	polestar.com	other-ats	teamtailor	https://polestar.teamtailor.com	https://www.polestar.com/global/about/careers/
@@ -1215,7 +1227,7 @@ SAIC	saic.com	not-found
 Sail Research	linkedin.com	careers-page			https://www.linkedin.com/jobs
 SailPoint	sailpoint.com	other-ats	workday	https://sailpoint.wd1.myworkdayjobs.com/SailPoint	https://www.sailpoint.com/company/careers
 Sakana AI	sakana.ai	other-ats	workable	https://apply.workable.com/sakana-ai	https://sakana.ai/careers/
-Salesforce	salesforce.com	careers-page			https://www.salesforce.com/company/careers/?bc=OTH
+Salesforce	salesforce.com	other-ats	workday	https://salesforce.wd12.myworkdayjobs.com/External_Career_Site	https://www.salesforce.com/company/careers/?bc=OTH
 SambaNova	sambanova.ai	board	greenhouse	sambanovasystems	https://sambanova.ai/company/careers
 Samsara	samsara.com	board	greenhouse	samsara	https://www.samsara.com/company/careers
 Samsung	samsung.com	other-ats	workday	https://sec.wd3.myworkdayjobs.com/Samsung_Careers	https://www.samsung.com/us/careers/
@@ -1262,6 +1274,7 @@ Shopee	careers.shopee.com	careers-page			https://careers.shopee.sg/careers
 Shopify	shopify.com	careers-page			https://www.shopify.com/careers
 Siemens	siemens.com	careers-page			https://www.siemens.com/en-us/company/jobs/
 Sierra	sierra.ai	board	ashby	Sierra	https://sierra.ai/careers
+Sierra Nevada Corporation	sncorp.com	other-ats	workday	https://snc.wd1.myworkdayjobs.com/SNC_External_Career_Site	https://www.sncorp.com/careers/
 Sift	sift.com	board	ashby	sift	https://sift.com/careers/
 SIG	sig.com	other-ats	icims	https://sig.icims.com	https://sig.com/careers/
 Sigma	sigmacomputing.com	board	greenhouse	sigmacomputing	https://www.sigmacomputing.com/company/careers
@@ -1366,6 +1379,7 @@ Syllable	syllable.ai	other-ats	rippling	https://ats.rippling.com/syllable-corpor
 Synopsys	synopsys.com	careers-page			https://careers.synopsys.com/
 Synthesia	synthesia.io	board	ashby	synthesia	https://www.synthesia.io/careers
 T-Mobile	t-mobile.com	other-ats	workday	https://tmobile.wd1.myworkdayjobs.com/External	https://careers.t-mobile.com/
+T. Rowe Price	troweprice.com	other-ats	workday	https://troweprice.wd5.myworkdayjobs.com/TRowePrice	https://www.troweprice.com/corporate/us/en/careers.html
 Tabs	tabs.com	board	ashby	Tabs	https://www.tabs.com/careers
 Tacit Labs	tacitlabs.co	careers-page			https://tacitlabs.co/join-us
 Tailscale	tailscale.com	board	greenhouse	tailscale	https://tailscale.com/careers
@@ -1399,6 +1413,7 @@ TextQL	textql.com	careers-page			https://textql.com/careers
 TGS Management	tgsmc.com	not-found			
 The Aerospace Corporation	aerospace.org	other-ats	workday	https://aero.wd5.myworkdayjobs.com/External	https://aerospace.org/careers
 The Bot Company	bot.co	board	ashby	thebotcompany	
+The Cigna Group	thecignagroup.com	other-ats	workday	https://cigna.wd5.myworkdayjobs.com/cignacareers	https://jobs.thecignagroup.com/
 The Coca-Cola Company	coca-colacompany.com	other-ats	workday	https://coke.wd1.myworkdayjobs.com/coca-cola-careers	https://www.coca-colacompany.com/careers
 The Financial Times	ft.com	board	greenhouse	financialtimes33	https://aboutus.ft.com/careers
 The Guardian	theguardian.com	not-found			
@@ -1449,7 +1464,7 @@ Trigger.dev	trigger.dev	board	ashby	triggerdev	https://trigger.dev/careers
 Trip.com Group	group.trip.com	not-found			
 TRM Labs	trmlabs.com	board	ashby	trm-labs	https://www.trmlabs.com/careers
 Tropic	tropicapp.io	careers-page			https://www.tropicapp.io/about/careers
-Truist	truist.com	careers-page			https://careers.truist.com/us/en
+Truist	truist.com	other-ats	workday	https://truist.wd1.myworkdayjobs.com/Careers	https://careers.truist.com/us/en
 Trunk	trunk.io	not-found			
 TSMC	tsmc.com	not-found			
 Tudor Investment Corporation	tudor.com	board	greenhouse	tudorgroup	https://www.tudor.com/careers/
@@ -1485,7 +1500,7 @@ Val Town	val.town	careers-page			https://www.val.town/careers
 Valar Atomics	valaratomics.com	board	greenhouse	valaratomics	https://www.valaratomics.com/careers
 Valeo	valeo.com	other-ats	workday	https://valeo.wd3.myworkdayjobs.com/en-EN/valeo_jobs	https://www.valeo.com/en/careers/
 Valve	valvesoftware.com	not-found			
-Vanguard	vanguard.com	not-found			
+Vanguard	vanguard.com	other-ats	workday	https://vanguard.wd5.myworkdayjobs.com/vanguard_external	https://www.vanguardjobs.com/
 Vannevar Labs	vannevarlabs.com	board	greenhouse	vannevarlabs	https://vannevarlabs.com/careers/open-roles/
 Vanta	vanta.com	board	ashby	vanta	https://www.vanta.com/company/careers
 Vapi	vapi.ai	board	ashby	vapi	https://vapi.ai/careers
@@ -1521,7 +1536,7 @@ Wafer	wafer.ai	board	ashby	wafer	https://jobs.ashbyhq.com/wafer
 Walgreens	walgreens.com	careers-page			https://jobs.walgreens.com/en
 Wallapop	wallapop.com	board	greenhouse	wallapop	
 Walleye Capital	walleyecapital.com	board	greenhouse	walleyecapital-external-students	https://walleyecapital.com/careers
-Walmart	corporate.walmart.com	careers-page			https://careers.walmart.com/us/en/home
+Walmart	corporate.walmart.com	other-ats	workday	https://walmart.wd504.myworkdayjobs.com/WalmartExternal	https://careers.walmart.com/us/en/home
 Warner Bros. Discovery	wbd.com	not-found			
 Warp	warp.dev	board	ashby	warp	https://www.warp.dev/careers
 Wasabi	wasabi.com	careers-page			https://wasabi.com/company/careers
@@ -1539,7 +1554,7 @@ Webzen	webzen.com	not-found
 Wegmans	wegmans.com	other-ats	workday	https://wegmans.wd1.myworkdayjobs.com/en-US/Wegmans	https://jobs.wegmans.com/en
 Weibo	weibo.com	not-found			
 Weka	weka.io	careers-page			https://www.weka.io/careers
-Wells Fargo	wellsfargo.com	not-found			
+Wells Fargo	wellsfargo.com	other-ats	workday	https://wf.wd1.myworkdayjobs.com/wellsfargojobs	https://www.wellsfargojobs.com/
 WeRide	weride.ai	board	lever	weride	https://weride.ai/careers
 Western Digital	wd.com	other-ats	smartrecruiters	https://careers.smartrecruiters.com/WesternDigital	https://www.westerndigital.com/careers
 Western Union	westernunion.com	board	greenhouse	westernunion	
