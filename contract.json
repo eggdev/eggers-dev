@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "6f50f851d27bc39d",
+  "digest": "9486d60e7793580a",
   "since": "6f50f851d27bc39d",
   "breaks": [],
   "records": [
@@ -537,6 +537,27 @@
                 "kind": "string",
                 "min": 0,
                 "max": 240
+              }
+            }
+          }
+        },
+        "questionsToAsk": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "question": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 240
+                },
+                "why": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 240
+                }
               }
             }
           }

@@ -7,6 +7,7 @@ import * as Prep from '@repo/jobs/contract/interview-prep';
 import type {
   InterviewPrepProblem,
   InterviewPrepQuestion,
+  InterviewPrepQuestionToAsk,
 } from '@repo/jobs/contract/interview-prep';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as Digest from '@repo/jobs/contract/triage-digest';
@@ -80,6 +81,7 @@ export type InterviewPrepRow = {
   readonly problem: FitProblem;
   readonly roleProblems: ReadonlyArray<InterviewPrepProblem>;
   readonly questions: ReadonlyArray<InterviewPrepQuestion>;
+  readonly questionsToAsk: ReadonlyArray<InterviewPrepQuestionToAsk>;
   readonly hiringManagerNote: string;
   readonly hiringManagerFactIds: ReadonlyArray<string>;
   readonly bankVersion: string;
@@ -93,6 +95,7 @@ type RawInterviewPrepRow = {
   readonly problem: FitProblem;
   readonly role_problems: string;
   readonly questions: string;
+  readonly questions_to_ask: string;
   readonly hiring_manager_note: string;
   readonly hiring_manager_fact_ids: string;
   readonly bank_version: string;
@@ -107,6 +110,10 @@ export function decodeInterviewPrepRow(row: RawInterviewPrepRow): InterviewPrepR
     problem: row.problem,
     roleProblems: SyncDb.fromJson(row.role_problems, Prep.interviewPrepRecord.fields.roleProblems),
     questions: SyncDb.fromJson(row.questions, Prep.interviewPrepRecord.fields.questions),
+    questionsToAsk: SyncDb.fromJson(
+      row.questions_to_ask,
+      Fields.list(Prep.interviewPrepQuestionToAskField),
+    ),
     hiringManagerNote: row.hiring_manager_note,
     hiringManagerFactIds: SyncDb.fromJson(row.hiring_manager_fact_ids, Fields.list('string')),
     bankVersion: row.bank_version,
@@ -122,6 +129,7 @@ export function encodeInterviewPrepRow(row: InterviewPrepRow) {
     problem: row.problem,
     role_problems: SyncDb.toJson(row.roleProblems),
     questions: SyncDb.toJson(row.questions),
+    questions_to_ask: SyncDb.toJson(row.questionsToAsk),
     hiring_manager_note: row.hiringManagerNote,
     hiring_manager_fact_ids: SyncDb.toJson(row.hiringManagerFactIds),
     bank_version: row.bankVersion,

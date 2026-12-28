@@ -364,6 +364,12 @@ async function runMigrationsAndVerify(filename: string, expectBackupRows: boolea
       "SELECT COUNT(*) AS c FROM sync_records WHERE model IN ('Job','Fit','Resume','InterviewPrep','Contact','JobContact','BoardSummary','CompanyApplyGuide') AND groups LIKE '%org:%'",
     );
     expect(Number(heavyInOrg[0]?.c ?? 0)).toBe(0);
+    const prepAsks = yield* db.unsafe<{ questions_to_ask: string }>(
+      'SELECT questions_to_ask FROM jobs_interview_prep LIMIT 1',
+    );
+    if ((before['jobs_interview_prep'] ?? 0) > 0) {
+      expect(prepAsks[0]?.questions_to_ask).toBe('[]');
+    }
   });
 
   const dbLayer = DatabaseSqlite(filename);

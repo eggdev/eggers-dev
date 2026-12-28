@@ -152,6 +152,7 @@ function draftInterviewPrepOutcome(params: {
     if (
       prep.roleProblems.length === 0 &&
       prep.questions.length === 0 &&
+      prep.questionsToAsk.length === 0 &&
       prep.hiringManagerNote === ''
     ) {
       return { problem: 'unreadable' as const } satisfies DraftPrepOutcome;
@@ -159,7 +160,11 @@ function draftInterviewPrepOutcome(params: {
     const revised = yield* InterviewPrepProse.rewriteInterviewPrepProse(
       prep,
       bankPrompt,
-      { missingTechs, avoidTerms },
+      {
+        missingTechs,
+        avoidTerms,
+        postingSources: [cleanJob.title, cleanJob.company, cleanJob.posting, hiringContext],
+      },
       request,
     );
     return { problem: '' as const, prep: revised } satisfies DraftPrepOutcome;
@@ -252,6 +257,7 @@ export const writeInterviewPrep = JobsModule.defineJob(
                   ? {
                       roleProblems: [...fresh.roleProblems],
                       questions: [...fresh.questions],
+                      questionsToAsk: [...fresh.questionsToAsk],
                       hiringManagerNote: fresh.hiringManagerNote,
                       hiringManagerFactIds: [...fresh.hiringManagerFactIds],
                       bankVersion: InterviewPrepGrounding.withHiringManagerBasis(
@@ -272,6 +278,27 @@ export const writeInterviewPrep = JobsModule.defineJob(
       );
     }),
 );
+
+function queuedPrepRow(
+  organizationId: string,
+  jobId: string,
+  startedAt: Date,
+  current: Awaited<Effect.Success<ReturnType<typeof InterviewPrepModule.findInterviewPrep>>>,
+) {
+  return {
+    id: jobId,
+    organizationId,
+    state: 'writing' as const,
+    problem: '' as const,
+    roleProblems: current?.roleProblems ?? [],
+    questions: current?.questions ?? [],
+    questionsToAsk: current?.questionsToAsk ?? [],
+    hiringManagerNote: current?.hiringManagerNote ?? '',
+    hiringManagerFactIds: current?.hiringManagerFactIds ?? [],
+    bankVersion: current?.bankVersion ?? '',
+    updatedAt: startedAt,
+  };
+}
 
 /** Queues an exclusive interview-prep run identified by `prepRunId` so stale workers cannot overwrite it. */
 export function queueInterviewPrep(
@@ -300,18 +327,10 @@ export function queueInterviewPrep(
     );
     return [
       InterviewPrepModule.interviewPrepChange(
-        yield* InterviewPrepModule.saveInterviewPrep(db, {
-          id: jobId,
-          organizationId,
-          state: 'writing',
-          problem: '',
-          roleProblems: current?.roleProblems ?? [],
-          questions: current?.questions ?? [],
-          hiringManagerNote: current?.hiringManagerNote ?? '',
-          hiringManagerFactIds: current?.hiringManagerFactIds ?? [],
-          bankVersion: current?.bankVersion ?? '',
-          updatedAt: startedAt,
-        }),
+        yield* InterviewPrepModule.saveInterviewPrep(
+          db,
+          queuedPrepRow(organizationId, jobId, startedAt, current),
+        ),
       ),
     ];
   });

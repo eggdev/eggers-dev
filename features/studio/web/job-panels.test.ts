@@ -280,6 +280,43 @@ test('shows Slop Sans alongside the copy action for a grounded hiring manager no
   expect(html).toContain('Copy note');
 });
 
+test('renders Questions to ask with outward-copy markup and hides the subsection on older prep rows', async () => {
+  const detail = makeDetail('writing', nowIso);
+  const prep = detail.interviewPrep;
+  if (!prep) {
+    throw new Error('Expected interview prep fixture');
+  }
+  const older = await renderPrep(detail, true, nowMs);
+  expect(older.html).not.toContain('Questions to ask');
+
+  const withAsks = await renderPrep(
+    {
+      ...detail,
+      interviewPrep: {
+        ...prep,
+        state: 'ready',
+        roleProblems: [],
+        questions: [],
+        hiringManagerNote: '',
+        questionsToAsk: [
+          {
+            question: 'Have you calibrated directly with the hiring manager on must-haves?',
+            why: 'Verifies whether the screen reflects the real bar.',
+          },
+        ],
+      },
+    },
+    true,
+    nowMs,
+  );
+  expect(withAsks.html).toContain('Questions to ask');
+  expect(withAsks.html).toContain('data-outward-copy="true"');
+  expect(withAsks.html).toContain(
+    'Have you calibrated directly with the hiring manager on must-haves?',
+  );
+  expect(withAsks.html).toContain('Verifies whether the screen reflects the real bar.');
+});
+
 test('a job contact email link preserves the address separator and escapes the local part', () =>
   Effect.runSync(
     Effect.scoped(

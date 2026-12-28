@@ -25,6 +25,10 @@ export function interviewPrepToRecord(row: InterviewPrepRow): InterviewPrep {
       gap: item.gap ?? '',
       ...(item.basis ? { basis: item.basis } : {}),
     })),
+    questionsToAsk: row.questionsToAsk.map((item) => ({
+      question: item.question,
+      why: item.why,
+    })),
     hiringManagerNote: row.hiringManagerNote,
     hiringManagerFactIds: [...row.hiringManagerFactIds],
     bankVersion: row.bankVersion,

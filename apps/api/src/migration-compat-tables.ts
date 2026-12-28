@@ -348,6 +348,14 @@ function normalizeTableRow(
     const { job_id: _jobId, ...rest } = row;
     return JSON.stringify(rest);
   }
+  if (
+    table === 'jobs_interview_prep' &&
+    'questions_to_ask' in row &&
+    row['questions_to_ask'] === '[]'
+  ) {
+    const { questions_to_ask: _questionsToAsk, ...rest } = row;
+    return JSON.stringify(rest);
+  }
   if (table === 'jobs_contacts' && 'company_id' in row) {
     const key = `${String(row['organization_id'] ?? '')}\u0000${String(row['job_id'] ?? '')}`;
     if (row['company_id'] === (jobCompanies.get(key) ?? '')) {

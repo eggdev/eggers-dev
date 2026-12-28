@@ -90,3 +90,61 @@ test('sanitizes quotes, deduplicates case-insensitively, and caps title and plac
   expect(atsQuery).not.toContain('Denver');
   expect(atsQuery.match(/remote/giu)).toHaveLength(1);
 });
+
+test('warmPathLinksOf returns no links when company is blank or quotes only', () => {
+  expect(SearchLinks.warmPathLinksOf({ company: '', title: 'Staff Engineer' })).toEqual([]);
+  expect(SearchLinks.warmPathLinksOf({ company: '  "" \n ', title: 'Staff Engineer' })).toEqual([]);
+});
+
+test('warmPathLinksOf builds hiring manager, team engineer, and recruiter LinkedIn searches', () => {
+  const links = SearchLinks.warmPathLinksOf({
+    company: 'Harbor Systems',
+    title: 'Staff Platform Engineer (Remote) - US',
+  });
+
+  expect(links.map((link) => link.id)).toEqual(['hiring-manager', 'team-engineers', 'recruiters']);
+  expect(links.map((link) => link.label)).toEqual([
+    'Find hiring manager',
+    'Find team engineers',
+    'Find recruiters',
+  ]);
+
+  const hmQuery = parsedParams(links[0]?.href ?? '').get('q') ?? '';
+  expect(hmQuery).toBe(
+    'site:linkedin.com/in "Harbor Systems" "Platform" ("Engineering Manager" OR "Director of Engineering" OR "VP of Engineering" OR "Head of Engineering")',
+  );
+
+  const teamQuery = parsedParams(links[1]?.href ?? '').get('q') ?? '';
+  expect(teamQuery).toBe(
+    'site:linkedin.com/in "Harbor Systems" ("Staff Software Engineer" OR "Principal Engineer" OR "Senior Software Engineer" OR "Platform Engineer")',
+  );
+
+  const recruiterQuery = parsedParams(links[2]?.href ?? '').get('q') ?? '';
+  expect(recruiterQuery).toBe(
+    'site:linkedin.com/in "Harbor Systems" ("Technical Recruiter" OR "Engineering Recruiter" OR "Talent Acquisition")',
+  );
+});
+
+test('warmPathLinksOf sanitizes quotes/newlines, strips company duplication, and handles generic or manager titles', () => {
+  const generic = SearchLinks.warmPathLinksOf({
+    company: ' "Acme"\nLabs ',
+    title: 'Senior Software Engineer, Infrastructure\n(Hybrid)',
+  });
+  expect(parsedParams(generic[0]?.href ?? '').get('q')).toBe(
+    'site:linkedin.com/in "Acme Labs" "Infrastructure" ("Engineering Manager" OR "Director of Engineering" OR "VP of Engineering" OR "Head of Engineering")',
+  );
+  expect(parsedParams(generic[1]?.href ?? '').get('q')).toBe(
+    'site:linkedin.com/in "Acme Labs" ("Staff Software Engineer" OR "Principal Engineer" OR "Senior Software Engineer" OR "Infrastructure Engineer")',
+  );
+
+  const managerRole = SearchLinks.warmPathLinksOf({
+    company: 'DataCore',
+    title: 'Engineering Manager, Data Platform',
+  });
+  expect(parsedParams(managerRole[0]?.href ?? '').get('q')).toBe(
+    'site:linkedin.com/in "DataCore" "Platform" ("Engineering Manager" OR "Director of Engineering" OR "VP of Engineering" OR "Head of Engineering")',
+  );
+  expect(parsedParams(managerRole[1]?.href ?? '').get('q')).toBe(
+    'site:linkedin.com/in "DataCore" ("Staff Software Engineer" OR "Principal Engineer" OR "Senior Software Engineer")',
+  );
+});

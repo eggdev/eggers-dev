@@ -20,6 +20,7 @@ export const interviewPrepLimits = {
   question: 240,
   answer: 700,
   questions: 6,
+  questionsToAsk: 4,
   note: 1200,
   gap: 240,
   stoppedAfterMs: 5 * 60 * 1000,
@@ -38,6 +39,11 @@ export const interviewPrepQuestionField = Fields.shape({
   basis: Fields.optional(Fields.text({ max: 16 })),
 });
 
+export const interviewPrepQuestionToAskField = Fields.shape({
+  question: Fields.text({ max: interviewPrepLimits.question }),
+  why: Fields.text({ max: interviewPrepLimits.gap }),
+});
+
 export const interviewPrepRecord = Record.record('InterviewPrep', {
   fields: {
     id: 'string',
@@ -45,6 +51,7 @@ export const interviewPrepRecord = Record.record('InterviewPrep', {
     problem: Fields.oneOf(...Problems.fitProblems),
     roleProblems: Fields.list(interviewPrepProblemField),
     questions: Fields.list(interviewPrepQuestionField),
+    questionsToAsk: Fields.optional(Fields.list(interviewPrepQuestionToAskField)),
     hiringManagerNote: Fields.text({ max: interviewPrepLimits.note }),
     hiringManagerFactIds: Fields.list('string'),
     bankVersion: 'string',
@@ -56,6 +63,7 @@ export const interviewPrepRecord = Record.record('InterviewPrep', {
 export type InterviewPrep = RowOf<typeof interviewPrepRecord>;
 export type InterviewPrepProblem = InterviewPrep['roleProblems'][number];
 export type InterviewPrepQuestion = InterviewPrep['questions'][number];
+export type InterviewPrepQuestionToAsk = NonNullable<InterviewPrep['questionsToAsk']>[number];
 
 /** Asks the server to generate grounded interview prep for one job. */
 export const writeInterviewPrep = Command.command('jobs/write-interview-prep', {
