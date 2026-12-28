@@ -4,6 +4,7 @@ import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import * as Resume from '@repo/jobs/service/resume';
+import * as ResumeSlots from '@repo/jobs/service/resume-slots';
 
 const at = '2026-11-01T00:00:00.000Z';
 const role = (id: string, employer: string, fields: Partial<Role> = {}): Role => ({
@@ -197,4 +198,16 @@ test('writer and verifier instructions enforce two-lane framing and honest award
   expect(Resume.resumeInstructions).toContain('Director/Head targets');
   expect(Resume.resumeInstructions).toContain('Preserve award nominations vs wins verbatim');
   expect(Resume.checkInstructions).toContain('awards, credits and maturity');
+});
+
+test('summary instructions apply Primacy-Recency without 3-adjective padding', () => {
+  const targeted = ResumeSlots.summaryInstructionsOf(false);
+  const general = ResumeSlots.summaryInstructionsOf(true);
+  for (const text of [targeted, general]) {
+    expect(text).toContain('Primacy-Recency');
+    expect(text).toContain('concrete numbers, mechanisms, and verified technologies');
+    expect(text).toContain('sharpest outcome or capability');
+    expect(text).toContain('Never pad with 3-adjective lists');
+  }
+  expect(targeted).toContain('strongest verified role and domain proof for the target lane');
 });

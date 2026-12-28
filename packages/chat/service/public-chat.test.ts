@@ -93,6 +93,41 @@ test('the instructions hold no date and name the sentence that marks an answer t
   expect(PublicChat2.publicChatInstructions).not.toMatch(/\d{4}-\d{2}/u);
 });
 
+test('the instructions preserve exact fit-check verdicts and enforce communication-structure and anti-slop guardrails', () => {
+  const { publicChatInstructions } = PublicChat2;
+  for (const verdict of [
+    '"Strong fit."',
+    '"Partial fit — clarify gaps first."',
+    '"Not a fit — consider passing."',
+  ]) {
+    expect(publicChatInstructions).toContain(verdict);
+  }
+  expect(publicChatInstructions).toContain('Primacy-Recency');
+  expect(publicChatInstructions).toContain('What -> So What -> Now What');
+  expect(publicChatInstructions).toContain('at most 3 proof pillars');
+  expect(publicChatInstructions).toContain('never pad with 3-adjective lists');
+  expect(publicChatInstructions).toContain('Let me know if you have any questions!');
+  expect(publicChatInstructions).toContain('I hope this helps!');
+  expect(publicChatInstructions).toContain('em-dash prose pauses');
+  expect(publicChatInstructions).toContain('Not just X, but Y');
+  expect(publicChatInstructions).toContain('highlighting, underscoring, showcasing');
+  expect(publicChatInstructions).toContain('apologetic or defensive hedging');
+  for (const buzzword of [
+    'delve',
+    'leverage',
+    'spearhead',
+    'streamline',
+    'seamless',
+    'robust',
+    'cutting-edge',
+    'transformative',
+    'synergy',
+    'holistic',
+  ]) {
+    expect(publicChatInstructions).toContain(buzzword);
+  }
+});
+
 test('an answer is unknown when it opens with the sentence, with a curly apostrophe or any case', () => {
   expect(PublicChat.isUnknown('I have not shared that. Ask me directly.')).toBe(true);
   expect(PublicChat.isUnknown('  i have not shared that, sorry.')).toBe(true);
