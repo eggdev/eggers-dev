@@ -17,7 +17,8 @@ owner saves a rated job, and writes it again when the owner asks.
 - A header in the body of the page: the name, email, phone, place and links of the profile.
 - A **Summary** of two or three lines from the headline and the pitch, worded toward the posting.
 - **Experience**: each role with its title, employer and dates ("Mar 2021 – Present"), and its
-  bullets under it. The title is the industry-standard title when the role has one, with the
+  bullets under it, newest first (with an overlapping concurrent venture directly after its
+  primary role). The title is the industry-standard title when the role has one, with the
   employer's own title after it where the two differ, such as "Senior Software Engineer (Member
   of Technical Staff)". The employer is its legal name when the role has one, such as "Acme,
   Inc.", and the role's location follows it. A bullet leads with the outcome and its measure, then how, where the facts
@@ -34,7 +35,9 @@ owner saves a rated job, and writes it again when the owner asks.
 - A plain-text copy, a PDF and a DOCX with the same sections, named like
   `Ada-Example-Resume-Fernwick-Maps.pdf`. The PDF and DOCX are one column of selectable text with
   standard fonts and real bullets. They have no tables, images, headers or footers, so an
-  applicant tracking system can parse them.
+  applicant tracking system can parse them. The PDF steps down through compact ATS-safe spacing
+  tiers when a near-one-page resume would otherwise spill a few lines onto page two, and keeps
+  section headings and role headers attached to their first line across page breaks.
 - The keyword coverage of the posting: each technology and requirement the fit rating found, with
   Found, Unclear or Missing, and a score where found counts 1, unclear counts half and missing
   counts 0. A missing item that the bank holds offers "Add a line from fact F#". A gap the bank

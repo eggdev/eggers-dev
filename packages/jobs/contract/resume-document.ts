@@ -103,6 +103,59 @@ const isNamed = (role: Role) =>
     (value) => value.trim() !== '',
   );
 
+/** A month that sorts after every real one: a role with no end yet. */
+const latestMonth = '9999-12';
+
+/** Whether two bank date ranges overlap on at least one month. */
+function rolesOverlap(a: Role, b: Role): boolean {
+  if ((!a.start && !a.end) || (!b.start && !b.end)) {
+    return false;
+  }
+  const aStart = a.start || a.end;
+  const bStart = b.start || b.end;
+  const aEnd = a.end || latestMonth;
+  const bEnd = b.end || latestMonth;
+  return aEnd >= bStart && bEnd >= aStart;
+}
+
+/**
+ * Orders experience roles newest first, placing a concurrent venture directly
+ * after an overlapping primary (or active non-concurrent) role so an ongoing
+ * parallel venture never leads ahead of the owner's main job.
+ */
+function orderExperienceRoles(roles: ReadonlyArray<ResumeRole>): ReadonlyArray<ResumeRole> {
+  const keys = roles.map((entry) => {
+    const { role } = entry;
+    const ownEnd = role.end || latestMonth;
+    if (role.resumeRole !== 'concurrent') {
+      return { entry, end: ownEnd, rank: 0 };
+    }
+    let anchor = '';
+    for (const { role: other } of roles) {
+      const anchorsConcurrent =
+        other.resumeRole === 'primary' || (!other.end && other.resumeRole !== 'concurrent');
+      if (other.id !== role.id && anchorsConcurrent && rolesOverlap(role, other)) {
+        const candidate = other.end || latestMonth;
+        if (candidate > anchor) {
+          anchor = candidate;
+        }
+      }
+    }
+    if (!anchor || anchor > ownEnd) {
+      return { entry, end: ownEnd, rank: 0 };
+    }
+    return { entry, end: anchor, rank: 1 };
+  });
+  return keys
+    .toSorted(
+      (a, b) =>
+        b.end.localeCompare(a.end) ||
+        a.rank - b.rank ||
+        Tree.newestFirst(a.entry.role, b.entry.role),
+    )
+    .map(({ entry }) => entry);
+}
+
 /**
  * The lines that the current bank still supports, in place: Summary lines
  * first, then each bullet under the role of the first fact it names, in the
@@ -114,7 +167,8 @@ const isNamed = (role: Role) =>
  * ended. A line that quotes a stats fact shows the fact's current text
  * (`currentLine`).
  *
- * Experience keeps the whole work history: each job, newest first, even one
+ * Experience keeps the whole work history: each job, newest first (with an
+ * overlapping concurrent venture directly after its primary role), even one
  * with no bullet, which shows as its title and detail alone, so the timeline
  * has no gap. A job the owner marked `omit` stays off, with its bullets, and
  * so does a blank one with no bullet. A resume with no bullet at all lists
@@ -162,9 +216,11 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
   return {
     summary,
     roles: anyBullet
-      ? sources.tree.roles
-          .filter(({ role }) => !RoleKind.isSideRole(role) && !isOmittedRole(role))
-          .flatMap(timeline)
+      ? orderExperienceRoles(
+          sources.tree.roles
+            .filter(({ role }) => !RoleKind.isSideRole(role) && !isOmittedRole(role))
+            .flatMap(timeline),
+        )
       : [],
     projects: [
       ...sources.tree.roles
