@@ -110,7 +110,7 @@ function entryOf(node: RoleNode, bank: BankRecords) {
       context: '',
       question: [
         `Write one Experience entry for this ${RoleKind.isSideRole(role) ? 'side project (never present it as employment)' : 'job'}.`,
-        `Use a one- or two-sentence overview followed by three to five outcome bullets if the facts support them. Use fewer for sparse roles. Return the overview and bullets without list markers. Together they must fit within ${Linkedin.linkedinLimits.entry} characters. Cite only fact IDs the copy uses.`,
+        `Use a one- or two-sentence overview followed by three to five outcome bullets if the facts support them. Use fewer for sparse roles. Lead the overview and bullets with bottom-line outcomes backed by concrete mechanisms, without 3-adjective padding. Return the overview and bullets without list markers. Together they must fit within ${Linkedin.linkedinLimits.entry} characters. Cite only fact IDs the copy uses.`,
         JSON.stringify({ role: roleSources, projects: details, facts }),
       ].join('\n'),
       schema: {
@@ -229,7 +229,9 @@ function summaryOf(
       context: '',
       question: [
         `Write a one-line LinkedIn headline (up to ${Linkedin.linkedinLimits.headline} characters) and a first-person About section (up to ${Linkedin.linkedinLimits.about} characters).`,
-        'Open the About with a strong hook in three short lines before the “See more” fold. Follow with career highlights and the core stack where the sources support them. Keep side projects distinct from employment.',
+        'Primacy: open the About with a strong first-person hook in three short lines before the “See more” fold: bottom-line outcome first, then concrete scale or mechanism.',
+        'Rule of Three: organize Highlights around at most 3 concrete proof pillars backed by the sources (group themes cleanly, never pad sentences with 3-adjective lists) and list the core stack where supported. Keep side projects distinct from employment.',
+        'Recency: end the About with one short, plain closing line stating the engineering or AI problems or roles you build next, grounded in the profile, headline, or bank. Never end on a generic conclusion, buzzwords, a list item, or an older job.',
         JSON.stringify(context),
       ].join('\n'),
       schema: {
@@ -253,7 +255,8 @@ function summaryOf(
       if (problem) {
         return problem;
       }
-      const hook = about.split(/\r?\n/u, 3);
+      const lines = about.split(/\r?\n/u);
+      const hook = lines.slice(0, 3);
       if (
         !headline ||
         hook.length < 3 ||
@@ -261,6 +264,14 @@ function summaryOf(
         !/\b(?:I|my|me)\b/iu.test(hook.join(' '))
       ) {
         return 'Write a headline and open the About section with three short lines in first person.';
+      }
+      const closing = lines.findLast((line) => line.trim() !== '')?.trim() ?? '';
+      if (
+        /^[-•*]\s+/u.test(closing) ||
+        /:\s*$/u.test(closing) ||
+        /^(?:core\s+)?(?:stack|skills|technologies)\s*:/iu.test(closing)
+      ) {
+        return 'End the About section with one short, plain closing line stating the engineering or AI problems or roles you build next, not a list item, stack list, or heading.';
       }
       return { headline, about };
     },

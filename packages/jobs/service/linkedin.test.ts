@@ -255,3 +255,69 @@ test.each(['headline', 'about'])(
     });
   },
 );
+
+test.each(['• Built a queue.', 'Highlights:', 'Core stack: Queue'])(
+  'LinkedIn About prompt applies Primacy, Rule of Three, and Recency and repairs a draft ending in %s',
+  async (badClosing) => {
+    const owner = role('current', '2024-02', { employer: 'Quillfeather' });
+    const queue = project(owner);
+    const bank: BankRecords = {
+      roles: [owner],
+      projects: [queue],
+      facts: [
+        {
+          ...stamp,
+          id: 'f-queue',
+          projectId: queue.id,
+          text: 'Built a queue at Quillfeather.',
+        },
+      ],
+      technologies: [],
+      education: [],
+      certifications: [],
+    };
+    const headline = 'Engineer at Quillfeather';
+    const repairedAbout =
+      'I build queues at Quillfeather.\nI cut queue delays in production.\nI ship tools for teams.\n\nNext, I want to build reliable queue systems.';
+    const questions: string[] = [];
+    const model = Layer.succeed(Model2.Model)({
+      connected: true,
+      chat: () => Stream.empty,
+      ask: (request) =>
+        Effect.sync(() => {
+          questions.push(request.question);
+          const repairing = request.question.includes('Rewrite the answer');
+          const response = request.question.includes('first-person About')
+            ? {
+                headline,
+                about: repairing
+                  ? repairedAbout
+                  : `I build queues at Quillfeather.\nI cut queue delays in production.\nI ship tools for teams.\n\n${badClosing}`,
+              }
+            : {
+                overview: 'I work at Quillfeather.',
+                bullets: ['Built a queue at Quillfeather.'],
+                factIds: ['f-queue'],
+              };
+          return {
+            output: Option.getOrThrow(request.decode(response)),
+            usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+          };
+        }),
+    });
+    const copy = await Effect.runPromise(
+      writeLinkedInCopy(bank, {
+        headline,
+        pitch: 'I cut queue delays in production and ship reliable queue tools for teams.',
+      }).pipe(Effect.provide(model)),
+    );
+    expect(questions).toHaveLength(3);
+    const summaryPrompt = questions[1] ?? '';
+    expect(summaryPrompt).toContain('Primacy:');
+    expect(summaryPrompt).toContain('at most 3 concrete proof pillars');
+    expect(summaryPrompt).toContain('never pad sentences with 3-adjective lists');
+    expect(summaryPrompt).toContain('Recency:');
+    expect(questions[2]).toContain('plain closing line');
+    expect(copy.about).toBe(repairedAbout);
+  },
+);

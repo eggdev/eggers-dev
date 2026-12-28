@@ -11,6 +11,7 @@ import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-pr
 import * as InterviewPrep from '@repo/jobs/contract/interview-prep';
 import * as WriteInterviewPrep from '@repo/jobs/jobs/write-interview-prep';
 import * as InterviewPrep2 from '@repo/jobs/repo/interview-prep';
+import * as InterviewPrepService from '@repo/jobs/service/interview-prep';
 import * as Jobs from '@repo/jobs/testing/jobs';
 import * as Model from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
@@ -483,4 +484,16 @@ test('questionsToAsk enforces trap terms, caps at 4, and rewrites flagged prose 
   expect(prep?.questionsToAsk.map((item) => item.question)).not.toContain(
     'Fifth question should be capped.',
   );
+});
+
+test('interview prep instructions structure hiringManagerNote as What -> So What -> Now What and answers with Primacy-Recency', () => {
+  const { interviewPrepInstructions } = InterviewPrepService;
+  expect(interviewPrepInstructions).toContain('Primacy-Recency');
+  expect(interviewPrepInstructions).toContain('direct answer and bottom-line outcome');
+  expect(interviewPrepInstructions).toContain('lesson or habit carried forward');
+  expect(interviewPrepInstructions).toContain('what -> so what -> now what');
+  expect(interviewPrepInstructions).toContain('specific role problem and shipped parallel');
+  expect(interviewPrepInstructions).toContain('concrete measured outcome and mechanism');
+  expect(interviewPrepInstructions).toContain('low-friction next step');
+  expect(interviewPrepInstructions).toContain('I am excited to apply');
 });
