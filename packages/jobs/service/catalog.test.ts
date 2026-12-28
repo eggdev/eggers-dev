@@ -62,9 +62,10 @@ test('bundled Workday directory URLs flow into the daily catalog in cursor order
   for (const company of Companies.companiesOf(companiesText)) {
     if (company.status === 'other-ats' && company.provider === 'workday') {
       const board = Boards.boardOf(company.url);
-      if (board?.provider === 'workday') {
-        parsedKeys.add(BoardSummaries.boardSummaryKeyOf(board));
+      if (board?.provider !== 'workday') {
+        throw new Error(`Invalid Workday board URL for ${company.name}: ${company.url}`);
       }
+      parsedKeys.add(BoardSummaries.boardSummaryKeyOf(board));
     }
   }
   expect(keys).toEqual([...parsedKeys].toSorted());

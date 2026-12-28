@@ -621,7 +621,7 @@ Groq	groq.com	not-found
 Grow Therapy	growtherapy.com	board	ashby	grow-therapy	https://growtherapy.com/careers/
 GrowthBook	growthbook.io	careers-page			https://www.growthbook.io/careers
 Groww	groww.in	board	greenhouse	groww	https://groww.in/careers
-Grubhub	grubhub.com	other-ats	workday	https://wonder.wd1.myworkdayjobs.com/en-US/Grubhub_Careers&quot;,	https://www.grubhub.com/about/careers
+Grubhub	grubhub.com	other-ats	workday	https://wonder.wd1.myworkdayjobs.com/Grubhub_Careers	https://www.grubhub.com/about/careers
 GSA Capital	gsacapital.com	board	greenhouse	gsacapital	https://gsacapital.com/join-us
 GSR	gsr.io	board	greenhouse	gsrmarkets	https://www.gsr.io/careers
 Guardian Life	guardianlife.com	other-ats	workday	https://guardianlife.wd5.myworkdayjobs.com/Guardian-Life-Careers	https://www.guardianlife.com/careers
