@@ -248,7 +248,7 @@ export function studio(h: H, direction: Direction, desktop: boolean, key: string
               .trigger()
               .class(disclosureClass)
               .children(disclosureLabel(h, disclosure.open, 'Published post editor')),
-            disclosure.content().children(editor(h, `${key}-published`, false, true)),
+            disclosure.content().children(editor(h, `${key}-published-form`, false, true)),
           ),
     }),
   );

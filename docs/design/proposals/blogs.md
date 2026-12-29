@@ -50,20 +50,22 @@ Keep the homepage links in one column and omit category badges and cover art. Ex
 
 ## Foundations review
 
-| Direction | Before | After | Why |
-| --------- | ------ | ----- | --- |
+| Direction | Before                                              | After                                                                          | Why                                                               |
+| --------- | --------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| Today     | Unconfigured profile screenshots                    | Populated Spotlight composition and current Studio Home screenshot             | Compare the same public surface and a representative Studio shell |
+| A, B      | One linked article and a cramped archive            | Linked article titles with stacked summaries and dates                         | Each row has a usable target and fits the phone                   |
+| A, B      | Link-styled disclosures and ambiguous sample states | Chevron buttons, named state frames, row-sized skeletons and a recovery action | Each example shows its state and next action                      |
+| A, B      | Repeated landmarks and skipped headings             | View-specific structure and headings in order                                  | The full gallery works with landmark and heading navigation       |
 
-| Today | Unconfigured profile screenshots | Populated Spotlight composition and current Studio Home screenshot | Compare the same public surface and a representative Studio shell |
-| A, B | One linked article and a cramped archive | Linked article titles with stacked summaries and dates | Each row has a usable target and fits the phone |
-| A, B | Link-styled disclosures and ambiguous sample states | Chevron buttons, named state frames, row-sized skeletons and a recovery action | Each example shows its state and next action |
-| A, B | Repeated landmarks and skipped headings | View-specific structure and headings in order | The full gallery works with landmark and heading navigation |
-
-Rounds: 1. The independent findings above informed the revision.
+Rounds: 2. The independent recheck approved both directions.
 
 ## Craft critique
 
-| Direction | Observation | Adjustment | Lens |
-| --------- | ----------- | ---------- | ---- |
+| Direction | Observation                                              | Adjustment                                                                  | Lens                            |
+| --------- | -------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------- |
+| A         | The collection and editor read as one screen.            | Show a separate editor and a return link.                                   | Triage stream and focus surface |
+| B         | The phone editor competed with the post list.            | Collapse the list into a post switcher.                                     | Document focus                  |
+| A, B      | The authoring form omitted the proposed publishing path. | Show blank draft, preview, search and sharing, and published editor states. | Publishing workflow             |
 
 ## Decision
 
