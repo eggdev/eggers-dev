@@ -89,14 +89,23 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     await Visual.snap(publicHome, 'writing-public-home');
     const viewport = publicHome.viewportSize();
     const rail = publicHome.getByRole('complementary').filter({ hasText: 'All writing' });
-    if (viewport && (await rail.isVisible())) {
+    if (viewport) {
       await publicHome.setViewportSize({ width: viewport.width, height: 128 });
-      const main = publicHome.getByRole('main');
-      await rail.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-      expect(await rail.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-      expect(await main.evaluate((node) => node.scrollTop)).toBe(0);
-      await main.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-      expect(await main.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+      if (await rail.isVisible()) {
+        const main = publicHome.getByRole('main');
+        await rail.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+        const railPosition = await rail.evaluate((node) => node.scrollTop);
+        expect(railPosition).toBeGreaterThan(0);
+        expect(await main.evaluate((node) => node.scrollTop)).toBe(0);
+        await main.press('PageDown');
+        await expect.poll(() => main.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+        expect(await rail.evaluate((node) => node.scrollTop)).toBe(railPosition);
+        await accessible(publicHome, 'short desktop Writing navigation');
+      } else {
+        const archiveLink = publicHome.getByRole('link', { name: 'All writing', exact: true });
+        await archiveLink.scrollIntoViewIfNeeded();
+        await expect(archiveLink).toBeInViewport({ ratio: 1 });
+      }
       expect(await publicHome.evaluate(() => document.documentElement.scrollHeight)).toBe(128);
       await publicHome.setViewportSize(viewport);
     }

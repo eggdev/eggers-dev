@@ -32,7 +32,7 @@ export function homeWriting(posts: ReadonlyArray<WritingSummary>) {
   }
   const nav = writingNav(posts);
   return {
-    menu: `<details class="group ml-auto desktop:hidden"><summary class="flex size-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden ${focus}"><span class="sr-only">Writing menu</span>${hamburger}${close}</summary><div class="absolute inset-x-0 top-full max-h-[50dvh] overflow-y-auto overscroll-y-contain rounded-surface border border-line bg-bg px-5 py-4">${nav}</div></details>`,
+    menu: `<details class="group ml-auto desktop:hidden"><summary class="flex size-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden ${focus}"><span class="sr-only">Writing menu</span>${hamburger}${close}</summary><div class="absolute inset-x-0 top-full max-h-[min(50dvh,calc(100dvh-100%))] overflow-y-auto overscroll-y-contain rounded-surface border border-line bg-bg px-5 py-4">${nav}</div></details>`,
     rail: `<aside class="hidden min-h-0 min-w-0 overflow-y-auto overscroll-y-contain px-1 pt-6 pb-4 desktop:block">${nav}</aside>`,
   };
 }

@@ -159,7 +159,7 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
       }
 
       if (turns.length === 0) {
-        return h.div.class('flex flex-1 flex-col justify-between gap-10').children(
+        return h.div.class('flex flex-1 flex-col justify-between gap-10 pb-6').children(
           h.div.class('flex flex-1 flex-col items-center justify-center gap-5 py-12').children(
             h.div
               .class('flex flex-col items-center gap-1.5 text-center')
@@ -232,7 +232,9 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
           .children(Typography.muted(h).children(liveText)),
         h.div
           .attrs({ role: 'region', 'aria-label': 'Ask a question' })
-          .class('sticky bottom-0 flex flex-col gap-2 bg-bg pt-2 pb-4')
+          .class(
+            'flex flex-col gap-2 bg-bg pt-2 pb-4 [@media(min-height:30rem)]:sticky [@media(min-height:30rem)]:bottom-0',
+          )
           .children(
             composer(h, {
               page,
