@@ -12,13 +12,16 @@
   "exclude": ["node_modules", "out-tsc", "dist/client", "**/*.test.ts", "testing/**"],
   "references": [
     {
+      "path": "../../packages/writing/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/design-system/tsconfig.lib.json"
     },
     {
-      "path": "../../packages/application/tsconfig.lib.json"
+      "path": "../../features/studio/tsconfig.lib.json"
     },
     {
-      "path": "../../features/studio/tsconfig.lib.json"
+      "path": "../../packages/application/tsconfig.lib.json"
     },
     {
       "path": "../../packages/sync/tsconfig.lib.json"

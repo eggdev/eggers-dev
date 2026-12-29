@@ -147,7 +147,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/writing/**"
       ]
     },
     "private-stays-private": {
@@ -185,7 +186,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/writing/**"
       ]
     },
     "nothing-invented": {
@@ -222,7 +224,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/writing/**"
       ]
     },
     "bank-on-server": {
@@ -261,7 +264,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/writing/**"
       ]
     },
     "bank-import": {
@@ -300,7 +304,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/writing/**"
       ]
     },
     "general-resume": {
@@ -422,7 +427,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/writing/**"
       ]
     },
     "stranger-reaches-the-studio": {

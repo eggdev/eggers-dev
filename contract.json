@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "9486d60e7793580a",
-  "since": "6f50f851d27bc39d",
+  "digest": "46d20d02ce86a95e",
+  "since": "9486d60e7793580a",
   "breaks": [],
   "records": [
     {
@@ -1035,6 +1035,15 @@
         "userId": "string"
       },
       "groups": ["user:{userId}"]
+    },
+    {
+      "name": "Post",
+      "contract": "writing",
+      "fields": {
+        "id": "string",
+        "version": "integer"
+      },
+      "groups": ["org:{organizationId}"]
     },
     {
       "name": "Profile",
@@ -3364,6 +3373,90 @@
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
+    },
+    {
+      "name": "writing/publish-post",
+      "contract": "writing",
+      "input": {
+        "expectedVersion": "integer",
+        "id": {
+          "kind": "string",
+          "min": 1,
+          "max": 128
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-state", "version-conflict"]
+    },
+    {
+      "name": "writing/save-post",
+      "contract": "writing",
+      "input": {
+        "body": {
+          "kind": "string",
+          "min": 0,
+          "max": 100000
+        },
+        "expectedVersion": "integer",
+        "id": {
+          "kind": "string",
+          "min": 1,
+          "max": 128
+        },
+        "previewImage": {
+          "kind": "string",
+          "min": 0,
+          "max": 2048
+        },
+        "searchDescription": {
+          "kind": "string",
+          "min": 0,
+          "max": 1000
+        },
+        "searchTitle": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "showInSearch": "boolean",
+        "slug": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "summary": {
+          "kind": "string",
+          "min": 0,
+          "max": 1000
+        },
+        "title": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value", "slug-locked", "slug-taken", "version-conflict"]
+    },
+    {
+      "name": "writing/unpublish-post",
+      "contract": "writing",
+      "input": {
+        "expectedVersion": "integer",
+        "id": {
+          "kind": "string",
+          "min": 1,
+          "max": 128
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-state", "version-conflict"]
     }
   ],
   "loads": [],
@@ -3825,6 +3918,38 @@
       "path": "/public/profile",
       "body": "none",
       "says": "The server of the public page reads the public fields of the profile for each visit."
+    },
+    {
+      "name": "writing/query-post",
+      "contract": "writing",
+      "method": "GET",
+      "path": "/studio/query/writing/:id",
+      "body": "none",
+      "says": "The owner reads one post for editing."
+    },
+    {
+      "name": "writing/query-posts",
+      "contract": "writing",
+      "method": "GET",
+      "path": "/studio/query/writing",
+      "body": "none",
+      "says": "The owner lists draft and published posts for editing."
+    },
+    {
+      "name": "writing/read-published-post",
+      "contract": "writing",
+      "method": "GET",
+      "path": "/public/writing/:slug",
+      "body": "none",
+      "says": "A visitor reads one published post by its slug."
+    },
+    {
+      "name": "writing/read-published-posts",
+      "contract": "writing",
+      "method": "GET",
+      "path": "/public/writing",
+      "body": "none",
+      "says": "A visitor reads titles and summaries of published posts."
     }
   ]
 }
