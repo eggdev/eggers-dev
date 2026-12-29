@@ -238,6 +238,11 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
       server.middlewares.use((req, res, next) => {
         const rawUrl = req.url ?? '/';
         const pathname = rawUrl.split('?')[0] ?? '/';
+        if (pathname === '/gallery/proposal-blogs') {
+          req.url = '/src/proposals/blogs.html';
+          next();
+          return;
+        }
         if (pathname.endsWith('.woff2') || pathname.endsWith('.ttf')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
