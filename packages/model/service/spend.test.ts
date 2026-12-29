@@ -221,6 +221,8 @@ test('a hold prices every prompt character as a token, with the framing, at the 
     ((3 + 1000) * 0.625 + 10 * 2.5) / 1e6,
     15,
   );
+  expect(Spend.holdOf(Spend.openaiHold, ['abc'], 1000)).toBe(0);
+  expect(Spend.openaiCostOf()).toBe(0);
 });
 
 test('a hold of a non-Latin prompt covers the bill of a tokenizer that makes a token of each character', () => {
