@@ -45,6 +45,7 @@
         "@repo/jobs": "workspace:*",
         "@repo/model": "workspace:*",
         "@repo/profile": "workspace:*",
+        "@repo/references": "workspace:*",
         "@repo/sync": "workspace:*",
         "effect": "4.2.0",
         "jose": "6.2.18",
@@ -68,6 +69,7 @@
         "@repo/design-system": "workspace:*",
         "@repo/jobs": "workspace:*",
         "@repo/profile": "workspace:*",
+        "@repo/references": "workspace:*",
         "@repo/sync": "workspace:*",
         "@stylexjs/stylex": "0.19.2",
         "effect": "4.2.0",
@@ -202,6 +204,13 @@
       "dependencies": {
         "@repo/access": "workspace:*",
         "@repo/identity": "workspace:*",
+        "@repo/sync": "workspace:*",
+        "effect": "4.2.0",
+      },
+    },
+    "packages/references": {
+      "name": "@repo/references",
+      "dependencies": {
         "@repo/sync": "workspace:*",
         "effect": "4.2.0",
       },
@@ -898,6 +907,8 @@
     "@repo/model": ["@repo/model@workspace:packages/model"],
 
     "@repo/profile": ["@repo/profile@workspace:packages/profile"],
+
+    "@repo/references": ["@repo/references@workspace:packages/references"],
 
     "@repo/sync": ["@repo/sync@workspace:packages/sync"],
 

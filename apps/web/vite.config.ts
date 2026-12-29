@@ -52,11 +52,14 @@ const apiPaths = [
 
 const publicPaths = new Set([
   '/',
+  '/references',
   '/resume.pdf',
   '/robots.txt',
   '/sitemap.xml',
   '/llms.txt',
   '/public/chat',
+  '/public/references',
+  '/public/references/request',
 ]);
 
 const PublicHandlerModule = Schema.Struct({

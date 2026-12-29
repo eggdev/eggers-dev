@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "9486d60e7793580a",
+  "digest": "a066fd95d9319021",
   "since": "9486d60e7793580a",
   "breaks": [],
   "records": [
@@ -587,6 +587,41 @@
         "updatedAt": "string"
       },
       "groups": ["jobs-server:{organizationId}"]
+    },
+    {
+      "name": "IntroductionRequest",
+      "contract": "references",
+      "fields": {
+        "contextMessage": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "createdAt": "string",
+        "id": "string",
+        "referenceId": "string",
+        "requesterCompanyRole": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        },
+        "requesterEmail": {
+          "kind": "string",
+          "min": 0,
+          "max": 254
+        },
+        "requesterName": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "status": {
+          "kind": "enum",
+          "values": ["approved", "declined", "pending", "sent"]
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["references-server:{organizationId}"]
     },
     {
       "name": "Job",
@@ -1222,6 +1257,37 @@
         "status": {
           "kind": "enum",
           "values": ["confirmed", "dismissed", "suggested"]
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "Reference",
+      "contract": "references",
+      "fields": {
+        "createdAt": "string",
+        "email": {
+          "kind": "string",
+          "min": 0,
+          "max": 254
+        },
+        "employer": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        },
+        "id": "string",
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "sortOrder": "integer",
+        "title": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
         },
         "updatedAt": "string"
       },
@@ -3364,6 +3430,117 @@
       "access": "organization",
       "permission": null,
       "refuses": ["invalid-value"]
+    },
+    {
+      "name": "references/add-reference",
+      "contract": "references",
+      "input": {
+        "at": "now",
+        "email": {
+          "kind": "string",
+          "min": 0,
+          "max": 254
+        },
+        "employer": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        },
+        "id": "new-id",
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "sortOrder": {
+          "kind": "optional",
+          "of": "integer"
+        },
+        "title": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
+      "name": "references/edit-reference",
+      "contract": "references",
+      "input": {
+        "at": "now",
+        "email": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 254
+          }
+        },
+        "employer": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "id": "string",
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "sortOrder": {
+          "kind": "optional",
+          "of": "integer"
+        },
+        "title": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
+      "name": "references/remove-reference",
+      "contract": "references",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
+      "name": "references/set-intro-status",
+      "contract": "references",
+      "input": {
+        "at": "now",
+        "id": "string",
+        "status": {
+          "kind": "enum",
+          "values": ["approved", "declined", "pending", "sent"]
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
     }
   ],
   "loads": [],
@@ -3833,6 +4010,62 @@
       "path": "/public/profile",
       "body": "none",
       "says": "The server of the public page reads the public fields of the profile for each visit."
+    },
+    {
+      "name": "references/query-requests",
+      "contract": "references",
+      "method": "GET",
+      "path": "/studio/query/references/requests",
+      "body": "none",
+      "says": "The owner reads queued introduction requests with pre-rendered canned email drafts."
+    },
+    {
+      "name": "references/read-public",
+      "contract": "references",
+      "method": "GET",
+      "path": "/public/references",
+      "body": "none",
+      "says": "The public page reads the work references list with name, title, and employer only."
+    },
+    {
+      "name": "references/request-intro",
+      "contract": "references",
+      "method": "POST",
+      "path": "/public/references/request",
+      "body": {
+        "contextMessage": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "referenceId": {
+          "kind": "string",
+          "min": 1,
+          "max": 120
+        },
+        "requesterCompanyRole": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "requesterEmail": {
+          "kind": "string",
+          "min": 3,
+          "max": 254
+        },
+        "requesterName": {
+          "kind": "string",
+          "min": 1,
+          "max": 120
+        }
+      },
+      "says": "A visitor queues a pending introduction request for one work reference."
     }
   ]
 }

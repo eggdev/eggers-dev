@@ -4,6 +4,7 @@ import * as RuntimeServer from '@repo/bank/runtime/server.server';
 import * as ChatRuntimeServer from '@repo/chat/runtime/server.server';
 import * as JobsRuntimeServer from '@repo/jobs/runtime/server.server';
 import * as ProfileRuntimeServer from '@repo/profile/runtime/server.server';
+import * as ReferencesRuntimeServer from '@repo/references/runtime/server.server';
 
 export const packages = [
   Server.accessServer,
@@ -11,4 +12,5 @@ export const packages = [
   ChatRuntimeServer.chatServer,
   JobsRuntimeServer.jobsServer,
   ProfileRuntimeServer.profileServer,
+  ReferencesRuntimeServer.referencesServer,
 ];

@@ -20,6 +20,9 @@
       "path": "../../packages/design-system/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/references/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/chat/tsconfig.lib.json"
     },
     {

@@ -4,5 +4,13 @@ import { bankClient } from '@repo/bank/runtime/client';
 import { chatClient } from '@repo/chat/runtime/client';
 import { jobsClient } from '@repo/jobs/runtime/client';
 import { profileClient } from '@repo/profile/runtime/client';
+import { referencesClient } from '@repo/references/runtime/client';
 
-export const packages = [accessClient, bankClient, chatClient, jobsClient, profileClient];
+export const packages = [
+  accessClient,
+  bankClient,
+  chatClient,
+  jobsClient,
+  profileClient,
+  referencesClient,
+];

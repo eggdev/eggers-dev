@@ -1,4 +1,6 @@
 import * as PublicPageHtml from '@features/public-page/model/public-page-html';
+import * as PublicReferencesHtml from '@features/public-page/model/public-references-html';
+import type { PublicReferencesPage } from '@features/public-page/model/public-references-screen';
 import { publicLlmsTxtOf } from '@repo/chat/contract/llms-txt';
 import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import { resumePdf } from '@repo/jobs/contract/resume-pdf';
@@ -35,6 +37,24 @@ function renderPublicDocument(
           .join('')}`
       : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}<script>${Boot.schemeBoot}</script>${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicPageHtml.renderPublicPageBodyHtml(page)}${bootstrap}</body></html>`;
+}
+
+function renderReferencesDocument(page: PublicReferencesPage, assets: PublicPageAssets): string {
+  const styleTags = assets.styles.map((href) => `<link rel="stylesheet" href="${href}">`).join('');
+  const preloadTags = assets.preloads
+    .map((href) => `<link rel="modulepreload" crossorigin href="${href}">`)
+    .join('');
+  const title = `References — ${page.ownerName}`;
+  const description = `Work references for ${page.ownerName}. Request an introduction.`;
+  const headTags = [
+    `<title>${PublicPageHtml.escapeHtml(title)}</title>`,
+    `<meta name="description" content="${PublicPageHtml.escapeHtml(description)}">`,
+    `<meta name="robots" content="noindex, nofollow">`,
+  ].join('');
+  const bootstrap = `<script id="public-references-data" type="application/json">${Seo.scriptJson(page)}</script>${assets.scripts
+    .map((src) => `<script type="module" src="${src}"></script>`)
+    .join('')}`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${headTags}<script>${Boot.schemeBoot}</script>${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicReferencesHtml.renderPublicReferencesBodyHtml(page)}${bootstrap}</body></html>`;
 }
 
 function maybeHead(
@@ -143,7 +163,69 @@ async function handleHome(
   );
 }
 
-/** Handles the six public Worker/dev routes; returns null for Studio or static asset paths. */
+async function handlePublicReferencesPage(
+  request: Request,
+  env: ApiEnv,
+  assets: PublicPageAssets,
+): Promise<Response> {
+  const [profile, references] = await Promise.all([
+    ReadPublic.readProfile(env, request),
+    ReadPublic.readPublicReferences(env, request),
+  ]);
+  if (references === 'unavailable') {
+    return new Response(null, {
+      status: 503,
+      headers: { 'retry-after': '30', 'cache-control': 'no-store' },
+    });
+  }
+  const ownerName =
+    profile && profile !== 'unavailable' && profile.name.trim() !== ''
+      ? profile.name.trim()
+      : 'Brendan Eggers';
+  const ownerFirst = ownerName.split(/\s+/u)[0] ?? 'Brendan';
+  const page: PublicReferencesPage = {
+    ownerName,
+    ownerFirst,
+    references: [...references],
+  };
+  const html = renderReferencesDocument(page, assets);
+  const hashes = await Security.inlineScriptHashes(html);
+  return maybeHead(
+    request.method,
+    html,
+    Security.htmlSecurityHeaders(hashes, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-cache',
+      'x-robots-tag': 'noindex, nofollow',
+    }),
+  );
+}
+
+async function handlePublicReferencesApi(request: Request, env: ApiEnv): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  }
+  const references = await ReadPublic.readPublicReferences(env, request);
+  if (references === 'unavailable') {
+    return Response.json(
+      { reason: 'References could not be read right now. Try again in a minute.' },
+      { status: 503, headers: { 'retry-after': '30', 'cache-control': 'no-store' } },
+    );
+  }
+  return maybeHead(request.method, JSON.stringify({ references }), {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  });
+}
+
+function handlePublicReferenceRequest(request: Request, env: ApiEnv): Promise<Response> {
+  if (request.method === 'POST') {
+    return ReadPublic.forwardIntroRequest(env, request);
+  }
+  return Promise.resolve(new Response(null, { status: 405, headers: { allow: 'POST' } }));
+}
+
+/** Handles the public Worker/dev routes; returns null for Studio or static asset paths. */
 export function handlePublicRequest(
   request: Request,
   env: ApiEnv,
@@ -171,6 +253,15 @@ export function handlePublicRequest(
   }
   if (pathname === '/public/chat') {
     return handlePublicChat(request, env);
+  }
+  if (pathname === '/public/references') {
+    return handlePublicReferencesApi(request, env);
+  }
+  if (pathname === '/public/references/request') {
+    return handlePublicReferenceRequest(request, env);
+  }
+  if (pathname === '/references' && readOnly) {
+    return handlePublicReferencesPage(request, env, assets);
   }
   if (pathname === '/' && readOnly) {
     return handleHome(request, env, assets);

@@ -5,6 +5,7 @@
   "dependencies": {
     "@repo/chat": "workspace:*",
     "@repo/design-system": "workspace:*",
+    "@repo/references": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {

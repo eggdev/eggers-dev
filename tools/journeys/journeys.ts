@@ -155,19 +155,21 @@ export function journeys(root: string): Journey[] {
     if (!existsSync(folder)) {
       return [];
     }
-    return readdirSync(folder).flatMap((name) => {
-      const kind = Catalog.journeyKinds.find(([suffix]) => name.endsWith(suffix));
-      if (kind === undefined) {
-        return [];
-      }
-      const [suffix, platforms] = kind;
-      return platforms.map((platform) => ({
-        id: name.slice(0, -suffix.length),
-        feature,
-        file: `features/${feature}/journeys/${name}`,
-        platform,
-      }));
-    });
+    return readdirSync(folder)
+      .toSorted()
+      .flatMap((name) => {
+        const kind = Catalog.journeyKinds.find(([suffix]) => name.endsWith(suffix));
+        if (kind === undefined) {
+          return [];
+        }
+        const [suffix, platforms] = kind;
+        return platforms.map((platform) => ({
+          id: name.slice(0, -suffix.length),
+          feature,
+          file: `features/${feature}/journeys/${name}`,
+          platform,
+        }));
+      });
   });
 }
 

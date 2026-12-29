@@ -18,6 +18,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/references/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/sync/tsconfig.lib.json"
     },
     {

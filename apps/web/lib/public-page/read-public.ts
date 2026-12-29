@@ -1,6 +1,7 @@
 import * as BankPublic from '@repo/bank/contract/public';
 import * as JobsPublicResume from '@repo/jobs/contract/public-resume';
 import * as ProfileChecks from '@repo/profile/contract/checks';
+import * as PublicReferences from '@repo/references/contract/public-references';
 import * as Fields from '@repo/sync/contract/fields';
 
 import * as SiteOrigin from '@/lib/public-page/site-origin';
@@ -128,6 +129,22 @@ export async function readChatStatus(env: ApiEnv, request?: Request): Promise<bo
   return (await readPublic(env, request, '/public/chat/status', 'connected')) === true;
 }
 
+const publicReferencesListField = Fields.list(Fields.shape(PublicReferences.publicReferenceFields));
+
+export async function readPublicReferences(
+  env: ApiEnv,
+  request?: Request,
+): Promise<ReadonlyArray<PublicReferences.PublicReference> | 'unavailable'> {
+  const list = await readPublic(env, request, '/public/references', 'references');
+  if (list === 'unavailable') {
+    return 'unavailable';
+  }
+  const wrapped = { references: list };
+  return Fields.matches({ references: publicReferencesListField }, wrapped)
+    ? wrapped.references.map((ref) => PublicReferences.publicReferenceOf(ref))
+    : 'unavailable';
+}
+
 const refused = (status: number, reason: string) =>
   Response.json({ reason }, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -205,5 +222,49 @@ export async function forwardQuestion(env: ApiEnv, request: Request): Promise<Re
     });
   } catch {
     return refused(503, 'The chat could not be reached. Try again in a minute.');
+  }
+}
+
+export async function forwardIntroRequest(env: ApiEnv, request: Request): Promise<Response> {
+  const call = apiCall(env);
+  if (!call) {
+    return refused(503, 'Introduction requests are unavailable right now. Try again in a minute.');
+  }
+  const site = SiteOrigin.siteOrigin(request, env.SITE_ORIGIN);
+  if (!site || request.headers.get('origin') !== site) {
+    return refused(403, 'Introduction requests are accepted only from this page.');
+  }
+  if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) {
+    return refused(415, 'Send the introduction request as JSON.');
+  }
+  const body = await boundedBody(request);
+  if (body === null) {
+    return refused(413, 'The request is too long. Shorten your note and try again.');
+  }
+  const visitor = request.headers.get('cf-connecting-ip');
+  try {
+    const answer = await call('/public/references/request', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(visitor ? { 'x-visitor-address': visitor } : {}),
+        ...devHeaders(request, env),
+      },
+      body,
+      signal: AbortSignal.timeout(readTimeout),
+    });
+    const wait = answer.headers.get('retry-after');
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: {
+        'content-type': answer.headers.get('content-type') ?? 'application/json',
+        'cache-control': 'no-store',
+        'x-robots-tag': 'noindex',
+        ...(wait ? { 'retry-after': wait } : {}),
+      },
+    });
+  } catch {
+    return refused(503, 'The request could not be sent. Try again in a minute.');
   }
 }

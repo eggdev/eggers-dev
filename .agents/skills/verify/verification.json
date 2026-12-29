@@ -147,7 +147,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/references/**"
       ]
     },
     "private-stays-private": {
@@ -185,7 +186,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/references/**"
       ]
     },
     "nothing-invented": {
@@ -222,7 +224,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/references/**"
       ]
     },
     "bank-on-server": {
@@ -261,7 +264,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/references/**"
       ]
     },
     "bank-import": {
@@ -300,7 +304,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/references/**"
       ]
     },
     "general-resume": {
@@ -308,8 +313,20 @@
       "role": "the owner opening the general resume and a visitor opening its public PDF",
       "ownsStack": true,
       "timeoutSeconds": 300,
-      "artifactPaths": ["test-results/journeys"],
-      "commands": [["mise", "exec", "--", "bun", "run", "journey", "general-resume"]],
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "general-resume"
+        ]
+      ],
       "paths": [
         "apps/web/lib/public-page/**",
         "features/public-page/**",
@@ -326,8 +343,20 @@
       "role": "the dev owner opening the LinkedIn editor and copying confirmed skills",
       "ownsStack": true,
       "timeoutSeconds": 300,
-      "artifactPaths": ["test-results/journeys"],
-      "commands": [["mise", "exec", "--", "bun", "run", "journey", "linkedin"]],
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "linkedin"
+        ]
+      ],
       "paths": [
         "apps/web/**",
         "features/studio/model/linkedin*",
@@ -343,8 +372,20 @@
       "role": "the owner browsing company openings, saving one to Jobs and tracking the same record after returning",
       "ownsStack": true,
       "timeoutSeconds": 300,
-      "artifactPaths": ["test-results/journeys"],
-      "commands": [["mise", "exec", "--", "bun", "run", "journey", "company-directory"]],
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "company-directory"
+        ]
+      ],
       "paths": [
         "apps/web/**",
         "features/studio/model/company-openings-table*",
@@ -371,8 +412,20 @@
       "role": "the owner filtering, sorting, and expanding company rows inline to inspect nested jobs, save to Jobs, and toggle Watch",
       "ownsStack": true,
       "timeoutSeconds": 300,
-      "artifactPaths": ["test-results/journeys"],
-      "commands": [["mise", "exec", "--", "bun", "run", "journey", "companies-table"]],
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "companies-table"
+        ]
+      ],
       "paths": [
         "apps/web/**",
         "features/studio/model/companies-*",
@@ -422,7 +475,8 @@
         "apps/web/**",
         "apps/api/**",
         "packages/journeys/**",
-        "tools/journeys/**"
+        "tools/journeys/**",
+        "packages/references/**"
       ]
     },
     "stranger-reaches-the-studio": {

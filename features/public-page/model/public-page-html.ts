@@ -22,6 +22,7 @@ function renderQuietTopLinks(page: PublicPage): string {
     return `<li role="listitem"><a href="${escapeHtml(item.href)}"${rel} class="${quietTopLinkClass}">${escapeHtml(item.label)}</a></li>`;
   });
   linkRows.push(
+    `<li role="listitem"><a href="/references" class="${quietTopLinkClass}">References</a></li>`,
     `<li role="listitem"><a href="/llms.txt" class="${quietTopLinkClass}">Plain text</a></li>`,
   );
   return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-4 gap-y-1 pointer-coarse:gap-y-0">${linkRows.join('')}</ul>`;

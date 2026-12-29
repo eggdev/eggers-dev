@@ -12,11 +12,13 @@ import { runBankTool } from '@/mcp/bank-tools';
 import { bankToolDefinitions } from '@/mcp/catalog-bank';
 import { chatToolDefinitions } from '@/mcp/catalog-chat';
 import { jobsToolDefinitions } from '@/mcp/catalog-jobs';
+import { referencesToolDefinitions } from '@/mcp/catalog-references';
 import { runChatTool } from '@/mcp/chat-tools';
 import * as Helpers from '@/mcp/helpers';
 import { runJobsTool } from '@/mcp/jobs-tools';
 import { handleMcpMessage } from '@/mcp/protocol';
 import type { ToolCallOutput } from '@/mcp/protocol';
+import { runReferencesTool } from '@/mcp/references-tools';
 
 const noStore = { 'cache-control': 'no-store' };
 
@@ -27,7 +29,12 @@ const mcpRefusals = {
   unavailable: [503, 'The keys of Cloudflare Access could not be read. Try again later.'],
 } as const;
 
-const allTools = [...bankToolDefinitions, ...jobsToolDefinitions, ...chatToolDefinitions];
+const allTools = [
+  ...bankToolDefinitions,
+  ...jobsToolDefinitions,
+  ...chatToolDefinitions,
+  ...referencesToolDefinitions,
+];
 
 /**
  * Stateless Streamable HTTP MCP endpoint at `POST /studio/mcp`.
@@ -80,6 +87,10 @@ export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
               const chat = runChatTool(name, args, caller.success);
               if (chat) {
                 return chat;
+              }
+              const references = runReferencesTool(name, args, commands, caller.success);
+              if (references) {
+                return references;
               }
               return Effect.succeed('unknown-tool' as const);
             },
