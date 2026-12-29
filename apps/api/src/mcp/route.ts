@@ -10,7 +10,9 @@ import { HttpRouter, HttpServerResponse } from 'effect/http';
 
 import { runBankTool } from '@/mcp/bank-tools';
 import { bankToolDefinitions } from '@/mcp/catalog-bank';
+import { chatToolDefinitions } from '@/mcp/catalog-chat';
 import { jobsToolDefinitions } from '@/mcp/catalog-jobs';
+import { runChatTool } from '@/mcp/chat-tools';
 import * as Helpers from '@/mcp/helpers';
 import { runJobsTool } from '@/mcp/jobs-tools';
 import { handleMcpMessage } from '@/mcp/protocol';
@@ -25,7 +27,7 @@ const mcpRefusals = {
   unavailable: [503, 'The keys of Cloudflare Access could not be read. Try again later.'],
 } as const;
 
-const allTools = [...bankToolDefinitions, ...jobsToolDefinitions];
+const allTools = [...bankToolDefinitions, ...jobsToolDefinitions, ...chatToolDefinitions];
 
 /**
  * Stateless Streamable HTTP MCP endpoint at `POST /studio/mcp`.
@@ -74,6 +76,10 @@ export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
               const jobs = runJobsTool(name, args, commands, caller.success);
               if (jobs) {
                 return jobs;
+              }
+              const chat = runChatTool(name, args, caller.success);
+              if (chat) {
+                return chat;
               }
               return Effect.succeed('unknown-tool' as const);
             },

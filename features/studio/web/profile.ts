@@ -384,6 +384,11 @@ export const ProfileScreen = Html.component(Screen.definition).make({
                   ? { meta: h.span.class('truncate').children(statuses.linkedin) }
                   : {}),
               }),
+              Workspace.row(h, {
+                title: 'Visitor chats',
+                href: StudioGate.studioPaths.visitors,
+                meta: h.span.class('truncate').children('Public page questions and fit checks'),
+              }),
             ),
             SlopSans.SlopSansToggle(h, { props: {} }),
           ),

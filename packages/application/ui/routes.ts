@@ -12,6 +12,9 @@ const optionalString = Schema.optionalKey(Schema.String);
 export const WebRoute = Route.union({
   PublicPage: Route.make('/'),
   Home: Route.make('/studio'),
+  Visitors: Route.make('/studio/visitors', {
+    search: { filter: optionalString },
+  }),
   JobAdd: Route.make('/studio/jobs/add'),
   JobApplications: Route.make('/studio/jobs/applications', {
     search: { status: optionalString },

@@ -5,6 +5,7 @@
  */
 export const studioPaths = {
   home: '/studio',
+  visitors: '/studio/visitors',
   jobs: '/studio/jobs',
   companies: '/studio/companies',
   company: (id: string) => `/studio/companies/${encodeURIComponent(id)}` as const,
@@ -44,6 +45,7 @@ export const studioPaths = {
 export type StudioHref =
   | (typeof studioPaths)[
       | 'home'
+      | 'visitors'
       | 'jobs'
       | 'companies'
       | 'watching'

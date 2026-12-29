@@ -6,7 +6,7 @@ import type { WorkersAi } from '@repo/model/service/ai-binding';
 import * as ModelService from '@repo/model/service/model';
 import type { ModelAnswer, ModelChatRequest, ModelRequest } from '@repo/model/service/model';
 import { ModelProvider } from '@repo/model/service/provider';
-import type { Charge } from '@repo/model/service/provider';
+import type { Charge, Provider } from '@repo/model/service/provider';
 import * as Spend from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
@@ -196,33 +196,32 @@ export function chatWith(
 const notConnected = failed('not-connected', 'The Worker has no AI binding.');
 
 /** The provider with the binding, or the provider that is not connected. */
-function workersAiProviderWith(ai: WorkersAi | null, gateway?: string) {
-  return Layer.succeed(ModelProvider)(
-    ai === null
-      ? {
-          connected: false,
-          hold: Spend.workersAiHold,
-          ask: () => Effect.fail(notConnected),
-          chat: () => Stream.fail(notConnected),
-        }
-      : {
-          connected: true,
-          hold: Spend.workersAiHold,
-          ask: (request, charge) => askWith(ai, gateway, request, charge),
-          chat: (request, charge) => chatWith(ai, gateway, request, charge),
-        },
-  );
+function workersAiProviderOf(ai: WorkersAi | null, gateway?: string): Provider {
+  return ai === null
+    ? {
+        connected: false,
+        hold: Spend.workersAiHold,
+        ask: () => Effect.fail(notConnected),
+        chat: () => Stream.fail(notConnected),
+      }
+    : {
+        connected: true,
+        hold: Spend.workersAiHold,
+        ask: (request, charge) => askWith(ai, gateway, request, charge),
+        chat: (request, charge) => chatWith(ai, gateway, request, charge),
+      };
 }
+
+/** Reads the Workers AI provider from `AiBinding` and `AI_GATEWAY_ID`. */
+export const readWorkersAiProvider = Effect.gen(function* () {
+  const ai = yield* AiBinding;
+  const id = Option.getOrUndefined((yield* Model.workersAiSettings).gatewayId)?.trim();
+  return workersAiProviderOf(ai, id === '' ? undefined : id);
+});
 
 /**
  * The Workers AI provider, from the `AI` binding and `AI_GATEWAY_ID`. With no
  * binding it is not connected, and nothing is called. A blank gateway ID
  * means no gateway.
  */
-export const WorkersAiLive = Layer.unwrap(
-  Effect.gen(function* () {
-    const ai = yield* AiBinding;
-    const id = Option.getOrUndefined((yield* Model.workersAiSettings).gatewayId)?.trim();
-    return workersAiProviderWith(ai, id === '' ? undefined : id);
-  }),
-);
+export const WorkersAiLive = Layer.effect(ModelProvider)(readWorkersAiProvider);

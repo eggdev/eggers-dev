@@ -23,6 +23,7 @@ export const chatServer = ServerPackageServer.serverPackage(Chat.chatContract, {
     RoutesServer.readPublicChatRoute,
     RoutesServer.askStudioRoute,
     RoutesServer.readModelSpendRoute,
+    RoutesServer.queryVisitorsRoute,
   ],
   migrate: migrateChat,
 });

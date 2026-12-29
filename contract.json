@@ -3816,6 +3816,14 @@
       "says": "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add."
     },
     {
+      "name": "chat/query-visitors",
+      "contract": "chat",
+      "method": "GET",
+      "path": "/studio/query/visitors",
+      "body": "none",
+      "says": "The owner reads recent public chat conversations and summary counts."
+    },
+    {
       "name": "chat/read-model-spend",
       "contract": "chat",
       "method": "GET",

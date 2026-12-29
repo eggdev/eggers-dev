@@ -268,6 +268,9 @@ export function googleCostOf(counts: GoogleCounts): number | undefined {
   );
 }
 
+/** The cost of one self-hosted OpenAI-compatible call: $0. */
+export const openaiCostOf = () => 0;
+
 /** The prices that a provider's hold uses: its dearest input price, and its output price. */
 export type HoldPrices = { readonly perMillionInput: number; readonly perMillionOutput: number };
 
@@ -288,6 +291,12 @@ export const googleHold: HoldPrices = {
   perMillionInput: ModelService.googlePrices.perMillionInput,
   perMillionOutput: ModelService.googlePrices.perMillionOutput,
 };
+
+/** The hold prices of a self-hosted OpenAI-compatible model: $0 per token. */
+export const openaiHold = {
+  perMillionInput: ModelService.openaiPrices.perMillionInput,
+  perMillionOutput: ModelService.openaiPrices.perMillionOutput,
+} as const satisfies HoldPrices;
 
 /**
  * The tokens of framing that a prompt carries past its text: the roles and
