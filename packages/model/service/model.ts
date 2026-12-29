@@ -47,6 +47,15 @@ export const googlePrices = {
   perMillionOutput: 7.5,
 } as const;
 
+/** The default model of the self-hosted OpenAI-compatible provider (`MODEL_PROVIDER=openai`). */
+export const openaiModel = 'muse-glimmer-1.5-30b';
+
+/** Self-hosted OpenAI-compatible calls carry $0 per-token API spend. */
+export const openaiPrices = {
+  perMillionInput: 0,
+  perMillionOutput: 0,
+} as const;
+
 /**
  * How much the model thinks before it answers. Claude reads it as its
  * effort, and Workers AI as `reasoning_effort`. Thinking counts in

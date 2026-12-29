@@ -43,8 +43,10 @@
     // Each studio request must carry the owner's Cloudflare Access token.
     // See apps/api/src/access.ts.
     "API_IDENTITY": "cloudflare-access",
-    // `workers-ai` through the `AI` binding, or `anthropic`, which needs the
-    // Claude secrets. See docs/contributing/decisions/0010-workers-ai-default-model.md.
+    // `workers-ai` through the `AI` binding, `openai` for a self-hosted
+    // OpenAI-compatible server (with automatic `workers-ai` fallback), `google`
+    // for Gemini, or `anthropic`, which needs the Claude secrets. See
+    // docs/contributing/decisions/0010-workers-ai-default-model.md.
     "MODEL_PROVIDER": "workers-ai",
     // The AI Gateway of each Workers AI call. A blank value skips it.
     "AI_GATEWAY_ID": "eggers-dev",
@@ -93,6 +95,11 @@
     // them the route answers 503.
     // Optional: GITHUB_TOKEN (read-only Contents/Metadata fine-grained PAT) so
     // /studio/bank-mine can read private repositories as well as public ones.
+    // Optional: OpenAI-compatible self-hosted model settings when
+    // MODEL_PROVIDER is `openai`: OPENAI_BASE_URL (required for `openai`),
+    // OPENAI_MODEL (defaults to muse-glimmer-1.5-30b), OPENAI_API_KEY
+    // (optional Bearer token), OPENAI_CF_ACCESS_CLIENT_ID and
+    // OPENAI_CF_ACCESS_CLIENT_SECRET (Cloudflare Access service token headers).
   },
   // One object, named `owner`, serves every request. See apps/api/src/space.ts.
   "durable_objects": {
