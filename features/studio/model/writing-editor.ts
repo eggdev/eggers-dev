@@ -22,10 +22,10 @@ const textField = Schema.Literals([
 const intent = Schema.Literals(['save', 'publish', 'unpublish']);
 const loadedPost = Schema.NullOr(Draft.postDetail);
 const resultFields = { post: loadedPost, problem: Schema.String };
-const writeFields = { ...resultFields, savedId: Schema.String };
+const writeFields = { ...resultFields, savedId: Schema.String, draftId: Schema.String };
 
 export const Message = UiSchema.TaggedEnum({
-  Loaded: resultFields,
+  Loaded: { ...resultFields, status: Schema.String },
   RetryRead: {},
   Typed: { field: textField, value: Schema.String },
   ChangedIndexing: { value: Schema.Boolean },
@@ -43,6 +43,7 @@ export const definition = {
   model: Schema.Struct({
     post: loadedPost,
     draft: Draft.postDraft,
+    draftId: Schema.String,
     loaded: Schema.Boolean,
     pending: Schema.Boolean,
     needsReload: Schema.Boolean,
@@ -61,8 +62,9 @@ const refusalText = {
   'slug-taken': 'Another post already uses this URL. Choose a different URL and try again.',
   'slug-locked': 'This post has a permanent URL. Restore the saved URL and try again.',
   'version-conflict': 'This post changed in another tab. Copy your edits before reopening it.',
-  'invalid-value':
-    'Check the post fields and try again. A preview image URL must start with https://.',
+  'invalid-value': 'Check the post title, summary, body, and URL before trying again.',
+  'invalid-input': 'Check the required post fields and field lengths before trying again.',
+  'not-found': 'This post is no longer available. Return to Writing and choose another post.',
   'invalid-state': 'This post cannot make that change. Reopen the post to check its status.',
 } satisfies globalThis.Record<string, string>;
 
@@ -115,14 +117,14 @@ const loadPost = (id: string) =>
 
 type Intent = typeof intent.Type;
 
-const refused = (problem: string) => ({ post: null, problem, savedId: '' });
-
 const submitPost = Effect.fn('Studio.Writing.submitPost')(function* (
   original: Draft.PostDetail | null,
   draft: Draft.PostDraft,
   action: Intent,
+  draftId: string,
 ) {
-  const id = original?.id ?? SecureRandom.uuidV4Unsafe();
+  const id = original?.id ?? (draftId || SecureRandom.uuidV4Unsafe());
+  const refused = (problem: string) => ({ post: null, problem, savedId: '', draftId: id });
   const expectedVersion = original?.version ?? 0;
   const slug =
     draft.slug ||
@@ -133,7 +135,7 @@ const submitPost = Effect.fn('Studio.Writing.submitPost')(function* (
     const problem = yield* Sync.runCommand(Writing.unpublishPost, { id, expectedVersion }).pipe(
       Effect.flatMap(writeResult),
     );
-    return problem ? refused(problem) : { ...(yield* loadPost(id)), savedId: id };
+    return problem ? refused(problem) : { ...(yield* loadPost(id)), savedId: id, draftId: id };
   }
   if (action === 'publish' && !Checks.isComplete({ ...draft, slug })) {
     return refused('Add a title, summary, body, and post URL before publishing.');
@@ -163,21 +165,40 @@ const submitPost = Effect.fn('Studio.Writing.submitPost')(function* (
     }).pipe(Effect.flatMap(writeResult));
   }
   const loaded = yield* loadPost(id);
-  return { ...loaded, problem: publishProblem || loaded.problem, savedId: id };
+  return { ...loaded, problem: publishProblem || loaded.problem, savedId: id, draftId: id };
 });
 
+const finishedStatus = (post: Draft.PostDetail | null) =>
+  post?.status === 'published' ? 'Post is published.' : 'Draft saved.';
+
+// One navigation receipt keeps the first save or publish feedback on the durable route.
+let arrivalNotice: { id: string; problem: string; status: string } | undefined;
+
 class SavePost extends Command.Service<SavePost>()('writing/StudioSavePost', {
-  args: { post: loadedPost, draft: Draft.postDraft, intent, newRoute: Schema.Boolean },
+  args: {
+    post: loadedPost,
+    draft: Draft.postDraft,
+    intent,
+    newRoute: Schema.Boolean,
+    draftId: Schema.String,
+  },
   success: Schema.Struct(writeFields),
 }) {
   static readonly layer = this.toLayer(
     Effect.all([Sync.ClientSync, Router.Router, Http.StudioHttp]).pipe(
       Effect.map(
         ([pool, router, http]) =>
-          ({ post, draft, intent: action, newRoute }) =>
+          ({ post, draft, intent: action, newRoute, draftId }) =>
             Effect.gen(function* () {
-              const result = yield* submitPost(post, draft, action);
-              if (newRoute && result.savedId && (!result.problem || !result.post)) {
+              const result = yield* submitPost(post, draft, action, draftId);
+              if (newRoute && result.savedId) {
+                if (result.post) {
+                  arrivalNotice = {
+                    id: result.savedId,
+                    problem: result.problem,
+                    status: result.problem ? '' : finishedStatus(result.post),
+                  };
+                }
                 yield* router.navigate(Studio.studioPaths.post(result.savedId), { replace: true });
               }
               return result;
@@ -196,13 +217,27 @@ const closePost = Navigation.BankNavigate.make({ href: Studio.studioPaths.writin
   Command.asNoop,
 );
 
-const finishedStatus = (post: Draft.PostDetail | null) =>
-  post?.status === 'published' ? 'Post is published.' : 'Draft saved.';
+function loadEditor(id: string) {
+  return loadPost(id).pipe(
+    Effect.map((result) => {
+      const notice = arrivalNotice?.id === id && result.post ? arrivalNotice : undefined;
+      if (notice) {
+        arrivalNotice = undefined;
+      }
+      return Message.Loaded({
+        ...result,
+        problem: notice?.problem ?? result.problem,
+        status: notice?.status ?? '',
+      });
+    }),
+  );
+}
 
 export const logic = {
   init: Editor.init(({ props }) => ({
     post: null,
     draft: Draft.newDraft,
+    draftId: '',
     loaded: !props.postId,
     pending: false,
     needsReload: false,
@@ -217,13 +252,16 @@ export const logic = {
     props.postId
       ? [
           Subscription.make('writing-post', [props.postId, model.attempt], () =>
-            Stream.fromEffect(loadPost(props.postId).pipe(Effect.map(Message.Loaded))),
+            Stream.fromEffect(loadEditor(props.postId)),
           ),
         ]
       : [],
   ),
   update: {
-    Loaded: ($: Update<typeof Editor>, { post, problem }: typeof Message.cases.Loaded.Type) =>
+    Loaded: (
+      $: Update<typeof Editor>,
+      { post, problem, status }: typeof Message.cases.Loaded.Type,
+    ) =>
       $.evolve({
         loaded: true,
         needsReload: false,
@@ -231,6 +269,7 @@ export const logic = {
         post,
         draft: post ? Draft.draftOf(post) : $.model.draft,
         problem,
+        status,
       }),
     RetryRead: ($: Update<typeof Editor>) =>
       $.evolve({ loaded: false, attempt: $.model.attempt + 1, problem: '' }),
@@ -255,15 +294,17 @@ export const logic = {
               draft: $.model.draft,
               intent: action,
               newRoute: !$.props.postId,
+              draftId: $.model.draftId,
             }).pipe(Command.map(Message.Finished)),
           ),
     Finished: (
       $: Update<typeof Editor>,
-      { post, problem, savedId }: typeof Message.cases.Finished.Type,
+      { post, problem, savedId, draftId }: typeof Message.cases.Finished.Type,
     ) =>
       $.evolve({
         pending: false,
         needsReload: Boolean(savedId && !post),
+        draftId,
         post: post ?? $.model.post,
         draft: post ? Draft.draftOf(post) : $.model.draft,
         changed: !post && $.model.changed,

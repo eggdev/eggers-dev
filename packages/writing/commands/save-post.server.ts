@@ -48,6 +48,9 @@ export const savePostServer = serverChange(Contract.savePost, {
       const now = yield* Clock.currentTimeMillis;
       const revision = yield* Post.save(db, organizationId, edit, now);
       if (!revision) {
+        if (yield* Post.isSlugTaken(db, organizationId, edit.slug, edit.id)) {
+          return yield* refuse('slug-taken', 'Another post uses this slug.');
+        }
         return yield* refuse('version-conflict', 'This post changed since you opened it.');
       }
       return [Change.upsertChange(Contract.postRecord, revision, { organizationId })];

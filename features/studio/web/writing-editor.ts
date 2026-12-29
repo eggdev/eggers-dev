@@ -140,7 +140,11 @@ function actions(h: H, { pending, post, changed, needsReload }: Model) {
     }),
     live &&
       h.a
-        .attr('href', `/writing/${encodeURIComponent(post.slug)}`)
+        .attrs({
+          href: `/writing/${encodeURIComponent(post.slug)}`,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        })
         .class('min-h-11 content-center underline')
         .children('View published post'),
   );

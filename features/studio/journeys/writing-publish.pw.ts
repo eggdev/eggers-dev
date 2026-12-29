@@ -73,7 +73,11 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     expect(await beforePublish.text()).not.toContain(articlePath);
 
     await page.getByRole('button', { name: 'Publish post', exact: true }).click();
-    await expect(page.getByRole('link', { name: 'View published post' })).toBeVisible();
+    const liveLink = page.getByRole('link', { name: 'View published post' });
+    await expect(liveLink).toBeVisible();
+    const [openedArticle] = await Promise.all([page.waitForEvent('popup'), liveLink.click()]);
+    await expect(openedArticle.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+    await openedArticle.close();
 
     await publicHome.goto('/');
     const menu = publicHome.locator('summary').filter({ hasText: 'Writing menu' });

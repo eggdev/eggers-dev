@@ -541,7 +541,8 @@
       "ownsStack": true,
       "timeoutSeconds": 300,
       "artifactPaths": [
-        "test-results/journeys"
+        "test-results/journeys",
+        "test-results/visual"
       ],
       "commands": [
         [
@@ -559,7 +560,13 @@
         "features/studio/model/writing-*",
         "features/studio/web/writing*.ts",
         "features/studio/journeys/writing-publish.pw.ts",
-        "features/public-page/model/*writing*",
+        "features/public-page/model/public-page-html.ts",
+        "features/studio/web/profile.ts",
+        "apps/web/src/studio-screens.ts",
+        "apps/web/src/studio-client.ts",
+        "apps/web/lib/public-page/routes.ts",
+        "apps/web/lib/public-page/read-public.ts",
+        "apps/web/lib/public-page/crawl.ts",
         "apps/web/lib/public-page/*writing*"
       ]
     }

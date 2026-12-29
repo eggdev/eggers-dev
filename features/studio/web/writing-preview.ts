@@ -21,7 +21,7 @@ function inline<M>(
         link: ({ href, children }) =>
           h.a
             .key(String(index))
-            .attr('href', href)
+            .attrs({ href, target: '_blank', rel: 'noopener noreferrer' })
             .class('underline underline-offset-4')
             .children(...inline(h, children)),
       }),
