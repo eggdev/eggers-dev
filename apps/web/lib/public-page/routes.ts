@@ -21,6 +21,8 @@ export type PublicPageAssets = {
   readonly preloads: ReadonlyArray<string>;
 };
 
+const appearanceScript = `<script>${Boot.schemeBoot}</script>`;
+
 function publicDocument(
   head: Seo.PageHead,
   styles: ReadonlyArray<string>,
@@ -28,7 +30,9 @@ function publicDocument(
   extraHead = '',
   bootstrap = '',
 ): string {
-  const styleTags = styles.map((href) => `<link rel="stylesheet" href="${href}">`).join('');
+  const styleTags = styles
+    .map((href) => `<link rel="stylesheet" href="${PublicPageHtml.escapeHtml(href)}">`)
+    .join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}${extraHead}${styleTags}</head><body class="bg-bg text-fg">${body}${bootstrap}</body></html>`;
 }
 
@@ -40,19 +44,21 @@ function renderPublicDocument(
 ): string {
   const head = Seo.seoOf(page, origin);
   const preloadTags = assets.preloads
-    .map((href) => `<link rel="modulepreload" crossorigin href="${href}">`)
+    .map(
+      (href) => `<link rel="modulepreload" crossorigin href="${PublicPageHtml.escapeHtml(href)}">`,
+    )
     .join('');
   const bootstrap =
     page && page.chat
       ? `<script id="public-page-data" type="application/json">${Seo.scriptJson(page)}</script>${assets.scripts
-          .map((src) => `<script type="module" src="${src}"></script>`)
+          .map((src) => `<script type="module" src="${PublicPageHtml.escapeHtml(src)}"></script>`)
           .join('')}`
       : '';
   return publicDocument(
     head,
     assets.styles,
     PublicPageHtml.renderPublicPageBodyHtml(page, writing),
-    `<script>${Boot.schemeBoot}</script>${preloadTags}`,
+    appearanceScript + preloadTags,
     bootstrap,
   );
 }
