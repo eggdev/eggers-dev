@@ -167,6 +167,7 @@ describe('OpenAI-compatible askWith and chatWith', () => {
     expect(seenUrl).toBe('https://llm.eggers.dev/v1/chat/completions');
     expect(seenHeaders).toEqual({
       'content-type': 'application/json',
+      'user-agent': 'eggers-dev-api/1.0',
       authorization: 'Bearer spark-key',
       'CF-Access-Client-Id': 'access-id.access',
       'CF-Access-Client-Secret': 'access-secret',
@@ -224,7 +225,10 @@ describe('OpenAI-compatible askWith and chatWith', () => {
       ),
     );
 
-    expect(seenHeaders).toEqual({ 'content-type': 'application/json' });
+    expect(seenHeaders).toEqual({
+      'content-type': 'application/json',
+      'user-agent': 'eggers-dev-api/1.0',
+    });
     expect(result.output).toEqual({ ok: true });
   });
 
@@ -278,6 +282,7 @@ describe('OpenAI-compatible askWith and chatWith', () => {
 
     expect(seenHeaders).toEqual({
       'content-type': 'application/json',
+      'user-agent': 'eggers-dev-api/1.0',
       accept: 'text/event-stream',
       authorization: 'Bearer spark-key',
       'CF-Access-Client-Id': 'access-id.access',

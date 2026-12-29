@@ -63,6 +63,7 @@ function headersOf(
 ): globalThis.Record<string, string> {
   const headers: globalThis.Record<string, string> = {
     'content-type': 'application/json',
+    'user-agent': 'eggers-dev-api/1.0',
     ...extra,
   };
   const apiKey = options.apiKey?.trim();
