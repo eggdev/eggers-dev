@@ -87,6 +87,19 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     await expect(publicHome.getByRole('link', { name: 'All writing', exact: true })).toBeVisible();
     await accessible(publicHome, 'homepage Writing navigation');
     await Visual.snap(publicHome, 'writing-public-home');
+    const viewport = publicHome.viewportSize();
+    const rail = publicHome.getByRole('complementary').filter({ hasText: 'All writing' });
+    if (viewport && (await rail.isVisible())) {
+      await publicHome.setViewportSize({ width: viewport.width, height: 128 });
+      const main = publicHome.getByRole('main');
+      await rail.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+      expect(await rail.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+      expect(await main.evaluate((node) => node.scrollTop)).toBe(0);
+      await main.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+      expect(await main.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+      expect(await publicHome.evaluate(() => document.documentElement.scrollHeight)).toBe(128);
+      await publicHome.setViewportSize(viewport);
+    }
     await publicHome.getByRole('link', { name: title, exact: true }).click();
     await expect(publicHome).toHaveURL(new RegExp(`${articlePath}$`, 'u'));
     await expect(publicHome).toHaveTitle(searchTitle);

@@ -71,11 +71,11 @@ Rounds: 2. The independent recheck approved both directions.
 
 ## Decision
 
-Brendan selected the Writing library with a revision on 2026-12-29. The desktop homepage uses a right rail for Writing with four or five recent posts and one link to the archive. A hamburger opens Writing on a phone. A Projects section is a possible later addition.
+Brendan selected the Writing library with a revision on 2026-12-29. The homepage stays within the viewport. The desktop right rail holds recent Writing posts and the archive link, and scrolls independently of the main area. A hamburger opens Writing on a phone. Studio keeps the dedicated editor. A Projects section is a possible later addition.
 
 ## Spec
 
-- Keep the profile or Spotlight conversation in the main column. Put Writing to its right at desktop widths.
+- Keep the profile or Spotlight conversation in the main column. Put Writing to its right at desktop widths. Give both columns their own scrolling area within the viewport.
 - Display up to five published titles, newest first, and one All writing link. Hide Writing and its menu entry before the first post is published.
 - On phones, the header opens the Writing links with a labeled hamburger button. The button reflects expanded state and remains reachable by keyboard.
 - Give Studio Writing its own list and a dedicated composer from Profile. Keep drafts private, preview before publishing, and expose per-post search and sharing controls.
