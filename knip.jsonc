@@ -36,12 +36,7 @@
       "ignoreDependencies": ["wrangler", "cloudflare"],
     },
     "apps/web": {
-      "entry": [
-        "src/{main,public-main,server,worker}.ts",
-        "src/proposals/blogs-entry.ts",
-        "lib/packages.ts",
-        "**/*.test.ts",
-      ],
+      "entry": ["src/{main,public-main,server,worker}.ts", "lib/packages.ts", "**/*.test.ts"],
       "project": ["**/*.{ts,mts,cts,js,mjs,cjs,css}"],
       "vite": false,
       "ignoreDependencies": ["wrangler", "@stylexjs/stylex"],

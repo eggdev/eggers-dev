@@ -4,6 +4,7 @@ import * as ProfileChecks from '@repo/profile/contract/checks';
 import * as Fields from '@repo/sync/contract/fields';
 
 import * as SiteOrigin from '@/lib/public-page/site-origin';
+import * as Writing from '@/lib/public-page/writing-data';
 
 const readTimeout = 10_000;
 const retryAfter = 500;
@@ -129,7 +130,7 @@ async function answerOf(
     if (passingStatuses.has(response.status)) {
       return 'retry';
     }
-    return response.ok ? response : null;
+    return response;
   } catch (error) {
     return error instanceof DOMException && error.name === 'TimeoutError' ? null : 'retry';
   }
@@ -140,6 +141,7 @@ async function readPublic(
   request: Request | undefined,
   path: string,
   key: string,
+  allowMissing = false,
 ): Promise<unknown> {
   const call = apiCall(env);
   if (!call) {
@@ -155,9 +157,17 @@ async function readPublic(
   if (answer === null || answer === 'retry') {
     return 'unavailable';
   }
+  if (allowMissing && answer.status === 404) {
+    return null;
+  }
+  if (!answer.ok) {
+    return 'unavailable';
+  }
   try {
     const body: unknown = await answer.json();
-    return typeof body === 'object' && body !== null ? Reflect.get(body, key) : 'unavailable';
+    const value: unknown =
+      typeof body === 'object' && body !== null ? Reflect.get(body, key) : undefined;
+    return value === null && allowMissing ? 'unavailable' : value;
   } catch {
     return 'unavailable';
   }
@@ -194,6 +204,20 @@ export async function readPublicResume(
 
 export async function readChatStatus(env: ApiEnv, request?: Request): Promise<boolean> {
   return (await readPublic(env, request, '/public/chat/status', 'connected')) === true;
+}
+
+export async function listWriting(env: ApiEnv, request: Request, limit?: number) {
+  const path = limit === undefined ? '/public/writing' : `/public/writing?limit=${limit}`;
+  const posts = Writing.readWritingList(await readPublic(env, request, path, 'posts'));
+  return posts === 'unavailable' || limit === undefined ? posts : posts.slice(0, limit);
+}
+
+export async function readArticle(env: ApiEnv, request: Request, slug: string) {
+  if (!Writing.isWritingSlug(slug)) {
+    return null;
+  }
+  const value = await readPublic(env, request, `/public${Writing.articlePath(slug)}`, 'post', true);
+  return value === null ? null : Writing.readWritingArticle(value, slug);
 }
 
 const refused = (status: number, reason: string) =>

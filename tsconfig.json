@@ -47,6 +47,9 @@
     },
     {
       "path": "./packages/chat"
+    },
+    {
+      "path": "./packages/writing"
     }
   ]
 }

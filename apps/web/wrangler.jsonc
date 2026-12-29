@@ -15,7 +15,15 @@
   "assets": {
     "directory": "dist/client",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/resume.pdf", "/robots.txt", "/sitemap.xml", "/public/chat"],
+    "run_worker_first": [
+      "/",
+      "/resume.pdf",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/public/chat",
+      "/writing",
+      "/writing/*",
+    ],
   },
   "observability": { "enabled": true },
 }

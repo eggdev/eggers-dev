@@ -156,12 +156,15 @@ describe('public page SSR and SEO', () => {
     expect(robots).toContain('Disallow: /studio');
     expect(robots).toContain('Sitemap: https://eggers.dev/sitemap.xml');
 
-    const sitemap = Crawl.sitemapXml(samplePage, 'https://eggers.dev');
+    const sitemap = Crawl.sitemapXml(
+      { ...samplePage.search, updatedAt: samplePage.updatedAt },
+      'https://eggers.dev',
+    );
     expect(sitemap).toContain('<loc>https://eggers.dev/</loc>');
     expect(sitemap).toContain('<lastmod>2026-12-01T00:00:00.000Z</lastmod>');
 
     const hidden = Crawl.sitemapXml(
-      { ...samplePage, search: { ...samplePage.search, showInSearch: false } },
+      { showInSearch: false, updatedAt: samplePage.updatedAt },
       'https://eggers.dev',
     );
     expect(hidden).not.toContain('<url>');

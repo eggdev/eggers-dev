@@ -10,6 +10,9 @@ import type { ApiEnv } from '@/lib/public-page/read-public';
 import * as Seo from '@/lib/public-page/seo';
 import * as SiteOrigin from '@/lib/public-page/site-origin';
 import { readPublicPage } from '@/lib/public-page/source';
+import * as Writing from '@/lib/public-page/writing-data';
+import * as WritingHtml from '@/lib/public-page/writing-html';
+import { articleHead } from '@/lib/public-page/writing-seo';
 import * as Security from '@/lib/security-headers';
 
 export type PublicPageAssets = {
@@ -18,23 +21,46 @@ export type PublicPageAssets = {
   readonly preloads: ReadonlyArray<string>;
 };
 
+const appearanceScript = `<script>${Boot.schemeBoot}</script>`;
+
+function publicDocument(
+  head: Seo.PageHead,
+  styles: ReadonlyArray<string>,
+  body: string,
+  extraHead = '',
+  bootstrap = '',
+): string {
+  const styleTags = styles
+    .map((href) => `<link rel="stylesheet" href="${PublicPageHtml.escapeHtml(href)}">`)
+    .join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}${extraHead}${styleTags}</head><body class="bg-bg text-fg">${body}${bootstrap}</body></html>`;
+}
+
 function renderPublicDocument(
   page: Parameters<typeof Seo.seoOf>[0],
   origin: string | null,
   assets: PublicPageAssets,
+  writing: ReturnType<typeof WritingHtml.homeWriting>,
 ): string {
   const head = Seo.seoOf(page, origin);
-  const styleTags = assets.styles.map((href) => `<link rel="stylesheet" href="${href}">`).join('');
   const preloadTags = assets.preloads
-    .map((href) => `<link rel="modulepreload" crossorigin href="${href}">`)
+    .map(
+      (href) => `<link rel="modulepreload" crossorigin href="${PublicPageHtml.escapeHtml(href)}">`,
+    )
     .join('');
   const bootstrap =
     page && page.chat
       ? `<script id="public-page-data" type="application/json">${Seo.scriptJson(page)}</script>${assets.scripts
-          .map((src) => `<script type="module" src="${src}"></script>`)
+          .map((src) => `<script type="module" src="${PublicPageHtml.escapeHtml(src)}"></script>`)
           .join('')}`
       : '';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="color-scheme" content="light dark">${Seo.renderHeadTags(head)}<script>${Boot.schemeBoot}</script>${preloadTags}${styleTags}</head><body class="bg-bg text-fg">${PublicPageHtml.renderPublicPageBodyHtml(page)}${bootstrap}</body></html>`;
+  return publicDocument(
+    head,
+    assets.styles,
+    PublicPageHtml.renderPublicPageBodyHtml(page, writing),
+    appearanceScript + preloadTags,
+    bootstrap,
+  );
 }
 
 function maybeHead(
@@ -54,11 +80,17 @@ function maybeHead(
 }
 
 async function handleSitemap(request: Request, env: ApiEnv): Promise<Response> {
-  const result = await readPublicPage(env, request);
-  if (!result.ok) {
-    return result.response;
+  const [profile, posts] = await Promise.all([
+    ReadPublic.readProfile(env, request),
+    ReadPublic.listWriting(env, request),
+  ]);
+  if (profile === 'unavailable' || posts === 'unavailable') {
+    return new Response(null, {
+      status: 503,
+      headers: { 'retry-after': '30', 'cache-control': 'no-store' },
+    });
   }
-  const xml = Crawl.sitemapXml(result.page, SiteOrigin.siteOrigin(request, env.SITE_ORIGIN));
+  const xml = Crawl.sitemapXml(profile, SiteOrigin.siteOrigin(request, env.SITE_ORIGIN), posts);
   return maybeHead(request.method, xml, {
     'content-type': 'application/xml; charset=utf-8',
     'cache-control': 'no-cache',
@@ -123,14 +155,18 @@ async function handleHome(
   env: ApiEnv,
   assets: PublicPageAssets,
 ): Promise<Response> {
-  const result = await readPublicPage(env, request);
+  const [result, posts] = await Promise.all([
+    readPublicPage(env, request),
+    ReadPublic.listWriting(env, request, 5),
+  ]);
   if (!result.ok) {
-    return result.response;
+    return request.method === 'HEAD' ? new Response(null, result.response) : result.response;
   }
   const html = renderPublicDocument(
     result.page,
     SiteOrigin.siteOrigin(request, env.SITE_ORIGIN),
     assets,
+    posts === 'unavailable' ? undefined : WritingHtml.homeWriting(posts),
   );
   const hashes = await Security.inlineScriptHashes(html);
   return maybeHead(
@@ -143,7 +179,85 @@ async function handleHome(
   );
 }
 
-/** Handles the six public Worker/dev routes; returns null for Studio or static asset paths. */
+function writingResponse(
+  request: Request,
+  styles: ReadonlyArray<string>,
+  head: Seo.PageHead,
+  body: string,
+  status = 200,
+): Response {
+  return maybeHead(
+    request.method,
+    request.method === 'HEAD' ? '' : publicDocument(head, styles, body),
+    Security.htmlSecurityHeaders([], {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': status === 200 ? 'private, no-cache' : 'no-store',
+      ...(head.robots.startsWith('noindex') ? { 'x-robots-tag': head.robots } : {}),
+      ...(status === 503 ? { 'retry-after': '30' } : {}),
+    }),
+    status,
+  );
+}
+
+function writingFailure(
+  request: Request,
+  styles: ReadonlyArray<string>,
+  status: 404 | 503,
+): Response {
+  const { title, body } = WritingHtml.writingError(status);
+  return writingResponse(
+    request,
+    styles,
+    { title, robots: 'noindex, nofollow', meta: [] },
+    body,
+    status,
+  );
+}
+
+async function handleWriting(
+  request: Request,
+  env: ApiEnv,
+  pathname: string,
+  styles: ReadonlyArray<string>,
+): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(null, {
+      status: 405,
+      headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' },
+    });
+  }
+  const origin = SiteOrigin.siteOrigin(request, env.SITE_ORIGIN);
+  if (pathname === '/writing') {
+    const posts = await ReadPublic.listWriting(env, request);
+    if (posts === 'unavailable') {
+      return writingFailure(request, styles, 503);
+    }
+    const head: Seo.PageHead = {
+      title: 'Writing',
+      robots: posts.some((post) => post.showInSearch) ? 'index, follow' : 'noindex, follow',
+      ...(origin ? { canonical: `${origin}/writing` } : {}),
+      meta: [],
+    };
+    return writingResponse(
+      request,
+      styles,
+      head,
+      request.method === 'HEAD' ? '' : WritingHtml.archiveBody(posts),
+    );
+  }
+  const post = await ReadPublic.readArticle(env, request, pathname.slice('/writing/'.length));
+  if (post === 'unavailable' || post === null) {
+    return writingFailure(request, styles, post === null ? 404 : 503);
+  }
+  return writingResponse(
+    request,
+    styles,
+    articleHead(post, origin),
+    request.method === 'HEAD' ? '' : WritingHtml.articleBody(post),
+  );
+}
+
+/** Handles public Worker/dev routes and returns null for Studio or static asset paths. */
 export function handlePublicRequest(
   request: Request,
   env: ApiEnv,
@@ -152,6 +266,9 @@ export function handlePublicRequest(
   const { pathname } = new URL(request.url);
   const readOnly = request.method === 'GET' || request.method === 'HEAD';
 
+  if (Writing.isWritingPath(pathname)) {
+    return handleWriting(request, env, pathname, assets.styles);
+  }
   if (pathname === '/robots.txt' && readOnly) {
     return Promise.resolve(
       maybeHead(request.method, Crawl.robotsTxt(SiteOrigin.siteOrigin(request, env.SITE_ORIGIN)), {

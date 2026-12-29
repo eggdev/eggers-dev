@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import type { Change } from '@repo/sync/types/protocol';
 import * as Protocol from '@repo/sync/types/protocol';
+import * as Writing from '@repo/writing/contract/writing';
 import { Effect, Fiber, Layer, Schedule, Stream } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import { Socket } from 'effect/socket';
@@ -26,6 +27,8 @@ const space = () =>
   fetch(`${runtime.origin}/dev/space`).then(
     (response) => response.json() as Promise<{ build: number; open: number; alarm: number | null }>,
   );
+
+const internal = (path: string) => fetch(`${runtime.origin}/internal${path}`);
 
 const at = '2026-11-30T12:00:00.000Z';
 
@@ -248,6 +251,35 @@ test('the public reads pass through the Internal entrypoint, and nothing else do
     expect({ path, status: refused.status }).toEqual({ path, status: 404 });
   }
 }, 20_000);
+
+test('Writing reads cross the public binding only after the Durable Object commits publication', async () => {
+  const post = {
+    id: 'post-worker',
+    expectedVersion: 0,
+    slug: 'from-the-worker',
+    title: 'From the Worker',
+    summary: 'A fixture post.',
+    body: 'The article body.',
+    searchTitle: '',
+    searchDescription: '',
+    previewImage: '',
+    showInSearch: true,
+  };
+  const saved = await first.push('writing-create', Writing.savePost.name, post);
+  expect(saved?.status).toBe('accepted');
+  const draft = await internal('/public/writing/from-the-worker');
+  const ownerRoute = await internal('/studio/query/writing/post-worker');
+  expect(draft.status).toBe(404);
+  expect(ownerRoute.status).toBe(404);
+  const published = await first.push('writing-publish', Writing.publishPost.name, {
+    id: post.id,
+    expectedVersion: 1,
+  });
+  expect(published?.status).toBe('accepted');
+  const detail = await internal('/public/writing/from-the-worker');
+  expect(detail.headers.get('cache-control')).toBe('no-store');
+  expect(await detail.json()).toMatchObject({ post: { title: post.title, body: post.body } });
+});
 
 test('the public chat streams its answer through the binding, piece by piece', async () => {
   await first.push('t-role', 'bank/add-role', {

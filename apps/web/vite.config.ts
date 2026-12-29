@@ -17,6 +17,7 @@ import { readNodeBody, nodeHeaders, writeWebResponse } from './lib/dev-http.ts';
 import { devRouteAction } from './lib/dev-route-policy.ts';
 import { notFoundHtml } from './lib/not-found-html.ts';
 import type { handlePublicRequest } from './lib/public-page/routes.ts';
+import { isWritingPath } from './lib/public-page/writing-data.ts';
 import type { htmlSecurityHeaders, isKnownStudioPath } from './lib/security-headers.ts';
 
 function apiProxyAgent(origin: URL, env = process.env): Agent {
@@ -238,15 +239,10 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
       server.middlewares.use((req, res, next) => {
         const rawUrl = req.url ?? '/';
         const pathname = rawUrl.split('?')[0] ?? '/';
-        if (pathname === '/gallery/proposal-blogs') {
-          req.url = '/src/proposals/blogs.html';
-          next();
-          return;
-        }
         if (pathname.endsWith('.woff2') || pathname.endsWith('.ttf')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
-        if (publicPaths.has(pathname)) {
+        if (publicPaths.has(pathname) || isWritingPath(pathname)) {
           void runDevPublic(server, devApiUrl, rawUrl, req, res, next);
           return;
         }
