@@ -153,9 +153,25 @@ export const queryVisitors = route('chat/query-visitors', {
   says: 'The owner reads recent public chat conversations and summary counts.',
 });
 
+export const markVisitorOwnerFields = {
+  visitor: Fields.optional(Fields.text({ min: 1, max: 128 })),
+  turnId: Fields.optional(Fields.text({ min: 1, max: 128 })),
+  isOwner: 'boolean',
+} as const;
+
+/**
+ * Reclassifies one visitor's turns or a single turn as owner-test traffic or as a real visitor.
+ */
+export const markVisitorOwner = route('chat/mark-visitor-owner', {
+  method: 'POST',
+  path: '/studio/query/visitors/owner',
+  body: markVisitorOwnerFields,
+  says: 'The owner marks a visitor or turn as owner-test traffic or as a real visitor.',
+});
+
 export const chatContract = Define.defineContract('chat', {
   records: [],
   commands: [],
   loads: [],
-  routes: [askPublic, readPublicChat, askStudio, readModelSpend, queryVisitors],
+  routes: [askPublic, readPublicChat, askStudio, readModelSpend, queryVisitors, markVisitorOwner],
 });

@@ -18,10 +18,21 @@ type State = typeof ScreenModel.definition.model.Type;
 type Msg = typeof Message.Type;
 
 const filterLabels: Readonly<globalThis.Record<PublicChat.VisitorChatFilter, string>> = {
-  all: 'All',
+  all: 'Visitors',
   unanswered: 'Unanswered',
   'fit-checks': 'Fit checks',
+  owner: 'My tests',
 };
+
+function filterLabelOf(
+  value: PublicChat.VisitorChatFilter,
+  summary: VisitorChats.VisitorChatSummary | null,
+): string {
+  if (value === 'owner' && summary && summary.ownerTests > 0) {
+    return `${filterLabels.owner} (${summary.ownerTests.toLocaleString('en-US')})`;
+  }
+  return filterLabels[value];
+}
 
 function summaryBar(h: Html.H<Msg>, summary: VisitorChats.VisitorChatSummary) {
   const items = [
@@ -47,7 +58,11 @@ function summaryBar(h: Html.H<Msg>, summary: VisitorChats.VisitorChatSummary) {
     );
 }
 
-function filterBar(h: Html.H<Msg>, filter: PublicChat.VisitorChatFilter) {
+function filterBar(
+  h: Html.H<Msg>,
+  filter: PublicChat.VisitorChatFilter,
+  summary: VisitorChats.VisitorChatSummary | null,
+) {
   return h.nav
     .attr('aria-label', 'Visitor chat filters')
     .class('flex min-w-0 gap-1 overflow-x-auto')
@@ -55,7 +70,7 @@ function filterBar(h: Html.H<Msg>, filter: PublicChat.VisitorChatFilter) {
       PublicChat.visitorChatFilters.map((value) =>
         button(h, {
           variant: filter === value ? 'secondary' : 'ghost',
-          label: filterLabels[value],
+          label: filterLabelOf(value, summary),
           className: 'shrink-0',
           onPress: filter === value ? undefined : Message.Filtered({ filter: value }),
         })
@@ -65,28 +80,49 @@ function filterBar(h: Html.H<Msg>, filter: PublicChat.VisitorChatFilter) {
     );
 }
 
-function turnRow(h: Html.H<Msg>, turn: VisitorChats.VisitorChatTurn, now: number) {
+function turnRow(
+  h: Html.H<Msg>,
+  turn: VisitorChats.VisitorChatTurn,
+  now: number,
+  updatingVisitor: string,
+) {
   const pill = turnPillOf(turn);
   const visitorTag = turn.visitorLabel || 'guest';
+  const toggleLabel = turn.isOwner ? 'Mark as visitor' : 'Mark visitor as mine';
+  const updatingThis = updatingVisitor === turn.visitor;
+  const updatingAny = updatingVisitor.length > 0;
   return h.article
     .key(turn.id)
     .attr('role', 'listitem')
     .class('grid gap-2 border-b border-line py-4 last:border-b-0')
     .children(
-      h.div
-        .class('flex flex-wrap items-center justify-between gap-2')
-        .children(
-          h.div
-            .class(
-              'flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-muted tabular-nums',
-            )
-            .children(
-              h.span.children('Visitor ', h.span.class('font-mono').children(visitorTag)),
-              h.span.children(formatAskedAt(turn.askedAt, now)),
-              h.span.children(formatLatency(turn.latencyMs)),
-            ),
+      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+        h.div
+          .class(
+            'flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-muted tabular-nums',
+          )
+          .children(
+            h.span.children('Visitor ', h.span.class('font-mono').children(visitorTag)),
+            turn.source &&
+              badge(h, { variant: 'outline', size: 'sm', label: `from=${turn.source}` }),
+            turn.location && h.span.children(turn.location),
+            turn.org && h.span.children(turn.org),
+            h.span.children(formatAskedAt(turn.askedAt, now)),
+            h.span.children(formatLatency(turn.latencyMs)),
+          ),
+        h.div.class('flex flex-wrap items-center gap-2').children(
           pill && badge(h, { variant: pill.variant, size: 'sm', label: pill.label }),
+          button(h, {
+            variant: 'ghost',
+            size: 'sm',
+            label: toggleLabel,
+            accessibleName: `${toggleLabel} (${visitorTag})`,
+            loading: updatingThis,
+            disabled: updatingAny,
+            onPress: Message.OwnerToggled({ visitor: turn.visitor, isOwner: !turn.isOwner }),
+          }),
         ),
+      ),
       h.div.class('font-medium whitespace-pre-wrap').children(turn.question),
       turn.answer.trim()
         ? h.div
@@ -98,13 +134,25 @@ function turnRow(h: Html.H<Msg>, turn: VisitorChats.VisitorChatTurn, now: number
 }
 
 function emptyView(h: Html.H<Msg>, filter: PublicChat.VisitorChatFilter) {
+  if (filter === 'owner') {
+    return emptyState(h, {
+      title: 'No owner test chats yet',
+      description:
+        'Public chat questions sent from your signed-in browser or marked as yours appear here.',
+      action: button(h, {
+        variant: 'secondary',
+        label: 'Show visitor chats',
+        onPress: Message.Filtered({ filter: 'all' }),
+      }),
+    }).key('visitors-empty-owner');
+  }
   if (filter === 'unanswered') {
     return emptyState(h, {
       title: 'No unanswered visitor questions',
       description: 'Questions your public bank could not answer appear here.',
       action: button(h, {
         variant: 'secondary',
-        label: 'Show all chats',
+        label: 'Show visitor chats',
         onPress: Message.Filtered({ filter: 'all' }),
       }),
     }).key('visitors-empty-unanswered');
@@ -115,7 +163,7 @@ function emptyView(h: Html.H<Msg>, filter: PublicChat.VisitorChatFilter) {
       description: 'Job descriptions visitors paste into your public chat appear here.',
       action: button(h, {
         variant: 'secondary',
-        label: 'Show all chats',
+        label: 'Show visitor chats',
         onPress: Message.Filtered({ filter: 'all' }),
       }),
     }).key('visitors-empty-fit-checks');
@@ -153,7 +201,7 @@ function results(h: Html.H<Msg>, state: State, key: string, filter: PublicChat.V
           'aria-busy': refreshing ? 'true' : undefined,
         })
         .class(stale && 'opacity-60')
-        .children(state.turns.map((turn) => turnRow(h, turn, state.now))),
+        .children(state.turns.map((turn) => turnRow(h, turn, state.now, state.updatingVisitor))),
     refreshing && state.turns.length === 0 && Work.listSkeleton(h),
     ready && state.turns.length === 0 && emptyView(h, filter),
   );
@@ -171,7 +219,7 @@ export const VisitorsScreen = Html.component(ScreenModel.definition)
           .attr('href', Studio.studioPaths.profile)
           .class(Work.linkStyle)
           .children('Profile'),
-        filters: filterBar(h, filter),
+        filters: filterBar(h, filter, state.summary),
         children: results(h, state, key, filter),
       });
     },

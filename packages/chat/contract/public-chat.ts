@@ -38,7 +38,7 @@ export const fitVerdicts = ['strong', 'partial', 'not-a-fit', ''] as const;
 export type FitVerdict = (typeof fitVerdicts)[number];
 
 /** The filter tabs for reviewing visitor chats in Studio and MCP. */
-export const visitorChatFilters = ['all', 'unanswered', 'fit-checks'] as const;
+export const visitorChatFilters = ['all', 'unanswered', 'fit-checks', 'owner'] as const;
 export type VisitorChatFilter = (typeof visitorChatFilters)[number];
 
 /** Whether a visitor chat turn finished with an answer or failed mid-stream. */

@@ -28,6 +28,33 @@ test('the rest of the request passes as it came', () => {
   expect(sent.url).toBe('https://api.example.test/public/chat');
 });
 
+test('external requests strip spoofed visitor context headers, while Internal preserves them', () => {
+  const spoofedHeaders = {
+    'cf-connecting-ip': '203.0.113.7',
+    'x-owner-cookie': 'v1.9999999999.fake',
+    'x-visitor-location': 'San Francisco, CA, US',
+    'x-visitor-org': 'Example ISP',
+    'x-visitor-source': 'nous',
+  };
+  const external = routed(spoofedHeaders);
+  expect(external.headers.get('x-visitor-address')).toBe('203.0.113.7');
+  expect(external.headers.has('x-owner-cookie')).toBe(false);
+  expect(external.headers.has('x-visitor-location')).toBe(false);
+  expect(external.headers.has('x-visitor-org')).toBe(false);
+  expect(external.headers.has('x-visitor-source')).toBe(false);
+
+  const internal = Forward.forwarded(
+    request({ ...spoofedHeaders, 'x-visitor-address': '198.51.100.4' }),
+    '198.51.100.4',
+    { preserveVisitorContext: true },
+  );
+  expect(internal.headers.get('x-visitor-address')).toBe('198.51.100.4');
+  expect(internal.headers.get('x-owner-cookie')).toBe('v1.9999999999.fake');
+  expect(internal.headers.get('x-visitor-location')).toBe('San Francisco, CA, US');
+  expect(internal.headers.get('x-visitor-org')).toBe('Example ISP');
+  expect(internal.headers.get('x-visitor-source')).toBe('nous');
+});
+
 test('the service binding reaches only the public routes', () => {
   expect(Forward.isPublicPath('http://api/public/profile')).toBe(true);
   expect(Forward.isPublicPath('http://api/public/chat')).toBe(true);

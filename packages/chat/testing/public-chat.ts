@@ -42,6 +42,7 @@ export function ask(
   route: ReturnType<typeof askPublicRouteWith>,
   body: unknown,
   visitor = '203.0.113.7',
+  headers: globalThis.Record<string, string> = {},
 ) {
   return route
     .handle(
@@ -51,6 +52,7 @@ export function ask(
           headers: {
             'content-type': 'application/json',
             'x-visitor-address': visitor,
+            ...headers,
           },
           body: JSON.stringify(body),
         }),

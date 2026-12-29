@@ -10,3 +10,12 @@ export function listVisitorChats(
 ) {
   return Conversations.listPublicTurns(db, organizationId, query);
 }
+
+/** Reclassifies a visitor's turns or one turn as owner-test traffic or as a real visitor. */
+export function markVisitorOwner(
+  db: SyncDb.SqlDatabase,
+  organizationId: string,
+  input: VisitorChats.MarkVisitorOwnerInput,
+) {
+  return Conversations.setVisitorOwner(db, organizationId, input);
+}
