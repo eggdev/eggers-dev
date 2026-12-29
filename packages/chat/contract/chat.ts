@@ -143,9 +143,19 @@ export type ModelSpendBody = {
   readonly refused: boolean;
 };
 
+/**
+ * Recent public chat turns and summary counts for the Studio Visitors screen.
+ */
+export const queryVisitors = route('chat/query-visitors', {
+  method: 'GET',
+  path: '/studio/query/visitors',
+  body: 'none',
+  says: 'The owner reads recent public chat conversations and summary counts.',
+});
+
 export const chatContract = Define.defineContract('chat', {
   records: [],
   commands: [],
   loads: [],
-  routes: [askPublic, readPublicChat, askStudio, readModelSpend],
+  routes: [askPublic, readPublicChat, askStudio, readModelSpend, queryVisitors],
 });

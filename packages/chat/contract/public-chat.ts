@@ -33,6 +33,18 @@ export type PublicChatEvent =
  */
 export const unknownSentence = 'I have not shared that.';
 
+/** The fit verdict emitted on the first line of a public chat fit check, or empty when none. */
+export const fitVerdicts = ['strong', 'partial', 'not-a-fit', ''] as const;
+export type FitVerdict = (typeof fitVerdicts)[number];
+
+/** The filter tabs for reviewing visitor chats in Studio and MCP. */
+export const visitorChatFilters = ['all', 'unanswered', 'fit-checks'] as const;
+export type VisitorChatFilter = (typeof visitorChatFilters)[number];
+
+/** Whether a visitor chat turn finished with an answer or failed mid-stream. */
+export const visitorChatStatuses = ['answered', 'failed'] as const;
+export type VisitorChatStatus = (typeof visitorChatStatuses)[number];
+
 /** The answer to a question that the bank cannot give, from its first sentence. */
 export function isUnknown(answer: string): boolean {
   return answer
@@ -40,4 +52,23 @@ export function isUnknown(answer: string): boolean {
     .toLowerCase()
     .replaceAll('’', "'")
     .startsWith(unknownSentence.toLowerCase().slice(0, -1));
+}
+
+const fitVerdictLines: Readonly<globalThis.Record<string, Exclude<FitVerdict, ''>>> = {
+  'Strong fit.': 'strong',
+  'Partial fit — clarify gaps first.': 'partial',
+  'Not a fit — consider passing.': 'not-a-fit',
+};
+
+/** Parses the first non-empty line of a public chat answer into a structured fit verdict. */
+export function fitVerdictOf(answer: string): FitVerdict {
+  const first = answer
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!first) {
+    return '';
+  }
+  const plain = first.replaceAll(/^\*\*|\*\*$/gu, '').trim();
+  return fitVerdictLines[plain] ?? '';
 }

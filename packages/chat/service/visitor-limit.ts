@@ -41,7 +41,7 @@ const secondsUntil = (oldest: number, now: number, windowMs: number) =>
  * The name of a visitor in the table: the SHA-256 of its key, so the table
  * holds no address.
  */
-const hashOf = (visitor: string) =>
+export const visitorHashOf = (visitor: string) =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor))).pipe(
     Effect.map((digest) =>
       globalThis.Array.from(new Uint8Array(digest), (byte) =>
@@ -56,7 +56,7 @@ export function visitorLimit(settings: LimitSettings = publicChatLimit) {
     /** Takes one question of `visitor` at `now`, or refuses it. */
     take: (db: SqlDatabase, visitor: string, now: number) =>
       Effect.gen(function* () {
-        const taken = yield* takeQuestion(db, yield* hashOf(visitor), now, settings);
+        const taken = yield* takeQuestion(db, yield* visitorHashOf(visitor), now, settings);
         if (taken.taken) {
           return { taken: true } satisfies Verdict;
         }
