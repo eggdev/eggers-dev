@@ -64,13 +64,18 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
         action: 'Built SQLite-backed queues.',
       });
 
-      const askPublic = (question: string, visitor: string) =>
+      const askPublic = (
+        question: string,
+        visitor: string,
+        extra: globalThis.Record<string, string> = {},
+      ) =>
         Effect.promise(async () => {
           const response = await fetch(new URL('/public/chat', base), {
             method: 'POST',
             headers: {
               'content-type': 'application/json',
               'x-visitor-address': visitor,
+              ...extra,
             },
             body: JSON.stringify({ question, turns: [] }),
           });
@@ -78,12 +83,26 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
           return response.status;
         });
 
-      const status1 = yield* askPublic('Do you do advisory work?', '203.0.113.10');
+      const status1 = yield* askPublic('Do you do advisory work?', '203.0.113.10', {
+        'x-visitor-location': 'San Francisco, CA, US',
+        'x-visitor-org': 'Nous Research',
+        'x-visitor-source': 'nous',
+      });
       const status2 = yield* askPublic('Principal Distributed Systems JD', '198.51.100.20');
 
       const all = yield* Mcp.callTool(send, 5, 'list_visitor_chats');
-      const turns = all.data['turns'] as ReadonlyArray<{ askedAt: number; question: string }>;
+      const turns = all.data['turns'] as ReadonlyArray<{
+        id: string;
+        visitorLabel: string;
+        askedAt: number;
+        question: string;
+        location: string;
+        org: string;
+        source: string;
+        isOwner: boolean;
+      }>;
       const latestAskedAt = turns[0]?.askedAt ?? 0;
+      const advisoryTurn = turns.find((turn) => turn.question === 'Do you do advisory work?');
 
       const unanswered = yield* Mcp.callTool(send, 6, 'list_visitor_chats', {
         filter: 'unanswered',
@@ -93,9 +112,36 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
         sinceMs: latestAskedAt,
         limit: 10,
       });
-      const badFilter = yield* Mcp.callTool(send, 8, 'list_visitor_chats', { filter: 'bogus' });
-      const badLimit = yield* Mcp.callTool(send, 9, 'list_visitor_chats', { limit: 101 });
-      const badSince = yield* Mcp.callTool(send, 10, 'list_visitor_chats', { sinceMs: -5 });
+
+      const markedOwner = yield* Mcp.callTool(send, 8, 'mark_visitor_owner', {
+        visitor: advisoryTurn?.visitorLabel,
+        isOwner: true,
+      });
+      const afterMarkDefault = yield* Mcp.callTool(send, 9, 'list_visitor_chats');
+      const afterMarkIncluded = yield* Mcp.callTool(send, 10, 'list_visitor_chats', {
+        includeOwner: true,
+      });
+      const ownerOnly = yield* Mcp.callTool(send, 11, 'list_visitor_chats', {
+        filter: 'owner',
+      });
+      const unmarkedOwner = yield* Mcp.callTool(send, 12, 'mark_visitor_owner', {
+        turnId: advisoryTurn?.id,
+        isOwner: false,
+      });
+
+      const badFilter = yield* Mcp.callTool(send, 13, 'list_visitor_chats', { filter: 'bogus' });
+      const badLimit = yield* Mcp.callTool(send, 14, 'list_visitor_chats', { limit: 101 });
+      const badSince = yield* Mcp.callTool(send, 15, 'list_visitor_chats', { sinceMs: -5 });
+      const badInclude = yield* Mcp.callTool(send, 16, 'list_visitor_chats', {
+        includeOwner: 'yes',
+      });
+      const badMarkNoTarget = yield* Mcp.callTool(send, 17, 'mark_visitor_owner', {
+        isOwner: true,
+      });
+      const badMarkFlag = yield* Mcp.callTool(send, 18, 'mark_visitor_owner', {
+        visitor: '123456',
+        isOwner: 'yes',
+      });
 
       return {
         toolsRes,
@@ -105,9 +151,17 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
         all,
         unanswered,
         fitChecks,
+        markedOwner,
+        afterMarkDefault,
+        afterMarkIncluded,
+        ownerOnly,
+        unmarkedOwner,
         badFilter,
         badLimit,
         badSince,
+        badInclude,
+        badMarkNoTarget,
+        badMarkFlag,
       };
     }).pipe(Effect.provide(serverLayer)),
   );
@@ -117,6 +171,7 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
       ?.tools ?? []
   ).map((tool) => tool.name);
   expect(tools).toContain('list_visitor_chats');
+  expect(tools).toContain('mark_visitor_owner');
   expect(out.initial.isError).toBe(false);
   expect(out.initial.data['summary']).toEqual({
     total: 0,
@@ -124,6 +179,7 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
     unanswered: 0,
     fitChecks: 0,
     uniqueVisitors: 0,
+    ownerTests: 0,
   });
   expect(out.status1).toBe(200);
   expect(out.status2).toBe(200);
@@ -135,10 +191,17 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
     unanswered: 1,
     fitChecks: 1,
     uniqueVisitors: 2,
+    ownerTests: 0,
   });
   expect(
     (out.all.data['turns'] as ReadonlyArray<{ question: string }>).map((turn) => turn.question),
   ).toEqual(['Principal Distributed Systems JD', 'Do you do advisory work?']);
+  expect((out.all.data['turns'] as ReadonlyArray<unknown>)[1]).toMatchObject({
+    isOwner: false,
+    location: 'San Francisco, CA, US',
+    org: 'Nous Research',
+    source: 'nous',
+  });
   expect(
     (out.unanswered.data['turns'] as ReadonlyArray<{ question: string }>).map(
       (turn) => turn.question,
@@ -150,7 +213,33 @@ test('list_visitor_chats MCP tool returns recorded public chat turns with summar
     ),
   ).toEqual([['Principal Distributed Systems JD', 'strong']]);
 
+  expect(out.markedOwner.isError).toBe(false);
+  expect(out.markedOwner.data).toEqual({ updated: 1, isOwner: true });
+  expect(out.afterMarkDefault.data['summary']).toEqual({
+    total: 1,
+    last7Days: 1,
+    unanswered: 0,
+    fitChecks: 1,
+    uniqueVisitors: 1,
+    ownerTests: 1,
+  });
+  expect(
+    (out.afterMarkDefault.data['turns'] as ReadonlyArray<{ question: string }>).map(
+      (turn) => turn.question,
+    ),
+  ).toEqual(['Principal Distributed Systems JD']);
+  expect(out.afterMarkIncluded.data['turns']).toHaveLength(2);
+  expect(
+    (out.ownerOnly.data['turns'] as ReadonlyArray<{ question: string; isOwner: boolean }>).map(
+      (turn) => [turn.question, turn.isOwner],
+    ),
+  ).toEqual([['Do you do advisory work?', true]]);
+  expect(out.unmarkedOwner.data).toEqual({ updated: 1, isOwner: false });
+
   expect(out.badFilter.isError).toBe(true);
   expect(out.badLimit.isError).toBe(true);
   expect(out.badSince.isError).toBe(true);
+  expect(out.badInclude.isError).toBe(true);
+  expect(out.badMarkNoTarget.isError).toBe(true);
+  expect(out.badMarkFlag.isError).toBe(true);
 });

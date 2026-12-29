@@ -1,10 +1,11 @@
 import * as Work from '@features/studio/model/jobs-screen';
+import { MarkVisitorOwnerAction } from '@features/studio/model/visitors-owner-action';
 import * as Routes from '@repo/application/ui/routes';
 import type { Update } from '@repo/application/ui/update';
 import * as PublicChat from '@repo/chat/contract/public-chat';
 import * as VisitorChats from '@repo/chat/types/visitor-chats';
 import * as VisitorChatsHttp from '@repo/chat/ui/visitor-chats-http';
-import { Effect, Schema, Stream } from 'effect';
+import { Effect, Layer, Schema, Stream } from 'effect';
 import { Command, Component, Head, Router, Subscription, UiSchema } from 'effect/ui';
 
 const pageLimit = 50;
@@ -33,6 +34,8 @@ export class VisitorsAction extends Command.Service<VisitorsAction>()('StudioVis
 export const Message = UiSchema.TaggedEnum({
   Filtered: { filter: VisitorChats.visitorChatFilter },
   Retried: {},
+  OwnerToggled: { visitor: Schema.String, isOwner: Schema.Boolean },
+  OwnerMarked: { visitor: Schema.String, ok: Schema.Boolean },
   Received: {
     key: Schema.String,
     data: Schema.NullOr(VisitorChats.visitorChatsResponse),
@@ -51,6 +54,7 @@ const model = Schema.Struct({
   turns: VisitorChats.visitorChatsResponse.fields.turns,
   key: Schema.String,
   problem: Schema.String,
+  updatingVisitor: Schema.String,
   revision: Schema.Int,
   now: Schema.Number,
 });
@@ -144,6 +148,7 @@ export const logic = {
     turns: [],
     key: '',
     problem: '',
+    updatingVisitor: '',
     revision: 0,
     now: 0,
   })),
@@ -153,6 +158,28 @@ export const logic = {
     Filtered: ($: Update<typeof component>, { filter }: typeof Message.cases.Filtered.Type) =>
       $.run(VisitorsAction.make({ filter }).pipe(Command.asNoop)),
     Retried: ($: Update<typeof component>) => $.evolve({ revision: $.model.revision + 1 }),
+    OwnerToggled: (
+      $: Update<typeof component>,
+      { visitor, isOwner }: typeof Message.cases.OwnerToggled.Type,
+    ) =>
+      $.evolve({ updatingVisitor: visitor, problem: '' }).run(
+        MarkVisitorOwnerAction.make({ visitor, isOwner }).pipe(
+          Command.map((ok) => Message.OwnerMarked({ visitor, ok })),
+        ),
+      ),
+    OwnerMarked: (
+      $: Update<typeof component>,
+      { visitor, ok }: typeof Message.cases.OwnerMarked.Type,
+    ) => {
+      const updatingVisitor = $.model.updatingVisitor === visitor ? '' : $.model.updatingVisitor;
+      if (!ok) {
+        return $.evolve({
+          updatingVisitor,
+          problem: 'Could not update visitor classification. Try again.',
+        });
+      }
+      return $.evolve({ updatingVisitor, revision: $.model.revision + 1 });
+    },
     Received: (
       $: Update<typeof component>,
       { key, data, problem }: typeof Message.cases.Received.Type,
@@ -180,4 +207,4 @@ export const logic = {
   }),
 };
 
-export const layers = VisitorsAction.layer;
+export const layers = Layer.mergeAll(VisitorsAction.layer, MarkVisitorOwnerAction.layer);

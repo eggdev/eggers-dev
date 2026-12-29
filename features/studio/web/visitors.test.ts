@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { MarkVisitorOwnerAction } from '@features/studio/model/visitors-owner-action';
 import * as Screen from '@features/studio/model/visitors-screen';
 import * as Web from '@features/studio/web/visitors';
 import { Effect } from 'effect';
@@ -8,6 +9,7 @@ import { Story } from 'effect/ui/testing';
 test('formats latency, relative timestamps, filters, and verdict pills', () => {
   expect(Screen.filterOf('unanswered')).toBe('unanswered');
   expect(Screen.filterOf('fit-checks')).toBe('fit-checks');
+  expect(Screen.filterOf('owner')).toBe('owner');
   expect(Screen.filterOf('unknown')).toBe('all');
   expect(Screen.filterOf()).toBe('all');
 
@@ -45,7 +47,7 @@ test('formats latency, relative timestamps, filters, and verdict pills', () => {
   expect(Screen.turnPillOf({ status: 'answered', known: true, fitVerdict: '' })).toBeNull();
 });
 
-test('ignores stale responses, updates summary and turns for the active key, and dispatches filter changes', () =>
+test('ignores stale responses, updates summary and turns, toggles owner state, and dispatches filter changes', () =>
   Effect.runSync(
     Effect.scoped(
       Effect.gen(function* () {
@@ -60,6 +62,7 @@ test('ignores stale responses, updates summary and turns for the active key, and
             unanswered: 1,
             fitChecks: 1,
             uniqueVisitors: 2,
+            ownerTests: 4,
           },
           turns: [
             {
@@ -74,6 +77,10 @@ test('ignores stale responses, updates summary and turns for the active key, and
               fitVerdict: '' as const,
               latencyMs: 1800,
               status: 'answered' as const,
+              isOwner: false,
+              location: 'San Francisco, CA, US',
+              org: 'Nous Research',
+              source: 'nous',
             },
           ],
         };
@@ -92,17 +99,35 @@ test('ignores stale responses, updates summary and turns for the active key, and
         // Matching key updates turns and summary.
         story.send(Message.Received({ key, data, problem: '' }));
         expect(story.model.summary?.unanswered).toBe(1);
+        expect(story.model.summary?.ownerTests).toBe(4);
         expect(story.model.turns).toHaveLength(1);
+
+        // Toggling a visitor as owner runs the command and bumps revision on success.
+        story
+          .send(Message.OwnerToggled({ visitor: 'a1b2c3d4e5f6', isOwner: true }))
+          .expectExact(MarkVisitorOwnerAction.make({ visitor: 'a1b2c3d4e5f6', isOwner: true }))
+          .resolve(MarkVisitorOwnerAction, true);
+        expect(story.model.updatingVisitor).toBe('');
+        expect(story.model.revision).toBe(1);
+
+        // Failed owner toggle surfaces an error without bumping revision.
+        story
+          .send(Message.OwnerToggled({ visitor: 'a1b2c3d4e5f6', isOwner: false }))
+          .expectExact(MarkVisitorOwnerAction.make({ visitor: 'a1b2c3d4e5f6', isOwner: false }))
+          .resolve(MarkVisitorOwnerAction, false);
+        expect(story.model.updatingVisitor).toBe('');
+        expect(story.model.revision).toBe(1);
+        expect(story.model.problem).toContain('Could not update visitor classification');
 
         // Selecting a filter runs the router navigation command.
         story
-          .send(Message.Filtered({ filter: 'fit-checks' }))
-          .expectExact(VisitorsAction.make({ filter: 'fit-checks' }))
+          .send(Message.Filtered({ filter: 'owner' }))
+          .expectExact(VisitorsAction.make({ filter: 'owner' }))
           .resolve(VisitorsAction, '');
 
         // Retrying bumps revision so the subscription re-fetches.
         story.send(Message.Retried());
-        expect(story.model.revision).toBe(1);
+        expect(story.model.revision).toBe(2);
       }),
     ),
   ));

@@ -34,12 +34,80 @@ function apiCall(env: ApiEnv): ApiCall | undefined {
   return undefined;
 }
 
+function rawCookieOf(request: Request | undefined, name: string): string | undefined {
+  const prefix = `${name}=`;
+  for (const part of (request?.headers.get('cookie') ?? '').split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      const value = trimmed.slice(prefix.length).trim();
+      return value || undefined;
+    }
+  }
+  return undefined;
+}
+
 function cookieOf(request: Request | undefined, name: string): string | undefined {
-  const pair = (request?.headers.get('cookie') ?? '')
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`));
-  return pair === undefined ? undefined : decodeURIComponent(pair.slice(name.length + 1));
+  const raw = rawCookieOf(request, name);
+  return raw === undefined ? undefined : decodeURIComponent(raw);
+}
+
+function cleanHeaderText(value: unknown, max: number): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  return value
+    .replaceAll(/[\r\n]+/gu, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function visitorSourceOf(referer: string | null): string {
+  const parsed = referer ? URL.parse(referer) : null;
+  if (!parsed) {
+    return '';
+  }
+  const params = parsed.searchParams;
+  for (const key of ['from', 'ref', 'utm_source']) {
+    const raw = params.get(key);
+    if (raw) {
+      const clean = raw
+        .trim()
+        .replaceAll(/[^a-zA-Z0-9._-]/gu, '')
+        .slice(0, 40);
+      if (clean) {
+        return clean;
+      }
+    }
+  }
+  return '';
+}
+
+function visitorContextHeaders(request: Request): globalThis.Record<string, string> {
+  const headers: globalThis.Record<string, string> = {};
+  const ownerCookie = rawCookieOf(request, 'eggers_owner');
+  if (ownerCookie) {
+    headers['x-owner-cookie'] = ownerCookie;
+  }
+  const cf: unknown = Reflect.get(request, 'cf');
+  if (typeof cf === 'object' && cf !== null) {
+    const location = ['city', 'region', 'country']
+      .map((field) => cleanHeaderText(Reflect.get(cf, field), 60))
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 120);
+    if (location) {
+      headers['x-visitor-location'] = location;
+    }
+    const org = cleanHeaderText(Reflect.get(cf, 'asOrganization'), 80);
+    if (org) {
+      headers['x-visitor-org'] = org;
+    }
+  }
+  const source = visitorSourceOf(request.headers.get('referer'));
+  if (source) {
+    headers['x-visitor-source'] = source;
+  }
+  return headers;
 }
 
 function devHeaders(request: Request | undefined, env: ApiEnv): globalThis.Record<string, string> {
@@ -188,6 +256,7 @@ export async function forwardQuestion(env: ApiEnv, request: Request): Promise<Re
         'content-type': 'application/json',
         accept: 'application/x-ndjson',
         ...(visitor ? { 'x-visitor-address': visitor } : {}),
+        ...visitorContextHeaders(request),
         ...devHeaders(request, env),
       },
       body,

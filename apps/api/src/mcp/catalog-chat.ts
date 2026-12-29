@@ -6,7 +6,7 @@ export const chatToolDefinitions: ReadonlyArray<ToolDefinition> = [
   {
     name: 'list_visitor_chats',
     description:
-      'Read recent public-page visitor chat conversations and summary counts. Supports filtering by unanswered questions, fit checks, and a sinceMs timestamp cursor for monitoring.',
+      'Read recent public-page visitor chat conversations and summary counts. Excludes owner-tagged test turns by default unless includeOwner is true or filter is owner.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -18,7 +18,12 @@ export const chatToolDefinitions: ReadonlyArray<ToolDefinition> = [
         filter: {
           type: 'string',
           enum: [...PublicChat.visitorChatFilters],
-          description: 'Optional filter: all (default), unanswered, or fit-checks.',
+          description: 'Optional filter: all (default), unanswered, fit-checks, or owner.',
+        },
+        includeOwner: {
+          type: 'boolean',
+          description:
+            'Optional flag to include owner-tagged test turns in all, unanswered, or fit-checks results (default false).',
         },
         limit: {
           type: 'integer',
@@ -27,6 +32,31 @@ export const chatToolDefinitions: ReadonlyArray<ToolDefinition> = [
           description: 'Maximum turns to return (1..100, default 25).',
         },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'mark_visitor_owner',
+    description:
+      'Mark all public chat turns for a visitor (by full hash or 6+ char prefix) or a single turn as owner-test traffic or as a real visitor.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        visitor: {
+          type: 'string',
+          description:
+            'Visitor hash or 6+ character visitor prefix (for example "503962"). Updates all matching turns.',
+        },
+        turnId: {
+          type: 'string',
+          description: 'Single turn ID to update when not updating by visitor.',
+        },
+        isOwner: {
+          type: 'boolean',
+          description: 'True to mark as owner-test traffic, false to mark as a real visitor.',
+        },
+      },
+      required: ['isOwner'],
       additionalProperties: false,
     },
   },
