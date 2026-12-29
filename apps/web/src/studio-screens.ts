@@ -101,6 +101,15 @@ const LazyLinkedIn = Component.lazy('LinkedInScreen', async () => {
   return mod.LinkedInScreen;
 });
 
+const LazyWriting = Component.lazy('WritingScreen', async () => {
+  const module = await import('@features/studio/web/writing');
+  return module.WritingScreen;
+});
+const LazyWritingEditor = Component.lazy('WritingEditor', async () => {
+  const module = await import('@features/studio/web/writing-editor');
+  return module.WritingEditor;
+});
+
 function screenSkeleton<M>(h: Html.H<M>, title: string) {
   return h.main
     .key(`loading-${title}`)
@@ -161,6 +170,9 @@ export function pulseForRoute(route: Routes.WebRoute, pulse: StudioPulseVersions
       Profile: () => pulse.resumesRev,
       GeneralResume: () => pulse.resumesRev,
       LinkedIn: () => 0,
+      Writing: () => 0,
+      WritingNew: () => 0,
+      WritingPost: () => 0,
       NotFound: () => 0,
     }),
   );
@@ -315,6 +327,18 @@ export function renderStudioScreen<M>(
             ...(current.search.role === undefined ? {} : { roleId: current.search.role }),
             pulseVersion,
           },
+        }),
+      Writing: () => LazyWriting(h, { fallback: () => screenSkeleton(h, 'Writing'), props: {} }),
+      WritingNew: () =>
+        LazyWritingEditor(h, {
+          fallback: () => screenSkeleton(h, 'New post'),
+          props: { postId: '' },
+        }),
+      WritingPost: ({ params }) =>
+        LazyWritingEditor(h, {
+          key: params.id,
+          fallback: () => screenSkeleton(h, 'Edit post'),
+          props: { postId: params.id },
         }),
       Profile: () =>
         LazyProfile(h, {

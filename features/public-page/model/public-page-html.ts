@@ -42,15 +42,43 @@ function renderContactListHtml(page: PublicPage): string {
   return `<ul role="list" aria-label="Contact details" class="flex flex-wrap items-center gap-x-5 gap-y-1 pointer-coarse:gap-y-0">${linkRows.join('')}${placeRow}</ul>`;
 }
 
-/**
- * Pure server-side HTML renderer for the public page body.
- * Renders the calm Spotlight shell with zero client JS required for identity
- * or contact links; when `page.chat` is true, `#public-chat-root` mounts the
- * Effect UI Spotlight chat island.
- */
-export function renderPublicPageBodyHtml(page: PublicPage | null): string {
+type WritingNavigation = {
+  readonly menu: string;
+  readonly rail: string;
+};
+
+const pageShell = 'public-spotlight flex min-h-dvh flex-col bg-bg text-fg';
+const narrow = 'mx-auto w-full max-w-xl';
+const wide = 'mx-auto w-full max-w-4xl';
+const profileMain = 'flex w-full flex-1 flex-col gap-12 pt-12 pb-8 desktop:pt-24';
+
+function renderHomeLayout(
+  main: string,
+  header: string,
+  writing: WritingNavigation | undefined,
+): string {
+  const content = writing
+    ? `<div class="${wide} flex flex-1 flex-col gap-8 px-5 desktop:grid desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">${main}${writing.rail}</div>`
+    : `<div class="${narrow} flex flex-1 flex-col px-5">${main}</div>`;
+  return `<div class="${pageShell}">${header}${content}</div>`;
+}
+
+/** Server markup for the profile and the optional Spotlight chat mount. */
+export function renderPublicPageBodyHtml(
+  page: PublicPage | null,
+  writing?: WritingNavigation,
+): string {
+  const headerClass = `relative ${writing ? wide : narrow} flex flex-wrap ${writing ? 'items-center' : 'items-baseline'} justify-between gap-x-6 gap-y-2 px-5 pt-6 pb-4`;
+  const writingHeader = writing
+    ? `<header class="${headerClass} desktop:hidden">${writing.menu}</header>`
+    : '';
   if (!page) {
-    return `<div class="public-spotlight min-h-dvh bg-bg text-fg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">This page is not set up</h1><p class="font-sans text-body text-fg-muted text-pretty">The owner has not written a profile yet, so there is nothing to show or to ask about. Come back later.</p></div></main></div>`;
+    if (writing) {
+      const main = `<main class="${profileMain}"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg">Eggers.dev</h1></main>`;
+      return renderHomeLayout(main, writingHeader, writing);
+    }
+    const main = `<main class="${profileMain}"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">This page is not set up</h1><p class="font-sans text-body text-fg-muted text-pretty">The owner has not written a profile yet, so there is nothing to show or to ask about. Come back later.</p></div></main>`;
+    return renderHomeLayout(main, writingHeader, writing);
   }
   if (!page.chat) {
     const contact = renderContactListHtml(page);
@@ -60,11 +88,14 @@ export function renderPublicPageBodyHtml(page: PublicPage | null): string {
     const pitch = page.pitch
       ? `<p data-outward-copy="true" class="font-sans text-body text-fg text-pretty">${escapeHtml(page.pitch)}</p>`
       : '';
-    return `<div class="public-spotlight min-h-dvh bg-bg text-fg"><main class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-12 px-5 pt-12 pb-8 desktop:pt-24"><div class="flex flex-col gap-5"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">${escapeHtml(page.name)}</h1>${headline}</div>${contact}${pitch}</div></main></div>`;
+    const main = `<main class="${profileMain}"><div class="flex flex-col gap-5"><div class="flex flex-col gap-2"><h1 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">${escapeHtml(page.name)}</h1>${headline}</div>${contact}${pitch}</div></main>`;
+    return renderHomeLayout(main, writingHeader, writing);
   }
   const topLinks = renderQuietTopLinks(page);
   const subtitle = page.headline
     ? `<p data-outward-copy="true" class="font-sans text-label text-fg-muted text-pretty">${escapeHtml(page.headline)}</p>`
     : '';
-  return `<div class="public-spotlight flex min-h-dvh flex-col bg-bg text-fg"><header class="mx-auto flex w-full max-w-xl flex-wrap items-baseline justify-between gap-x-6 gap-y-2 px-5 pt-6 pb-4"><h1 class="font-sans text-label font-semibold tracking-tight text-fg">${escapeHtml(page.name)}</h1>${topLinks}</header><main class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pb-6"><div id="public-chat-root" class="flex flex-1 flex-col"><div class="flex flex-1 flex-col items-center justify-center gap-5 py-16 text-center"><div class="flex flex-col gap-1.5"><h2 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">Ask ${escapeHtml(page.first)} anything.</h2>${subtitle}</div></div><p class="text-center font-sans text-caption text-fg-muted">AI answering from public work only</p></div></main></div>`;
+  const chatHeader = `<header class="${headerClass}"><h1 class="font-sans text-label font-semibold tracking-tight text-fg">${escapeHtml(page.name)}</h1>${writing?.menu ?? ''}${writing ? `<div class="w-full desktop:w-auto">${topLinks}</div>` : topLinks}</header>`;
+  const main = `<main class="flex min-w-0 flex-1 flex-col pb-6"><div id="public-chat-root" class="flex flex-1 flex-col"><div class="flex flex-1 flex-col items-center justify-center gap-5 py-16 text-center"><div class="flex flex-col gap-1.5"><h2 class="font-sans text-heading font-semibold tracking-heading text-fg text-balance">Ask ${escapeHtml(page.first)} anything.</h2>${subtitle}</div></div><p class="text-center font-sans text-caption text-fg-muted">AI answering from public work only</p></div></main>`;
+  return renderHomeLayout(main, chatHeader, writing);
 }

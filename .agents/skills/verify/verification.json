@@ -534,6 +534,34 @@
           "public-chat"
         ]
       ]
+    },
+    "writing-publish": {
+      "platform": "web",
+      "role": "the dev owner in Studio and a visitor with no local state in a second browser context",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "writing-publish"
+        ]
+      ],
+      "paths": [
+        "packages/writing/**",
+        "features/studio/model/writing-*",
+        "features/studio/web/writing*.ts",
+        "features/studio/journeys/writing-publish.pw.ts",
+        "features/public-page/model/*writing*",
+        "apps/web/lib/public-page/*writing*"
+      ]
     }
   }
 }

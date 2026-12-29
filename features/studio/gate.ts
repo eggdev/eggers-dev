@@ -22,6 +22,9 @@ export const studioPaths = {
   profile: '/studio/profile',
   generalResume: '/studio/profile/resume',
   linkedin: '/studio/profile/linkedin',
+  writing: '/studio/profile/writing',
+  newPost: '/studio/profile/writing/new',
+  post: (id: string) => `/studio/profile/writing/${encodeURIComponent(id)}` as const,
   /** Jobs at one stage filter and in one order. `all` and best fit are the plain list. */
   jobsAt: (stage: string, order = 'fit') => {
     const query = [
@@ -51,7 +54,16 @@ export type StudioHref =
       | 'importWork'
       | 'profile'
       | 'generalResume'
-      | 'linkedin']
+      | 'linkedin'
+      | 'writing'
+      | 'newPost']
   | ReturnType<
-      (typeof studioPaths)['jobsAt' | 'job' | 'company' | 'project' | 'role' | 'importToRole']
+      (typeof studioPaths)[
+        | 'jobsAt'
+        | 'job'
+        | 'company'
+        | 'project'
+        | 'role'
+        | 'importToRole'
+        | 'post']
     >;

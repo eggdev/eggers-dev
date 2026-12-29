@@ -1,12 +1,12 @@
 ---
 title: Writing on Eggers.dev
-status: adopted
+status: current
 date: 2026-12-29
 issue: ZAG-59
-prototype: apps/web/src/proposals/blogs.ts
-gallery: /gallery/proposal-blogs
+screen: features/public-page/model/public-page-html.ts
 directions: [today, a, b]
 adopted: a
+tasteEntry: T-004
 decided: 2026-12-29
 ---
 
@@ -24,7 +24,7 @@ Recommended: **A**, because readers can scan recent posts and the owner can open
 | A: Writing library | Give visitors a list of recent posts and give the owner a separate post list and editor.       | Finding a post or draft, even as the collection grows.  | Opening a draft takes one more click.                                               |
 | B: Latest first    | Give the newest article pride of place and keep the Studio list next to the editor on desktop. | Starting with one article and resuming a draft quickly. | Earlier posts need a second click and the list takes space from the desktop editor. |
 
-See the [phone and desktop renders](./blogs/) or open `/gallery/proposal-blogs` in the local web app.
+Phone and desktop renders are attached to [the adoption pull request](https://github.com/eggdev/eggers-dev/pull/224).
 
 ## Problem
 

@@ -39,6 +39,9 @@
     },
     {
       "path": "../../packages/chat/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/writing/tsconfig.lib.json"
     }
   ]
 }
