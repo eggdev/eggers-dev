@@ -1,7 +1,7 @@
 {
   "version": 1,
   "digest": "9486d60e7793580a",
-  "since": "6f50f851d27bc39d",
+  "since": "9486d60e7793580a",
   "breaks": [],
   "records": [
     {
@@ -3721,6 +3721,14 @@
         }
       },
       "says": "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add."
+    },
+    {
+      "name": "chat/query-visitors",
+      "contract": "chat",
+      "method": "GET",
+      "path": "/studio/query/visitors",
+      "body": "none",
+      "says": "The owner reads recent public chat conversations and summary counts."
     },
     {
       "name": "chat/read-model-spend",

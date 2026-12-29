@@ -5,6 +5,7 @@ import * as Chat from '@repo/chat/contract/chat';
 import type { ModelSpendBody } from '@repo/chat/contract/chat';
 import * as PublicChat from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
+import * as Conversations from '@repo/chat/repo/conversations';
 import { countQuestion } from '@repo/chat/repo/days';
 import * as PublicChatService from '@repo/chat/service/public-chat';
 import * as StudioChat from '@repo/chat/service/studio-chat';
@@ -22,7 +23,8 @@ import { profileRecordOf } from '@repo/profile/service/profile-records';
 import * as BodyServer from '@repo/sync/service/body.server';
 import * as SyncDb from '@repo/sync/service/database';
 import * as Routes from '@repo/sync/service/routes';
-import { Clock, Effect, Stream } from 'effect';
+import * as SessionEndedModule from '@repo/sync/types/session-ended';
+import { Cause, Clock, Effect, Stream } from 'effect';
 import type { Duration } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
@@ -35,12 +37,49 @@ const refusal = (status: number, reason: string, headers: globalThis.Record<stri
 
 const lineOf = (event: PublicChatEvent) => `${JSON.stringify(event)}\n`;
 
+type TurnContext = {
+  readonly db: SyncDb.SqlDatabase;
+  readonly organizationId: string;
+  readonly visitor: string;
+  readonly startedAt: number;
+  readonly turnIndex: number;
+  readonly question: string;
+};
+
+/** Persists a finished or failed public chat turn without ever breaking the visitor's stream. */
+function persistTurn(
+  turn: TurnContext,
+  answer: string,
+  status: PublicChat.VisitorChatStatus,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const finishedAt = yield* Clock.currentTimeMillis;
+    const known = status === 'answered' && !PublicChat.isUnknown(answer);
+    const fitVerdict = status === 'answered' ? PublicChat.fitVerdictOf(answer) : '';
+    yield* Conversations.recordPublicTurn(turn.db, {
+      organizationId: turn.organizationId,
+      visitor: turn.visitor,
+      askedAt: turn.startedAt,
+      turnIndex: turn.turnIndex,
+      question: turn.question,
+      answer,
+      known,
+      fitVerdict,
+      latencyMs: Math.max(0, finishedAt - turn.startedAt),
+      status,
+    });
+  }).pipe(
+    Effect.asVoid,
+    Effect.catchCause((cause) => Effect.logWarning('Failed to record public chat turn', cause)),
+  );
+}
+
 /**
  * The lines of one answer: each piece of text as the model writes it, then
  * `done` with whether the bank answered. A failure ends the stream with
  * `failed` and a reason that never quotes the model.
  */
-function answerLines(pieces: Stream.Stream<string, ModelFailed>) {
+function answerLines(pieces: Stream.Stream<string, ModelFailed>, turn: TurnContext) {
   let answer = '';
   return pieces.pipe(
     Stream.map((piece) => {
@@ -49,11 +88,19 @@ function answerLines(pieces: Stream.Stream<string, ModelFailed>) {
     }),
     Stream.concat(
       Stream.suspend(() =>
-        Stream.make(lineOf({ type: 'done', known: !PublicChat.isUnknown(answer) })),
+        Stream.fromEffect(
+          persistTurn(turn, answer, 'answered').pipe(
+            Effect.as(lineOf({ type: 'done', known: !PublicChat.isUnknown(answer) })),
+          ),
+        ),
       ),
     ),
     Stream.catchTag('ModelFailed', ({ problem }) =>
-      Stream.make(lineOf({ type: 'failed', reason: PublicChatService.failureReason(problem) })),
+      Stream.fromEffect(
+        persistTurn(turn, answer, 'failed').pipe(
+          Effect.as(lineOf({ type: 'failed', reason: PublicChatService.failureReason(problem) })),
+        ),
+      ),
     ),
   );
 }
@@ -83,8 +130,12 @@ const timed = (pieces: Stream.Stream<string, ModelFailed>, duration: Duration.In
  * database, so the cost of the model stays bounded while the object sleeps.
  */
 /** The streamed answer: each line of `PublicChatEvent`, as the model writes it. */
-const answerOf = (pieces: Stream.Stream<string, ModelFailed>, quietFor: Duration.Input) =>
-  HttpServerResponse.stream(Stream.encodeText(answerLines(timed(pieces, quietFor))), {
+const answerOf = (
+  pieces: Stream.Stream<string, ModelFailed>,
+  quietFor: Duration.Input,
+  turn: TurnContext,
+) =>
+  HttpServerResponse.stream(Stream.encodeText(answerLines(timed(pieces, quietFor), turn)), {
     contentType: 'application/x-ndjson; charset=utf-8',
     headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
   });
@@ -127,7 +178,8 @@ export function askPublicRouteWith({
       }
       const now = yield* Clock.currentTimeMillis;
       const db = yield* SyncDb.Database;
-      const verdict = yield* windows.take(db, VisitorLimitService.visitorOf(request.headers), now);
+      const visitorKey = VisitorLimitService.visitorOf(request.headers);
+      const verdict = yield* windows.take(db, visitorKey, now);
       if (!verdict.taken) {
         return refusal(
           429,
@@ -143,6 +195,15 @@ export function askPublicRouteWith({
       if (!profile || profile.name.trim() === '') {
         return refusal(404, 'This page is not set up yet.');
       }
+      const visitor = yield* VisitorLimitService.visitorHashOf(visitorKey);
+      const turn: TurnContext = {
+        db,
+        organizationId,
+        visitor,
+        startedAt: now,
+        turnIndex: question.turns.length,
+        question: question.question,
+      };
       const bank = Public.publicBankOf(
         records.roles,
         records.projects,
@@ -151,7 +212,7 @@ export function askPublicRouteWith({
         records,
       );
       if (!PublicChatService.hasPublicWork(bank)) {
-        return answerOf(Stream.make(PublicChatService.emptyBankAnswer), quietFor);
+        return answerOf(Stream.make(PublicChatService.emptyBankAnswer), quietFor, turn);
       }
       const today = new Date(now).toISOString().slice(0, 10);
       if ((yield* countQuestion(db, organizationId, today)) > daily) {
@@ -176,6 +237,7 @@ export function askPublicRouteWith({
           ),
         ),
         quietFor,
+        turn,
       );
     }),
   );
@@ -277,5 +339,51 @@ export const readModelSpendRoute = Routes.defineRoute(Chat.readModelSpend, (requ
         Effect.succeed(refusal(503, "This month's model spend could not be read.")),
       ),
     );
+  }),
+);
+
+function finiteNumberOf(params: URLSearchParams, field: string): number | undefined {
+  const raw = params.get(field);
+  if (raw === null || raw.trim() === '') {
+    return undefined;
+  }
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+const privateNoStore = { 'cache-control': 'private, no-store' };
+
+/**
+ * Recent public chat turns and summary counts for the owner's Visitors screen.
+ * Authenticated with the same `Actors` session check as `/studio/query/*`.
+ */
+export const queryVisitorsRoute = Routes.defineRoute(Chat.queryVisitors, (request) =>
+  Effect.gen(function* () {
+    const actors = yield* Actors;
+    const actor = yield* actors
+      .fromHeaders(request.headers)
+      .pipe(
+        Effect.catchCause((cause) =>
+          Cause.squash(cause) instanceof SessionEndedModule.SessionEnded
+            ? Effect.succeed(null)
+            : Effect.failCause(cause),
+        ),
+      );
+    if (!actor) {
+      return HttpServerResponse.jsonUnsafe(
+        { reason: 'Owner session required.' },
+        { status: 401, headers: privateNoStore },
+      );
+    }
+    const db = yield* SyncDb.Database;
+    const { searchParams: params } = new URL(request.url, 'http://studio.local');
+    const rawFilter = params.get('filter');
+    const filter = PublicChat.visitorChatFilters.find((value) => value === rawFilter);
+    const body = yield* Conversations.listPublicTurns(db, actor.organizationId, {
+      filter,
+      sinceMs: finiteNumberOf(params, 'sinceMs'),
+      limit: finiteNumberOf(params, 'limit'),
+    });
+    return HttpServerResponse.jsonUnsafe(body, { headers: privateNoStore });
   }),
 );

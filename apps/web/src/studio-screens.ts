@@ -40,6 +40,10 @@ const LazyHome = Component.lazy('HomeScreen', async () => {
   const mod = await import('@features/studio/web/home');
   return mod.HomeScreen;
 });
+const LazyVisitors = Component.lazy('VisitorsScreen', async () => {
+  const mod = await import('@features/studio/web/visitors');
+  return mod.VisitorsScreen;
+});
 const LazyJobs = Component.lazy('JobsScreen', async () => {
   const mod = await import('@features/studio/web/jobs');
   return mod.JobsScreen;
@@ -146,6 +150,7 @@ export function pulseForRoute(route: Routes.WebRoute, pulse: StudioPulseVersions
     Match.tagsExhaustive({
       PublicPage: () => jobsAndResumes,
       Home: () => jobsAndResumes,
+      Visitors: () => 0,
       Jobs: () => pulse.jobsRev,
       Job: () => pulse.jobsRev + pulse.resumesRev + pulse.companiesRev,
       JobAdd: () => pulse.jobsRev,
@@ -188,6 +193,14 @@ export function renderStudioScreen<M>(
         LazyHome(h, {
           fallback: () => screenSkeleton(h, 'Home'),
           props: { pulseVersion },
+        }),
+      Visitors: (current) =>
+        LazyVisitors(h, {
+          fallback: () => screenSkeleton(h, 'Visitor chats'),
+          props: {
+            ...(current.search.filter === undefined ? {} : { filter: current.search.filter }),
+            pulseVersion,
+          },
         }),
       Jobs: (current) =>
         LazyJobs(h, {
