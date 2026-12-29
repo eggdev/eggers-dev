@@ -15,7 +15,6 @@ import { ChevronDown, ChevronRight, CircleAlert } from 'lucide';
 import * as Public from '@/src/proposals/blogs-public';
 
 type H = Html.H<never>;
-type Direction = 'a' | 'b';
 type State = 'empty' | 'loading' | 'retry' | 'refused' | 'private';
 
 const draft = 'What I changed after testing the company directory';
@@ -183,28 +182,7 @@ function postList(h: H, key: string) {
     );
 }
 
-function splitEditor(h: H, desktop: boolean, key: string) {
-  return desktop
-    ? h.div
-        .class('grid grid-cols-3 gap-5')
-        .children(postList(h, key), h.div.class('col-span-2 min-w-0').children(editor(h, key)))
-    : h.div.class('grid gap-3').children(
-        collapsible(h, {
-          key: `${key}-posts`,
-          view: (disclosure) =>
-            disclosure.root().children(
-              disclosure
-                .trigger()
-                .class(disclosureClass)
-                .children(disclosureLabel(h, disclosure.open, 'All posts')),
-              disclosure.content().children(postList(h, key)),
-            ),
-        }),
-        editor(h, key),
-      );
-}
-
-export function studio(h: H, direction: Direction, desktop: boolean, key: string) {
+export function studio(h: H, key: string) {
   return h.div.class('grid bg-surface').children(
     h.div
       .id(`${key}-studio`)
@@ -227,15 +205,14 @@ export function studio(h: H, direction: Direction, desktop: boolean, key: string
               disclosure.content().children(editor(h, `${key}-new`, false, false, true)),
             ),
         }),
-        direction === 'a' ? postList(h, key) : splitEditor(h, desktop, key),
+        postList(h, key),
       ),
-    direction === 'a' &&
-      h.div
-        .class('grid gap-3 border-t border-line px-5 py-6')
-        .children(
-          h.a.attr('href', `#${key}-studio`).class(Public.textLink).children('Back to posts'),
-          editor(h, key),
-        ),
+    h.div
+      .class('grid gap-3 border-t border-line px-5 py-6')
+      .children(
+        h.a.attr('href', `#${key}-studio`).class(Public.textLink).children('Back to posts'),
+        editor(h, key),
+      ),
     collapsible(h, {
       key: `${key}-published`,
       view: (disclosure) =>

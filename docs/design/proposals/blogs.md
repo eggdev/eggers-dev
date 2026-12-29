@@ -1,11 +1,13 @@
 ---
 title: Writing on Eggers.dev
-status: proposed
+status: adopted
 date: 2026-12-29
 issue: ZAG-59
 prototype: apps/web/src/proposals/blogs.ts
 gallery: /gallery/proposal-blogs
 directions: [today, a, b]
+adopted: a
+decided: 2026-12-29
 ---
 
 # Writing on Eggers.dev
@@ -30,7 +32,7 @@ Brendan needs a place to write about his opinions and the work he has built. Vis
 
 ## Directions
 
-**A. Writing library.** The homepage links to a short list of recent posts and a full archive. Studio opens a triage stream with a New post action. Selecting a draft opens a separate focus surface with title, summary, body, draft actions and a collapsed Search and sharing section.
+**A. Writing library.** A right rail holds up to five recent post titles and an All writing link. On phones, a hamburger opens the same list. Studio opens a triage stream with a New post action. Selecting a draft opens a separate focus surface with title, summary, body, draft actions and a collapsed Search and sharing section.
 
 **B. Latest first.** The homepage leads with the latest post and links to the archive. Studio opens a focus surface with the current draft and a narrow post list on desktop. On a phone the post picker collapses above the editor.
 
@@ -69,4 +71,12 @@ Rounds: 2. The independent recheck approved both directions.
 
 ## Decision
 
+Brendan selected the Writing library with a revision on 2026-12-29. The desktop homepage uses a right rail for Writing with four or five recent posts and one link to the archive. A hamburger opens Writing on a phone. A Projects section is a possible later addition.
+
 ## Spec
+
+- Keep the profile or Spotlight conversation in the main column. Put Writing to its right at desktop widths.
+- Display up to five published titles, newest first, and one All writing link. Hide Writing and its menu entry before the first post is published.
+- On phones, the header opens the Writing links with a labeled hamburger button. The button reflects expanded state and remains reachable by keyboard.
+- Give Studio Writing its own list and a dedicated composer from Profile. Keep drafts private, preview before publishing, and expose per-post search and sharing controls.
+- Keep the archive and article on their own server-rendered routes with direct links.

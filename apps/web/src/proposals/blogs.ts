@@ -10,23 +10,6 @@ import { Html } from 'effect/ui/html';
 import * as Frames from '@/src/proposals/blogs-frames';
 import * as Public from '@/src/proposals/blogs-public';
 
-const directions = [
-  {
-    id: 'a',
-    name: 'Writing library',
-    thesis: 'Give writing a home and put the Studio post list one click from the editor.',
-    gains: 'Readers can scan several posts, and the owner can find a draft before opening it.',
-    cost: 'Continuing a draft takes an extra click.',
-  },
-  {
-    id: 'b',
-    name: 'Latest first',
-    thesis: 'Lead with one story on the public page and keep drafts beside the Studio editor.',
-    gains: 'Visitors get one clear starting point, and the owner can resume writing quickly.',
-    cost: 'Older posts get less space on the homepage, and the editor shares desktop width with the list.',
-  },
-] as const;
-
 type H = Html.H<never>;
 
 function frame(
@@ -51,7 +34,7 @@ function frame(
 
 function baseline(h: H, desktop: boolean) {
   return h.div.class('grid').children(
-    Public.publicHome(h, 'today', desktop ? 'today-desktop' : 'today-phone'),
+    Public.publicHome(h, false, desktop, desktop ? 'today-desktop' : 'today-phone'),
     h.img
       .attrs({
         src: desktop ? studioDesktop : studioPhone,
@@ -61,7 +44,8 @@ function baseline(h: H, desktop: boolean) {
   );
 }
 
-function direction(h: H, { id, name, thesis, gains, cost }: (typeof directions)[number]) {
+function direction(h: H) {
+  const id = 'a';
   return h.section
     .key(id)
     .attr('id', id)
@@ -70,16 +54,11 @@ function direction(h: H, { id, name, thesis, gains, cost }: (typeof directions)[
       h.header
         .class('grid gap-1')
         .children(
-          Typography.h2(h).children(`${id.toUpperCase()}. ${name}`),
-          Typography.p(h).children(thesis),
-          Typography.muted(h).children(`Optimizes: ${gains}`),
-          Typography.muted(h).children(`Trade-off: ${cost}`),
-          id === 'a' &&
-            badge(h, { variant: 'secondary', label: 'Recommended' }).class('justify-self-start'),
-          id === 'a' &&
-            Typography.p(h).children(
-              'Recommended for returning to existing drafts and finding earlier posts.',
-            ),
+          Typography.h2(h).children('Writing library'),
+          badge(h, { variant: 'secondary', label: 'Adopted' }).class('justify-self-start'),
+          Typography.p(h).children(
+            'Recent posts in a right rail on desktop and in the site menu on phones.',
+          ),
         ),
       h.div.class('flex flex-wrap items-start gap-5').children(
         ...[true, false].map((desktop) => {
@@ -92,9 +71,9 @@ function direction(h: H, { id, name, thesis, gains, cost }: (typeof directions)[
             h.div
               .class('grid divide-y divide-line')
               .children(
-                Public.publicHome(h, id, key),
+                Public.publicHome(h, true, desktop, key),
                 Public.archive(h, key),
-                Frames.studio(h, id, desktop, key),
+                Frames.studio(h, key),
               ),
           );
         }),
@@ -138,7 +117,6 @@ export const WritingProposal = Html.component({
           ...[
             ['Today', '#today'],
             ['A. Writing library', '#a'],
-            ['B. Latest first', '#b'],
           ].map(([label, href]) =>
             button(h, { variant: 'outline', element: h.a.attr('href', href), label }),
           ),
@@ -159,7 +137,6 @@ export const WritingProposal = Html.component({
               frame(h, 'today-phone', false, baseline(h, false)),
             ),
         ),
-      ...directions.map((option) => direction(h, option)),
-      Typography.h2(h).children('Which direction fits how you want to write and publish, A or B?'),
+      direction(h),
     ),
 });
