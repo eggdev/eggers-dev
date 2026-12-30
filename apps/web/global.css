@@ -5,6 +5,7 @@
 @import '../../packages/design-system/ui/web/internal/workspace.css';
 
 @source './src';
+@source './lib/public-page/writing-html.ts';
 @source '../../features/public-page';
 @source '../../features/studio/web';
 @source '../../packages/bank/ui';

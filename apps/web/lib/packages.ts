@@ -5,6 +5,7 @@ import { chatClient } from '@repo/chat/runtime/client';
 import { jobsClient } from '@repo/jobs/runtime/client';
 import { profileClient } from '@repo/profile/runtime/client';
 import { referencesClient } from '@repo/references/runtime/client';
+import { writingClient } from '@repo/writing/runtime/client';
 
 export const packages = [
   accessClient,
@@ -13,4 +14,5 @@ export const packages = [
   jobsClient,
   profileClient,
   referencesClient,
+  writingClient,
 ];

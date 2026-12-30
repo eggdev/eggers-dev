@@ -8,6 +8,9 @@ export function queryVisitorChats(query: VisitorChats.VisitorChatsQuery = {}) {
   if (query.filter && query.filter !== 'all') {
     params.set('filter', query.filter);
   }
+  if (query.includeOwner) {
+    params.set('includeOwner', '1');
+  }
   if (query.sinceMs !== undefined) {
     params.set('sinceMs', String(query.sinceMs));
   }
@@ -17,5 +20,13 @@ export function queryVisitorChats(query: VisitorChats.VisitorChatsQuery = {}) {
   const path = params.size ? `${Chat.queryVisitors.path}?${params}` : Chat.queryVisitors.path;
   return Studio.StudioHttp.pipe(
     Effect.flatMap((http) => http.getJson(path, VisitorChats.visitorChatsResponse)),
+  );
+}
+
+export function markVisitorOwner(input: VisitorChats.MarkVisitorOwnerInput) {
+  return Studio.StudioHttp.pipe(
+    Effect.flatMap((http) =>
+      http.postJson(Chat.markVisitorOwner.path, input, VisitorChats.markVisitorOwnerResponse),
+    ),
   );
 }

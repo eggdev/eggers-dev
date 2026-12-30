@@ -185,6 +185,16 @@ primitives:
     docs:
       - packages/references/README.md
 
+  - id: writing
+    group: product
+    name: Writing
+    kind: package
+    summary: Drafts, publishing and public reads for the owner’s writing.
+    code:
+      - packages/writing/
+    docs:
+      - packages/writing/README.md
+
 languages:
   - imports: ^effect/ui/kit(?:/|$)
     where: '`packages/design-system` only; import shared controls from `@repo/design-system/ui/web/<component>`'

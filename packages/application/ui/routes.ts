@@ -5,7 +5,7 @@ const id = { id: Schema.String };
 const optionalString = Schema.optionalKey(Schema.String);
 
 /**
- * Every route of Eggers.dev: the SSR public page at `/` and all 17 Studio
+ * Every route of Eggers.dev: the SSR public page at `/` and the Studio
  * screens across 5 destinations (Home, Jobs, Companies, Bank, Profile).
  * Static paths precede parameterized paths so Route.union matches unambiguously.
  */
@@ -79,6 +79,9 @@ export const WebRoute = Route.union({
   }),
   GeneralResume: Route.make('/studio/profile/resume'),
   LinkedIn: Route.make('/studio/profile/linkedin'),
+  WritingNew: Route.make('/studio/profile/writing/new'),
+  WritingPost: Route.make('/studio/profile/writing/:id', { params: id }),
+  Writing: Route.make('/studio/profile/writing'),
   Profile: Route.make('/studio/profile'),
   NotFound: Route.make('/*'),
 });
@@ -105,6 +108,9 @@ const destinationByTag: Readonly<
   Profile: 'profile',
   GeneralResume: 'profile',
   LinkedIn: 'profile',
+  Writing: 'profile',
+  WritingNew: 'profile',
+  WritingPost: 'profile',
 };
 
 export function destinationOf(route: WebRoute): StudioDestination {

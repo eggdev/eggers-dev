@@ -7,6 +7,8 @@ import * as PublicChat from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import * as Conversations from '@repo/chat/repo/conversations';
 import { countQuestion } from '@repo/chat/repo/days';
+import * as VisitorsRoutesServer from '@repo/chat/runtime/visitors-routes.server';
+import * as OwnerCookie from '@repo/chat/service/owner-cookie';
 import * as PublicChatService from '@repo/chat/service/public-chat';
 import * as StudioChat from '@repo/chat/service/studio-chat';
 import { studioMessageWithJobs } from '@repo/chat/service/studio-jobs';
@@ -23,8 +25,7 @@ import { profileRecordOf } from '@repo/profile/service/profile-records';
 import * as BodyServer from '@repo/sync/service/body.server';
 import * as SyncDb from '@repo/sync/service/database';
 import * as Routes from '@repo/sync/service/routes';
-import * as SessionEndedModule from '@repo/sync/types/session-ended';
-import { Cause, Clock, Effect, Stream } from 'effect';
+import { Clock, Effect, Stream } from 'effect';
 import type { Duration } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
@@ -44,7 +45,23 @@ type TurnContext = {
   readonly startedAt: number;
   readonly turnIndex: number;
   readonly question: string;
+  readonly isOwner: boolean;
+  readonly location: string;
+  readonly org: string;
+  readonly source: string;
 };
+
+const sanitizeText = (value: string | undefined, max: number) =>
+  (value ?? '')
+    .replaceAll(/[\r\n]+/gu, ' ')
+    .trim()
+    .slice(0, max);
+
+const sanitizeSource = (value: string | undefined) =>
+  (value ?? '')
+    .trim()
+    .replaceAll(/[^a-zA-Z0-9._-]/gu, '')
+    .slice(0, 40);
 
 /** Persists a finished or failed public chat turn without ever breaking the visitor's stream. */
 function persistTurn(
@@ -67,6 +84,10 @@ function persistTurn(
       fitVerdict,
       latencyMs: Math.max(0, finishedAt - turn.startedAt),
       status,
+      isOwner: turn.isOwner,
+      location: turn.location,
+      org: turn.org,
+      source: turn.source,
     });
   }).pipe(
     Effect.asVoid,
@@ -196,6 +217,11 @@ export function askPublicRouteWith({
         return refusal(404, 'This page is not set up yet.');
       }
       const visitor = yield* VisitorLimitService.visitorHashOf(visitorKey);
+      const ownerSecret = yield* OwnerCookie.resolveOwnerCookieSecret;
+      const ownerCookie =
+        request.headers['x-owner-cookie'] ??
+        OwnerCookie.extractOwnerCookie(request.headers['cookie']);
+      const isOwner = yield* OwnerCookie.verifyOwnerCookie(ownerCookie, ownerSecret, now);
       const turn: TurnContext = {
         db,
         organizationId,
@@ -203,6 +229,10 @@ export function askPublicRouteWith({
         startedAt: now,
         turnIndex: question.turns.length,
         question: question.question,
+        isOwner,
+        location: sanitizeText(request.headers['x-visitor-location'], 120),
+        org: sanitizeText(request.headers['x-visitor-org'], 80),
+        source: sanitizeSource(request.headers['x-visitor-source']),
       };
       const bank = Public.publicBankOf(
         records.roles,
@@ -324,7 +354,14 @@ export const askStudioRoute = Routes.defineRoute(Chat.askStudio, (request) =>
 export const readModelSpendRoute = Routes.defineRoute(Chat.readModelSpend, (request) =>
   Effect.gen(function* () {
     yield* (yield* Actors).fromHeaders(request.headers);
-    const now = new Date(yield* Clock.currentTimeMillis);
+    const nowMs = yield* Clock.currentTimeMillis;
+    const now = new Date(nowMs);
+    const headers = yield* VisitorsRoutesServer.withOwnerCookieHeaders(
+      { 'cache-control': 'no-store' },
+      request.originalUrl,
+      request.headers,
+      nowMs,
+    );
     return yield* Spend.thisMonthSpend(yield* Spend.ModelSpend).pipe(
       Effect.map(({ spent, held, refused }) => {
         const body: ModelSpendBody = {
@@ -333,57 +370,11 @@ export const readModelSpendRoute = Routes.defineRoute(Chat.readModelSpend, (requ
           resetsOn: Budget.budgetResetOf(now).toISOString(),
           refused: refused ?? false,
         };
-        return HttpServerResponse.jsonUnsafe(body, { headers: { 'cache-control': 'no-store' } });
+        return HttpServerResponse.jsonUnsafe(body, { headers });
       }),
       Effect.catchTag('LedgerFailed', () =>
         Effect.succeed(refusal(503, "This month's model spend could not be read.")),
       ),
     );
-  }),
-);
-
-function finiteNumberOf(params: URLSearchParams, field: string): number | undefined {
-  const raw = params.get(field);
-  if (raw === null || raw.trim() === '') {
-    return undefined;
-  }
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : undefined;
-}
-
-const privateNoStore = { 'cache-control': 'private, no-store' };
-
-/**
- * Recent public chat turns and summary counts for the owner's Visitors screen.
- * Authenticated with the same `Actors` session check as `/studio/query/*`.
- */
-export const queryVisitorsRoute = Routes.defineRoute(Chat.queryVisitors, (request) =>
-  Effect.gen(function* () {
-    const actors = yield* Actors;
-    const actor = yield* actors
-      .fromHeaders(request.headers)
-      .pipe(
-        Effect.catchCause((cause) =>
-          Cause.squash(cause) instanceof SessionEndedModule.SessionEnded
-            ? Effect.succeed(null)
-            : Effect.failCause(cause),
-        ),
-      );
-    if (!actor) {
-      return HttpServerResponse.jsonUnsafe(
-        { reason: 'Owner session required.' },
-        { status: 401, headers: privateNoStore },
-      );
-    }
-    const db = yield* SyncDb.Database;
-    const { searchParams: params } = new URL(request.url, 'http://studio.local');
-    const rawFilter = params.get('filter');
-    const filter = PublicChat.visitorChatFilters.find((value) => value === rawFilter);
-    const body = yield* Conversations.listPublicTurns(db, actor.organizationId, {
-      filter,
-      sinceMs: finiteNumberOf(params, 'sinceMs'),
-      limit: finiteNumberOf(params, 'limit'),
-    });
-    return HttpServerResponse.jsonUnsafe(body, { headers: privateNoStore });
   }),
 );

@@ -18,6 +18,7 @@
     "@repo/profile": "workspace:*",
     "@repo/references": "workspace:*",
     "@repo/sync": "workspace:*",
+    "@repo/writing": "workspace:*",
     "@stylexjs/stylex": "0.19.2",
     "effect": "4.2.0",
     "lucide": "0.577.0"

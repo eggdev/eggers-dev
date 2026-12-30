@@ -12,9 +12,6 @@
   "exclude": ["node_modules", "out-tsc", "dist/client", "**/*.test.ts", "testing/**"],
   "references": [
     {
-      "path": "../../packages/references/tsconfig.lib.json"
-    },
-    {
       "path": "../../packages/design-system/tsconfig.lib.json"
     },
     {
@@ -27,7 +24,13 @@
       "path": "../../packages/sync/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/references/tsconfig.lib.json"
+    },
+    {
       "path": "../../features/public-page/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/writing/tsconfig.lib.json"
     },
     {
       "path": "../../packages/profile/tsconfig.lib.json"

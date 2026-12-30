@@ -78,7 +78,9 @@ export class Internal extends WorkerEntrypoint<Env> {
       return new Response('The service binding reaches only /public/.', { status: 404 });
     }
     return space(this.env).fetch(
-      Forward.forwarded(request, request.headers.get('x-visitor-address')),
+      Forward.forwarded(request, request.headers.get('x-visitor-address'), {
+        preserveVisitorContext: true,
+      }),
     );
   }
 }

@@ -1,12 +1,12 @@
 ---
 title: Writing on Eggers.dev
-status: adopted
+status: current
 date: 2026-12-29
 issue: ZAG-59
-prototype: apps/web/src/proposals/blogs.ts
-gallery: /gallery/proposal-blogs
+screen: features/public-page/model/public-page-html.ts
 directions: [today, a, b]
 adopted: a
+tasteEntry: T-004
 decided: 2026-12-29
 ---
 
@@ -24,7 +24,7 @@ Recommended: **A**, because readers can scan recent posts and the owner can open
 | A: Writing library | Give visitors a list of recent posts and give the owner a separate post list and editor.       | Finding a post or draft, even as the collection grows.  | Opening a draft takes one more click.                                               |
 | B: Latest first    | Give the newest article pride of place and keep the Studio list next to the editor on desktop. | Starting with one article and resuming a draft quickly. | Earlier posts need a second click and the list takes space from the desktop editor. |
 
-See the [phone and desktop renders](./blogs/) or open `/gallery/proposal-blogs` in the local web app.
+Phone and desktop renders are attached to [the adoption pull request](https://github.com/eggdev/eggers-dev/pull/224).
 
 ## Problem
 
@@ -71,11 +71,11 @@ Rounds: 2. The independent recheck approved both directions.
 
 ## Decision
 
-Brendan selected the Writing library with a revision on 2026-12-29. The desktop homepage uses a right rail for Writing with four or five recent posts and one link to the archive. A hamburger opens Writing on a phone. A Projects section is a possible later addition.
+Brendan selected the Writing library with a revision on 2026-12-29. The homepage stays within the viewport. The desktop right rail holds recent Writing posts and the archive link, and scrolls independently of the main area. A hamburger opens Writing on a phone. Studio keeps the dedicated editor. A Projects section is a possible later addition.
 
 ## Spec
 
-- Keep the profile or Spotlight conversation in the main column. Put Writing to its right at desktop widths.
+- Keep the profile or Spotlight conversation in the main column. Put Writing to its right at desktop widths. Give both columns their own scrolling area within the viewport.
 - Display up to five published titles, newest first, and one All writing link. Hide Writing and its menu entry before the first post is published.
 - On phones, the header opens the Writing links with a labeled hamburger button. The button reflects expanded state and remains reachable by keyboard.
 - Give Studio Writing its own list and a dedicated composer from Profile. Keep drafts private, preview before publishing, and expose per-post search and sharing controls.

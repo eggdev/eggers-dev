@@ -47,6 +47,7 @@
         "@repo/profile": "workspace:*",
         "@repo/references": "workspace:*",
         "@repo/sync": "workspace:*",
+        "@repo/writing": "workspace:*",
         "effect": "4.2.0",
         "jose": "6.2.18",
       },
@@ -71,6 +72,7 @@
         "@repo/profile": "workspace:*",
         "@repo/references": "workspace:*",
         "@repo/sync": "workspace:*",
+        "@repo/writing": "workspace:*",
         "@stylexjs/stylex": "0.19.2",
         "effect": "4.2.0",
         "lucide": "0.577.0",
@@ -105,6 +107,7 @@
         "@repo/jobs": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
+        "@repo/writing": "workspace:*",
         "effect": "4.2.0",
         "fflate": "0.8.3",
         "lucide": "0.577.0",
@@ -226,6 +229,14 @@
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261127.1",
         "@effect/platform-bun": "4.2.0",
+      },
+    },
+    "packages/writing": {
+      "name": "@repo/writing",
+      "dependencies": {
+        "@repo/identity": "workspace:*",
+        "@repo/sync": "workspace:*",
+        "effect": "4.2.0",
       },
     },
     "tools/generators": {
@@ -911,6 +922,8 @@
     "@repo/references": ["@repo/references@workspace:packages/references"],
 
     "@repo/sync": ["@repo/sync@workspace:packages/sync"],
+
+    "@repo/writing": ["@repo/writing@workspace:packages/writing"],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.19", "", { "os": "android", "cpu": "arm" }, "sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A=="],
 

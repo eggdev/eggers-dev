@@ -12,6 +12,7 @@
     "@repo/profile": "workspace:*",
     "@repo/references": "workspace:*",
     "@repo/sync": "workspace:*",
+    "@repo/writing": "workspace:*",
     "effect": "4.2.0",
     "jose": "6.2.18"
   },

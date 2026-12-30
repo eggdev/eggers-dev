@@ -17,6 +17,10 @@ const visitorChatTurn = Schema.Struct({
   fitVerdict,
   latencyMs: Schema.Int,
   status: visitorChatStatus,
+  isOwner: Schema.Boolean,
+  location: Schema.String,
+  org: Schema.String,
+  source: Schema.String,
 });
 export type VisitorChatTurn = typeof visitorChatTurn.Type;
 
@@ -26,6 +30,7 @@ export const visitorChatSummary = Schema.Struct({
   unanswered: Schema.Int,
   fitChecks: Schema.Int,
   uniqueVisitors: Schema.Int,
+  ownerTests: Schema.Int,
 });
 export type VisitorChatSummary = typeof visitorChatSummary.Type;
 
@@ -34,8 +39,19 @@ export const visitorChatsResponse = Schema.Struct({
   turns: Schema.Array(visitorChatTurn),
 });
 
+export const markVisitorOwnerResponse = Schema.Struct({
+  updated: Schema.Int,
+});
+
 export type VisitorChatsQuery = {
   readonly sinceMs?: number | undefined;
   readonly filter?: PublicChat.VisitorChatFilter | undefined;
+  readonly includeOwner?: boolean | undefined;
   readonly limit?: number | undefined;
+};
+
+export type MarkVisitorOwnerInput = {
+  readonly visitor?: string | undefined;
+  readonly turnId?: string | undefined;
+  readonly isOwner: boolean;
 };

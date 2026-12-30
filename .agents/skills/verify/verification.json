@@ -148,6 +148,7 @@
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**",
+        "packages/writing/**",
         "packages/references/**"
       ]
     },
@@ -187,6 +188,7 @@
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**",
+        "packages/writing/**",
         "packages/references/**"
       ]
     },
@@ -225,6 +227,7 @@
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**",
+        "packages/writing/**",
         "packages/references/**"
       ]
     },
@@ -265,6 +268,7 @@
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**",
+        "packages/writing/**",
         "packages/references/**"
       ]
     },
@@ -305,6 +309,7 @@
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**",
+        "packages/writing/**",
         "packages/references/**"
       ]
     },
@@ -476,6 +481,7 @@
         "apps/api/**",
         "packages/journeys/**",
         "tools/journeys/**",
+        "packages/writing/**",
         "packages/references/**"
       ]
     },
@@ -581,6 +587,41 @@
           "journey",
           "public-chat"
         ]
+      ]
+    },
+    "writing-publish": {
+      "platform": "web",
+      "role": "the dev owner in Studio and a visitor with no local state in a second browser context",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "writing-publish"
+        ]
+      ],
+      "paths": [
+        "packages/writing/**",
+        "features/studio/model/writing-*",
+        "features/studio/web/writing*.ts",
+        "features/studio/journeys/writing-publish.pw.ts",
+        "features/public-page/model/public-page-html.ts",
+        "features/studio/web/profile.ts",
+        "apps/web/src/studio-screens.ts",
+        "apps/web/src/studio-client.ts",
+        "apps/web/lib/public-page/routes.ts",
+        "apps/web/lib/public-page/read-public.ts",
+        "apps/web/lib/public-page/crawl.ts",
+        "apps/web/lib/public-page/*writing*"
       ]
     }
   }

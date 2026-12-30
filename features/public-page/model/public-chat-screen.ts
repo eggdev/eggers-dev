@@ -72,8 +72,9 @@ function showNewest() {
   }
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   globalThis.requestAnimationFrame(() => {
-    globalThis.scrollTo({
-      top: globalThis.document.documentElement.scrollHeight,
+    const chat = globalThis.document.querySelector('#public-chat-scroll');
+    chat?.scrollTo({
+      top: chat.scrollHeight,
       behavior: still ? 'auto' : 'smooth',
     });
   });
