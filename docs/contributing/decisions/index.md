@@ -53,13 +53,14 @@ A record amended more than once lists each amending record:
 - [0004](./0004-no-design-canvas-tool-for-proposals.md): no design canvas tool, such as Pencil or Paper. Design proposals render in the app, on the real design system.
 - [0008](./0008-render-the-public-page-on-each-request.md): no build-time render and no shared cache for the public page. The server renders it for each request, so a profile edit shows on the next load.
 - [0009](./0009-durable-object-sqlite.md): no database server and one `Space` Durable Object holding every SQLite table, the sync socket and the alarm (amended by 0015 for the `Laya` inference container).
-- [0011](./0011-fork-from-clutch-with-a-minimal-process.md): no Clutch sync and no process machinery past the minimum: GitHub Issues, `validate`, four CI checks, owner-approved merges and decision records.
+- [0011](./0011-fork-from-clutch-with-a-minimal-process.md): no Clutch sync and no process machinery past the minimum: GitHub Issues, `validate`, four CI checks, owner-approved merges and decision records (amended by 0018 to protect `main` with a GitHub ruleset).
 - [0012](./0012-no-notes-package-and-no-mcp-endpoint.md): no notes example package and no MCP endpoint. Old notes rows and events stay in the space, and the event log never sends a model that no contract declares.
 - [0013](./0013-raise-the-job-search-baseline.md): the job-search baseline rises: a resume line may reword its facts and is checked against them, the owner's writing may get suggestions, and discovery grows past the watched companies.
 - [0014](./0014-deepseek-on-workers-ai.md): no model key by default. DeepSeek V4.1 Flash answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
 - [0015](./0015-laya-container-triage.md): self-hosted offline `Laya` Cloudflare Container (`multilingual` mmBERT-base) gates external job scraping with `jobs_screened` and quick fits, escalating only `'Apply'` or `Saved` jobs to DeepSeek V4.1 Flash.
 - [0016](./0016-effect-ui-and-scalable-sync-rebuild.md): no React, One, Expo, Drizzle, `idb`, or `op-sqlite`. Effect UI (`apps/web`), pure `effect/sql`, paginated `/studio/query/*` routes with `StudioPulse` invalidation, and shift-left Clutch verification replace the legacy stack while keeping all 28 tables and Wrangler DO identity intact.
 - [0017](./0017-design-context-and-craft-architecture.md): adopts Clutch `v2.58.1`'s design genome, spatial archetypes, taste ledger, feel specimens, spring tokens, `filmstrip.ts` optical audits, `presentation.ts` domain contracts, and blocking `check-design-context` validation without changing `contract.json`.
+- [0018](./0018-protect-main-with-github-ruleset.md): `main` is protected by an active GitHub Repository Ruleset requiring pull requests, linear squash history, no force-push or deletion, and green `validate`, `commits`, `secrets`, and `journeys` checks.
 
 ## Historical
 

@@ -21,6 +21,7 @@ export type PublicPageAssets = {
   readonly scripts: ReadonlyArray<string>;
   readonly styles: ReadonlyArray<string>;
   readonly preloads: ReadonlyArray<string>;
+  readonly revision?: string;
 };
 
 const appearanceScript = `<script>${Boot.schemeBoot}</script>`;
@@ -345,6 +346,36 @@ async function handleWriting(
   );
 }
 
+function normalizeWebRevision(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? '';
+  return /^[0-9a-f]{7,40}$/iu.test(trimmed) ? trimmed.toLowerCase() : 'dev';
+}
+
+async function handleVersion(
+  request: Request,
+  env: ApiEnv,
+  assets: PublicPageAssets,
+): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(null, {
+      status: 405,
+      headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' },
+    });
+  }
+  const revision = normalizeWebRevision(env.BUILD_SHA ?? assets.revision);
+  const apiRevision = await ReadPublic.readApiRevision(env, request);
+  const payload = JSON.stringify({
+    service: 'eggers-dev-web',
+    revision,
+    apiRevision,
+  });
+  return maybeHead(request.method, payload, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-eggers-revision': revision,
+  });
+}
+
 /** Handles public Worker/dev routes and returns null for Studio or static asset paths. */
 export function handlePublicRequest(
   request: Request,
@@ -353,6 +384,10 @@ export function handlePublicRequest(
 ): Promise<Response | null> {
   const { pathname } = new URL(request.url);
   const readOnly = request.method === 'GET' || request.method === 'HEAD';
+
+  if (pathname === '/version') {
+    return handleVersion(request, env, assets);
+  }
 
   if (Writing.isWritingPath(pathname)) {
     return handleWriting(request, env, pathname, assets.styles);

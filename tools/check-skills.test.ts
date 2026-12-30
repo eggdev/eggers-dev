@@ -58,6 +58,18 @@ test('ambiguous names and missing executor provenance fail the skill contract', 
   );
 });
 
+test('the canonical repo-named verify-<project> skill passes when linked for discovery', () => {
+  using files = fixture();
+  writeFileSync(path.join(files.root, 'package.json'), JSON.stringify({ name: 'eggers-dev' }));
+  skill(files.root, 'verify-eggers-dev');
+  mkdirSync(path.join(files.root, '.claude/skills'), { recursive: true });
+  symlinkSync(
+    '../../.agents/skills/verify-eggers-dev',
+    path.join(files.root, '.claude/skills/verify-eggers-dev'),
+  );
+  expect(checkSkills(files.root)).toEqual([]);
+});
+
 test('a discovery link to another skill cannot silently shadow the local executor', () => {
   using files = fixture();
   skill(files.root, 'deliver');

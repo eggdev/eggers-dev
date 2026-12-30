@@ -409,6 +409,25 @@ test('--all omits Production: only journeys and warns when nothing else exists',
       const missingUrl = capture({});
       expect(await Run.main(root, 'live-only', missingUrl.sink)).toBe(1);
       expect(missingUrl.lines.join('\n')).toContain('names no deploy.url');
+
+      const guarded = capture({ JOURNEY_REQUIRE_NONEMPTY: '1' });
+      expect(await Run.main(root, '--all', guarded.sink)).toBe(1);
+      expect(guarded.lines.join('\n')).toContain('Zero-work guard');
     },
   );
+});
+
+test('countPassedAttempts returns 0 when no attempt passed and positive when passed attempts exist', () => {
+  expect(Run.countPassedAttempts([signInJourney], () => [])).toBe(0);
+  expect(
+    Run.countPassedAttempts([signInJourney], () => [
+      {
+        platform: 'web',
+        device: 'Phone',
+        result: 'failed',
+        attempts: [{ device: 'Phone', retry: 0, status: 'failed', durationMs: 100 }],
+      },
+    ]),
+  ).toBe(0);
+  expect(Run.countPassedAttempts([signInJourney], () => [run('Phone', ['signed-up'])])).toBe(1);
 });

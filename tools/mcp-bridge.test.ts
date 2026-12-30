@@ -37,6 +37,93 @@ test('bridgeConfigOf validates required credentials and HTTPS URL rule without l
       EGGERS_MCP_URL: 'http://localhost:8787/studio/mcp',
     }).url,
   ).toBe('http://localhost:8787/studio/mcp');
+
+  expect(
+    McpBridge.bridgeConfigOf({
+      EGGERS_MCP_CLIENT_ID: sampleId,
+      EGGERS_MCP_CLIENT_SECRET: sampleSecret,
+      EGGERS_MCP_READONLY: '1',
+    }),
+  ).toEqual({
+    url: McpBridge.defaultMcpUrl,
+    clientId: sampleId,
+    clientSecret: sampleSecret,
+    readonly: true,
+  });
+
+  expect(() =>
+    McpBridge.bridgeConfigOf({
+      EGGERS_MCP_CLIENT_ID: sampleId,
+      EGGERS_MCP_CLIENT_SECRET: sampleSecret,
+      EGGERS_MCP_READONLY: 'typo-value',
+    }),
+  ).toThrow('EGGERS_MCP_READONLY');
+});
+
+test('EGGERS_MCP_READONLY=1 attaches X-Eggers-Mcp-Mode: readonly and surfaces 403 JSON-RPC errors', async () => {
+  const modes: string[] = [];
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const mode = request.headers.get('x-eggers-mcp-mode') ?? '';
+      modes.push(mode);
+      const payload = (await request.json()) as {
+        id: number;
+        method: string;
+        params?: { name?: string };
+      };
+      if (mode === 'readonly' && payload.params?.name === 'update_profile') {
+        return Response.json(
+          {
+            jsonrpc: '2.0',
+            id: payload.id,
+            error: { code: -32_003, message: '403 Forbidden: MCP session is read-only' },
+            reason: '403 Forbidden: MCP session is read-only',
+          },
+          { status: 403 },
+        );
+      }
+      return Response.json({ jsonrpc: '2.0', id: payload.id, result: { ok: true } });
+    },
+  });
+
+  try {
+    const config = McpBridge.bridgeConfigOf({
+      EGGERS_MCP_CLIENT_ID: sampleId,
+      EGGERS_MCP_CLIENT_SECRET: sampleSecret,
+      EGGERS_MCP_URL: new URL('/studio/mcp', server.url).toString(),
+      EGGERS_MCP_READONLY: '1',
+    });
+    const readOut = await McpBridge.forwardMcpLine(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'get_profile', arguments: {} },
+      }),
+      config,
+      fetch,
+    );
+    const writeOut = await McpBridge.forwardMcpLine(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'update_profile', arguments: { name: 'Blocked' } },
+      }),
+      config,
+      fetch,
+    );
+    expect(modes).toEqual(['readonly', 'readonly']);
+    expect(JSON.parse(readOut ?? '')).toEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } });
+    expect(JSON.parse(writeOut ?? '')).toEqual({
+      jsonrpc: '2.0',
+      id: 2,
+      error: { code: -32_003, message: '403 Forbidden: MCP session is read-only' },
+    });
+  } finally {
+    server.stop(true);
+  }
 });
 
 test('runStdioBridge forwards Access headers, suppresses 202 notifications, and sanitizes errors', async () => {

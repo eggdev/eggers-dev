@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
+import * as Values from '@tools/values';
 import { Option } from 'effect';
 
 function checkVerifyConfiguration(folder: string): string[] {
@@ -23,12 +24,29 @@ function checkVerifyConfiguration(folder: string): string[] {
   return [];
 }
 
+function projectVerifySkillName(root: string): string | null {
+  const pkgFile = path.join(root, 'package.json');
+  if (!existsSync(pkgFile)) {
+    return null;
+  }
+  try {
+    const parsed = Values.fields(JSON.parse(readFileSync(pkgFile, 'utf-8')));
+    return typeof parsed['name'] === 'string' && parsed['name'].trim()
+      ? `verify-${parsed['name'].trim()}`
+      : null;
+  } catch {
+    // Treat malformed package.json as having no project-specific verify skill name.
+    return null;
+  }
+}
+
 export function checkSkills(root: string): string[] {
   const directory = path.join(root, '.agents/skills');
   const errors: string[] = [];
   if (!existsSync(directory)) {
     return errors;
   }
+  const allowedProjectVerify = projectVerifySkillName(root);
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.isDirectory()) {
       continue;
@@ -59,7 +77,7 @@ export function checkSkills(root: string): string[] {
     ) {
       errors.push(`${entry.name}: frontmatter must name its directory and describe its trigger`);
     }
-    if (entry.name.startsWith('verify-')) {
+    if (entry.name.startsWith('verify-') && entry.name !== allowedProjectVerify) {
       errors.push(
         `${entry.name}: use the single project-local verify executor from setup-verification`,
       );

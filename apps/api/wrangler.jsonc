@@ -36,6 +36,8 @@
     // only the MCP service token through. See
     // docs/contributing/setup/deploy.md#the-mcp-token.
     { "pattern": "eggers.dev/studio/mcp", "zone_name": "eggers.dev" },
+    // Non-secret build revision probe for post-deploy exact-SHA verification.
+    { "pattern": "eggers.dev/public/version", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",

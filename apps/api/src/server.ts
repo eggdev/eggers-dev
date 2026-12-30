@@ -20,6 +20,7 @@ import { RpcSerialization } from 'effect/rpc';
 
 import { McpRoute } from '@/mcp/route';
 import { packages } from '@/packages';
+import * as Version from '@/version';
 
 const { contracts, serverChanges, jobs, schedules, routes, migrations } =
   ServerPackageServer.serverOf(packages);
@@ -42,11 +43,23 @@ const migrated = Layer.effectDiscard(
   }),
 );
 
-/** `GET /health` answers 200, so the dev command can see that the API runs. */
+const answerVersion = () => {
+  const payload = Version.apiVersionPayload(process.env['BUILD_SHA']);
+  return Effect.succeed(
+    HttpServerResponse.jsonUnsafe(payload, {
+      status: 200,
+      headers: { 'cache-control': 'no-store', 'x-eggers-revision': payload.revision },
+    }),
+  );
+};
+
+/** `GET /health` answers 200, and `/version` + `/public/version` report the non-secret build SHA. */
 const health = Layer.effectDiscard(
   Effect.gen(function* () {
     const router = yield* HttpRouter.HttpRouter;
     yield* router.add('GET', '/health', () => Effect.succeed(HttpServerResponse.text('ok')));
+    yield* router.add('GET', '/version', answerVersion);
+    yield* router.add('GET', '/public/version', answerVersion);
   }),
 );
 

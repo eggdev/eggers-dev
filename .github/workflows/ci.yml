@@ -149,46 +149,129 @@ jobs:
           fetch-depth: 2
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
+          install_args: bun node
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: bun install --frozen-lockfile
       # Chromium and WebKit are needed because Phone uses WebKit and Tablet/Desktop use Chromium.
       - name: Read the Playwright version
         id: playwright
-        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - if: runner.environment != 'self-hosted'
+        run: |
+          version="$(node -p "require('./node_modules/@playwright/test/package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -d /home/clydeedgar/.cache/ms-playwright ]; then
+            echo "host_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "host_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.playwright.outputs.host_cache != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browsers
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-webkit
-      - name: Install Chromium and WebKit
+          path: |
+            ${{ runner.environment == 'self-hosted' && '~/.cache/ms-playwright/webkit-*' || '~/.cache/ms-playwright' }}
+            ~/.cache/pw-webkit-debs
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ steps.playwright.outputs.version }}-webkit-v3
+      - name: Reuse or install Chromium and WebKit
         env:
           CI_RUNNER: ${{ runner.environment }}
           PLAYWRIGHT_VERSION: ${{ steps.playwright.outputs.version }}
         run: |
-          if [ "$CI_RUNNER" = self-hosted ] && node -e '
-            const fs = require("node:fs");
-            const { chromium, webkit } = require("playwright-core");
-            if (require("playwright-core/package.json").version !== process.env.PLAYWRIGHT_VERSION) process.exit(1);
-            for (const browser of [chromium, webkit]) {
-              fs.accessSync(browser.executablePath(), fs.constants.X_OK);
+          target_cache="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+          mkdir -p "$target_cache" "$HOME/.cache/pw-webkit-debs"
+          if [ -d /home/clydeedgar/.cache/ms-playwright ]; then
+            if PLAYWRIGHT_BROWSERS_PATH=/home/clydeedgar/.cache/ms-playwright node -e '
+              const fs = require("node:fs");
+              const { chromium, webkit } = require("playwright-core");
+              if (require("playwright-core/package.json").version !== process.env.PLAYWRIGHT_VERSION) process.exit(1);
+              for (const browser of [chromium, webkit]) {
+                fs.accessSync(browser.executablePath(), fs.constants.X_OK);
+              }
+            '; then
+              echo "PLAYWRIGHT_BROWSERS_PATH=/home/clydeedgar/.cache/ms-playwright" >> "$GITHUB_ENV"
+              export PLAYWRIGHT_BROWSERS_PATH=/home/clydeedgar/.cache/ms-playwright
+              target_cache=/home/clydeedgar/.cache/ms-playwright
+            else
+              for dir in /home/clydeedgar/.cache/ms-playwright/*; do
+                base="$(basename "$dir")"
+                if [ -d "$dir" ] && [ ! -e "$target_cache/$base" ]; then
+                  ln -s "$dir" "$target_cache/$base"
+                fi
+              done
+            fi
+          fi
+          check_browser_ready() {
+            BROWSER_KIND="$1" node -e '
+              const pw = require("playwright-core");
+              if (require("playwright-core/package.json").version !== process.env.PLAYWRIGHT_VERSION) process.exit(1);
+              (async () => {
+                const browser = await pw[process.env.BROWSER_KIND].launch({ headless: true });
+                await browser.close();
+              })().catch(() => process.exit(1));
+            ' >/dev/null 2>&1
+          }
+          check_browser_binaries() {
+            node -e '
+              const fs = require("node:fs");
+              const { chromium, webkit } = require("playwright-core");
+              if (require("playwright-core/package.json").version !== process.env.PLAYWRIGHT_VERSION) process.exit(1);
+              for (const browser of [chromium, webkit]) {
+                fs.accessSync(browser.executablePath(), fs.constants.X_OK);
+              }
+            ' >/dev/null 2>&1
+          }
+          install_missing_browsers() {
+            if check_browser_ready chromium; then
+              bunx playwright install --with-deps webkit
+            else
+              bunx playwright install --with-deps chromium webkit
+            fi
+          }
+          if check_browser_ready chromium && check_browser_ready webkit; then
+            echo "Reusing cached Playwright browsers ($PLAYWRIGHT_VERSION) with zero reinstall."
+          elif check_browser_binaries && compgen -G "$HOME/.cache/pw-webkit-debs/*.deb" >/dev/null; then
+            echo "Restoring cached WebKit system packages without apt network fetch..."
+            sudo dpkg -i "$HOME/.cache/pw-webkit-debs"/*.deb >/dev/null 2>&1 || {
+              sudo apt-get update
+              sudo apt-get -f install -y --no-install-recommends
             }
-          ' && bunx playwright install-deps --dry-run chromium webkit; then
-            bunx playwright install chromium webkit
+            if ! (check_browser_ready chromium && check_browser_ready webkit); then
+              install_missing_browsers
+            fi
           else
-            bunx playwright install --with-deps chromium webkit
+            if [ "$CI_RUNNER" = self-hosted ]; then
+              sudo rm -f /etc/apt/apt.conf.d/docker-clean /var/cache/apt/archives/*.deb || true
+            fi
+            install_missing_browsers
+            if [ "$CI_RUNNER" = self-hosted ] && compgen -G "/var/cache/apt/archives/*.deb" >/dev/null; then
+              cp -f /var/cache/apt/archives/*.deb "$HOME/.cache/pw-webkit-debs/" || true
+            fi
           fi
       # Build the web app before browser tests that inspect dist/client assets.
       - name: Build the web app for browser tests
         run: bun run --cwd apps/web build:web
-      # Run browser unit tests (apps, packages, tools) before the journeys.
+      # Run browser unit tests in parallel and fail closed if zero tests match.
       - name: Run the browser tests
-        run: git ls-files -- 'apps/**/*.browser.test.ts' 'packages/**/*.browser.test.ts' 'tools/**/*.browser.test.ts' | sed 's#^#./#' | xargs -r bun test
+        run: |
+          mapfile -t browser_tests < <(git ls-files -- 'apps/**/*.browser.test.ts' 'packages/**/*.browser.test.ts' 'tools/**/*.browser.test.ts')
+          if [ "${#browser_tests[@]}" -eq 0 ]; then
+            echo "::error title=Zero browser tests::Expected at least one *.browser.test.ts suite."
+            exit 1
+          fi
+          printf './%s\0' "${browser_tests[@]}" | xargs -0 -P 4 -n 1 bun test
       - name: Run web journeys
-        run: bun tools/journeys/run.ts --all
         env:
           PORTLESS_STATE_DIR: ${{ runner.temp }}/clutch-portless
           JOURNEY_ALL_DEVICES: '1'
+          JOURNEY_REQUIRE_NONEMPTY: '1'
+        run: |
+          bun tools/journeys/run.ts --all
+          shopt -s nullglob
+          measures=(test-results/journeys/measures/*.json)
+          if [ "${#measures[@]}" -eq 0 ]; then
+            echo "::error title=Zero Playwright journeys executed::No journey measure files were produced."
+            exit 1
+          fi
+          bun tools/check-primitives-proof.ts --require-passed-measures
       - name: Keep the traces of a failed journey
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

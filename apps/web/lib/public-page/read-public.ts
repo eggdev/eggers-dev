@@ -18,6 +18,7 @@ export type ApiEnv = {
   };
   readonly DEV_API_URL?: string;
   readonly SITE_ORIGIN?: string;
+  readonly BUILD_SHA?: string;
   readonly DEV?: boolean;
 };
 
@@ -205,6 +206,14 @@ export async function readPublicResume(
 
 export async function readChatStatus(env: ApiEnv, request?: Request): Promise<boolean> {
   return (await readPublic(env, request, '/public/chat/status', 'connected')) === true;
+}
+
+export async function readApiRevision(
+  env: ApiEnv,
+  request?: Request,
+): Promise<string | 'unavailable'> {
+  const revision = await readPublic(env, request, '/public/version', 'revision');
+  return typeof revision === 'string' && revision.trim() !== '' ? revision.trim() : 'unavailable';
 }
 
 const publicReferencesListField = Fields.list(Fields.shape(PublicReferences.publicReferenceFields));

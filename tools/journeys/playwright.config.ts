@@ -46,11 +46,12 @@ function workerCount(): number {
   if (Number.isInteger(configured) && configured >= 1) {
     return configured;
   }
+  const cores = availableParallelism();
   const totalGiB = totalmem() / 1024 ** 3;
-  if (availableParallelism() < 4 || totalGiB < 12) {
+  if (cores < 4 || totalGiB < 7.5) {
     return 1;
   }
-  return totalGiB < 20 ? Math.min(2, Journeys.webDevices.length) : Journeys.webDevices.length;
+  return Math.min(Math.max(1, Journeys.activeWebDevices().length), cores);
 }
 
 const baseURL = process.env['JOURNEY_BASE_URL'];
@@ -91,8 +92,8 @@ export default defineConfig({
   },
   projects: Journeys.activeWebDevices().map((device) => ({
     name: device.name,
-    // Share the worker budget across devices. Concurrent WebKit instances
-    // can starve the animation frames used to measure a phone press.
+    // Run one dedicated worker per device project (Phone WebKit + Tablet Chromium + Desktop Chromium = 3 concurrent workers)
+    // so single-DO SQLite writes and CLS (< 0.01) measurements never suffer intra-device contention.
     workers: 1,
     use: use(device),
     metadata: { width: device.width, schemes },

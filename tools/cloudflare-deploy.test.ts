@@ -94,3 +94,131 @@ test('output that is not a JSON list of secrets stops the deploy too', () => {
     'printed no JSON list',
   );
 });
+
+const sampleSha = '4096e4f84b0be59da44ab4a33d5736828d51f0c3';
+
+test('deploySteps stamps BUILD_SHA into the web build and both Wrangler deploys when a SHA is resolved', () => {
+  const steps = CloudflareDeploy.deploySteps(false, sampleSha);
+  expect(steps).toEqual([
+    { command: ['bun', 'run', 'build:web'], cwd: 'apps/web', env: { BUILD_SHA: sampleSha } },
+    { command: ['bunx', 'wrangler', 'deploy', '--var', `BUILD_SHA:${sampleSha}`], cwd: 'apps/api' },
+    { command: ['bunx', 'wrangler', 'deploy', '--var', `BUILD_SHA:${sampleSha}`], cwd: 'apps/web' },
+  ]);
+  expect(CloudflareDeploy.resolveDeploySha({ DEPLOY_SHA: sampleSha.toUpperCase() }, () => '')).toBe(
+    sampleSha,
+  );
+  expect(CloudflareDeploy.resolveDeploySha({ DEPLOY_SHA: 'not-a-sha' }, () => '')).toBeNull();
+});
+
+test('verifyLiveDeployment passes only when exact Web + API SHAs and all Access/MCP canaries hold', async () => {
+  let rollout = 0;
+  let studioStatus = 302;
+  let mcpStatus = 403;
+  let apiSha = sampleSha;
+  let webSha = sampleSha;
+
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/public/version') {
+        rollout += 1;
+        const reported = rollout === 1 ? '0000000000000000000000000000000000000000' : apiSha;
+        return Response.json({ service: 'eggers-dev-api', revision: reported });
+      }
+      if (pathname === '/version') {
+        return Response.json({
+          service: 'eggers-dev-web',
+          revision: webSha,
+          apiRevision: apiSha,
+        });
+      }
+      if (pathname === '/') {
+        return new Response('<!doctype html><html><body>Eggers.dev</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      }
+      if (pathname === '/studio') {
+        return new Response('', {
+          status: studioStatus,
+          headers: { location: 'https://team.cloudflareaccess.com/cdn-cgi/access/login' },
+        });
+      }
+      if (pathname === '/studio/mcp' && request.method === 'POST') {
+        return new Response('Forbidden', { status: mcpStatus });
+      }
+      return new Response('not found', { status: 404 });
+    },
+  });
+
+  try {
+    const url = server.url.origin;
+    const logs: string[] = [];
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, sampleSha, {
+        log: (l) => logs.push(l),
+        waitMs: 500,
+        pollMs: 10,
+      }),
+    ).toBe(0);
+    expect(logs.at(-1)).toContain(`web=${sampleSha}, api=${sampleSha}`);
+
+    // Fail closed on short/invalid SHA.
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, '4096e4f', {
+        log: () => {},
+        waitMs: 0,
+      }),
+    ).toBe(1);
+
+    // Fail closed if API Worker reports stale SHA.
+    apiSha = '1111111111111111111111111111111111111111';
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, sampleSha, {
+        log: () => {},
+        waitMs: 20,
+        pollMs: 5,
+      }),
+    ).toBe(1);
+    apiSha = sampleSha;
+
+    // Fail closed if Web Worker reports stale SHA.
+    webSha = '2222222222222222222222222222222222222222';
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, sampleSha, {
+        log: () => {},
+        waitMs: 20,
+        pollMs: 5,
+      }),
+    ).toBe(1);
+    webSha = sampleSha;
+
+    // Fail closed if Studio leaks 200 to a stranger.
+    studioStatus = 200;
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, sampleSha, {
+        log: () => {},
+        waitMs: 0,
+      }),
+    ).toBe(1);
+    studioStatus = 403;
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, sampleSha, {
+        log: () => {},
+        waitMs: 0,
+      }),
+    ).toBe(0);
+
+    // Fail closed if unauthenticated POST /studio/mcp does not return 403.
+    mcpStatus = 200;
+    expect(
+      await CloudflareDeploy.verifyLiveDeployment(url, sampleSha, {
+        log: () => {},
+        waitMs: 0,
+      }),
+    ).toBe(1);
+  } finally {
+    server.stop(true);
+  }
+});

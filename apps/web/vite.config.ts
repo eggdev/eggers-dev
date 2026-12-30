@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Agent } from 'node:https';
@@ -42,6 +43,7 @@ const stylexOptions = {
 
 const apiPaths = [
   '/sync',
+  '/public/version',
   '/studio/chat',
   '/studio/boards/',
   '/studio/query/',
@@ -53,6 +55,7 @@ const apiPaths = [
 
 const publicPaths = new Set([
   '/',
+  '/version',
   '/references',
   '/resume.pdf',
   '/robots.txt',
@@ -127,6 +130,23 @@ function bootScriptPlugin(): Plugin {
   };
 }
 
+function resolveBuildRevision(): string {
+  const fromEnv = process.env['BUILD_SHA']?.trim() ?? '';
+  if (/^[0-9a-f]{7,40}$/iu.test(fromEnv)) {
+    return fromEnv.toLowerCase();
+  }
+  try {
+    const gitSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return /^[0-9a-f]{7,40}$/iu.test(gitSha) ? gitSha.toLowerCase() : 'dev';
+  } catch {
+    return 'dev';
+  }
+}
+
 function publicAssetsPlugin(): Plugin {
   let scripts: string[] = [];
   let styles: string[] = [];
@@ -170,11 +190,12 @@ function publicAssetsPlugin(): Plugin {
     },
     writeBundle() {
       const studioHtml = readFileSync(path.join(root, 'dist/client/index.html'), 'utf-8');
+      const revision = resolveBuildRevision();
       const outDir = path.join(root, 'dist/server');
       mkdirSync(outDir, { recursive: true });
       writeFileSync(
         path.join(outDir, 'public-assets.json'),
-        `${JSON.stringify({ scripts, styles, preloads, studioHtml }, null, 2)}\n`,
+        `${JSON.stringify({ scripts, styles, preloads, studioHtml, revision }, null, 2)}\n`,
       );
     },
   };
@@ -202,7 +223,12 @@ async function serveDevPublic(
   const response = await mod.handlePublicRequest(
     request,
     { DEV_API_URL: devApiUrl, DEV: true },
-    { scripts: ['/src/public-main.ts'], styles: ['/global.css'], preloads: [] },
+    {
+      scripts: ['/src/public-main.ts'],
+      styles: ['/global.css'],
+      preloads: [],
+      revision: resolveBuildRevision(),
+    },
   );
   if (!response) {
     return false;
