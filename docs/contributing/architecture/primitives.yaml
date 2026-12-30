@@ -175,6 +175,16 @@ primitives:
       - packages/chat/README.md
       - docs/contributing/architecture/visitor-asks-a-question.md
 
+  - id: references
+    group: product
+    name: References
+    kind: package
+    summary: Work references and pending introduction requests, with private emails kept server-side.
+    code:
+      - packages/references/
+    docs:
+      - packages/references/README.md
+
   - id: writing
     group: product
     name: Writing

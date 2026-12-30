@@ -174,4 +174,126 @@ describe('public page SSR and SEO', () => {
     });
     expect(SiteOrigin.originOf(req)).toBe('https://eggers.dev');
   });
+
+  test('serves /references SSR and /public/references without leaking private emails, and enforces origin on POST', async () => {
+    const assets = { scripts: ['/assets/public.js'], styles: ['/assets/app.css'], preloads: [] };
+    const apiEnv = {
+      SITE_ORIGIN: 'https://eggers.dev',
+      API: {
+        fetch: (input: Request | string | URL, init?: RequestInit) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          if (url.pathname === '/public/profile') {
+            return Promise.resolve(
+              Response.json({
+                profile: {
+                  name: 'Ada Lovelace',
+                  headline: 'Engineer',
+                  pitch: '',
+                  email: '',
+                  phone: '',
+                  place: '',
+                  links: [],
+                  searchTitle: '',
+                  searchDescription: '',
+                  previewImage: '',
+                  showInSearch: true,
+                  updatedAt: samplePage.updatedAt,
+                },
+              }),
+            );
+          }
+          if (url.pathname === '/public/references') {
+            return Promise.resolve(
+              Response.json({
+                references: [
+                  {
+                    id: 'ref-1',
+                    name: 'Avery Chen',
+                    title: 'Co-Founder',
+                    employer: 'Northstar Labs',
+                  },
+                ],
+              }),
+            );
+          }
+          if (url.pathname === '/public/references/request' && init?.method === 'POST') {
+            return Promise.resolve(
+              Response.json(
+                {
+                  id: 'intro-1',
+                  status: 'pending',
+                  referenceId: 'ref-1',
+                  referenceName: 'Avery Chen',
+                },
+                { status: 201 },
+              ),
+            );
+          }
+          return Promise.resolve(new Response(null, { status: 404 }));
+        },
+      },
+    };
+
+    const pageRes = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/references'),
+      apiEnv,
+      assets,
+    );
+    expect(pageRes?.status).toBe(200);
+    expect(pageRes?.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(pageRes?.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    const html = (await pageRes?.text()) ?? '';
+    expect(html).toContain('Avery Chen');
+    expect(html).toContain('Co-Founder');
+    expect(html).toContain('Northstar Labs');
+    expect(html).toContain('id="public-references-data"');
+    expect(html).not.toContain('avery.chen@example.test');
+
+    const jsonRes = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/public/references'),
+      apiEnv,
+      assets,
+    );
+    expect(jsonRes?.status).toBe(200);
+    const jsonBody = (await jsonRes?.json()) as {
+      references: ReadonlyArray<globalThis.Record<string, unknown>>;
+    };
+    expect(jsonBody.references).toEqual([
+      { id: 'ref-1', name: 'Avery Chen', title: 'Co-Founder', employer: 'Northstar Labs' },
+    ]);
+
+    const badOrigin = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/public/references/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+        body: JSON.stringify({
+          referenceId: 'ref-1',
+          requesterName: 'Morgan',
+          requesterEmail: 'morgan@example.test',
+        }),
+      }),
+      apiEnv,
+      assets,
+    );
+    expect(badOrigin?.status).toBe(403);
+
+    const goodPost = await Routes.handlePublicRequest(
+      new Request('https://eggers.dev/public/references/request', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://eggers.dev',
+          'cf-connecting-ip': '203.0.113.55',
+        },
+        body: JSON.stringify({
+          referenceId: 'ref-1',
+          requesterName: 'Morgan',
+          requesterEmail: 'morgan@example.test',
+        }),
+      }),
+      apiEnv,
+      assets,
+    );
+    expect(goodPost?.status).toBe(201);
+  });
 });

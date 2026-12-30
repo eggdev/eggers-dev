@@ -12,8 +12,9 @@
 - route: apps/web/src/worker.ts
   reason: seen without the app
   note: >-
-    The public page at `/` (plus `/resume.pdf`, `/robots.txt`, `/sitemap.xml`,
-    `/llms.txt`, `/public/chat`, `/writing`, and `/writing/:slug`). A visitor
+    The public page at `/` (plus `/references`, `/resume.pdf`, `/robots.txt`,
+    `/sitemap.xml`, `/llms.txt`, `/public/chat`, `/public/references`,
+    `/public/references/request`, `/writing`, and `/writing/:slug`). A visitor
     opens it from a shared link, a link preview or a search engine, with no app
     and no local database. The Worker renders it for each request so profile
     edits and published writing show on the next load. It reads no private

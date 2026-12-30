@@ -24,6 +24,9 @@
       "path": "../../packages/sync/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/references/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/profile/tsconfig.lib.json"
     },
     {

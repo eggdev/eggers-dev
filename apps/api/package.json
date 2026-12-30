@@ -10,6 +10,7 @@
     "@repo/jobs": "workspace:*",
     "@repo/model": "workspace:*",
     "@repo/profile": "workspace:*",
+    "@repo/references": "workspace:*",
     "@repo/sync": "workspace:*",
     "@repo/writing": "workspace:*",
     "effect": "4.2.0",

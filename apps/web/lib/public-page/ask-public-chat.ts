@@ -1,4 +1,9 @@
 import type { AnswerEnd, AskPublicChat } from '@features/public-page/model/public-page-source';
+import type {
+  IntroRequestOutcome,
+  IntroRequestPayload,
+  SubmitIntroRequest,
+} from '@features/public-page/model/public-references-screen';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 
 const unreachable: AnswerEnd = {
@@ -88,5 +93,46 @@ export const askPublicChat: AskPublicChat = async ({ question, turns, onText }) 
     return await readAnswer(response.body, onText);
   } catch {
     return unreachable;
+  }
+};
+
+const introFallback = 'Could not send your request. Try again in a minute.';
+const introUnreachable = 'Could not reach the server. Check your connection and try again.';
+
+function introReasonOf(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
+  }
+  const value: unknown = Reflect.get(body, 'reason');
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+export const submitIntroductionRequest: SubmitIntroRequest = async (
+  payload: IntroRequestPayload,
+): Promise<IntroRequestOutcome> => {
+  try {
+    const response = await fetch('/public/references/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        referenceId: payload.referenceId,
+        requesterName: payload.requesterName,
+        requesterEmail: payload.requesterEmail,
+        ...(payload.requesterCompanyRole
+          ? { requesterCompanyRole: payload.requesterCompanyRole }
+          : {}),
+        ...(payload.contextMessage ? { contextMessage: payload.contextMessage } : {}),
+      }),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    if (response.ok && typeof body === 'object' && body !== null) {
+      const id: unknown = Reflect.get(body, 'id');
+      if (typeof id === 'string' && id !== '') {
+        return { ok: true, id, status: 'pending' };
+      }
+    }
+    return { ok: false, reason: introReasonOf(body) ?? introFallback };
+  } catch {
+    return { ok: false, reason: introUnreachable };
   }
 };

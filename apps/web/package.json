@@ -16,6 +16,7 @@
     "@repo/design-system": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/profile": "workspace:*",
+    "@repo/references": "workspace:*",
     "@repo/sync": "workspace:*",
     "@repo/writing": "workspace:*",
     "@stylexjs/stylex": "0.19.2",

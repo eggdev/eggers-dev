@@ -91,6 +91,9 @@ function changedFromGit(root: string): string[] {
 }
 
 function hasDocker(): boolean {
+  if (!Bun.which('docker')) {
+    return false;
+  }
   return Bun.spawnSync(['docker', 'info'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0;
 }
 

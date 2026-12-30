@@ -50,6 +50,9 @@
     },
     {
       "path": "./packages/writing"
+    },
+    {
+      "path": "./packages/references"
     }
   ]
 }
