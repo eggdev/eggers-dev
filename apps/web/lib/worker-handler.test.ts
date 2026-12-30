@@ -73,6 +73,28 @@ test('/version exposes exact Web and API build revisions on GET and HEAD with no
   expect(postRes.status).toBe(405);
 });
 
+test('serves the dedicated Writing routes and redirects original Writing bookmarks', async () => {
+  const handler = createWorkerHandler(assets);
+  for (const suffix of ['', '/new', '/draft-1']) {
+    const pathname = `/studio/writing${suffix}`;
+    const route = Option.getOrThrow(Routes.WebRoute.parse(pathname));
+    expect(Routes.destinationOf(route)).toBe('writing');
+    for (const method of ['GET', 'HEAD'] as const) {
+      const canonical = await handler.fetch(
+        new Request(`https://eggers.dev${pathname}`, { method }),
+        env,
+      );
+      expect(canonical.status).toBe(200);
+      const bookmark = await handler.fetch(
+        new Request(`https://eggers.dev/studio/profile/writing${suffix}?source=saved`, { method }),
+        env,
+      );
+      expect(bookmark.status).toBe(308);
+      expect(bookmark.headers.get('location')).toBe(`${pathname}?source=saved`);
+    }
+  }
+});
+
 test('worker returns 200 for registered dotted company routes on GET and HEAD, 404 otherwise', async () => {
   const handler = createWorkerHandler(assets);
   const okPaths = [

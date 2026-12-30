@@ -1,4 +1,5 @@
 import * as StudioGate from '@features/studio/gate';
+import type { StudioDestination } from '@repo/application/ui/routes';
 import type * as Routes from '@repo/application/ui/routes';
 import type * as PublicChatClient from '@repo/chat/ui/public-chat-client';
 import type * as StudioChatClient from '@repo/chat/ui/studio-chat-client';
@@ -23,7 +24,7 @@ export type StudioRequirements =
   | Router.Router;
 
 export type StudioDestinationItem = {
-  readonly key: 'home' | 'jobs' | 'companies' | 'bank' | 'profile';
+  readonly key: StudioDestination;
   readonly label: string;
   readonly href: string;
 };
@@ -33,6 +34,7 @@ export const studioDestinations: ReadonlyArray<StudioDestinationItem> = [
   { key: 'jobs', label: 'Jobs', href: StudioGate.studioPaths.jobs },
   { key: 'companies', label: 'Companies', href: StudioGate.studioPaths.companies },
   { key: 'bank', label: 'Bank', href: StudioGate.studioPaths.bank },
+  { key: 'writing', label: 'Writing', href: StudioGate.studioPaths.writing },
   { key: 'profile', label: 'Profile', href: StudioGate.studioPaths.profile },
 ];
 

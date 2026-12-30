@@ -23,9 +23,9 @@ export const studioPaths = {
   profile: '/studio/profile',
   generalResume: '/studio/profile/resume',
   linkedin: '/studio/profile/linkedin',
-  writing: '/studio/profile/writing',
-  newPost: '/studio/profile/writing/new',
-  post: (id: string) => `/studio/profile/writing/${encodeURIComponent(id)}` as const,
+  writing: '/studio/writing',
+  newPost: '/studio/writing/new',
+  post: (id: string) => `/studio/writing/${encodeURIComponent(id)}` as const,
   /** Jobs at one stage filter and in one order. `all` and best fit are the plain list. */
   jobsAt: (stage: string, order = 'fit') => {
     const query = [
@@ -40,6 +40,12 @@ export const studioPaths = {
   /** The import of a block's projects into one role. */
   importToRole: (id: string) => `/studio/bank/import?role=${encodeURIComponent(id)}` as const,
 } as const;
+
+/** Keeps bookmarks to the original Writing screens working. */
+export function legacyWritingLocation(pathname: string, search: string): string | undefined {
+  const match = /^\/studio\/profile\/writing(\/[^/]+)?\/?$/u.exec(pathname);
+  return match ? studioPaths.writing + (match[1] ?? '') + search : undefined;
+}
 
 /** Each address in the studio. */
 export type StudioHref =

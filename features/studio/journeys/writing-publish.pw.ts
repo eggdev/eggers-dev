@@ -3,7 +3,7 @@
  * State: retained
  * Contract: writing/save-post, writing/publish-post, writing/unpublish-post
  * Actor and platform: the dev owner in Studio and a visitor in a fresh browser context, web
- * Entry: /studio/profile
+ * Entry: /studio/writing via the Studio navigation
  * Prerequisites: local API and web workers. The model can be off.
  * Isolation and cleanup: isolated development organization and a closed visitor context.
  * Budget: 60 s
@@ -48,7 +48,18 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     await expect(
       page.getByText('All changes saved', { exact: true }).filter({ visible: true }),
     ).toBeVisible();
-    await page.getByRole('link', { name: 'Writing', exact: true }).click();
+    const writingTab = page
+      .getByRole('navigation')
+      .getByRole('link', { name: 'Writing', exact: true });
+    await writingTab.click();
+    await expect(page).toHaveURL(/\/studio\/writing$/u);
+    await expect(writingTab).toHaveAttribute('aria-current', 'page');
+    const companiesLabel = page
+      .getByRole('link', { name: 'Companies', exact: true })
+      .getByText('Companies');
+    expect(await companiesLabel.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(
+      true,
+    );
     await page.getByRole('link', { name: 'New post', exact: true }).click();
     await field('Title').fill(title);
     await field('Summary').fill(summary);
@@ -58,13 +69,18 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     await field('Search title').fill(searchTitle);
     await field('Search description').fill(summary);
     await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-    await expect(page).toHaveURL(/\/studio\/profile\/writing\/[a-z\d-]{20,}$/u);
+    await expect(page).toHaveURL(/\/studio\/writing\/[a-z\d-]{20,}$/u);
     await expect(field('Title')).toHaveValue(title);
     await page.getByRole('button', { name: 'Preview post', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'What I measured' })).toBeVisible();
     await page.getByRole('button', { name: 'Edit post', exact: true }).click();
     await accessible(page, 'Studio post editor');
     await Visual.snap(page, 'writing-studio-editor');
+
+    const draftPath = new URL(page.url()).pathname;
+    await page.goto(draftPath.replace('/studio/writing/', '/studio/profile/writing/'));
+    await expect(page).toHaveURL(new RegExp(`${draftPath}$`, 'u'));
+    await expect(field('Title')).toHaveValue(title);
 
     const articlePath = `/writing/${slug}`;
     const privateArticle = await visitor.request.get(articlePath);

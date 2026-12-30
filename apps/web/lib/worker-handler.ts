@@ -1,3 +1,5 @@
+import * as StudioGate from '@features/studio/gate';
+
 import { notFoundHtml } from '@/lib/not-found-html';
 import type { ApiEnv } from '@/lib/public-page/read-public';
 import { handlePublicRequest } from '@/lib/public-page/routes';
@@ -42,6 +44,12 @@ export function createWorkerHandler(assets: WorkerAssets) {
       }
 
       const url = new URL(request.url);
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        const location = StudioGate.legacyWritingLocation(url.pathname, url.search);
+        if (location) {
+          return new Response(null, { status: 308, headers: { location } });
+        }
+      }
       const asset = await env.ASSETS.fetch(request);
       if (asset.status !== 404 || !['GET', 'HEAD'].includes(request.method)) {
         return asset;

@@ -43,10 +43,6 @@ export const WritingScreen = Html.component(List.definition).make({
   view: (h, { posts, failed }) =>
     Workspace.collection(h, {
       title: 'Writing',
-      back: h.a
-        .attr('href', Studio.studioPaths.profile)
-        .class('min-h-11 content-center underline')
-        .children('Profile'),
       action: button(h, {
         element: h.a.attr('href', Studio.studioPaths.newPost),
         variant: 'primary',

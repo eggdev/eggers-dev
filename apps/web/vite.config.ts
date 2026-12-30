@@ -12,6 +12,7 @@ import { Schema } from 'effect';
 import { defineConfig, loadEnv } from 'vite';
 import type { Plugin, ViteDevServer } from 'vite';
 
+import * as StudioGate from '../../features/studio/gate.ts';
 import { bootScript } from './lib/boot-script.ts';
 import { chunkModules } from './lib/chunk-modules.ts';
 import { readNodeBody, nodeHeaders, writeWebResponse } from './lib/dev-http.ts';
@@ -277,6 +278,14 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
         }
         const method = req.method ?? 'GET';
         if (method === 'GET' || method === 'HEAD') {
+          const location = StudioGate.legacyWritingLocation(
+            pathname,
+            rawUrl.slice(pathname.length),
+          );
+          if (location) {
+            res.writeHead(308, { location }).end();
+            return;
+          }
           const fast = devRouteAction(pathname, {
             ...options,
             isKnownStudioPath: () => false,

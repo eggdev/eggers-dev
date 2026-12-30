@@ -79,16 +79,16 @@ export const WebRoute = Route.union({
   }),
   GeneralResume: Route.make('/studio/profile/resume'),
   LinkedIn: Route.make('/studio/profile/linkedin'),
-  WritingNew: Route.make('/studio/profile/writing/new'),
-  WritingPost: Route.make('/studio/profile/writing/:id', { params: id }),
-  Writing: Route.make('/studio/profile/writing'),
+  WritingNew: Route.make('/studio/writing/new'),
+  WritingPost: Route.make('/studio/writing/:id', { params: id }),
+  Writing: Route.make('/studio/writing'),
   Profile: Route.make('/studio/profile'),
   NotFound: Route.make('/*'),
 });
 
 export type WebRoute = typeof WebRoute.Type;
 
-export type StudioDestination = 'home' | 'jobs' | 'companies' | 'bank' | 'profile';
+export type StudioDestination = 'home' | 'jobs' | 'companies' | 'bank' | 'writing' | 'profile';
 
 const destinationByTag: Readonly<
   globalThis.Partial<globalThis.Record<WebRoute['_tag'], StudioDestination>>
@@ -108,9 +108,9 @@ const destinationByTag: Readonly<
   Profile: 'profile',
   GeneralResume: 'profile',
   LinkedIn: 'profile',
-  Writing: 'profile',
-  WritingNew: 'profile',
-  WritingPost: 'profile',
+  Writing: 'writing',
+  WritingNew: 'writing',
+  WritingPost: 'writing',
 };
 
 export function destinationOf(route: WebRoute): StudioDestination {
