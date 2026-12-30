@@ -60,6 +60,7 @@ export type RowOptions<M, Content> = {
 
 export type DetailOptions<M, Content> = {
   readonly title: string;
+  readonly standalone?: boolean;
   readonly onClose: M;
   readonly closeLabel?: string;
   readonly actions?: Content;

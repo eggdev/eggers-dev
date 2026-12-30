@@ -217,6 +217,7 @@ export const WritingEditor = Html.component(Editor.definition)
     view: (h, model) =>
       Workspace.detail(h, {
         title: h.props.postId ? 'Edit post' : 'New post',
+        standalone: true,
         closeLabel: 'Back to writing',
         onClose: Message.Close(),
         dismissible: !model.pending,
