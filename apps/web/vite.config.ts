@@ -1,10 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Agent } from 'node:https';
-import { homedir } from 'node:os';
 import path from 'node:path';
-import { getCACertificates } from 'node:tls';
 
 import stylex from '@stylexjs/unplugin/vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -15,21 +12,12 @@ import type { Plugin, ViteDevServer } from 'vite';
 import * as StudioGate from '../../features/studio/gate.ts';
 import { bootScript } from './lib/boot-script.ts';
 import { chunkModules } from './lib/chunk-modules.ts';
-import { readNodeBody, nodeHeaders, writeWebResponse } from './lib/dev-http.ts';
+import { apiProxyAgent, readNodeBody, nodeHeaders, writeWebResponse } from './lib/dev-http.ts';
 import { devRouteAction } from './lib/dev-route-policy.ts';
 import { notFoundHtml } from './lib/not-found-html.ts';
 import type { handlePublicRequest } from './lib/public-page/routes.ts';
 import { isWritingPath } from './lib/public-page/writing-data.ts';
 import type { htmlSecurityHeaders, isKnownStudioPath } from './lib/security-headers.ts';
-
-function apiProxyAgent(origin: URL, env = process.env): Agent {
-  const file = path.join(env['PORTLESS_STATE_DIR'] || path.join(homedir(), '.portless'), 'ca.pem');
-  const ca =
-    origin.hostname.endsWith('.localhost') && existsSync(file)
-      ? [...getCACertificates('default'), readFileSync(file, 'utf-8')]
-      : undefined;
-  return new Agent({ servername: origin.hostname, ...(ca ? { ca } : {}) });
-}
 
 const root = import.meta.dirname;
 const repoRoot = path.resolve(root, '../..');

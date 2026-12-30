@@ -1,4 +1,18 @@
+import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Agent } from 'node:https';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { getCACertificates } from 'node:tls';
+
+export function apiProxyAgent(origin: URL, env = process.env): Agent {
+  const file = path.join(env['PORTLESS_STATE_DIR'] || path.join(homedir(), '.portless'), 'ca.pem');
+  const ca =
+    origin.hostname.endsWith('.localhost') && existsSync(file)
+      ? [...getCACertificates('default'), readFileSync(file, 'utf-8')]
+      : undefined;
+  return new Agent({ servername: origin.hostname, ...(ca ? { ca } : {}) });
+}
 
 export function readNodeBody(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
   if (!req.method || req.method === 'GET' || req.method === 'HEAD') {
