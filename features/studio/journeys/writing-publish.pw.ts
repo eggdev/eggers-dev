@@ -78,9 +78,12 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     await Visual.snap(page, 'writing-studio-editor');
 
     const draftPath = new URL(page.url()).pathname;
-    await page.goto(draftPath.replace('/studio/writing/', '/studio/profile/writing/'));
-    await expect(page).toHaveURL(new RegExp(`${draftPath}$`, 'u'));
-    await expect(field('Title')).toHaveValue(title);
+    const bookmark = await page.request.get(
+      draftPath.replace('/studio/writing/', '/studio/profile/writing/'),
+      { maxRedirects: 0 },
+    );
+    expect(bookmark.status()).toBe(308);
+    expect(bookmark.headers()['location']).toBe(draftPath);
 
     const articlePath = `/writing/${slug}`;
     const privateArticle = await visitor.request.get(articlePath);
