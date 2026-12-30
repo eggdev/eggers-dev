@@ -439,7 +439,7 @@ html:has(.workspace-detail[open]) {
     scrollbar-width: none;
   }
   .workspace-destination {
-    flex: 1;
+    flex: 1 0 auto;
     min-width: var(--spacing-control);
     max-width: 100%;
     flex-direction: column;

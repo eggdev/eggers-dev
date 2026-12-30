@@ -171,8 +171,8 @@ const submitPost = Effect.fn('Studio.Writing.submitPost')(function* (
 const finishedStatus = (post: Draft.PostDetail | null) =>
   post?.status === 'published' ? 'Post is published.' : 'Draft saved.';
 
-// One navigation receipt keeps the first save or publish feedback on the durable route.
-let arrivalNotice: { id: string; problem: string; status: string } | undefined;
+// Carry the acknowledged post across the first navigation to its durable route.
+let arrival: { post: Draft.PostDetail; problem: string; status: string } | undefined;
 
 class SavePost extends Command.Service<SavePost>()('writing/StudioSavePost', {
   args: {
@@ -193,8 +193,8 @@ class SavePost extends Command.Service<SavePost>()('writing/StudioSavePost', {
               const result = yield* submitPost(post, draft, action, draftId);
               if (newRoute && result.savedId) {
                 if (result.post) {
-                  arrivalNotice = {
-                    id: result.savedId,
+                  arrival = {
+                    post: result.post,
                     problem: result.problem,
                     status: result.problem ? '' : finishedStatus(result.post),
                   };
@@ -218,36 +218,34 @@ const closePost = Navigation.BankNavigate.make({ href: Studio.studioPaths.writin
 );
 
 function loadEditor(id: string) {
-  return loadPost(id).pipe(
-    Effect.map((result) => {
-      const notice = arrivalNotice?.id === id && result.post ? arrivalNotice : undefined;
-      if (notice) {
-        arrivalNotice = undefined;
-      }
-      return Message.Loaded({
-        ...result,
-        problem: notice?.problem ?? result.problem,
-        status: notice?.status ?? '',
-      });
-    }),
-  );
+  return Effect.suspend(() => {
+    if (arrival?.post.id === id) {
+      const saved = arrival;
+      arrival = undefined;
+      return Effect.succeed(Message.Loaded(saved));
+    }
+    return loadPost(id).pipe(Effect.map((result) => Message.Loaded({ ...result, status: '' })));
+  });
 }
 
 export const logic = {
-  init: Editor.init(({ props }) => ({
-    post: null,
-    draft: Draft.newDraft,
-    draftId: '',
-    loaded: !props.postId,
-    pending: false,
-    needsReload: false,
-    changed: false,
-    confirmingClose: false,
-    previewing: false,
-    problem: '',
-    status: '',
-    attempt: 0,
-  })),
+  init: Editor.init(({ props }) => {
+    const saved = arrival?.post.id === props.postId ? arrival : undefined;
+    return {
+      post: saved?.post ?? null,
+      draft: saved ? Draft.draftOf(saved.post) : Draft.newDraft,
+      draftId: '',
+      loaded: !props.postId || Boolean(saved),
+      pending: false,
+      needsReload: false,
+      changed: false,
+      confirmingClose: false,
+      previewing: false,
+      problem: saved?.problem ?? '',
+      status: saved?.status ?? '',
+      attempt: 0,
+    };
+  }),
   subscriptions: Editor.subscriptions(({ props, model }) =>
     props.postId
       ? [

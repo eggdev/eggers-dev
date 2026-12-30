@@ -174,7 +174,16 @@ export function row<M, R = never>(h: Html.H<M>, options: RowOptions<M, View.Inpu
 
 /** Close requests share one guarded action. The collection stays mounted under the sheet. */
 export function detail<M, R = never>(h: Html.H<M>, options: DetailOptions<M, View.Input<M, R>>) {
-  const { title, onClose, actions, children, aside, closeLabel, dismissible = true } = options;
+  const {
+    title,
+    onClose,
+    actions,
+    children,
+    aside,
+    closeLabel,
+    standalone,
+    dismissible = true,
+  } = options;
   return h.dialog
     .modal(true)
     .attr('aria-label', title)
@@ -200,7 +209,7 @@ export function detail<M, R = never>(h: Html.H<M>, options: DetailOptions<M, Vie
             icon(h, { icon: ChevronLeft, size: 23, className: 'workspace-back' }),
             icon(h, { icon: X, size: 20, className: 'workspace-cross' }),
           ),
-          h.span.class('truncate').children(title),
+          (standalone ? h.h1 : h.span).class('truncate').children(title),
           actions && h.div.class('workspace-tools').children(actions),
         ),
       options.menu &&
@@ -213,7 +222,7 @@ export function detail<M, R = never>(h: Html.H<M>, options: DetailOptions<M, Vie
               .on('click', onClose),
             h.div.class('workspace-popover').children(options.menu),
           ),
-      h.div
+      (standalone ? h.main : h.div)
         .class('workspace-scroll')
         .attr('inert', options.menu ? '' : undefined)
         .children(

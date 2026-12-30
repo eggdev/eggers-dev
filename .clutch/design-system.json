@@ -2536,6 +2536,7 @@
         "collection": [],
         "row": [],
         "detail": [
+          { "prop": "standalone", "values": [] },
           { "prop": "dirty", "values": [] },
           { "prop": "dismissible", "values": [] }
         ]

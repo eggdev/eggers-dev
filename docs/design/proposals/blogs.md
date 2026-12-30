@@ -78,5 +78,5 @@ Brendan selected the Writing library with a revision on 2026-12-29. The homepage
 - Keep the profile or Spotlight conversation in the main column. Put Writing to its right at desktop widths. Give both columns their own scrolling area within the viewport.
 - Display up to five published titles, newest first, and one All writing link. Hide Writing and its menu entry before the first post is published.
 - On phones, the header opens the Writing links with a labeled hamburger button. The button reflects expanded state and remains reachable by keyboard.
-- Give Studio Writing its own list and a dedicated composer from Profile. Keep drafts private, preview before publishing, and expose per-post search and sharing controls.
+- Give Writing a place in Studio's main navigation, with its own list and dedicated composer. Keep drafts private, preview before publishing, and expose per-post search and sharing controls.
 - Keep the archive and article on their own server-rendered routes with direct links.

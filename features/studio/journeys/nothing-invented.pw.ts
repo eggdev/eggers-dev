@@ -238,8 +238,9 @@ test('when an OpenAI-compatible model answers, fit ratings, resume lines, and ex
     if (await showMoreStrengths.isVisible()) {
       await showMoreStrengths.click();
     }
-    const rows = await page.getByRole('list', { name: 'Strengths' }).getByRole('listitem').all();
-    expect(rows.length).toBe(2);
+    const strengthItems = page.getByRole('list', { name: 'Strengths' }).getByRole('listitem');
+    await expect(strengthItems).toHaveCount(2);
+    const rows = await strengthItems.all();
     for (const row of rows) {
       const strength = normalized((await row.locator(':scope > *').first().textContent()) ?? '');
       // Adversarial invented 99% / 50 microservices strength from upstream must never appear.
@@ -261,7 +262,9 @@ test('when an OpenAI-compatible model answers, fit ratings, resume lines, and ex
     const fitChecksButton = page.getByRole('button', { name: 'Fit checks', exact: true });
     await expect(fitChecksButton).toBeVisible();
     await fitChecksButton.click();
-    const checks = await page.getByRole('list', { name: 'Fit checks' }).getByRole('listitem').all();
+    const checkItems = page.getByRole('list', { name: 'Fit checks' }).getByRole('listitem');
+    await expect(checkItems.first()).toBeVisible();
+    const checks = await checkItems.all();
     expect(checks.length).toBeGreaterThan(0);
     for (const item of checks) {
       const rawParts = await item.locator(':scope > div > *').allTextContents();

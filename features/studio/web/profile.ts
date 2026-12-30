@@ -367,10 +367,6 @@ export const ProfileScreen = Html.component(Screen.definition).make({
             'Published outputs',
             h.div.class('flex flex-col').children(
               Workspace.row(h, {
-                title: 'Writing',
-                href: StudioGate.studioPaths.writing,
-              }),
-              Workspace.row(h, {
                 title: 'General resume',
                 href: StudioGate.studioPaths.generalResume,
                 ...(statuses.generalResume

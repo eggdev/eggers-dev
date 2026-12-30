@@ -5,7 +5,7 @@ import * as JobsClient from '@repo/jobs/ui/client';
 import { Schema, Stream } from 'effect';
 import { Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Briefcase, Building2, Home, Layers, User } from 'lucide';
+import { Briefcase, Building2, Home, Layers, PenLine, User } from 'lucide';
 
 import * as StudioScreens from '@/src/studio-screens';
 
@@ -14,6 +14,7 @@ const destinationIcons = {
   jobs: Briefcase,
   companies: Building2,
   bank: Layers,
+  writing: PenLine,
   profile: User,
 } as const;
 

@@ -67,9 +67,14 @@ function organization(h: Html.H<Msg>, company: Query.CompanySummary, state: Stat
   const board = Work.safeLink(company.board?.url ?? '');
   const careers = Work.safeLink(company.careers);
   const companyBoard = Screen.boardUrlOf(company);
+  const canWatch = Boolean(company.watch || companyBoard);
   return h.section.class('flex flex-col gap-3 border-b border-line pb-4').children(
-    heading(h, 'Organization'),
-    company.watched && Typography.muted(h).children('Watching in Studio'),
+    h.div
+      .class('flex items-baseline justify-between gap-2')
+      .children(
+        heading(h, 'Organization'),
+        company.watched && Typography.muted(h).children('Watching in Studio'),
+      ),
     h.div.class('flex flex-wrap gap-4').children(
       company.domain &&
         h.a
@@ -78,11 +83,12 @@ function organization(h: Html.H<Msg>, company: Query.CompanySummary, state: Stat
           .children(company.domain),
       careers && careers !== board && Parts.openingLink(h, 'Careers', careers),
       board && Parts.openingLink(h, providerJobsLabel(company.board?.provider ?? ''), board),
-      (company.watch || companyBoard) &&
+      canWatch &&
         button(h, {
           variant: 'secondary',
           label: company.watched ? 'Stop watching' : 'Watch company',
           disabled: state.pending,
+          className: 'min-w-32',
           onPress: Message.Acted({
             action: action.Watch({
               id: company.id,
@@ -93,7 +99,8 @@ function organization(h: Html.H<Msg>, company: Query.CompanySummary, state: Stat
           }),
         }),
     ),
-    state.statusTarget === 'Watch' && Work.liveStatus(h, state.status),
+    (canWatch || state.statusTarget === 'Watch') &&
+      Work.liveStatus(h, state.statusTarget === 'Watch' ? state.status : '', true),
     companyMetadata(h, company),
   );
 }
