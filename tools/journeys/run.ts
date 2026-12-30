@@ -14,6 +14,7 @@ import * as Measures from '@tools/journeys/measures';
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
 import * as ProductionProof from '@tools/journeys/production-proof';
+import * as Shard from '@tools/journeys/shard';
 import * as Warm from '@tools/journeys/warm';
 import { webAppOf } from '@tools/journeys/web-app';
 import { parse } from 'yaml';
@@ -115,10 +116,7 @@ async function startServers(
 /** The folder that holds the tries that the journey test writes in each run. */
 const runsRoot = (root: string) => path.join(root, 'test-results/journeys/runs');
 
-/**
- * Where the journey test writes the measures of each try in this run. Each
- * run has its own folder, so two runs do not mix. A folder older than a day is deleted.
- */
+/** Where the journey test writes the measures of each try in this run. */
 function runsDir(root: string) {
   const parent = runsRoot(root);
   const now = Date.now();
@@ -184,9 +182,7 @@ async function runPlaywright(
 }
 
 /**
- * Writes the measures file of each journey that ran. Returns the runs of each
- * journey, and a line for each device run that failed, which names a measured
- * budget that failed.
+ * Writes the measures file of each journey that ran and reports any failed budgets.
  */
 export function collect(
   root: string,
@@ -466,7 +462,13 @@ export async function main(
     noJourneyNotice(sink);
     return 0;
   }
-  return await runWithServers(root, found, id, budgets, sink, repeat);
+  const sharded =
+    id === '--all' ? Shard.selectJourneyShard(root, found, sink.env['JOURNEY_SHARD']) : found;
+  if (typeof sharded === 'string') {
+    sink.error(sharded);
+    return 1;
+  }
+  return await runWithServers(root, sharded, id, budgets, sink, repeat);
 }
 
 function requirePlatform(value: string | undefined) {
