@@ -133,26 +133,28 @@ jobs:
             gitleaks git --redact --no-banner
           fi
 
-  # Journeys drive the web app in a browser against the dev servers, so they
-  # run in their own job. Each selected journey runs on a phone (390 x 844),
-  # a tablet (820 x 1180) and a desktop (1440 x 900).
-  # See docs/contributing/end-to-end-testing.md#devices.
-  journeys:
+  # Journeys drive the web app in a browser against the dev servers across 3
+  # budget-balanced parallel shards so CI finishes in < 2m. Each selected
+  # journey runs on a phone (390 x 844), a tablet (820 x 1180) and a desktop
+  # (1440 x 900). See docs/contributing/end-to-end-testing.md#devices.
+  journeys_shard:
     needs: [route]
     if: needs.route.outputs.skip_upper_stack != 'true'
     runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Compare the actual merge tree with its first parent.
           fetch-depth: 2
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           install_args: bun node
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: bun install --frozen-lockfile
-      # Chromium and WebKit are needed because Phone uses WebKit and Tablet/Desktop use Chromium.
       - name: Read the Playwright version
         id: playwright
         run: |
@@ -229,11 +231,14 @@ jobs:
           if check_browser_ready chromium && check_browser_ready webkit; then
             echo "Reusing cached Playwright browsers ($PLAYWRIGHT_VERSION) with zero reinstall."
           elif check_browser_binaries && compgen -G "$HOME/.cache/pw-webkit-debs/*.deb" >/dev/null; then
-            echo "Restoring cached WebKit system packages without apt network fetch..."
-            sudo dpkg -i "$HOME/.cache/pw-webkit-debs"/*.deb >/dev/null 2>&1 || {
+            echo "Restoring cached WebKit system packages offline via dpkg..."
+            if ! (
+              sudo DEBIAN_FRONTEND=noninteractive dpkg --force-depends -i "$HOME/.cache/pw-webkit-debs"/*.deb >/dev/null 2>&1 &&
+              sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a >/dev/null 2>&1
+            ); then
               sudo apt-get update
-              sudo apt-get -f install -y --no-install-recommends
-            }
+              sudo DEBIAN_FRONTEND=noninteractive apt-get -f install -y --no-install-recommends
+            fi
             if ! (check_browser_ready chromium && check_browser_ready webkit); then
               install_missing_browsers
             fi
@@ -246,11 +251,11 @@ jobs:
               cp -f /var/cache/apt/archives/*.deb "$HOME/.cache/pw-webkit-debs/" || true
             fi
           fi
-      # Build the web app before browser tests that inspect dist/client assets.
       - name: Build the web app for browser tests
+        if: matrix.shard == 3
         run: bun run --cwd apps/web build:web
-      # Run browser unit tests in parallel and fail closed if zero tests match.
       - name: Run the browser tests
+        if: matrix.shard == 3
         run: |
           mapfile -t browser_tests < <(git ls-files -- 'apps/**/*.browser.test.ts' 'packages/**/*.browser.test.ts' 'tools/**/*.browser.test.ts')
           if [ "${#browser_tests[@]}" -eq 0 ]; then
@@ -258,46 +263,88 @@ jobs:
             exit 1
           fi
           printf './%s\0' "${browser_tests[@]}" | xargs -0 -P 4 -n 1 bun test
-      - name: Run web journeys
+      - name: Run web journeys shard
         env:
           PORTLESS_STATE_DIR: ${{ runner.temp }}/clutch-portless
           JOURNEY_ALL_DEVICES: '1'
           JOURNEY_REQUIRE_NONEMPTY: '1'
+          JOURNEY_SHARD: ${{ matrix.shard }}/3
         run: |
           bun tools/journeys/run.ts --all
           shopt -s nullglob
           measures=(test-results/journeys/measures/*.json)
           if [ "${#measures[@]}" -eq 0 ]; then
-            echo "::error title=Zero Playwright journeys executed::No journey measure files were produced."
+            echo "::error title=Zero Playwright journeys executed::No journey measure files were produced in shard $JOURNEY_SHARD."
             exit 1
           fi
-          bun tools/check-primitives-proof.ts --require-passed-measures
       - name: Keep the traces of a failed journey
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: journey-traces
+          name: journey-traces-shard-${{ matrix.shard }}
           path: test-results/journeys
           if-no-files-found: ignore
-      # One JSON file for each journey: layout shift, clicks and keys, axe
-      # results and timings on each device. See
-      # docs/contributing/end-to-end-testing.md#measures.
+      - name: Keep shard measures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journey-measures-web-shard-${{ matrix.shard }}
+          path: test-results/journeys/measures
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-screenshots-shard-${{ matrix.shard }}
+          path: test-results/visual
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Required status-check fan-in gate aggregating all 3 journey shards and
+  # asserting all 4/4 hard invariants in primitives.yaml passed across devices.
+  journeys:
+    needs: [route, journeys_shard]
+    if: always() && needs.route.outputs.skip_upper_stack != 'true'
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
+    steps:
+      - name: Require all journey shards to pass
+        env:
+          SHARD_RESULT: ${{ needs.journeys_shard.result }}
+        run: |
+          if [ "$SHARD_RESULT" != "success" ]; then
+            echo "::error title=Journey shards did not pass::journeys_shard ended with status '$SHARD_RESULT'."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          install_args: bun node
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - run: bun install --frozen-lockfile
+      - name: Download shard measures
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: journey-measures-web-shard-*
+          path: test-results/journeys/measures
+          merge-multiple: true
+      - name: Verify non-empty journey measures and 4/4 hard invariants
+        run: |
+          shopt -s nullglob
+          measures=(test-results/journeys/measures/*.json)
+          if [ "${#measures[@]}" -eq 0 ]; then
+            echo "::error title=Zero Playwright journeys executed::No merged journey measure files were produced."
+            exit 1
+          fi
+          echo "Verified ${#measures[@]} merged journey measure files across 3 shards."
+          bun tools/check-primitives-proof.ts --require-passed-measures
       - name: Keep the measures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: journey-measures-web
           path: test-results/journeys/measures
-          if-no-files-found: ignore
-          retention-days: 14
-      # Each screenshot that `snap` took, at its baseline path. `bun run visual
-      # pull <pr>` copies the changed ones into the baselines. See
-      # docs/contributing/setup/verification.md#screenshots.
-      - name: Keep the screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: visual-screenshots
-          path: test-results/visual
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
