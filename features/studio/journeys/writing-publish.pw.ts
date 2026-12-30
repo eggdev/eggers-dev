@@ -94,10 +94,6 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     await page.getByRole('button', { name: 'Publish post', exact: true }).click();
     const liveLink = page.getByRole('link', { name: 'View published post' });
     await expect(liveLink).toBeVisible();
-    const [openedArticle] = await Promise.all([page.waitForEvent('popup'), liveLink.click()]);
-    await expect(openedArticle.getByRole('heading', { name: title, level: 1 })).toBeVisible();
-    await openedArticle.close();
-
     await publicHome.goto('/');
     const menu = publicHome.locator('summary').filter({ hasText: 'Writing menu' });
     if (await menu.isVisible()) {
@@ -145,6 +141,11 @@ test('a Studio draft appears publicly only while published', async ({ page, brow
     expect(await publishedSitemap.text()).toContain(articlePath);
     await publicHome.goto('/writing');
     await expect(publicHome.getByRole('link', { name: title, exact: true })).toBeVisible();
+
+    // Finish the visitor accessibility checks before opening and closing the WebKit popup.
+    const [openedArticle] = await Promise.all([page.waitForEvent('popup'), liveLink.click()]);
+    await expect(openedArticle.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+    await openedArticle.close();
 
     await page.getByRole('button', { name: 'Unpublish post', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Publish post', exact: true })).toBeEnabled();
