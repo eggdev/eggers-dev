@@ -1,6 +1,6 @@
 # 0011: No Clutch sync and no process machinery past the minimum
 
-- **Status:** accepted
+- **Status:** amended by [0018](./0018-protect-main-with-github-ruleset.md)
 - **Date:** 2026-12-01
 
 ## Context

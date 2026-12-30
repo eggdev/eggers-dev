@@ -9,15 +9,12 @@ import { Effect, Layer, Result } from 'effect';
 import { HttpRouter, HttpServerResponse } from 'effect/http';
 
 import { runBankTool } from '@/mcp/bank-tools';
-import { bankToolDefinitions } from '@/mcp/catalog-bank';
-import { chatToolDefinitions } from '@/mcp/catalog-chat';
-import { jobsToolDefinitions } from '@/mcp/catalog-jobs';
-import { referencesToolDefinitions } from '@/mcp/catalog-references';
 import { runChatTool } from '@/mcp/chat-tools';
 import * as Helpers from '@/mcp/helpers';
 import { runJobsTool } from '@/mcp/jobs-tools';
 import { handleMcpMessage } from '@/mcp/protocol';
 import type { ToolCallOutput } from '@/mcp/protocol';
+import * as ReadonlyMcp from '@/mcp/readonly';
 import { runReferencesTool } from '@/mcp/references-tools';
 
 const noStore = { 'cache-control': 'no-store' };
@@ -29,17 +26,23 @@ const mcpRefusals = {
   unavailable: [503, 'The keys of Cloudflare Access could not be read. Try again later.'],
 } as const;
 
-const allTools = [
-  ...bankToolDefinitions,
-  ...jobsToolDefinitions,
-  ...chatToolDefinitions,
-  ...referencesToolDefinitions,
-];
+function headerOf(
+  headers: Readonly<globalThis.Record<string, string | ReadonlyArray<string> | undefined>>,
+  name: string,
+): string | undefined {
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === name) {
+      return typeof value === 'string' ? value : value?.[0];
+    }
+  }
+  return undefined;
+}
 
 /**
  * Stateless Streamable HTTP MCP endpoint at `POST /studio/mcp`.
- * Authenticates strictly via the `mcp` service token scope and executes all
- * writes through the validated server command handlers via `settle`.
+ * Authenticates strictly via the `mcp` service token scope, honors
+ * `X-Eggers-Mcp-Mode: readonly`, and executes all writes through the validated
+ * server command handlers via `settle`.
  */
 export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
   const commands = Helpers.buildCommandMap(serverChanges);
@@ -58,6 +61,15 @@ export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
             const [status, reason] = mcpRefusals[caller.failure.reason];
             return HttpServerResponse.jsonUnsafe({ reason }, { status, headers: noStore });
           }
+          const mode = ReadonlyMcp.parseMcpMode(
+            headerOf(request.headers, ReadonlyMcp.mcpModeHeader),
+          );
+          if (mode === 'invalid') {
+            return HttpServerResponse.jsonUnsafe(
+              ReadonlyMcp.readOnlyForbiddenPayload(null, ReadonlyMcp.invalidModeForbiddenMessage),
+              { status: 403, headers: noStore },
+            );
+          }
           const body = yield* BodyServer.boundedText(request);
           if (body === 'too-large') {
             return HttpServerResponse.jsonUnsafe(
@@ -65,9 +77,20 @@ export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
               { status: 413, headers: noStore },
             );
           }
+          if (mode === 'readonly') {
+            const call = ReadonlyMcp.inspectToolCall(body);
+            if (call && ReadonlyMcp.isKnownWriteTool(call.name)) {
+              return HttpServerResponse.jsonUnsafe(ReadonlyMcp.readOnlyForbiddenPayload(call.id), {
+                status: 403,
+                headers: noStore,
+              });
+            }
+          }
+          const visibleTools =
+            mode === 'readonly' ? ReadonlyMcp.readOnlyMcpTools : ReadonlyMcp.allMcpTools;
           const outcome = yield* handleMcpMessage(
             body,
-            allTools,
+            visibleTools,
             (
               name,
               args,
@@ -76,6 +99,9 @@ export function McpRoute<R>(serverChanges: ReadonlyArray<ServerChange<R>>) {
               unknown,
               R | Database | EventLog | Outbox | SyncGroups
             > => {
+              if (mode === 'readonly' && !ReadonlyMcp.isReadOnlyTool(name)) {
+                return Effect.succeed('unknown-tool' as const);
+              }
               const bank = runBankTool(name, args, commands, caller.success);
               if (bank) {
                 return bank;

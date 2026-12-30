@@ -4,6 +4,7 @@ import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import * as Forward from '@/forward';
 import { openSpace } from '@/space';
 import type { Env } from '@/space';
+import * as Version from '@/version';
 
 /**
  * The owner's space: the one Durable Object of the API, bound as `SPACE`.
@@ -63,8 +64,26 @@ export class Laya extends Container<Env> {
  */
 const spaceLocation = 'enam';
 
-/** The one object: the product has one owner, so one space. */
-const space = (env: Env) => env.SPACE.getByName('owner', { locationHint: spaceLocation });
+/** The one object in production, or an isolated dev test object when `dev-space-id` is set in development. */
+function spaceNameOf(request: Request, env: Env): string {
+  if (env['NODE_ENV'] !== 'development') {
+    return 'owner';
+  }
+  const cookie = request.headers.get('cookie') ?? '';
+  for (const part of cookie.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith('dev-space-id=')) {
+      const value = trimmed.slice('dev-space-id='.length).trim();
+      if (/^[a-zA-Z0-9_-]{1,80}$/u.test(value)) {
+        return `dev:${value}`;
+      }
+    }
+  }
+  return 'owner';
+}
+
+const space = (request: Request, env: Env) =>
+  env.SPACE.getByName(spaceNameOf(request, env), { locationHint: spaceLocation });
 
 /**
  * The entrypoint of the service binding `API` of the web Worker. The server
@@ -74,10 +93,17 @@ const space = (env: Env) => env.SPACE.getByName('owner', { locationHint: spaceLo
  */
 export class Internal extends WorkerEntrypoint<Env> {
   override fetch(request: Request) {
+    const { pathname } = new URL(request.url);
+    if (Version.isVersionPath(pathname)) {
+      return Promise.resolve(
+        Version.apiVersionResponse(request.method, this.env['BUILD_SHA']) ??
+          new Response(null, { status: 405 }),
+      );
+    }
     if (!Forward.isPublicPath(request.url)) {
       return new Response('The service binding reaches only /public/.', { status: 404 });
     }
-    return space(this.env).fetch(
+    return space(request, this.env).fetch(
       Forward.forwarded(request, request.headers.get('x-visitor-address'), {
         preserveVisitorContext: true,
       }),
@@ -87,11 +113,20 @@ export class Internal extends WorkerEntrypoint<Env> {
 
 /**
  * The routes of the API Worker: the sync socket and the Home chat of the
- * studio, which Access guards. Each request goes to the one
- * object, with the address of the visitor that Cloudflare saw.
+ * studio, which Access guards, plus `/public/version` for exact-SHA deploy verification.
+ * Each request goes to the one object, with the address of the visitor that Cloudflare saw.
  */
 export default {
   fetch(request, env) {
-    return space(env).fetch(Forward.forwarded(request, request.headers.get('cf-connecting-ip')));
+    const { pathname } = new URL(request.url);
+    if (Version.isVersionPath(pathname)) {
+      return Promise.resolve(
+        Version.apiVersionResponse(request.method, env['BUILD_SHA']) ??
+          new Response(null, { status: 405 }),
+      );
+    }
+    return space(request, env).fetch(
+      Forward.forwarded(request, request.headers.get('cf-connecting-ip')),
+    );
   },
 } satisfies ExportedHandler<Env>;

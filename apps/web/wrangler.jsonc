@@ -17,6 +17,7 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/",
+      "/version",
       "/resume.pdf",
       "/robots.txt",
       "/sitemap.xml",

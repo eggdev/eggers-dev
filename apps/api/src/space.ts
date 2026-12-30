@@ -7,10 +7,12 @@ import * as JobBoards from '@repo/jobs/service/job-boards';
 import * as XPosts from '@repo/jobs/service/x-posts';
 import * as LayaServer from '@repo/model/runtime/laya.server';
 import * as ModelServer from '@repo/model/runtime/model.server';
+import * as OpenAiServer from '@repo/model/runtime/openai.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
 import { LayaBinding } from '@repo/model/service/decision-binding';
 import type { LayaTransport } from '@repo/model/service/decision-binding';
+import * as ModelService from '@repo/model/service/model';
 import * as Spend from '@repo/model/service/spend';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
 import * as HibernationServer from '@repo/sync/runtime/hibernation.server';
@@ -19,6 +21,7 @@ import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
 import { Clock, ConfigProvider, Context, Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/http';
 
+import * as DevModel from '@/dev-model';
 import { identity } from '@/identity';
 import * as Server from '@/server';
 import { storageSpend } from '@/spend-ledger';
@@ -112,6 +115,19 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
   }).pipe(Effect.catchCause((cause) => Effect.logError('The alarm could not be set', cause)));
 
   const committed = Effect.andThen(sockets.closeAsleep, arm);
+  const spendLedger = storageSpend(ctx.storage);
+  let devModelOverride: ModelService.Model['Service'] | null = null;
+  const spaceModelLayer = development
+    ? Layer.effect(ModelService.Model)(
+        Effect.map(ModelService.Model, (base): ModelService.Model['Service'] => ({
+          get connected() {
+            return (devModelOverride ?? base).connected;
+          },
+          ask: (request) => (devModelOverride ?? base).ask(request),
+          chat: (request) => (devModelOverride ?? base).chat(request),
+        })),
+      ).pipe(Layer.provide(ModelServer.ModelLive))
+    : ModelServer.ModelLive;
 
   const { handler } = HttpRouter.toWebHandler(
     Layer.provideMerge(
@@ -132,10 +148,7 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
         ),
       ),
       Layer.provide(
-        Layer.provideMerge(
-          ModelServer.ModelLive,
-          Layer.succeed(Spend.ModelSpend)(storageSpend(ctx.storage)),
-        ),
+        Layer.provideMerge(spaceModelLayer, Layer.succeed(Spend.ModelSpend)(spendLedger)),
       ),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
       Layer.provide(LayaServer.DecisionModelLive),
@@ -181,6 +194,32 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       await ctx.storage.put(alarmHoldKey, at);
       await ctx.storage.setAlarm(at);
       return Response.json({ alarm: at });
+    }
+    if (url.pathname === '/dev/model' && request.method === 'POST') {
+      const raw: unknown = await request.json().catch(() => null);
+      const payload = raw && typeof raw === 'object' && !globalThis.Array.isArray(raw) ? raw : null;
+      const rawBaseUrl = payload ? Reflect.get(payload, 'baseUrl') : undefined;
+      const rawModel = payload ? Reflect.get(payload, 'model') : undefined;
+      const baseUrl = typeof rawBaseUrl === 'string' ? rawBaseUrl.trim() : '';
+      if (!baseUrl) {
+        devModelOverride = null;
+        return Response.json({ connected: false });
+      }
+      if (!DevModel.isLoopbackHttpUrl(baseUrl)) {
+        return Response.json(
+          { reason: '/dev/model accepts only loopback http(s) URLs.' },
+          { status: 400 },
+        );
+      }
+      const modelName =
+        typeof rawModel === 'string' && rawModel.trim()
+          ? rawModel.trim()
+          : ModelService.openaiModel;
+      devModelOverride = Spend.budgeted(
+        OpenAiServer.openAiProviderOf({ baseUrl, model: modelName }),
+        spendLedger,
+      );
+      return Response.json({ connected: devModelOverride.connected, baseUrl, model: modelName });
     }
     return undefined;
   }

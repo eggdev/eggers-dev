@@ -57,9 +57,7 @@ capabilities:
   risk_tier_automerge:
     status: waived
     reason: Every PR merges through bun run pr merge once its checks pass. There are no risk tiers and GitHub auto-merge is off.
-  protected_main:
-    status: waived
-    reason: main has no branch protection or ruleset. bun run pr merge waits for green checks, but GitHub does not enforce it.
+  protected_main: adopted
   secret_scanning:
     status: waived
     reason: gitleaks checks staged files before each commit, and CI runs it on each PR and each push to main. GitHub secret scanning and push protection are off.
@@ -127,6 +125,8 @@ bundle:
 deploy:
   command: [bun, tools/cloudflare-deploy.ts]
   url: https://eggers.dev
+  revision: https://eggers.dev/version
+  waitSeconds: 30
 # clutch worktree new makes a checkout here, the same folder that
 # docs/contributing/setup/worktrees.md uses by hand.
 worktree:

@@ -13,6 +13,7 @@ const assets = {
   scripts: ['/assets/public.js'],
   styles: ['/assets/app.css'],
   preloads: [],
+  revision: '4096e4f84b0be59da44ab4a33d5736828d51f0c3',
   studioHtml:
     '<!doctype html><html><head><script>window.__boot=1;</script></head><body><div id="app"></div></body></html>',
 };
@@ -22,6 +23,55 @@ const env = {
     fetch: () => Promise.resolve(new Response('Not found', { status: 404 })),
   },
 };
+
+function urlStringOf(input: Request | string | URL): string {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (input instanceof URL) {
+    return input.href;
+  }
+  return input.url;
+}
+
+test('/version exposes exact Web and API build revisions on GET and HEAD with no-store caching', async () => {
+  const handler = createWorkerHandler(assets);
+  const sha = '4096e4f84b0be59da44ab4a33d5736828d51f0c3';
+  const withApi = {
+    ...env,
+    API: {
+      fetch: (input: Request | string | URL) => {
+        if (new URL(urlStringOf(input)).pathname === '/public/version') {
+          return Promise.resolve(Response.json({ service: 'eggers-dev-api', revision: sha }));
+        }
+        return Promise.resolve(new Response('not found', { status: 404 }));
+      },
+    },
+  };
+  const getRes = await handler.fetch(new Request('https://eggers.dev/version'), withApi);
+  expect(getRes.status).toBe(200);
+  expect(getRes.headers.get('cache-control')).toBe('no-store');
+  expect(getRes.headers.get('x-eggers-revision')).toBe(sha);
+  expect(await getRes.json()).toEqual({
+    service: 'eggers-dev-web',
+    revision: sha,
+    apiRevision: sha,
+  });
+
+  const headRes = await handler.fetch(
+    new Request('https://eggers.dev/version', { method: 'HEAD' }),
+    withApi,
+  );
+  expect(headRes.status).toBe(200);
+  expect(headRes.headers.get('x-eggers-revision')).toBe(sha);
+  expect(await headRes.text()).toBe('');
+
+  const postRes = await handler.fetch(
+    new Request('https://eggers.dev/version', { method: 'POST' }),
+    withApi,
+  );
+  expect(postRes.status).toBe(405);
+});
 
 test('worker returns 200 for registered dotted company routes on GET and HEAD, 404 otherwise', async () => {
   const handler = createWorkerHandler(assets);

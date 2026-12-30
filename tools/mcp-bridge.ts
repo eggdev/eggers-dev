@@ -14,6 +14,7 @@ export type McpBridgeConfig = {
   readonly url: string;
   readonly clientId: string;
   readonly clientSecret: string;
+  readonly readonly?: boolean;
 };
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -24,6 +25,17 @@ type WritableLike = {
 
 function isLocalHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+function parseReadonlyEnv(raw: string | undefined): boolean {
+  const normalized = raw?.trim().toLowerCase() ?? '';
+  if (normalized === '' || normalized === '0' || normalized === 'false') {
+    return false;
+  }
+  if (normalized === '1' || normalized === 'true' || normalized === 'readonly') {
+    return true;
+  }
+  throw new Error('Invalid EGGERS_MCP_READONLY: expected 1, true, readonly, 0, or false.');
 }
 
 /** Validates bridge configuration from environment variables without echoing secret values. */
@@ -48,7 +60,13 @@ export function bridgeConfigOf(env: Readonly<Record<string, string | undefined>>
   ) {
     throw new Error('EGGERS_MCP_URL must use https:// (except localhost, 127.0.0.1, or [::1]).');
   }
-  return { url: parsed.toString(), clientId, clientSecret };
+  const readonly = parseReadonlyEnv(env['EGGERS_MCP_READONLY']);
+  return {
+    url: parsed.toString(),
+    clientId,
+    clientSecret,
+    ...(readonly ? { readonly: true } : {}),
+  };
 }
 
 function extractRequestId(line: string): {
@@ -101,13 +119,51 @@ function parseJsonRpcError(body: string): string | null {
       Reflect.get(parsed, 'jsonrpc') === '2.0' &&
       Object.hasOwn(parsed, 'error')
     ) {
-      return JSON.stringify(parsed);
+      return JSON.stringify({
+        jsonrpc: '2.0',
+        id: Object.hasOwn(parsed, 'id') ? Reflect.get(parsed, 'id') : null,
+        error: Reflect.get(parsed, 'error'),
+      });
     }
   } catch {
     // Only JSON protocol frames can cross the bridge.
     return null;
   }
   return null;
+}
+
+function reportBridgeFailure(
+  hasId: boolean,
+  id: string | number | null,
+  message: string,
+  stderr: WritableLike,
+): string | null {
+  if (hasId) {
+    return rpcErrorLine(id, message);
+  }
+  stderr.write(`mcp-bridge: ${message}\n`);
+  return null;
+}
+
+function handleErrorStatus(
+  status: number,
+  body: string,
+  hasId: boolean,
+  id: string | number | null,
+  config: McpBridgeConfig,
+  stderr: WritableLike,
+): string | null {
+  if (status === 400 || status === 403) {
+    const rpcError = parseJsonRpcError(body);
+    if (rpcError !== null) {
+      return sanitizeMessage(rpcError, config);
+    }
+  }
+  const detail = sanitizeMessage(body.slice(0, 300), config);
+  const message = detail
+    ? `Remote MCP returned HTTP ${status}: ${detail}`
+    : `Remote MCP returned HTTP ${status}.`;
+  return reportBridgeFailure(hasId, id, message, stderr);
 }
 
 /** Forwards one JSON-RPC line to the remote MCP endpoint and returns the stdout line or null. */
@@ -128,25 +184,22 @@ export async function forwardMcpLine(
         accept: 'application/json',
         'CF-Access-Client-Id': config.clientId,
         'CF-Access-Client-Secret': config.clientSecret,
+        ...(config.readonly ? { 'X-Eggers-Mcp-Mode': 'readonly' } : {}),
       },
       body: line,
     });
   } catch (error) {
     const reason = sanitizeMessage(error instanceof Error ? error.message : String(error), config);
-    if (hasId) {
-      return rpcErrorLine(id, `Could not reach ${config.url}: ${reason}`);
-    }
-    stderr.write(`mcp-bridge: could not reach ${config.url}: ${reason}\n`);
-    return null;
+    return reportBridgeFailure(hasId, id, `could not reach ${config.url}: ${reason}`, stderr);
   }
 
   if (response.status >= 300 && response.status < 400) {
-    const message = `Remote endpoint redirected (HTTP ${response.status}); verify Cloudflare Access service token and policy.`;
-    if (hasId) {
-      return rpcErrorLine(id, message);
-    }
-    stderr.write(`mcp-bridge: ${message}\n`);
-    return null;
+    return reportBridgeFailure(
+      hasId,
+      id,
+      `Remote endpoint redirected (HTTP ${response.status}); verify Cloudflare Access service token and policy.`,
+      stderr,
+    );
   }
 
   const rawBody = await response.text();
@@ -154,35 +207,20 @@ export async function forwardMcpLine(
   if (response.status === 202 || (response.ok && body === '')) {
     return null;
   }
-
   if (!response.ok) {
-    if (response.status === 400) {
-      const rpcError = parseJsonRpcError(body);
-      if (rpcError !== null) {
-        return rpcError;
-      }
-    }
-    const detail = sanitizeMessage(body.slice(0, 300), config);
-    const message = detail
-      ? `Remote MCP returned HTTP ${response.status}: ${detail}`
-      : `Remote MCP returned HTTP ${response.status}.`;
-    if (hasId) {
-      return rpcErrorLine(id, message);
-    }
-    stderr.write(`mcp-bridge: ${message}\n`);
-    return null;
+    return handleErrorStatus(response.status, body, hasId, id, config, stderr);
   }
 
   // Collapse pretty-printed JSON so stdio stays strictly one message per line.
   try {
     return JSON.stringify(JSON.parse(body));
   } catch {
-    const message = `Remote MCP returned invalid JSON (HTTP ${response.status}).`;
-    if (hasId) {
-      return rpcErrorLine(id, message);
-    }
-    stderr.write(`mcp-bridge: ${message}\n`);
-    return null;
+    return reportBridgeFailure(
+      hasId,
+      id,
+      `Remote MCP returned invalid JSON (HTTP ${response.status}).`,
+      stderr,
+    );
   }
 }
 

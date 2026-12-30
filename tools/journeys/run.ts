@@ -19,28 +19,13 @@ import { webAppOf } from '@tools/journeys/web-app';
 import { parse } from 'yaml';
 
 /**
- * Runs one journey: `mise exec -- bun run journey <id>`. `--all` runs every
- * web journey in one browser run, as CI and the pre-push hook do. A web journey runs
- * in Playwright against the web app, which `journeys.webApp` in clutch.yaml
- * names, or the one app under apps/ with a web entry, on each device in
- * `webDevices`. Running servers are used again. When
- * a server is down, the runner starts the missing ones through `tools/dev.ts`,
- * then stops only what it started. A journey that runs past its budget fails.
- * A journey runs once on each device, with no retry, so a failed run fails.
- * Each journey writes its measures file.
- * `--all` fails when any feature with web screens lacks a web journey.
- * With no web screens or journeys it passes and says nothing ran. `--native <ios|android>` runs each native journey
- * on the device that `AGENT_DEVICE` names. `--hunt <count>` is the nightly
- * flake hunt: it runs each web journey `count` times on each device with no
- * retry, and prints the first-run failures of each journey. It passes when
- * the journeys fail, because it only measures. It writes no measures.
- * See docs/contributing/end-to-end-testing.md#devices.
+ * Runs one journey (`mise exec -- bun run journey <id>`) or every web journey (`--all`)
+ * against the web app on each active device in `webDevices`, reusing or starting dev servers.
+ * `--native <ios|android>` runs native journeys; `--hunt <count>` runs the flake hunt.
  */
 
-/** Time for Playwright to start and to stop the browser, on top of the journey budget. */
 const overheadMs = 20_000;
 
-/** Where a run writes its lines. The CLI uses the console and the process environment. */
 export type Sink = {
   env: Record<string, string | undefined>;
   log: (line: string) => void;
@@ -53,7 +38,6 @@ const consoleSink: Sink = {
   error: (line) => console.error(line),
 };
 
-/** The end-to-end testing guide: its GitHub page at this commit in a GitHub Actions run, else its path. */
 function guideLink(env: Sink['env']) {
   const { GITHUB_REPOSITORY: repository, GITHUB_SHA: sha } = env;
   const base =
@@ -63,7 +47,6 @@ function guideLink(env: Sink['env']) {
   return `${base}docs/contributing/end-to-end-testing.md`;
 }
 
-/** Says that the run tested nothing, so a required check that runs no journey is visible. */
 function noJourneyNotice(sink: Sink) {
   const link = guideLink(sink.env);
   sink.log('No web journey exists yet. Nothing ran.');
@@ -265,11 +248,9 @@ function select(
   return [journey];
 }
 
-/** The time budget of a run: the budgets of its journeys added up, in seconds. */
 const budgetSum = (root: string, selected: ReadonlyArray<Journey>) =>
   selected.reduce((sum, journey) => sum + Journeys.budgetOf(root, journey), 0);
 
-/** The largest single journey budget, in seconds: the cap on one test. */
 function budgetMax(root: string, selected: ReadonlyArray<Journey>): number {
   let max = 0;
   for (const journey of selected) {
@@ -289,6 +270,24 @@ function deployUrlOf(root: string): string | undefined {
   return typeof config?.deploy?.url === 'string' ? config.deploy.url : undefined;
 }
 
+export const zeroWorkRequired = (env: Sink['env']): boolean =>
+  env['JOURNEY_REQUIRE_NONEMPTY'] === '1';
+
+export function countPassedAttempts(
+  selected: ReadonlyArray<Journey>,
+  runsOf: (journey: Journey) => ReadonlyArray<DeviceRun>,
+): number {
+  return selected.reduce(
+    (sum, journey) =>
+      sum +
+      runsOf(journey).reduce(
+        (acc, run) => acc + run.attempts.filter((attempt) => attempt.status === 'passed').length,
+        0,
+      ),
+    0,
+  );
+}
+
 async function runJourneys(
   root: string,
   selected: ReadonlyArray<Journey>,
@@ -297,6 +296,10 @@ async function runJourneys(
   sink: Sink,
   apiUrl?: string,
 ) {
+  if (selected.length === 0) {
+    sink.error('Zero-work guard: 0 Playwright journeys selected; failing closed.');
+    return 1;
+  }
   const budget = budgetSum(root, selected);
   const dir = runsDir(root);
   const code = await runPlaywright(
@@ -321,6 +324,10 @@ async function runJourneys(
     return code;
   }
   if (failed.length > 0) {
+    return 1;
+  }
+  if (countPassedAttempts(selected, runsOf) === 0) {
+    sink.error('Zero-work guard: 0 Playwright journey tests executed; failing closed.');
     return 1;
   }
   const unproven = CoreProof.unprovenCore(root, selected, runsOf, sink.env);
@@ -452,6 +459,10 @@ export async function main(
     }
   }
   if (found.length === 0) {
+    if (zeroWorkRequired(sink.env)) {
+      sink.error('Zero-work guard: 0 web journeys selected; failing closed.');
+      return 1;
+    }
     noJourneyNotice(sink);
     return 0;
   }

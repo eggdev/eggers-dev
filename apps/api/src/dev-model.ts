@@ -1,12 +1,33 @@
 /**
- * The model of a dev run: `off`, unless the caller's `MODEL_PROVIDER` opts in
- * with `workers-ai`. A Claude key in `apps/api/.env.local` does not reach the
+ * The model of a dev run: `off` by default unless the caller's `MODEL_PROVIDER`
+ * explicitly opts in with `workers-ai` or with `openai` backed by a loopback
+ * `OPENAI_BASE_URL`. A Claude key in `apps/api/.env.local` does not reach the
  * Worker, since Wrangler passes only the secrets that its config requires.
  */
+export function isLoopbackHttpUrl(raw: string | undefined): boolean {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed || !URL.canParse(trimmed)) {
+    return false;
+  }
+  const parsed = new URL(trimmed);
+  return (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    (parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '[::1]')
+  );
+}
+
 export function devProvider(
   env: globalThis.Record<string, string | undefined>,
-): 'workers-ai' | 'off' {
-  return env['MODEL_PROVIDER'] === 'workers-ai' ? 'workers-ai' : 'off';
+): 'workers-ai' | 'openai' | 'off' {
+  if (env['MODEL_PROVIDER'] === 'workers-ai') {
+    return 'workers-ai';
+  }
+  if (env['MODEL_PROVIDER'] === 'openai' && isLoopbackHttpUrl(env['OPENAI_BASE_URL'])) {
+    return 'openai';
+  }
+  return 'off';
 }
 
 /**
@@ -23,8 +44,22 @@ export function devDecisionProvider(
 /**
  * The flags of `wrangler dev` for the model. A run that is not `workers-ai`
  * is `--local`, so the `AI` binding starts no remote session, which needs a
- * Cloudflare login and costs neurons.
+ * Cloudflare login and costs neurons. Loopback `openai` passes only its public
+ * local endpoint and disables cloud fallbacks.
  */
 export function devModelFlags(env: globalThis.Record<string, string | undefined>): string[] {
-  return devProvider(env) === 'workers-ai' ? [] : ['--local'];
+  const provider = devProvider(env);
+  if (provider === 'workers-ai') {
+    return [];
+  }
+  if (provider === 'openai') {
+    return [
+      '--local',
+      '--var',
+      `OPENAI_BASE_URL:${(env['OPENAI_BASE_URL'] ?? '').trim()}`,
+      '--var',
+      'MODEL_FALLBACK_PROVIDER:off',
+    ];
+  }
+  return ['--local'];
 }

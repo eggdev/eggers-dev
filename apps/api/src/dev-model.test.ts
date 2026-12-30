@@ -4,11 +4,35 @@ import nodePath from 'node:path';
 
 import * as DevModel from '@/dev-model';
 
-test('a dev run calls no model and starts no remote AI session, unless MODEL_PROVIDER=workers-ai opts in', () => {
-  for (const provider of [undefined, 'anthropic', 'something']) {
+test('a dev run calls no model and starts no remote AI session, unless workers-ai or loopback openai opts in', () => {
+  for (const provider of [undefined, 'anthropic', 'something', 'openai']) {
     expect(DevModel.devProvider({ MODEL_PROVIDER: provider })).toBe('off');
     expect(DevModel.devModelFlags({ MODEL_PROVIDER: provider })).toEqual(['--local']);
   }
+  expect(
+    DevModel.devProvider({
+      MODEL_PROVIDER: 'openai',
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+    }),
+  ).toBe('off');
+  expect(
+    DevModel.devProvider({
+      MODEL_PROVIDER: 'openai',
+      OPENAI_BASE_URL: 'http://127.0.0.1:8092/v1',
+    }),
+  ).toBe('openai');
+  expect(
+    DevModel.devModelFlags({
+      MODEL_PROVIDER: 'openai',
+      OPENAI_BASE_URL: 'http://127.0.0.1:8092/v1',
+    }),
+  ).toEqual([
+    '--local',
+    '--var',
+    'OPENAI_BASE_URL:http://127.0.0.1:8092/v1',
+    '--var',
+    'MODEL_FALLBACK_PROVIDER:off',
+  ]);
   expect(DevModel.devProvider({ MODEL_PROVIDER: 'workers-ai' })).toBe('workers-ai');
   expect(DevModel.devModelFlags({ MODEL_PROVIDER: 'workers-ai' })).toEqual([]);
 });

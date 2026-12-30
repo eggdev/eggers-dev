@@ -239,6 +239,20 @@
         },
         "cache": false
       },
+      "check-primitives-proof": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-primitives-proof.ts"
+        },
+        "cache": false
+      },
+      "check-seam-protocol": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/check-seam-protocol.ts"
+        },
+        "cache": false
+      },
       "knip": {
         "executor": "nx:run-commands",
         "options": {
@@ -389,6 +403,8 @@
           "check-copy",
           "check-proposals",
           "check-primitives",
+          "check-primitives-proof",
+          "check-seam-protocol",
           "check-workflows",
           "check-workflow-lint",
           "check-dependency-overrides",
@@ -426,6 +442,8 @@
           "check-copy",
           "check-proposals",
           "check-primitives",
+          "check-primitives-proof",
+          "check-seam-protocol",
           "check-workflows",
           "check-dependency-overrides",
           "check-migrations",
