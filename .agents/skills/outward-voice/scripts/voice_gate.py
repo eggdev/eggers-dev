@@ -21,6 +21,7 @@ import json
 import math
 import os
 import re
+import ssl
 import statistics
 import sys
 import time
@@ -727,7 +728,12 @@ def _is_human_window_label(label: str) -> bool:
 
 
 def _is_real_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
 
 
 def _is_non_negative_int(value: Any) -> bool:
@@ -735,7 +741,7 @@ def _is_non_negative_int(value: Any) -> bool:
 
 
 def _valid_stage(payload: Dict[str, Any]) -> Optional[str]:
-    if "stage" not in payload or payload["stage"] is None:
+    if "stage" not in payload:
         return ""
     raw_stage = payload["stage"]
     if not isinstance(raw_stage, str):
@@ -749,6 +755,9 @@ def _has_complete_pangram_scores(payload: Any) -> bool:
     stage = _valid_stage(payload)
     if stage is None or stage not in ("", "STAGE_SUCCESS"):
         return False
+    for opt_str in ("headline", "prediction_short"):
+        if opt_str in payload and not isinstance(payload[opt_str], str):
+            return False
     fraction_fields = ("fraction_human", "fraction_ai_assisted", "fraction_ai")
     if any(not _is_real_number(payload.get(field)) for field in fraction_fields):
         return False
@@ -765,8 +774,11 @@ def _has_complete_pangram_scores(payload: Any) -> bool:
             return False
         if not win["label"].strip():
             return False
-        if "is_humanized" in win and win["is_humanized"] is not None and not isinstance(win["is_humanized"], bool):
+        if "is_humanized" in win and not isinstance(win["is_humanized"], bool):
             return False
+        for opt_num in ("ai_assistance_score", "start_index", "end_index"):
+            if opt_num in win and not _is_real_number(win[opt_num]):
+                return False
     return True
 
 
@@ -852,6 +864,38 @@ def evaluate_pangram_payload(payload: Dict[str, Any]) -> Tuple[bool, List[Findin
     return strict_human, findings
 
 
+def _http_json_request(
+    method: str,
+    raw_url: str,
+    headers: Dict[str, str],
+    body: Optional[bytes],
+    timeout: float,
+) -> Tuple[int, Any]:
+    parsed = urllib.parse.urlsplit(raw_url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname:
+        raise ValueError("Unsupported Pangram API URL scheme or missing hostname.")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid Pangram API port.") from exc
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+    )
+    req = urllib.request.Request(raw_url, data=body, headers=headers, method=method)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200))
+            raw_bytes = resp.read()
+    except urllib.error.HTTPError as err:
+        code = int(err.code)
+        err.close()
+        return code, None
+    if status < 200 or status >= 300:
+        return status, None
+    return status, json.loads(raw_bytes.decode("utf-8"))
+
+
 def check_pangram(
     text: str,
     *,
@@ -878,26 +922,14 @@ def check_pangram(
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
-    req = urllib.request.Request(
-        target,
-        data=json.dumps({"text": text, "public_dashboard_link": False}).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        code = int(err.code)
-        err.close()
-        return None, [
-            Finding(
-                severity="error",
-                rule="pangram-unavailable",
-                match=f"HTTP {code}",
-                message=f"Pangram API answered HTTP {code}.",
-            )
-        ]
+        status, payload = _http_json_request(
+            "POST",
+            target,
+            headers,
+            json.dumps({"text": text, "public_dashboard_link": False}).encode("utf-8"),
+            timeout,
+        )
     except (OSError, ValueError):
         return None, [
             Finding(
@@ -905,6 +937,15 @@ def check_pangram(
                 rule="pangram-unavailable",
                 match="network-error",
                 message="Pangram API request failed before a valid JSON response was received.",
+            )
+        ]
+    if status < 200 or status >= 300:
+        return None, [
+            Finding(
+                severity="error",
+                rule="pangram-unavailable",
+                match=f"HTTP {status}",
+                message=f"Pangram API answered HTTP {status}.",
             )
         ]
 
@@ -939,40 +980,30 @@ def check_pangram(
         ]
 
     if "task_id" in payload and not _has_complete_pangram_scores(payload):
-        task_id = str(payload["task_id"]).strip()
-        if not task_id:
+        raw_task_id = payload["task_id"]
+        if not isinstance(raw_task_id, str) or not raw_task_id.strip():
             return None, [
                 Finding(
                     severity="error",
                     rule="pangram-unavailable",
                     match="invalid-shape",
-                    message="Pangram API returned an empty task_id.",
+                    message="Pangram API returned an empty or non-string task_id.",
                 )
             ]
+        task_id = raw_task_id.strip()
         base = target.rsplit("/", 1)[0] if target.endswith("/task") else target.rstrip("/")
         poll_url = f"{base}/task/{urllib.parse.quote(task_id, safe='')}"
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             time.sleep(poll_interval)
-            poll_req = urllib.request.Request(
-                poll_url,
-                headers={"x-api-key": key, "Accept": "application/json"},
-                method="GET",
-            )
             try:
-                with urllib.request.urlopen(poll_req, timeout=timeout) as resp:
-                    polled = json.loads(resp.read().decode("utf-8"))
-            except urllib.error.HTTPError as err:
-                code = int(err.code)
-                err.close()
-                return None, [
-                    Finding(
-                        severity="error",
-                        rule="pangram-unavailable",
-                        match=f"HTTP {code}",
-                        message=f"Pangram task polling answered HTTP {code}.",
-                    )
-                ]
+                poll_status, polled = _http_json_request(
+                    "GET",
+                    poll_url,
+                    {"x-api-key": key, "Accept": "application/json"},
+                    None,
+                    timeout,
+                )
             except (OSError, ValueError):
                 return None, [
                     Finding(
@@ -980,6 +1011,15 @@ def check_pangram(
                         rule="pangram-unavailable",
                         match="poll-error",
                         message="Pangram task polling failed before a valid JSON response was received.",
+                    )
+                ]
+            if poll_status < 200 or poll_status >= 300:
+                return None, [
+                    Finding(
+                        severity="error",
+                        rule="pangram-unavailable",
+                        match=f"HTTP {poll_status}",
+                        message=f"Pangram task polling answered HTTP {poll_status}.",
                     )
                 ]
             if not isinstance(polled, dict):

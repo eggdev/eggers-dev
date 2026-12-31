@@ -404,11 +404,50 @@ class VoiceGateTests(unittest.TestCase):
             self.assertFalse(ok_stage)
             self.assertEqual(stage_findings[0].match, "invalid-shape")
 
+            for bad_payload in (
+                {
+                    "stage": None,
+                    "fraction_human": 1.0,
+                    "fraction_ai_assisted": 0.0,
+                    "fraction_ai": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human"}],
+                },
+                {
+                    "fraction_human": 1.0,
+                    "fraction_ai_assisted": 0.0,
+                    "fraction_ai": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [
+                        {"text": "Shipped UpCredit.", "label": "Human", "is_humanized": None}
+                    ],
+                },
+                {
+                    "fraction_human": 10**310,
+                    "fraction_ai_assisted": 0.0,
+                    "fraction_ai": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human"}],
+                },
+            ):
+                ok_bad, bad_findings = voice_gate.evaluate_pangram_payload(bad_payload)
+                self.assertFalse(ok_bad)
+                self.assertEqual(bad_findings[0].match, "invalid-shape")
+
             state["mode"] = "echo_key_200"
             redacted_payload, _ = voice_gate.check_pangram(
                 "Shipped UpCredit.", api_key="test-key", url=url
             )
             self.assertNotIn("test-key", json.dumps(redacted_payload))
+
+            _, file_url_findings = voice_gate.check_pangram(
+                "Shipped UpCredit.", api_key="test-key", url="file:///etc/passwd"
+            )
+            self.assertEqual(len(file_url_findings), 1)
+            self.assertEqual(file_url_findings[0].match, "network-error")
 
             state["mode"] = "async"
             state["polls"] = 0
