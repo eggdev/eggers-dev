@@ -160,109 +160,112 @@ function resumeEditor(
     hidden > 0
       ? `${hiddenLabel} hidden because their facts changed. Write the resume again to use the current bank.`
       : '';
-  return h.div.class('grid gap-5').children(
-    SlopSans.SlopSansToggle(h, { props: {} }),
-    Typography.muted(h).attr('role', 'status').children(hiddenNotice),
-    h.div
-      .class('grid gap-1')
-      .children(
-        doc.name && h.div.class('font-semibold').children(doc.name),
-        Array.isReadonlyArrayNonEmpty(doc.contact) &&
-          h.div
-            .class('flex flex-wrap gap-x-3 gap-y-1 text-caption text-fg-muted')
-            .children(
-              doc.contact.map((item, index) => h.span.key(`${index}-${item}`).children(item)),
-            ),
-      ),
-    Array.isReadonlyArrayNonEmpty(sections.summary) &&
-      h.section
-        .class('grid gap-2')
+  return h.div
+    .key('resume-editor')
+    .class('grid gap-5')
+    .children(
+      SlopSans.SlopSansToggle(h, { props: {} }),
+      Typography.muted(h).attr('role', 'status').children(hiddenNotice),
+      h.div
+        .class('grid gap-1')
         .children(
-          Typography.h3(h).children(ResumeFormat.resumeHeadings.summary),
-          lines(sections.summary, 'Lines of the summary'),
+          doc.name && h.div.class('font-semibold').children(doc.name),
+          Array.isReadonlyArrayNonEmpty(doc.contact) &&
+            h.div
+              .class('flex flex-wrap gap-x-3 gap-y-1 text-caption text-fg-muted')
+              .children(
+                doc.contact.map((item, index) => h.span.key(`${index}-${item}`).children(item)),
+              ),
         ),
-    Array.isReadonlyArrayNonEmpty(sections.roles) &&
-      h.section.class('grid gap-3').children(
-        Typography.h3(h).children(ResumeFormat.resumeHeadings.experience),
-        sections.roles.map(({ role, entries }) => {
-          const title = ResumeRoles.roleTitle(role);
-          return h.section
-            .key(role.id)
-            .class('grid gap-2')
-            .children(
-              Typography.h4(h).children(title),
-              Typography.muted(h).children(ResumeRoles.roleDetail(role)),
-              Array.isReadonlyArrayNonEmpty(entries) && lines(entries, `Lines of ${title}`),
-            );
-        }),
-      ),
-    Array.isReadonlyArrayNonEmpty(sections.projects) &&
-      h.section.class('grid gap-3').children(
-        Typography.h3(h).children(ResumeFormat.resumeHeadings.projects),
-        sections.projects.map((project) =>
-          h.section
-            .key(project.key)
-            .class('grid gap-2')
-            .children(
-              Typography.h4(h).children(project.name),
-              Typography.muted(h).children(project.detail),
-              Array.isReadonlyArrayNonEmpty(project.entries) &&
-                lines(project.entries, `Lines of ${project.name}`),
-            ),
+      Array.isReadonlyArrayNonEmpty(sections.summary) &&
+        h.section
+          .class('grid gap-2')
+          .children(
+            Typography.h3(h).children(ResumeFormat.resumeHeadings.summary),
+            lines(sections.summary, 'Lines of the summary'),
+          ),
+      Array.isReadonlyArrayNonEmpty(sections.roles) &&
+        h.section.class('grid gap-3').children(
+          Typography.h3(h).children(ResumeFormat.resumeHeadings.experience),
+          sections.roles.map(({ role, entries }) => {
+            const title = ResumeRoles.roleTitle(role);
+            return h.section
+              .key(role.id)
+              .class('grid gap-2')
+              .children(
+                Typography.h4(h).children(title),
+                Typography.muted(h).children(ResumeRoles.roleDetail(role)),
+                Array.isReadonlyArrayNonEmpty(entries) && lines(entries, `Lines of ${title}`),
+              );
+          }),
         ),
-      ),
-    Parts.documentCredentials(h, doc),
-    h.div
-      .attrs({ role: 'status', 'aria-live': 'polite' })
-      .children(
-        resume.lines.flatMap((line, index) =>
-          line.checking
-            ? [
-                Typography.muted(h)
-                  .key(String(index))
-                  .children(`Checking “${line.text}” against its facts…`),
-              ]
-            : [],
+      Array.isReadonlyArrayNonEmpty(sections.projects) &&
+        h.section.class('grid gap-3').children(
+          Typography.h3(h).children(ResumeFormat.resumeHeadings.projects),
+          sections.projects.map((project) =>
+            h.section
+              .key(project.key)
+              .class('grid gap-2')
+              .children(
+                Typography.h4(h).children(project.name),
+                Typography.muted(h).children(project.detail),
+                Array.isReadonlyArrayNonEmpty(project.entries) &&
+                  lines(project.entries, `Lines of ${project.name}`),
+              ),
+          ),
         ),
-      ),
-    Array.isReadonlyArrayEmpty(allEntries)
-      ? text(h).children(
-          'No line of this resume is supported by the bank now. Add facts and write it again.',
-        )
-      : h.div.class('grid justify-items-start gap-2').children(
-          Parts.downloads(h, doc, company),
-          button(h, {
-            variant: 'ghost',
-            size: 'sm',
-            disabled: !canEdit || h.isRunning(ChangeResume),
-            onPress: Message.Perform({ operation: Operation.SaveVersion() }),
-          }).children('Save version'),
+      Parts.documentCredentials(h, doc),
+      h.div
+        .attrs({ role: 'status', 'aria-live': 'polite' })
+        .children(
+          resume.lines.flatMap((line, index) =>
+            line.checking
+              ? [
+                  Typography.muted(h)
+                    .key(String(index))
+                    .children(`Checking “${line.text}” against its facts…`),
+                ]
+              : [],
+          ),
         ),
-    resume.snapshots &&
-      Array.isReadonlyArrayNonEmpty(resume.snapshots) &&
-      Parts.snapshots(
-        h,
-        resume.snapshots,
-        sources,
-        postingKeys,
-        company,
-        state.versions,
-        state.version,
-      ),
-    canEdit &&
-      job?.fit?.state === 'rated' &&
-      Parts.tailoredChecks(
-        h,
-        resume,
-        job.fit,
-        sources,
-        sections,
-        skills,
-        bankVersion,
-        state.showAllPoints,
-        state.showAllKeywords,
-      ),
-  );
+      Array.isReadonlyArrayEmpty(allEntries)
+        ? text(h).children(
+            'No line of this resume is supported by the bank now. Add facts and write it again.',
+          )
+        : h.div.class('grid justify-items-start gap-2').children(
+            Parts.downloads(h, doc, company),
+            button(h, {
+              variant: 'ghost',
+              size: 'sm',
+              disabled: !canEdit || h.isRunning(ChangeResume),
+              onPress: Message.Perform({ operation: Operation.SaveVersion() }),
+            }).children('Save version'),
+          ),
+      resume.snapshots &&
+        Array.isReadonlyArrayNonEmpty(resume.snapshots) &&
+        Parts.snapshots(
+          h,
+          resume.snapshots,
+          sources,
+          postingKeys,
+          company,
+          state.versions,
+          state.version,
+        ),
+      canEdit &&
+        job?.fit?.state === 'rated' &&
+        Parts.tailoredChecks(
+          h,
+          resume,
+          job.fit,
+          sources,
+          sections,
+          skills,
+          bankVersion,
+          state.showAllPoints,
+          state.showAllKeywords,
+        ),
+    );
 }
 
 function writeLabel(general: boolean, exists: boolean, flagged: boolean) {
@@ -277,16 +280,17 @@ function writeLabel(general: boolean, exists: boolean, flagged: boolean) {
 
 function resumeStatus(
   general: boolean,
-  resume: Resume.Resume | undefined,
+  writing: boolean,
   connected: boolean,
   retained: boolean,
   rated: boolean,
   flagged: boolean,
+  exists: boolean,
 ) {
   if (!connected) {
     return 'Resumes need the studio model, which is not connected.';
   }
-  if (resume?.state === 'writing') {
+  if (writing) {
     const retry = 'If nothing changes within five minutes, write it again.';
     return general
       ? retry
@@ -295,7 +299,7 @@ function resumeStatus(
   if (general) {
     return '';
   }
-  if (flagged && rated && !resume) {
+  if (flagged && rated && !exists) {
     return 'Auto-resume is disabled for this flagged listing. Choose “Write resume around it” to draft a factual resume while ignoring suspicious instructions in the posting.';
   }
   if (!rated && !retained) {
@@ -378,6 +382,7 @@ function writingControls(
   h: Html.H<Message>,
   model: Model,
   state: ReturnType<typeof workbenchViewState>,
+  writing: boolean,
 ) {
   const { general, read, resume, publicSources, retained, rated, flagged } = state;
   const problem = resume?.state === 'failed' && resume.problem;
@@ -389,20 +394,22 @@ function writingControls(
     general && read ? Screen.generalResumeStatus(resume ?? undefined, publicSources) : '';
   const statusText = resumeStatus(
     general,
-    resume ?? undefined,
+    writing,
     state.connected,
     retained,
     rated,
     flagged,
+    Boolean(resume),
   );
   const hasRefused = Boolean(general && resume?.lines.some((line) => line.refused));
   return h.div
     .key('resume-controls')
     .class('flex flex-col gap-2')
     .children(
+      actionRow(h, general, resume, writable, downloadable, flagged),
       h.div
         .attrs({ role: 'status', 'aria-live': 'polite' })
-        .class('flex min-h-6 flex-col gap-1')
+        .class(retained ? 'flex min-h-12 flex-col gap-1' : 'flex min-h-6 flex-col gap-1')
         .children(
           generalStatus && Typography.muted(h).children(generalStatus),
           statusText && Typography.muted(h).children(statusText),
@@ -417,16 +424,15 @@ function writingControls(
         Typography.muted(h).children(
           'Refused lines stay off the public PDF until you edit or rewrite them.',
         ),
-      actionRow(h, general, resume, writable, downloadable, flagged),
       model.actionError &&
         Alert.alert(h, { variant: 'destructive', size: 'sm', description: model.actionError }),
     );
 }
 
-function resumeSkeleton<M>(h: Html.H<M>) {
+function resumeSkeleton<M>(h: Html.H<M>, key: string, label: string) {
   return h.div
-    .key('resume-skeleton')
-    .attrs({ role: 'status', 'aria-label': 'Loading resume' })
+    .key(key)
+    .attrs({ role: 'status', 'aria-label': label })
     .class('grid gap-4')
     .children(
       skeleton(h, { height: 9, width: '35%' }),
@@ -444,37 +450,48 @@ export const ResumeWorkbench = Html.component(Screen.definition)
       const state = workbenchViewState(model, h.props, profile);
       const { general, read, resume, retained, sources, job, company } = state;
       const { roles, projects, facts, technologies } = model.bank;
-      return h.section
-        .class(general ? 'grid min-h-48 gap-4' : 'grid min-h-48 gap-4 border-t border-line pt-5')
-        .children(
-          !general && heading(h, 2).children(h.props.heading ?? 'Resume'),
-          model.readError &&
-            h.div.class('grid justify-items-start gap-2').children(
-              Alert.alert(h, {
-                variant: 'destructive',
-                size: 'sm',
-                description: model.readError,
-              }),
-              button(h, { variant: 'ghost', size: 'sm', onPress: Message.Retry() }).children(
-                'Retry resume',
-              ),
+      const isWriting = resume?.state === 'writing' || model.writingPhase !== 'idle';
+      const heightClass = !general && (isWriting || retained) ? 'min-h-dvh' : 'min-h-48';
+      const sectionClass = general
+        ? `grid ${heightClass} content-start gap-4`
+        : `grid ${heightClass} content-start gap-4 border-t border-line pt-5`;
+      return h.section.class(sectionClass).children(
+        !general && heading(h, 2).children(h.props.heading ?? 'Resume'),
+        model.readError &&
+          h.div.class('grid justify-items-start gap-2').children(
+            Alert.alert(h, {
+              variant: 'destructive',
+              size: 'sm',
+              description: model.readError,
+            }),
+            button(h, { variant: 'ghost', size: 'sm', onPress: Message.Retry() }).children(
+              'Retry resume',
             ),
-          !model.readError && (read ? writingControls(h, model, state) : resumeSkeleton(h)),
-          resume &&
-            retained &&
-            resumeEditor(
-              h,
-              model,
-              resume,
-              sources,
-              Tree.bankVersionOf(roles, projects, facts, technologies),
-              job,
-              company,
-            ),
-          Typography.muted(h)
-            .attrs({ role: 'status', 'aria-live': 'polite' })
-            .children(model.exportStatus),
-        );
+          ),
+        !model.readError &&
+          (read
+            ? writingControls(h, model, state, isWriting)
+            : resumeSkeleton(h, 'resume-skeleton', 'Loading resume')),
+        !model.readError &&
+          read &&
+          !retained &&
+          isWriting &&
+          resumeSkeleton(h, 'resume-writing-skeleton', 'Writing resume'),
+        resume &&
+          retained &&
+          resumeEditor(
+            h,
+            model,
+            resume,
+            sources,
+            Tree.bankVersionOf(roles, projects, facts, technologies),
+            job,
+            company,
+          ),
+        Typography.muted(h)
+          .attrs({ role: 'status', 'aria-live': 'polite' })
+          .children(model.exportStatus),
+      );
     },
   })
   .pipe(Component.provide(ChangeResume.layer));

@@ -147,6 +147,7 @@ export const Message = UiSchema.TaggedEnum({
   },
   TypedTechnology: { value: Schema.String },
   EditedSuggestion: { id: Schema.String, value: Schema.String },
+  FieldDirty: { id: Schema.String, dirty: Schema.Boolean },
   Deleted: { href: Schema.String },
   Saved: { error: Schema.NullOr(Schema.String) },
 });
@@ -168,6 +169,7 @@ export const definition = {
     showAllFacts: Schema.Boolean,
     technology: Schema.String,
     suggestionText: Schema.Record(Schema.String, Schema.String),
+    dirtyFields: Schema.Array(Schema.String),
     error: Schema.NullOr(Schema.String),
     edited: Schema.Boolean,
   }),
@@ -180,6 +182,13 @@ export function tabOf(tab?: string): typeof Tab.Type {
   return tab && isTab(tab) ? tab : 'facts';
 }
 
+const updateDirtyFields = (fields: ReadonlyArray<string>, id: string, dirty: boolean) => {
+  if (!dirty) {
+    return fields.filter((item) => item !== id);
+  }
+  return fields.includes(id) ? fields : [...fields, id];
+};
+
 export const logic = {
   init: Screen.init(() => ({
     hydrated: false,
@@ -191,6 +200,7 @@ export const logic = {
     showAllFacts: false,
     technology: '',
     suggestionText: {},
+    dirtyFields: [],
     error: null,
     edited: false,
   })),
@@ -232,6 +242,8 @@ export const logic = {
       $: Update<typeof Screen>,
       { id, value }: typeof Message.cases.EditedSuggestion.Type,
     ) => $.evolve({ suggestionText: { ...$.model.suggestionText, [id]: value } }),
+    FieldDirty: ($: Update<typeof Screen>, { id, dirty }: typeof Message.cases.FieldDirty.Type) =>
+      $.evolve({ dirtyFields: (fields) => updateDirtyFields(fields, id, dirty) }),
     Changed: ($: Update<typeof Screen>, { change }: typeof Message.cases.Changed.Type) => {
       const id = $.props.projectId;
       if (Change.is('Deleted')(change)) {
@@ -248,12 +260,27 @@ export const logic = {
       if (Change.is('AddedTechnology')(change) && !Technologies.technologyOf(change.name)) {
         return $.evolve({ error: 'Enter a technology name.' });
       }
-      const group = Change.is('AskedWording')(change)
-        ? `suggest-${change.part}-${change.recordId}`
-        : change._tag;
+      let clearedField: string | null = null;
+      let group: string = change._tag;
+      if (Change.is('AskedWording')(change)) {
+        group = `suggest-${change.part}-${change.recordId}`;
+      } else if (Change.is('Edited')(change)) {
+        clearedField = `project-${change.field}`;
+        group = `field-${change.field}`;
+      } else if (Change.is('EditedFact')(change)) {
+        clearedField = `fact-${change.id}`;
+        group = `fact-${change.id}`;
+      } else if (Change.is('DeletedFact')(change)) {
+        clearedField = `fact-${change.id}`;
+        group = `fact-${change.id}`;
+      }
       return $.evolve({
         edited: true,
         error: null,
+        dirtyFields:
+          clearedField === null
+            ? $.model.dirtyFields
+            : $.model.dirtyFields.filter((item) => item !== clearedField),
         showAllFacts: Change.is('AddedFact')(change) ? true : $.model.showAllFacts,
         technology: Change.is('AddedTechnology')(change) ? '' : $.model.technology,
       }).run(

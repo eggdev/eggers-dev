@@ -2,8 +2,9 @@
 
 ## Surface and entry points
 
-- **Job discovery & paginated queries:** `packages/jobs/` and `features/studio/` power watched company boards (`Greenhouse`, `Lever`, `Ashby`, `Workday`), `HN` and `X` discovery, careers-page apply guides, two-sided preferences, and cursor-paginated `/studio/query/*` FTS5 endpoints.
-- **Fit rating, resumes & exports:** `packages/jobs/jobs/rate-job.ts` and `packages/jobs/jobs/write-resume.ts` generate grounded two-sided fit checks, tailored and general resumes, immutable snapshots, LinkedIn copy, interview prep, and `PDF` / `DOCX` downloads.
+- **Job discovery & paginated queries:** `packages/jobs/` and `features/studio/` power watched company boards (`Greenhouse`, `Lever`, `Ashby`, `Workday`) at `/studio/jobs`, `/studio/jobs/add`, `/studio/jobs/:id`, `/studio/jobs/applications`, `/studio/jobs/watching`, `/studio/companies`, `/studio/companies/:id`, `HN` and `X` discovery, careers-page apply guides, two-sided preferences, and cursor-paginated `/studio/query/*` FTS5 endpoints.
+- **Fit rating, resumes & exports:** `packages/jobs/jobs/rate-job.ts` and `packages/jobs/jobs/write-resume.ts` generate grounded two-sided fit checks, tailored and general resumes (`/studio/profile/resume`), immutable snapshots, LinkedIn copy (`/studio/profile/linkedin`), interview prep, and `PDF` / `DOCX` downloads.
+- **Verifiable DOM selectors:** `aria-label="Jobs"`, `aria-label="Strengths"`, `aria-label="Facts behind this line"`, `aria-label="Posting requirements"`, `aria-label="Keywords of the posting"`, `aria-label="Saved resume versions"`, `aria-label="Questions to ask"`, `aria-label="Warm-path search links"`, `aria-label="Tracked applications"`, `aria-label="Watched companies"`.
 
 ## Invariants and contracts
 

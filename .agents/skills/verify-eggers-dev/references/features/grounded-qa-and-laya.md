@@ -2,8 +2,9 @@
 
 ## Surface and entry points
 
-- **Public visitor chat:** `packages/chat/` (`packages/chat/runtime/routes.server.ts`) serves `GET /public/chat/status` and streamed NDJSON answers on `POST /public/chat`, forwarded by `apps/web/lib/public-page/read-public.ts` with Cloudflare IP rate limiting and `eggers_owner` visitor attribution.
+- **Public visitor chat:** `packages/chat/` (`packages/chat/runtime/routes.server.ts`) serves `GET /public/chat/status` and streamed NDJSON answers on `POST /public/chat`, forwarded by `apps/web/lib/public-page/read-public.ts` with Cloudflare IP rate limiting and `eggers_owner` visitor attribution; Studio review lives at `/studio/chat`, `/studio/chat/spend`, and `/studio/visitors`.
 - **Model & Laya runtime:** `packages/model/runtime/model.server.ts` routes structured `ask` and streaming `chat` calls across `openai` (self-hosted Spark `muse-glimmer-1.5-30b` in `packages/model/runtime/openai.server.ts`), `workers-ai`, `google`, `anthropic`, or `off`, budgeted by `apps/api/src/spend-ledger.ts`. `packages/model/runtime/laya.server.ts` and `apps/api/laya/` run offline rapid job triage.
+- **Verifiable DOM selectors:** `aria-label="Ask a question"`, `aria-label="Conversation"`, `aria-label="Suggested questions"`, `aria-label="Waiting for answer"`, `aria-label="Home chat"`, `aria-label="Visitor chats"`.
 
 ## Invariants and contracts
 

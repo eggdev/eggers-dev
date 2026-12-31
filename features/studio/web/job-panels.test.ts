@@ -452,4 +452,20 @@ test('fitPanel distinguishes unverified quick screens, capped preliminary screen
   expect(deepFit.html).toContain('Grade A');
   expect(deepFit.html).toContain('Deep analysis checked');
   expect(deepFit.html).not.toContain('Quick screen');
+  expect(deepFit.html).toContain('min-h-160');
+
+  const ratingFit = await renderFit({
+    ...base,
+    fit: {
+      ...baseFit,
+      state: 'rating',
+      score: 0,
+      recommendation: '',
+      depth: 'deep',
+      confidence: 0,
+    },
+  });
+  expect(ratingFit.html).toContain('min-h-160');
+  expect(ratingFit.html).toContain('aria-label="Rating job"');
+  expect(ratingFit.html).toContain('Rating this job…');
 });

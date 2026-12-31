@@ -14,6 +14,7 @@ export const FieldMessage = UiSchema.TaggedEnum({
 const FieldEvent = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
   Submitted: { value: Schema.String },
+  Dirty: { dirty: Schema.Boolean },
 });
 
 export const fieldDefinition = {
@@ -51,6 +52,9 @@ const TouchBankRecord = Command.make(
       Component.noop,
     ),
 );
+const isFieldDirty = (draft: string | null, sent: string | null, value: string) =>
+  draft !== null && draft !== (sent ?? value);
+
 export const fieldLogic = {
   init: fieldDef.init(() => ({ draft: null, sent: null, focused: false })),
   update: {
@@ -61,10 +65,14 @@ export const fieldLogic = {
         focused: true,
       }),
     Typed: ($: Update<typeof fieldDef>, { value }: typeof FieldMessage.cases.Typed.Type) => {
+      const wasDirty = isFieldDirty($.model.draft, $.model.sent, $.props.value);
+      const nowDirty = value !== ($.model.sent ?? $.props.value);
       const next = $.evolve({ draft: value, focused: true });
-      return $.model.draft === null && $.props.track
-        ? next.run(TouchBankRecord.make({ id: $.props.track }))
-        : next;
+      const touched =
+        $.model.draft === null && $.props.track
+          ? next.run(TouchBankRecord.make({ id: $.props.track }))
+          : next;
+      return nowDirty === wasDirty ? touched : touched.emit(FieldEvent.Dirty({ dirty: nowDirty }));
     },
     Committed: ($: Update<typeof fieldDef>, { value }: typeof FieldMessage.cases.Committed.Type) =>
       value !== $.model.draft || value === ($.model.sent ?? $.props.value)
@@ -72,10 +80,12 @@ export const fieldLogic = {
         : $.evolve({ sent: value }).emit(FieldEvent.Changed({ value })),
     Blurred: ($: Update<typeof fieldDef>) => {
       const value = $.model.draft;
+      const wasDirty = isFieldDirty($.model.draft, $.model.sent, $.props.value);
       const next = $.evolve({ focused: false, sent: value });
-      return value === null || value === ($.model.sent ?? $.props.value)
-        ? next
-        : next.emit(FieldEvent.Changed({ value }));
+      if (value === null || value === ($.model.sent ?? $.props.value)) {
+        return wasDirty ? next.emit(FieldEvent.Dirty({ dirty: false })) : next;
+      }
+      return next.emit(FieldEvent.Changed({ value }));
     },
     Submitted: ($: Update<typeof fieldDef>, { value }: typeof FieldMessage.cases.Submitted.Type) =>
       $.evolve({ draft: value, sent: value }).emit(FieldEvent.Submitted({ value })),

@@ -26,6 +26,7 @@ test('a dry run passes --dry-run to each Wrangler deploy, so nothing uploads', (
 test('a failed step stops the deploy with its exit code, so the web client never ships alone', async () => {
   const ran: string[] = [];
   const lines: string[] = [];
+  const slept: number[] = [];
   const code = await CloudflareDeploy.deploy(
     CloudflareDeploy.deploySteps(false),
     (step) => {
@@ -33,10 +34,89 @@ test('a failed step stops the deploy with its exit code, so the web client never
       return Promise.resolve(step.cwd === 'apps/api' ? 7 : 0);
     },
     (text) => lines.push(text),
+    {
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    },
   );
   expect(code).toBe(7);
-  expect(ran).toEqual(['(apps/web) bun run build:web', '(apps/api) bunx wrangler deploy']);
+  expect(ran).toEqual([
+    '(apps/web) bun run build:web',
+    '(apps/api) bunx wrangler deploy',
+    '(apps/api) bunx wrangler deploy',
+    '(apps/api) bunx wrangler deploy',
+  ]);
+  expect(slept).toEqual([5000, 15_000]);
   expect(lines.at(-1)).toContain('Nothing after it ran.');
+});
+
+test('retries transient wrangler deploy failures with 5s then 15s backoff and succeeds on a later attempt', async () => {
+  const ran: string[] = [];
+  const lines: string[] = [];
+  const slept: number[] = [];
+  let apiAttempts = 0;
+  const code = await CloudflareDeploy.deploy(
+    CloudflareDeploy.deploySteps(false),
+    (step) => {
+      ran.push(line(step));
+      if (step.cwd === 'apps/api') {
+        apiAttempts += 1;
+        return Promise.resolve(apiAttempts < 3 ? 1 : 0);
+      }
+      return Promise.resolve(0);
+    },
+    (text) => lines.push(text),
+    {
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    },
+  );
+  expect(code).toBe(0);
+  expect(ran).toEqual([
+    '(apps/web) bun run build:web',
+    '(apps/api) bunx wrangler deploy',
+    '(apps/api) bunx wrangler deploy',
+    '(apps/api) bunx wrangler deploy',
+    '(apps/web) bunx wrangler deploy',
+  ]);
+  expect(slept).toEqual([5000, 15_000]);
+  expect(lines.some((entry) => entry.includes('retrying in 5s'))).toBe(true);
+  expect(lines.some((entry) => entry.includes('retrying in 15s'))).toBe(true);
+});
+
+test('non-wrangler steps and dry-run deploys do not retry on failure', async () => {
+  const ranBuild: string[] = [];
+  const buildCode = await CloudflareDeploy.deploy(
+    CloudflareDeploy.deploySteps(false),
+    (step) => {
+      ranBuild.push(line(step));
+      return Promise.resolve(1);
+    },
+    () => null,
+    { sleep: () => Promise.resolve() },
+  );
+  expect(buildCode).toBe(1);
+  expect(ranBuild).toEqual(['(apps/web) bun run build:web']);
+
+  const ranDry: string[] = [];
+  const dryCode = await CloudflareDeploy.deploy(
+    CloudflareDeploy.deploySteps(true),
+    (step) => {
+      ranDry.push(line(step));
+      return Promise.resolve(step.cwd === 'apps/api' ? 1 : 0);
+    },
+    () => null,
+    { sleep: () => Promise.resolve() },
+  );
+  expect(dryCode).toBe(1);
+  expect(ranDry).toEqual([
+    '(apps/web) bun run build:web',
+    '(apps/api) bunx wrangler deploy --dry-run',
+  ]);
 });
 
 test('a deploy whose steps all pass exits 0', async () => {

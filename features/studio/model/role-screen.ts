@@ -78,6 +78,7 @@ export const Message = UiSchema.TaggedEnum({
   Loaded: { tree: Shared.bankTree, discarded: Schema.Boolean },
   TechnologiesLoaded: { technologies },
   Edited: { field: textField, value: Schema.String },
+  FieldDirty: { id: Schema.String, dirty: Schema.Boolean },
   ChangedKind: { side: Schema.Boolean },
   ChangedCurrent: { current: Schema.Boolean },
   ChangedResume: { value: Schema.String },
@@ -98,6 +99,7 @@ export const definition = {
     discarded: Schema.Boolean,
     technologies,
     edited: Schema.Boolean,
+    dirtyFields: Schema.Array(Schema.String),
     showEnd: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     fieldErrors: Schema.Record(Schema.String, Schema.String),
@@ -115,6 +117,13 @@ function changeRole($: Update<typeof Role>, change: typeof Change.Type) {
 
 const isResumeValue = Schema.is(resumeValues);
 
+const updateDirtyFields = (fields: ReadonlyArray<string>, id: string, dirty: boolean) => {
+  if (!dirty) {
+    return fields.filter((item) => item !== id);
+  }
+  return fields.includes(id) ? fields : [...fields, id];
+};
+
 export const logic = {
   init: Role.init(() => ({
     hydrated: false,
@@ -122,6 +131,7 @@ export const logic = {
     discarded: false,
     technologies: [],
     edited: false,
+    dirtyFields: [],
     showEnd: false,
     error: null,
     fieldErrors: {},
@@ -135,20 +145,23 @@ export const logic = {
       $: Update<typeof Role>,
       values: typeof Message.cases.TechnologiesLoaded.Type,
     ) => $.evolve(values),
+    FieldDirty: ($: Update<typeof Role>, { id, dirty }: typeof Message.cases.FieldDirty.Type) =>
+      $.evolve({ dirtyFields: (fields) => updateDirtyFields(fields, id, dirty) }),
     Edited: ($: Update<typeof Role>, { field, value }: typeof Message.cases.Edited.Type) => {
       const role = $.model.tree?.roles.find((item) => item.role.id === $.props.roleId)?.role;
+      const dirtyFields = $.model.dirtyFields.filter((item) => item !== `role-${field}`);
       if (!role) {
-        return $;
+        return $.evolve({ dirtyFields });
       }
       const result = roleEdit(role, field, value);
       const fieldErrors = { ...$.model.fieldErrors };
       if (result.problem) {
         fieldErrors[field] = result.problem;
-        return $.evolve({ fieldErrors });
+        return $.evolve({ fieldErrors, dirtyFields });
       }
       fieldErrors[field] = '';
       return $.combine(
-        (next) => next.evolve({ fieldErrors }),
+        (next) => next.evolve({ fieldErrors, dirtyFields }),
         (next) => changeRole(next, Change.Text({ field, value: result.value })),
       );
     },

@@ -10,7 +10,7 @@ import * as Pool from '@repo/sync/runtime/pool';
 import * as Client from '@repo/sync/ui/client';
 import { Effect, Layer, Schema } from 'effect';
 import { Router } from 'effect/ui';
-import { HtmlPlay } from 'effect/ui/html/testing';
+import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story, TestHost } from 'effect/ui/testing';
 
 test('the project editor accepts every CARL part, scope field, and optional tab prop', () => {
@@ -115,4 +115,75 @@ test('ProjectScreen gates on hydration and caps more than 8 facts behind a Show 
       ),
     ),
   );
+});
+
+test('ProjectScreen reports Saving while a field has unsaved edits and clears dirtyFields atomically on commit', () => {
+  Effect.gen(function* () {
+    const props = { projectId: 'proj-1', pulseVersion: 0 };
+    const story = yield* Story.make(ProjectScreen, props);
+    const now = '2026-12-22T00:00:00.000Z';
+    const tree = {
+      roles: [],
+      outside: [
+        {
+          project: {
+            id: 'proj-1',
+            roleId: '',
+            name: 'Payments queue',
+            context: '',
+            action: '',
+            result: '',
+            learning: '',
+            private: false,
+            createdAt: now,
+            updatedAt: now,
+          },
+          facts: [
+            {
+              id: 'fact-2',
+              projectId: 'proj-1',
+              text: '',
+              private: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        },
+      ],
+    };
+    story
+      .send(Screen.Message.Hydrated({ hydrated: true }))
+      .send(Screen.Message.Loaded({ tree, discarded: false }))
+      .send(Screen.Message.Changed({ change: Screen.Change.AddedFact() }))
+      .expectExact(
+        Screen.EditProject.make({
+          id: 'proj-1',
+          change: Screen.Change.AddedFact(),
+          group: 'AddedFact',
+        }),
+      )
+      .resolve(Screen.EditProject, null);
+
+    const savedScene = HtmlScene.start(ProjectScreen, props).given(story.model);
+    expect(Locator.textOf(savedScene.root)).toContain('All changes saved');
+
+    story.send(Screen.Message.FieldDirty({ id: 'fact-fact-2', dirty: true }));
+    expect(story.model.dirtyFields).toEqual(['fact-fact-2']);
+    const dirtyScene = HtmlScene.start(ProjectScreen, props).given(story.model);
+    expect(Locator.textOf(dirtyScene.root)).toContain('Saving…');
+    expect(Locator.textOf(dirtyScene.root)).not.toContain('All changes saved');
+
+    const editFact = Screen.Change.EditedFact({
+      id: 'fact-2',
+      text: 'Wrote the on-call guide.',
+      next: false,
+    });
+    story
+      .send(Screen.Message.Changed({ change: editFact }))
+      .expectExact(
+        Screen.EditProject.make({ id: 'proj-1', change: editFact, group: 'fact-fact-2' }),
+      )
+      .resolve(Screen.EditProject, null);
+    expect(story.model.dirtyFields).toEqual([]);
+  }).pipe(Effect.scoped, Effect.runSync);
 });
