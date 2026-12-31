@@ -33,12 +33,38 @@ export const resumeSourcesOf = (db: SqlDatabase, organizationId: string, id: str
       pitch: source?.pitch ?? '',
       howIWork: source?.howIWork ?? '',
     };
-    return { bank, profile };
+    return {
+      bank,
+      profile,
+      fullProfile: source ?? undefined,
+      voice: source && 'voice' in source ? source.voice : '',
+    };
   });
 
-/** The version of the sources of a resume: the bank with its technologies, and the headline and pitch. */
-export const versionOf = (records: BankRecords, of: ResumeProfile) =>
-  `${Tree.bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${JSON.stringify([of, records.education, records.certifications])}`;
+type RenderedContact = {
+  readonly name: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly place: string;
+  readonly links: ReadonlyArray<{ readonly label: string; readonly url: string }>;
+};
+
+/** The version of the sources of a resume: the bank with its technologies, profile text, and rendered contact fields. */
+export const versionOf = (
+  records: BankRecords,
+  of: ResumeProfile,
+  contact: RenderedContact | undefined,
+  voice = '',
+) =>
+  `${Tree.bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${JSON.stringify(
+    [
+      of,
+      records.education,
+      records.certifications,
+      contact ? [contact.name, contact.email, contact.phone, contact.place, contact.links] : null,
+      voice,
+    ],
+  )}`;
 
 type JobRow = NonNullable<Effect.Success<ReturnType<typeof Jobs.findJob>>>;
 type FitRow = NonNullable<Effect.Success<ReturnType<typeof Fits.findFit>>>;
@@ -115,7 +141,8 @@ export function commitWriteResult(
         draft,
       );
       const latest = yield* resumeSourcesOf(tx, organizationId, jobId);
-      const changed = draft.version !== versionOf(latest.bank, latest.profile);
+      const changed =
+        draft.version !== versionOf(latest.bank, latest.profile, latest.fullProfile, latest.voice);
       const failed = draft.problem !== '' || changed || guardFailed;
       const failureProblem: FitProblem = guardFailed ? 'refused' : draft.problem || 'unreadable';
       const now = new Date(yield* Clock.currentTimeMillis);

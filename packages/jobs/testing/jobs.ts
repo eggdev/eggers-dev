@@ -18,11 +18,15 @@ import * as HackerNews2 from '@repo/jobs/service/hacker-news';
 import type { HnThread } from '@repo/jobs/service/hacker-news';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Pangram2 from '@repo/jobs/service/pangram';
+import type { PangramCheck } from '@repo/jobs/service/pangram';
 import * as Postings from '@repo/jobs/service/postings';
 import * as Workday from '@repo/jobs/service/workday';
 import * as XPosts2 from '@repo/jobs/service/x-posts';
 import type { XPost } from '@repo/jobs/service/x-posts';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
+import { PangramFailed } from '@repo/jobs/types/pangram-failed';
+import type { PangramProblem } from '@repo/jobs/types/pangram-failed';
 import type { DecisionModel } from '@repo/model/service/decision-model';
 import type { Model } from '@repo/model/service/model';
 import * as Decision from '@repo/model/testing/decision';
@@ -290,15 +294,71 @@ export function fakeCareersPages() {
   };
 }
 
+/** Scripted Pangram human-written verification double; unconfigured by default unless a test enables it. */
+export type FakePangramAnswer =
+  | { readonly json: unknown }
+  | { readonly problem: PangramProblem; readonly detail?: string };
+
+export function fakePangram(configured = false) {
+  const queue: FakePangramAnswer[] = [];
+  const texts: string[] = [];
+  const defaultHuman: PangramCheck = {
+    headline: 'Fully Human Written',
+    fractionHuman: 1,
+    fractionAiAssisted: 0,
+    fractionAi: 0,
+    numAiSegments: 0,
+    numAiAssistedSegments: 0,
+    windows: [],
+    flaggedWindows: [],
+    isStrictlyHuman: true,
+  };
+  return {
+    texts,
+    answer: (...items: FakePangramAnswer[]) => {
+      queue.push(...items);
+    },
+    layer: Layer.succeed(Pangram2.Pangram)({
+      configured,
+      check: (text) =>
+        Effect.suspend(() => {
+          texts.push(text);
+          const next = queue.shift();
+          if (!next) {
+            return Effect.succeed(defaultHuman);
+          }
+          if ('problem' in next) {
+            return Effect.fail(
+              new PangramFailed({
+                problem: next.problem,
+                detail: next.detail ?? 'The fake Pangram check failed.',
+              }),
+            );
+          }
+          const parsed = Pangram2.pangramCheckOf(next.json);
+          return parsed
+            ? Effect.succeed(parsed)
+            : Effect.fail(
+                new PangramFailed({
+                  problem: 'unreadable',
+                  detail: 'Fake Pangram answer did not match schema.',
+                }),
+              );
+        }),
+    }),
+  };
+}
+
 /**
  * Job boards that hold nothing, each one gone, with no Hacker News thread,
- * no X token and an empty catalog. The API test server uses it by default.
+ * no X token, no Pangram key and an empty catalog. The API test server uses it by default.
  */
 export const JobBoardsTest = (
   boards = fakeBoards(),
   sources = noSources(),
   careers = fakeCareersPages(),
-) => Layer.mergeAll(boards.layer, sourcesLayer(sources), careers.layer);
+  pangram = fakePangram(false),
+) => Layer.mergeAll(boards.layer, sourcesLayer(sources), careers.layer, pangram.layer);
 
 /**
  * A fresh in-memory database with the jobs, bank and profile tables, the `SyncGroups`
@@ -313,11 +373,12 @@ export const JobsTest = (
   sources = noSources(),
   decision: Layer.Layer<DecisionModel> = Decision.DecisionModelNotConnected,
   careers = fakeCareersPages(),
+  pangram = fakePangram(false),
 ) =>
   Layer.provideMerge(
     Layer.mergeAll(
       EventLog.eventLog([Jobs.jobsContract, Bank.bankContract, Profile.profileContract]),
-      JobBoardsTest(boards, sources, careers),
+      JobBoardsTest(boards, sources, careers, pangram),
       Actor.OwnerTest(),
       ...(sources.directory ? [] : [Layer.succeed(DirectoryBoards2.DirectoryBoards)([])]),
       model,

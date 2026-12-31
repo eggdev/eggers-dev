@@ -5,6 +5,7 @@ import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
+import type * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as WriteResumeCommit from '@repo/jobs/jobs/write-resume-commit';
@@ -19,6 +20,7 @@ import * as Publication from '@repo/jobs/service/publication.server';
 import * as ResumeModule from '@repo/jobs/service/resume';
 import type { ResumeProfile } from '@repo/jobs/service/resume';
 import * as ResumeBaseline from '@repo/jobs/service/resume-baseline';
+import * as ResumeHuman from '@repo/jobs/service/resume-human';
 import * as ResumePlan from '@repo/jobs/service/resume-plan';
 import { coveredLines } from '@repo/jobs/service/resume-points';
 import * as ResumeRun from '@repo/jobs/service/resume-run';
@@ -65,6 +67,8 @@ const writtenLines = (
   profile: ResumeProfile,
   avoidTerms: ReadonlyArray<string> = [],
   baseline: ResumeRow | null = null,
+  fullProfile?: ResumeDocument.ResumeSources['profile'],
+  voice = '',
 ) =>
   Effect.gen(function* () {
     const points = fit ? FitChecks.pointsOf(Fits.pointsOfRow(fit)) : [];
@@ -78,15 +82,17 @@ const writtenLines = (
       asOf,
       baselineLines.size > 0 ? new Set(baselineLines.keys()) : undefined,
     );
-    const written = yield* ResumeRun.writtenBullets(plan, {
+    const writeContext = {
       bank,
       job,
       vocabulary: fit ? ResumeSlots.vocabularyOf(fit) : [],
       grounding,
       profile,
+      voice,
       avoidTerms,
       baselineLines,
-    });
+    };
+    const written = yield* ResumeRun.writtenBullets(plan, writeContext);
     if (written.problem !== '') {
       return written;
     }
@@ -94,7 +100,8 @@ const writtenLines = (
     const current =
       fit?.bankVersion ===
       Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
-    const bullets = coveredLines(written.lines, current ? points : [], grounding, profile, {
+    const coveredPoints = current ? points : [];
+    const bullets = coveredLines(written.lines, coveredPoints, grounding, profile, {
       backfill: new Set(
         plan.slots.filter((slot) => slot.reason === 'backfill').flatMap((slot) => slot.factIds),
       ),
@@ -105,37 +112,48 @@ const writtenLines = (
     if (bullets.length === 0) {
       return { problem: 'unreadable' as const, lines: [] };
     }
-    const sideBullets = new Set(
-      bullets.flatMap((line, at) => {
-        const places = grounding.placesOf(line.factIds);
-        return places.has('side') || places.has('none') ? [at] : [];
-      }),
-    );
-    const summary = yield* ResumeRun.writtenSummary(
-      {
-        job,
-        // Pass only matched strengths (not raw summary/gaps prose) so the model does not echo missing skills or target titles.
-        rating: fit
-          ? JSON.stringify({
-              score: fit.score,
-              ...(fit.roleProblem ? { roleProblem: fit.roleProblem } : {}),
-              ...(fit.hiringContext ? { hiringContext: fit.hiringContext } : {}),
-              strengths: fit.strengths.map((strength) => strength.text),
-            })
-          : '',
-        headline: profile.headline,
-        pitch: profile.pitch,
-        howIWork: profile.howIWork ?? '',
-        ...careerOf(bank),
-        credentials: ResumeSlots.credentialsOf(bank),
-        bullets,
-        sideBullets,
-        avoidTerms,
-      },
+    const career = careerOf(bank);
+    const credentials = ResumeSlots.credentialsOf(bank);
+    const ratingText = fit
+      ? JSON.stringify({
+          score: fit.score,
+          ...(fit.roleProblem ? { roleProblem: fit.roleProblem } : {}),
+          ...(fit.hiringContext ? { hiringContext: fit.hiringContext } : {}),
+          strengths: fit.strengths.map((strength) => strength.text),
+        })
+      : '';
+    const summaryPromptOf = (bulletLines: ReadonlyArray<ResumeLine>) => ({
+      job,
+      // Pass only matched strengths (not raw summary/gaps prose) so the model does not echo missing skills or target titles.
+      rating: ratingText,
+      headline: profile.headline,
+      pitch: profile.pitch,
+      howIWork: profile.howIWork ?? '',
+      voice,
+      ...career,
+      credentials,
+      bullets: bulletLines,
+      sideBullets: new Set(
+        bulletLines.flatMap((line, at) => {
+          const places = grounding.placesOf(line.factIds);
+          return places.has('side') || places.has('none') ? [at] : [];
+        }),
+      ),
+      avoidTerms,
+    });
+    const summary = yield* ResumeRun.writtenSummary(summaryPromptOf(bullets), grounding, profile);
+    return yield* ResumeHuman.enforceStrictlyHumanResume({
+      summary,
+      bullets,
+      plan,
+      writeContext,
+      fullProfile,
+      postingSkillKeys: (fit?.technologies ?? []).map((tech) => tech.key),
+      coveredPoints,
+      summaryPromptOf,
       grounding,
       profile,
-    );
-    return { problem: '' as const, lines: [...summary, ...bullets] };
+    });
   });
 
 /**
@@ -215,6 +233,8 @@ function draftWriteOutcome(
   startGuard: ReturnType<typeof PromptGuardModule.resumeGuardSnapshotOf> | null,
   allowFlagged: boolean,
   baseline: ResumeRow | null = null,
+  fullProfile?: ResumeDocument.ResumeSources['profile'],
+  voice = '',
 ) {
   return Effect.gen(function* () {
     if (startGuard?.hasAlerts && !allowFlagged) {
@@ -227,7 +247,7 @@ function draftWriteOutcome(
       return empty('empty-bank');
     }
     if (general) {
-      return yield* writtenLines(null, null, bank, profile);
+      return yield* writtenLines(null, null, bank, profile, [], null, fullProfile, voice);
     }
     if (job && fit?.state === 'rated') {
       const avoidTerms = PromptGuard.allAvoidTermsOf(alerts);
@@ -241,6 +261,8 @@ function draftWriteOutcome(
         profile,
         avoidTerms,
         baseline,
+        fullProfile,
+        voice,
       );
     }
     return empty('unreadable');
@@ -281,7 +303,11 @@ export const writeResumes = JobsModule.defineJob(
       const baseline = general
         ? null
         : yield* Resumes.findResume(db, organizationId, Resume.generalResumeId);
-      const { bank, profile } = yield* WriteResumeCommit.resumeSourcesOf(db, organizationId, jobId);
+      const { bank, profile, fullProfile, voice } = yield* WriteResumeCommit.resumeSourcesOf(
+        db,
+        organizationId,
+        jobId,
+      );
       const { problem, lines } = yield* draftWriteOutcome(
         model.connected,
         bank,
@@ -293,6 +319,8 @@ export const writeResumes = JobsModule.defineJob(
         startGuard,
         allowFlagged === true,
         baseline ?? null,
+        fullProfile,
+        voice,
       );
       yield* WriteResumeCommit.commitWriteResult(
         organizationId,
@@ -302,7 +330,7 @@ export const writeResumes = JobsModule.defineJob(
           problem,
           lines,
           bank,
-          version: WriteResumeCommit.versionOf(bank, profile),
+          version: WriteResumeCommit.versionOf(bank, profile, fullProfile, voice),
           startGuard,
           expectedListing,
           allowFlagged: allowFlagged === true,
