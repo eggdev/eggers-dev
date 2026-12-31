@@ -68,13 +68,33 @@ function validateBulkFailedCount(payload: unknown): PangramFailed | null {
     return null;
   }
   const raw = Reflect.get(payload, 'failed');
-  if (raw === undefined || raw === null) {
+  if (raw === undefined) {
     return null;
   }
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) {
     return fail('unreadable', 'Pangram bulk status returned a non-integer failed count.');
   }
   return raw > 0 ? fail('rejected', 'Pangram bulk job reported failed items.') : null;
+}
+
+function validateBulkEnvelope<Check>(
+  cfg: PangramBulkConfig<Check>,
+  payload: unknown,
+  requireCompletedStage: boolean,
+): PangramFailed | null {
+  const status = cfg.statusOf(payload);
+  const stage = cfg.stageOf(payload);
+  if (status === null || stage === null) {
+    return fail('unreadable', 'Pangram bulk response returned a non-string status or stage.');
+  }
+  const lower = status.toLowerCase();
+  if (isFailedStatus(lower) || stage === 'STAGE_FAILED') {
+    return fail('rejected', 'Pangram bulk job reported a failure status or stage.');
+  }
+  if (requireCompletedStage && stage !== '' && stage !== 'STAGE_SUCCESS') {
+    return fail('unreadable', 'Pangram completed bulk job lacked STAGE_SUCCESS.');
+  }
+  return validateBulkFailedCount(payload);
 }
 
 function validateBulkBatch(items: ReadonlyArray<PangramBulkItem>): Effect.Effect<
@@ -120,23 +140,16 @@ function submitBulkJob<Check>(
       },
       cfg.requestTimeout,
     );
-    const initialStatus = cfg.statusOf(created);
-    if (initialStatus === null) {
-      return yield* fail('unreadable', 'Pangram bulk submission returned a non-string status.');
-    }
-    const lower = initialStatus.toLowerCase();
-    if (isFailedStatus(lower)) {
-      return yield* fail('rejected', `Pangram bulk submission reported ${lower}.`);
+    const status = cfg.statusOf(created);
+    const ready = status !== null && isCompletedStatus(status.toLowerCase());
+    const problem = validateBulkEnvelope(cfg, created, ready);
+    if (problem) {
+      return yield* problem;
     }
     const decoded = decodeBulkCreated(created);
     const bulkId = Option.isSome(decoded) ? decoded.value.bulk_id.trim() : '';
     if (bulkId === '') {
       return yield* fail('unreadable', 'Pangram bulk submission lacked a valid bulk_id.');
-    }
-    const ready = isCompletedStatus(lower);
-    const countProblem = ready ? validateBulkFailedCount(created) : null;
-    if (countProblem) {
-      return yield* countProblem;
     }
     return { bulkId, ready };
   });
@@ -160,18 +173,12 @@ function pollBulkUntilReady<Check>(
         cfg.requestTimeout,
       );
       const status = cfg.statusOf(polled);
-      if (status === null) {
-        return yield* fail('unreadable', 'Pangram bulk status returned a non-string status.');
+      const ready = status !== null && isCompletedStatus(status.toLowerCase());
+      const problem = validateBulkEnvelope(cfg, polled, ready);
+      if (problem) {
+        return yield* problem;
       }
-      const lower = status.toLowerCase();
-      if (isFailedStatus(lower)) {
-        return yield* fail('rejected', `Pangram bulk job reported ${lower}.`);
-      }
-      if (isCompletedStatus(lower)) {
-        const countProblem = validateBulkFailedCount(polled);
-        if (countProblem) {
-          return yield* countProblem;
-        }
+      if (ready) {
         return;
       }
     }
@@ -179,31 +186,91 @@ function pollBulkUntilReady<Check>(
   });
 }
 
+function resolveIndexField(
+  entry: object,
+  total: number,
+  seenIndices: Set<number>,
+): {
+  readonly ok: true;
+  readonly id: string | null;
+  readonly items: ReadonlyArray<PangramBulkItem>;
+} | null {
+  if (!('index' in entry)) {
+    return { ok: true, id: null, items: [] };
+  }
+  const rawIndex = Reflect.get(entry, 'index');
+  if (rawIndex === undefined) {
+    return { ok: true, id: null, items: [] };
+  }
+  if (
+    typeof rawIndex !== 'number' ||
+    !Number.isInteger(rawIndex) ||
+    rawIndex < 0 ||
+    rawIndex >= total ||
+    seenIndices.has(rawIndex)
+  ) {
+    return null;
+  }
+  seenIndices.add(rawIndex);
+  return { ok: true, id: String(rawIndex), items: [] };
+}
+
 function resolveBulkEntryId<Check>(
   entry: object,
   normalizedItems: ReadonlyArray<PangramBulkItem>,
   idSet: ReadonlySet<string>,
-  seen: ReadonlyMap<string, Check>,
+  seenIds: ReadonlyMap<string, Check>,
+  seenIndices: Set<number>,
 ): string | null {
-  const rawId = Reflect.get(entry, 'id');
+  const indexRes = resolveIndexField(entry, normalizedItems.length, seenIndices);
+  if (indexRes === null) {
+    return null;
+  }
+  const mappedByIndex =
+    indexRes.id === null ? null : (normalizedItems[Number(indexRes.id)]?.id ?? null);
+  const rawId = 'id' in entry ? Reflect.get(entry, 'id') : undefined;
+  let explicitId: string | null = null;
   if (rawId !== undefined && rawId !== null) {
     if (typeof rawId !== 'string') {
       return null;
     }
     const trimmed = rawId.trim();
-    return idSet.has(trimmed) && !seen.has(trimmed) ? trimmed : null;
+    if (!idSet.has(trimmed)) {
+      return null;
+    }
+    explicitId = trimmed;
   }
-  const rawIndex = Reflect.get(entry, 'index');
-  if (
-    typeof rawIndex !== 'number' ||
-    !Number.isInteger(rawIndex) ||
-    rawIndex < 0 ||
-    rawIndex >= normalizedItems.length
-  ) {
+  if (explicitId !== null && mappedByIndex !== null && explicitId !== mappedByIndex) {
     return null;
   }
-  const mapped = normalizedItems[rawIndex]?.id ?? null;
-  return mapped !== null && !seen.has(mapped) ? mapped : null;
+  const resolved = explicitId ?? mappedByIndex;
+  return resolved !== null && !seenIds.has(resolved) ? resolved : null;
+}
+
+function validateBulkItemMeta<Check>(
+  cfg: PangramBulkConfig<Check>,
+  entry: object,
+): PangramFailed | null {
+  const entryStage = cfg.stageOf(entry);
+  const entryStatus = cfg.statusOf(entry);
+  if (entryStage === null || entryStatus === null) {
+    return fail('unreadable', 'Pangram bulk item returned a non-string stage or status.');
+  }
+  const lowerStatus = entryStatus.toLowerCase();
+  if (
+    entryStage === 'STAGE_FAILED' ||
+    isFailedStatus(lowerStatus) ||
+    (Reflect.get(entry, 'error') ?? null) !== null
+  ) {
+    return fail('rejected', 'Pangram bulk item reported a failure.');
+  }
+  if (
+    (entryStage !== '' && entryStage !== 'STAGE_SUCCESS') ||
+    (lowerStatus !== '' && !isCompletedStatus(lowerStatus))
+  ) {
+    return fail('unreadable', 'Pangram bulk item did not report completion.');
+  }
+  return null;
 }
 
 function parseBulkEntry<Check>(
@@ -212,24 +279,19 @@ function parseBulkEntry<Check>(
   normalizedItems: ReadonlyArray<PangramBulkItem>,
   idSet: ReadonlySet<string>,
   into: Map<string, Check>,
+  seenIndices: Set<number>,
 ): Effect.Effect<void, PangramFailed> {
   if (!entry || typeof entry !== 'object') {
     return Effect.fail(fail('unreadable', 'Pangram bulk result entry was not an object.'));
   }
-  const entryStage = cfg.stageOf(entry);
-  if (
-    entryStage === null ||
-    (entryStage !== '' && entryStage !== 'STAGE_SUCCESS' && entryStage !== 'STAGE_FAILED')
-  ) {
-    return Effect.fail(fail('unreadable', 'Pangram bulk item had an invalid stage.'));
+  const metaProblem = validateBulkItemMeta(cfg, entry);
+  if (metaProblem) {
+    return Effect.fail(metaProblem);
   }
-  if (entryStage === 'STAGE_FAILED' || (Reflect.get(entry, 'error') ?? null) !== null) {
-    return Effect.fail(fail('rejected', 'Pangram bulk item reported a failure.'));
-  }
-  const resolvedId = resolveBulkEntryId(entry, normalizedItems, idSet, into);
+  const resolvedId = resolveBulkEntryId(entry, normalizedItems, idSet, into, seenIndices);
   if (resolvedId === null) {
     return Effect.fail(
-      fail('unreadable', 'Pangram bulk item had an invalid or duplicate identifier.'),
+      fail('unreadable', 'Pangram bulk item had an invalid, mismatched, or duplicate identifier.'),
     );
   }
   const rawResult = 'result' in entry ? Reflect.get(entry, 'result') : entry;
@@ -247,18 +309,21 @@ function parseBulkResultsPage<Check>(
   normalizedItems: ReadonlyArray<PangramBulkItem>,
   idSet: ReadonlySet<string>,
   into: Map<string, Check>,
+  seenIndices: Set<number>,
 ): Effect.Effect<number, PangramFailed> {
   return Effect.gen(function* () {
     if (!page || typeof page !== 'object') {
       return yield* fail('unreadable', 'Pangram bulk results returned a non-object payload.');
     }
-    const failedItems = 'failed_items' in page ? Reflect.get(page, 'failed_items') : undefined;
-    if (failedItems !== undefined && failedItems !== null) {
-      if (!globalThis.Array.isArray(failedItems)) {
-        return yield* fail('unreadable', 'Pangram bulk failed_items was not an array.');
-      }
-      if (failedItems.length > 0) {
-        return yield* fail('rejected', 'Pangram bulk results reported failed_items.');
+    if ('failed_items' in page) {
+      const failedItems = Reflect.get(page, 'failed_items');
+      if (failedItems !== undefined) {
+        if (!globalThis.Array.isArray(failedItems)) {
+          return yield* fail('unreadable', 'Pangram bulk failed_items was not an array.');
+        }
+        if (failedItems.length > 0) {
+          return yield* fail('rejected', 'Pangram bulk results reported failed_items.');
+        }
       }
     }
     const rawItems = Reflect.get(page, 'items');
@@ -266,7 +331,7 @@ function parseBulkResultsPage<Check>(
       return yield* fail('unreadable', 'Pangram bulk results lacked an items array.');
     }
     for (const entry of rawItems) {
-      yield* parseBulkEntry(cfg, entry, normalizedItems, idSet, into);
+      yield* parseBulkEntry(cfg, entry, normalizedItems, idSet, into, seenIndices);
     }
     return rawItems.length;
   });
@@ -283,6 +348,7 @@ export function runPangramBulkCheck<Check>(
     yield* pollBulkUntilReady(cfg, bulkId, ready);
 
     const byId = new Map<string, Check>();
+    const seenIndices = new Set<number>();
     const maxPages = Math.ceil(normalizedItems.length / bulkResultsPageLimit);
     for (
       let pageIndex = 0;
@@ -294,7 +360,14 @@ export function runPangramBulkCheck<Check>(
         { method: 'GET', headers: { 'x-api-key': cfg.key, accept: 'application/json' } },
         cfg.requestTimeout,
       );
-      const count = yield* parseBulkResultsPage(cfg, page, normalizedItems, idSet, byId);
+      const count = yield* parseBulkResultsPage(
+        cfg,
+        page,
+        normalizedItems,
+        idSet,
+        byId,
+        seenIndices,
+      );
       if (count === 0) {
         break;
       }

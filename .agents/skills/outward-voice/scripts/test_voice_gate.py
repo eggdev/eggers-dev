@@ -512,11 +512,23 @@ class VoiceGateTests(unittest.TestCase):
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length", "0"))
                 bulk_state["posted"] = json.loads(self.rfile.read(length).decode("utf-8"))
+                if bulk_state["mode"] == "null_status":
+                    self._write(200, {"bulk_id": "blk_42", "status": None})
+                    return
                 self._write(200, {"bulk_id": "blk_42", "status": "queued"})
 
             def do_GET(self) -> None:
                 if self.path == "/bulk/blk_42":
                     bulk_state["polls"] += 1
+                    if bulk_state["mode"] == "poll_stage_failed":
+                        self._write(
+                            200,
+                            {"bulk_id": "blk_42", "status": "completed", "stage": "STAGE_FAILED"},
+                        )
+                        return
+                    if bulk_state["mode"] == "running_failed_count" and bulk_state["polls"] == 1:
+                        self._write(200, {"bulk_id": "blk_42", "status": "running", "failed": 1})
+                        return
                     if bulk_state["polls"] < 2:
                         self._write(200, {"bulk_id": "blk_42", "status": "running"})
                     else:
@@ -532,6 +544,38 @@ class VoiceGateTests(unittest.TestCase):
                         )
                     return
                 if self.path.startswith("/bulk/blk_42/results"):
+                    if bulk_state["mode"] == "null_failed_items":
+                        self._write(200, {"bulk_id": "blk_42", "items": [], "failed_items": None})
+                        return
+                    if bulk_state["mode"] in ("mismatched_index", "item_cancelled"):
+                        valid_score = {
+                            "stage": "STAGE_SUCCESS",
+                            "headline": "Human Written",
+                            "fraction_human": 1.0,
+                            "fraction_ai": 0.0,
+                            "fraction_ai_assisted": 0.0,
+                            "num_ai_segments": 0,
+                            "num_ai_assisted_segments": 0,
+                            "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                        }
+                        items = (
+                            [
+                                {"index": 0, "id": "doc-a", "result": valid_score},
+                                {"index": 0, "id": "doc-b", "result": valid_score},
+                            ]
+                            if bulk_state["mode"] == "mismatched_index"
+                            else [
+                                {
+                                    "index": 0,
+                                    "id": "doc-a",
+                                    "status": "cancelled",
+                                    "result": valid_score,
+                                },
+                                {"index": 1, "id": "doc-b", "result": valid_score},
+                            ]
+                        )
+                        self._write(200, {"bulk_id": "blk_42", "items": items, "failed_items": []})
+                        return
                     if bulk_state["mode"] == "failed_item":
                         self._write(
                             200,
@@ -630,6 +674,25 @@ class VoiceGateTests(unittest.TestCase):
             self.assertIsNone(payloads_err)
             self.assertEqual(len(batch_err), 1)
             self.assertNotIn("secret-bulk-key", json.dumps([voice_gate.asdict(f) for f in batch_err]))
+
+            for err_mode in (
+                "null_status",
+                "poll_stage_failed",
+                "running_failed_count",
+                "null_failed_items",
+                "mismatched_index",
+                "item_cancelled",
+            ):
+                bulk_state["polls"] = 0
+                bulk_state["mode"] = err_mode
+                p_bad, _, b_bad = voice_gate.check_pangram_bulk(
+                    [("doc-a", "Shipped UpCredit."), ("doc-b", "Designs and ships...")],
+                    api_key="secret-bulk-key",
+                    url=bulk_url,
+                    poll_interval=0.01,
+                )
+                self.assertIsNone(p_bad, err_mode)
+                self.assertEqual(len(b_bad), 1, err_mode)
         finally:
             server.shutdown()
             server.server_close()

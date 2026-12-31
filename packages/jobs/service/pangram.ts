@@ -93,7 +93,7 @@ function optionalTrimmedStringField(payload: unknown, key: string): string | nul
     return '';
   }
   const raw = Reflect.get(payload, key);
-  if (raw === undefined || raw === null) {
+  if (raw === undefined) {
     return '';
   }
   return typeof raw === 'string' ? raw.trim() : null;
@@ -107,8 +107,8 @@ const statusOf = (payload: unknown): string | null => optionalTrimmedStringField
  * (`torch.float32`) before serializing JSON. On a 100% human document
  * (`fraction_human === 1`), `fraction_ai` and `fraction_ai_assisted` carry raw
  * non-negative softmax tails whose sum rounds `1.0f - (p_ai + p_assisted)` to
- * exact `1.0f` in binary32 (`Math.fround(1 - tail) === 1`, i.e., `tail <= 2^-24`
- * `~5.96e-8`). Any residual large enough to lower `1.0f` in binary32 (such as
+ * exact `1.0f` in binary32 (`Math.fround(1 - tail) === 1`, i.e., `tail <= 2^-25`
+ * `~2.98e-8`). Any residual large enough to lower `1.0f` in binary32 (such as
  * `6e-8` or `5e-7`) or any negative/non-finite value is rejected.
  */
 function isBinary32UnitComplement(fractionAi: number, fractionAiAssisted: number): boolean {

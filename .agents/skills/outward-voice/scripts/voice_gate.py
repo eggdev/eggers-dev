@@ -1095,7 +1095,7 @@ def check_pangram(
 
 
 def _optional_str_field(payload: Dict[str, Any], field: str) -> Optional[str]:
-    if field not in payload or payload[field] is None:
+    if field not in payload:
         return ""
     raw = payload[field]
     if not isinstance(raw, str):
@@ -1104,7 +1104,7 @@ def _optional_str_field(payload: Dict[str, Any], field: str) -> Optional[str]:
 
 
 def _validate_bulk_failed_count(payload: Dict[str, Any]) -> Optional[Finding]:
-    if "failed" not in payload or payload["failed"] is None:
+    if "failed" not in payload:
         return None
     raw_failed = payload["failed"]
     if not _is_non_negative_int(raw_failed):
@@ -1122,6 +1122,36 @@ def _validate_bulk_failed_count(payload: Dict[str, Any]) -> Optional[Finding]:
             message="Pangram bulk job reported failed items.",
         )
     return None
+
+
+def _validate_bulk_envelope(
+    payload: Dict[str, Any], require_completed_stage: bool
+) -> Optional[Finding]:
+    status_val = _optional_str_field(payload, "status")
+    stage_val = _valid_stage(payload)
+    if status_val is None or stage_val is None:
+        return Finding(
+            severity="error",
+            rule="pangram-unavailable",
+            match="invalid-shape",
+            message="Pangram bulk response returned a non-string status or stage.",
+        )
+    lower = status_val.lower()
+    if lower in ("failed", "cancelled", "canceled") or stage_val == "STAGE_FAILED":
+        return Finding(
+            severity="error",
+            rule="pangram-unavailable",
+            match="STAGE_FAILED" if stage_val == "STAGE_FAILED" else lower,
+            message="Pangram bulk job reported a failure status or stage.",
+        )
+    if require_completed_stage and stage_val not in ("", "STAGE_SUCCESS"):
+        return Finding(
+            severity="error",
+            rule="pangram-unavailable",
+            match="invalid-shape",
+            message="Pangram completed bulk job lacked STAGE_SUCCESS.",
+        )
+    return _validate_bulk_failed_count(payload)
 
 
 def check_pangram_bulk(
@@ -1243,22 +1273,15 @@ def check_pangram_bulk(
         return fail_batch("invalid-shape", "Pangram Bulk API returned a non-object JSON payload.")
 
     initial_status = _optional_str_field(created, "status")
-    if initial_status is None:
-        return fail_batch("invalid-shape", "Pangram Bulk API returned a non-string status field.")
-    lower_initial = initial_status.lower()
-    if lower_initial in ("failed", "cancelled", "canceled"):
-        return fail_batch(lower_initial, f"Pangram bulk submission reported {lower_initial}.")
+    ready = initial_status is not None and initial_status.lower() in ("succeeded", "completed")
+    env_problem = _validate_bulk_envelope(created, ready)
+    if env_problem is not None:
+        return fail_batch(env_problem.match, env_problem.message)
 
     raw_bulk_id = created.get("bulk_id")
     if not isinstance(raw_bulk_id, str) or not raw_bulk_id.strip():
         return fail_batch("invalid-shape", "Pangram Bulk API returned an empty or non-string bulk_id.")
     bulk_id = raw_bulk_id.strip()
-
-    ready = lower_initial in ("succeeded", "completed")
-    if ready:
-        bad_failed = _validate_bulk_failed_count(created)
-        if bad_failed is not None:
-            return None, {}, [bad_failed]
 
     status_url = f"{target}/{urllib.parse.quote(bulk_id, safe='')}"
     for _ in range(max_polls):
@@ -1283,15 +1306,11 @@ def check_pangram_bulk(
         if not isinstance(polled, dict):
             return fail_batch("invalid-shape", "Pangram bulk polling returned a non-object JSON payload.")
         polled_status = _optional_str_field(polled, "status")
-        if polled_status is None:
-            return fail_batch("invalid-shape", "Pangram bulk polling returned a non-string status field.")
-        lower_status = polled_status.lower()
-        if lower_status in ("failed", "cancelled", "canceled"):
-            return fail_batch(lower_status, f"Pangram bulk job reported {lower_status}.")
-        if lower_status in ("succeeded", "completed"):
-            bad_failed = _validate_bulk_failed_count(polled)
-            if bad_failed is not None:
-                return None, {}, [bad_failed]
+        is_done = polled_status is not None and polled_status.lower() in ("succeeded", "completed")
+        poll_problem = _validate_bulk_envelope(polled, is_done)
+        if poll_problem is not None:
+            return fail_batch(poll_problem.match, poll_problem.message)
+        if is_done:
             ready = True
 
     if not ready:
@@ -1299,6 +1318,7 @@ def check_pangram_bulk(
 
     payloads_by_id: Dict[str, Dict[str, Any]] = {}
     findings_by_id: Dict[str, List[Finding]] = {}
+    seen_indices: set[int] = set()
     max_pages = (len(normalized) + PANGRAM_BULK_PAGE_LIMIT - 1) // PANGRAM_BULK_PAGE_LIMIT
     for _ in range(max_pages):
         if len(payloads_by_id) >= len(normalized):
@@ -1322,7 +1342,7 @@ def check_pangram_bulk(
             return fail_batch(f"HTTP {res_code}", f"Pangram bulk results answered HTTP {res_code}.")
         if not isinstance(page, dict):
             return fail_batch("invalid-shape", "Pangram bulk results returned a non-object JSON payload.")
-        if "failed_items" in page and page["failed_items"] is not None:
+        if "failed_items" in page:
             if not isinstance(page["failed_items"], list):
                 return fail_batch("invalid-shape", "Pangram bulk failed_items was not a list.")
             if len(page["failed_items"]) > 0:
@@ -1335,26 +1355,53 @@ def check_pangram_bulk(
         for entry in raw_items:
             if not isinstance(entry, dict):
                 return fail_batch("invalid-shape", "Pangram bulk result entry was not an object.")
-            if "stage" in entry and entry["stage"] is not None:
-                entry_stage = _valid_stage(entry)
-                if entry_stage is None:
-                    return fail_batch("invalid-shape", "Pangram bulk item returned a non-string stage.")
-                if entry_stage == "STAGE_FAILED":
-                    return fail_batch("STAGE_FAILED", "Pangram bulk item reported STAGE_FAILED.")
-                if entry_stage not in ("", "STAGE_SUCCESS"):
-                    return fail_batch("invalid-shape", "Pangram bulk item was not in STAGE_SUCCESS.")
-            if entry.get("error") is not None:
-                return fail_batch("item-error", "Pangram bulk item reported an error.")
-            resolved_id: Optional[str] = None
-            if entry.get("id") is not None:
+            entry_stage = _valid_stage(entry)
+            entry_status = _optional_str_field(entry, "status")
+            if entry_stage is None or entry_status is None:
+                return fail_batch(
+                    "invalid-shape",
+                    "Pangram bulk item returned a non-string stage or status.",
+                )
+            lower_item_status = entry_status.lower()
+            if (
+                entry_stage == "STAGE_FAILED"
+                or lower_item_status in ("failed", "cancelled", "canceled")
+                or entry.get("error") is not None
+            ):
+                return fail_batch("STAGE_FAILED", "Pangram bulk item reported a failure.")
+            if entry_stage not in ("", "STAGE_SUCCESS") or (
+                lower_item_status != "" and lower_item_status not in ("succeeded", "completed")
+            ):
+                return fail_batch("invalid-shape", "Pangram bulk item did not report completion.")
+            mapped_by_index: Optional[str] = None
+            if "index" in entry:
+                raw_idx = entry["index"]
+                if (
+                    not _is_non_negative_int(raw_idx)
+                    or int(raw_idx) >= len(normalized)
+                    or int(raw_idx) in seen_indices
+                ):
+                    return fail_batch(
+                        "invalid-shape",
+                        "Pangram bulk item returned an invalid or duplicate index.",
+                    )
+                seen_indices.add(int(raw_idx))
+                mapped_by_index = normalized[int(raw_idx)]["id"]
+            explicit_id: Optional[str] = None
+            if "id" in entry and entry["id"] is not None:
                 if not isinstance(entry["id"], str) or entry["id"].strip() not in seen_ids:
                     return fail_batch("invalid-shape", "Pangram bulk item returned an unknown id.")
-                resolved_id = entry["id"].strip()
-            elif entry.get("index") is not None:
-                raw_idx = entry["index"]
-                if not _is_non_negative_int(raw_idx) or int(raw_idx) >= len(normalized):
-                    return fail_batch("invalid-shape", "Pangram bulk item returned an out-of-range index.")
-                resolved_id = normalized[int(raw_idx)]["id"]
+                explicit_id = entry["id"].strip()
+            if (
+                explicit_id is not None
+                and mapped_by_index is not None
+                and explicit_id != mapped_by_index
+            ):
+                return fail_batch(
+                    "invalid-shape",
+                    "Pangram bulk item id and index did not match.",
+                )
+            resolved_id = explicit_id if explicit_id is not None else mapped_by_index
             if not resolved_id or resolved_id in payloads_by_id:
                 return fail_batch(
                     "invalid-shape",
