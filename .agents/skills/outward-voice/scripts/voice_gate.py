@@ -894,6 +894,13 @@ def _check_pangram_envelope_fields(
     return None
 
 
+def _is_explicit_terminal_envelope(payload: Dict[str, Any]) -> bool:
+    stage = _valid_stage(payload) or ""
+    raw_status = payload.get("status")
+    lower_status = raw_status.strip().lower() if isinstance(raw_status, str) else ""
+    return stage == "STAGE_SUCCESS" or lower_status in ("succeeded", "completed")
+
+
 def _has_complete_pangram_scores(payload: Any) -> bool:
     if _check_pangram_envelope_fields(payload, False) is not None or not isinstance(payload, dict):
         return False
@@ -1109,8 +1116,7 @@ def check_pangram(
                 message=_redact_secret(initial_problem.message, key),
             )
         ]
-    initial_stage = _valid_stage(payload) or ""
-    if initial_stage == "STAGE_SUCCESS" and not _has_complete_pangram_scores(payload):
+    if _is_explicit_terminal_envelope(payload) and not _has_complete_pangram_scores(payload):
         return None, [
             Finding(
                 severity="error",
@@ -1192,7 +1198,9 @@ def check_pangram(
                     )
                 ]
             stage = _valid_stage(polled) or ""
-            if stage == "STAGE_SUCCESS":
+            if _is_explicit_terminal_envelope(polled) or (
+                stage == "" and _has_complete_pangram_scores(polled)
+            ):
                 payload = polled
                 break
         else:

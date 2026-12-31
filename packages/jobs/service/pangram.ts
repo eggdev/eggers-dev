@@ -81,7 +81,7 @@ const decodeTask = Schema.decodeUnknownOption(taskCreatedSchema);
 const humanLabels = new Set(['human', 'fully human written', 'human written', 'human-written']);
 const binary32UnitComplementCutoff = 2 ** -25;
 
-const { isPlainObject, stageOf } = PangramBulk;
+const { isExplicitTerminalEnvelope, isPlainObject, stageOf } = PangramBulk;
 
 function isHumanWindowLabel(label: string): boolean {
   return humanLabels.has(label.trim().toLowerCase());
@@ -316,12 +316,13 @@ function pollSingleTask(
         return yield* problem;
       }
       const stage = stageOf(polled);
-      if (stage === 'STAGE_SUCCESS' || stage === '') {
+      const terminal = isExplicitTerminalEnvelope(polled);
+      if (terminal || stage === '') {
         const parsed = pangramCheckOf(polled);
         if (parsed) {
           return redactCheck(parsed, key);
         }
-        if (stage === 'STAGE_SUCCESS') {
+        if (terminal) {
           return yield* fail('unreadable', 'Pangram completed task lacked score fields.');
         }
       }
@@ -379,14 +380,12 @@ export function pangramClientOf(options: PangramClientOptions): Pangram['Service
           return yield* problem;
         }
         const initialStage = stageOf(initial);
-        const direct =
-          initialStage === '' || initialStage === 'STAGE_SUCCESS'
-            ? pangramCheckOf(initial)
-            : undefined;
+        const terminal = isExplicitTerminalEnvelope(initial);
+        const direct = terminal || initialStage === '' ? pangramCheckOf(initial) : undefined;
         if (direct) {
           return redactCheck(direct, key);
         }
-        if (initialStage === 'STAGE_SUCCESS') {
+        if (terminal) {
           return yield* fail('unreadable', 'Pangram completed response lacked score fields.');
         }
         const task = decodeTask(initial);

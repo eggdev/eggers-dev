@@ -208,7 +208,7 @@ test('pangramCheckOf enforces strict 100% human-written fractions (including bin
 
 test('pangramClientOf supports synchronous /v3, async /task polling, and fail-closed status codes', async () => {
   const seen: { url: string; method: string; key: string }[] = [];
-  let mode:
+  type SingleMode =
     | 'sync'
     | 'async'
     | '402'
@@ -216,70 +216,77 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
     | 'stage-failed'
     | 'incomplete'
     | 'task-failed-count'
-    | 'poll-failed-count' = 'sync';
+    | 'poll-failed-count'
+    | 'completed-status-malformed'
+    | 'poll-completed-status-malformed';
+  let mode: SingleMode = 'sync';
   let polls = 0;
+
+  const staticResponses: Partial<globalThis.Record<SingleMode, () => Response>> = {
+    '402': () => Response.json({ detail: 'Insufficient credits' }, { status: 402 }),
+    '429': () => Response.json({ detail: 'Rate limit' }, { status: 429 }),
+    'stage-failed': () =>
+      Response.json(
+        {
+          stage: 'STAGE_FAILED',
+          fraction_human: 1,
+          fraction_ai_assisted: 0,
+          fraction_ai: 0,
+          num_ai_segments: 0,
+          num_ai_assisted_segments: 0,
+          windows: [{ text: 'Built UpCredit.', label: 'Human' }],
+        },
+        { status: 200 },
+      ),
+    incomplete: () => Response.json({ fraction_human: 1 }, { status: 200 }),
+    'task-failed-count': () => Response.json({ task_id: 'task-42', failed: 1 }, { status: 200 }),
+    'completed-status-malformed': () =>
+      Response.json(
+        { task_id: 'task-42', status: 'completed', fraction_human: 1 },
+        { status: 200 },
+      ),
+    sync: () =>
+      Response.json(
+        {
+          headline: 'Fully Human Written secret-pangram-key',
+          fraction_human: 1,
+          fraction_ai_assisted: 0,
+          fraction_ai: 0,
+          num_ai_segments: 0,
+          num_ai_assisted_segments: 0,
+          windows: [{ text: 'Built UpCredit secret-pangram-key.', label: 'Human' }],
+        },
+        { status: 200 },
+      ),
+  };
+
+  const pollOverrides: Partial<globalThis.Record<SingleMode, object>> = {
+    'poll-completed-status-malformed': {
+      task_id: 'task-42',
+      status: 'succeeded',
+      fraction_human: 1,
+    },
+    'poll-failed-count': { task_id: 'task-42', stage: 'STAGE_RUNNING', failed: 1 },
+  };
 
   const client = Pangram.pangramClientOf({
     apiKey: 'secret-pangram-key',
     apiUrl: 'https://text.external-api.pangram.com/task',
     pollInterval: '1 millis',
     fetchImpl: (url, init) => {
+      const method = init?.method ?? 'GET';
       const headers = new Headers(init?.headers);
-      seen.push({ url, method: init?.method ?? 'GET', key: headers.get('x-api-key') ?? '' });
-      if (mode === '402') {
-        return Promise.resolve(Response.json({ detail: 'Insufficient credits' }, { status: 402 }));
+      seen.push({ url, method, key: headers.get('x-api-key') ?? '' });
+      const directFactory = staticResponses[mode];
+      if (directFactory) {
+        return Promise.resolve(directFactory());
       }
-      if (mode === '429') {
-        return Promise.resolve(Response.json({ detail: 'Rate limit' }, { status: 429 }));
-      }
-      if (mode === 'stage-failed') {
-        return Promise.resolve(
-          Response.json(
-            {
-              stage: 'STAGE_FAILED',
-              fraction_human: 1,
-              fraction_ai_assisted: 0,
-              fraction_ai: 0,
-              num_ai_segments: 0,
-              num_ai_assisted_segments: 0,
-              windows: [{ text: 'Built UpCredit.', label: 'Human' }],
-            },
-            { status: 200 },
-          ),
-        );
-      }
-      if (mode === 'incomplete') {
-        return Promise.resolve(Response.json({ fraction_human: 1 }, { status: 200 }));
-      }
-      if (mode === 'task-failed-count') {
-        return Promise.resolve(Response.json({ task_id: 'task-42', failed: 1 }, { status: 200 }));
-      }
-      if (mode === 'poll-failed-count') {
-        if ((init?.method ?? 'GET') === 'POST') {
-          return Promise.resolve(Response.json({ task_id: 'task-42' }, { status: 200 }));
-        }
-        return Promise.resolve(
-          Response.json({ task_id: 'task-42', stage: 'STAGE_RUNNING', failed: 1 }, { status: 200 }),
-        );
-      }
-      if (mode === 'sync') {
-        return Promise.resolve(
-          Response.json(
-            {
-              headline: 'Fully Human Written secret-pangram-key',
-              fraction_human: 1,
-              fraction_ai_assisted: 0,
-              fraction_ai: 0,
-              num_ai_segments: 0,
-              num_ai_assisted_segments: 0,
-              windows: [{ text: 'Built UpCredit secret-pangram-key.', label: 'Human' }],
-            },
-            { status: 200 },
-          ),
-        );
-      }
-      if ((init?.method ?? 'GET') === 'POST') {
+      if (method === 'POST') {
         return Promise.resolve(Response.json({ task_id: 'task-42' }, { status: 200 }));
+      }
+      const override = pollOverrides[mode];
+      if (override) {
+        return Promise.resolve(Response.json(override, { status: 200 }));
       }
       polls += 1;
       const body =
@@ -332,5 +339,14 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
     mode = failedMode;
     const failedRes = await Effect.runPromise(client.check('Built UpCredit.').pipe(Effect.result));
     expect(Result.isFailure(failedRes) && failedRes.failure.problem).toBe('rejected');
+  }
+
+  for (const malformedTerminal of [
+    'completed-status-malformed',
+    'poll-completed-status-malformed',
+  ] as const) {
+    mode = malformedTerminal;
+    const badRes = await Effect.runPromise(client.check('Built UpCredit.').pipe(Effect.result));
+    expect(Result.isFailure(badRes) && badRes.failure.problem).toBe('unreadable');
   }
 });

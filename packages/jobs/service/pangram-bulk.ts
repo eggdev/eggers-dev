@@ -102,6 +102,12 @@ export const stageOf = (payload: unknown): string | null =>
   optionalTrimmedStringField(payload, 'stage');
 const statusOf = (payload: unknown): string | null => optionalTrimmedStringField(payload, 'status');
 
+export function isExplicitTerminalEnvelope(payload: unknown): boolean {
+  const stage = stageOf(payload);
+  const status = statusOf(payload);
+  return stage === 'STAGE_SUCCESS' || (status !== null && isCompletedStatus(status.toLowerCase()));
+}
+
 function checkEnvelopeFailureCounts(payload: object): PangramFailed | null {
   if ('error' in payload && (Reflect.get(payload, 'error') ?? null) !== null) {
     return fail('rejected', 'Pangram reported an error field.');
