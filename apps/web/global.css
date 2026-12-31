@@ -144,6 +144,7 @@
   --disabled: #1b1b19;
   --fg: #f3f2ee;
   --fg-muted: #a6a49d;
+  --secondary-fg: #c2c0b8;
   --disabled-fg: #8c8a83;
   --line: #2a2a27;
   --line-strong: #6e6c65;
@@ -152,13 +153,15 @@
   --accent-hover: #dedcd5;
   --accent-text: #f3f2ee;
   --on-accent: #111110;
+  --danger: #ef4444;
+  --panel-tint: rgb(255 255 255 / 0.04);
   --success-fg: #6ee7b7;
   --warning-fg: #fbbf24;
   --error-fg: #fca5a5;
   --field-border-hover: #3f3f3a;
   --field-border-focus: #8f8d85;
   --shadow-field: none;
-  --shadow-field-focus: none;
+  --shadow-field-focus: 0 0 0 2px var(--focus);
   --button-primary-hover: #dedcd5;
 }
 
@@ -177,6 +180,7 @@
     --disabled: #f0eee8;
     --fg: #141413;
     --fg-muted: #5c5b56;
+    --secondary-fg: #4a4944;
     --disabled-fg: #6e6c66;
     --line: #e4e1d9;
     --line-strong: #9e9a90;
@@ -185,13 +189,15 @@
     --accent-hover: #2c2c29;
     --accent-text: #141413;
     --on-accent: #faf9f6;
+    --danger: #dc2626;
+    --panel-tint: rgb(20 20 19 / 0.04);
     --success-fg: #047857;
     --warning-fg: #b45309;
     --error-fg: #b91c1c;
     --field-border-hover: #c9c5bc;
     --field-border-focus: #7a766d;
     --shadow-field: none;
-    --shadow-field-focus: none;
+    --shadow-field-focus: 0 0 0 2px var(--focus);
     --button-primary-hover: #2c2c29;
   }
 }
@@ -218,6 +224,18 @@
   .public-spotlight-composer[data-compact='true'] textarea {
     min-height: var(--spacing-control);
   }
+  .public-spotlight [aria-label='Suggested questions'] button {
+    min-height: var(--spacing-control);
+  }
+}
+
+.public-spotlight [role='alert'],
+.public-spotlight [role='alert'] p {
+  color: var(--error-fg);
+}
+
+.public-spotlight-prose tbody tr:hover {
+  background-color: transparent;
 }
 
 .public-spotlight-question h2 {

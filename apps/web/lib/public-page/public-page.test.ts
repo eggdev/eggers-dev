@@ -61,16 +61,20 @@ describe('public page SSR and SEO', () => {
     expect(html).toContain('Ada Lovelace');
     expect(html).toContain('mailto:ada@example.com');
     expect(html).toContain('/resume.pdf');
+    expect(html).toContain('/references');
     expect(html).toContain('/llms.txt');
     expect(html).toContain('Ask Ada anything.');
     expect(html).toContain('id="public-chat-root"');
+    expect(html).toContain('data-ssr-chat-shell="true"');
     expect(html.match(/<h1\b/gu)?.length).toBe(1);
   });
 
-  test('omits chat heading, mount, and inputs when chat is disabled', () => {
+  test('omits chat heading, mount, and inputs when chat is disabled while keeping /references and /llms.txt reachable', () => {
     const html = PublicPageHtml.renderPublicPageBodyHtml({ ...samplePage, chat: false });
     expect(html).toContain('<h1');
     expect(html).toContain('Ada Lovelace');
+    expect(html).toContain('href="/references"');
+    expect(html).toContain('href="/llms.txt"');
     expect(html).not.toContain('public-chat-root');
     expect(html).not.toContain('Ask Ada anything.');
     expect(html).not.toContain('<textarea');

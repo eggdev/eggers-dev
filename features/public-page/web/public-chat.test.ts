@@ -41,10 +41,11 @@ describe('public page HTML and chat rubric', () => {
     expect(staticOnly).not.toContain('max-w-lg');
   });
 
-  test('renders 44px coarse-pointer touch targets on every public contact and top link', () => {
+  test('renders >=24px fine-pointer and 44px coarse-pointer touch targets with >=8px row gap', () => {
     const requiredClasses = [
       'inline-flex',
       'items-center',
+      'min-h-6',
       'pointer-coarse:min-h-11',
       'pointer-coarse:min-w-11',
     ];
@@ -54,7 +55,7 @@ describe('public page HTML and chat rubric', () => {
 
     for (const chat of [true, false]) {
       const html = PublicPageHtml.renderPublicPageBodyHtml({ ...samplePage, chat });
-      expect(html).toContain('pointer-coarse:gap-y-0');
+      expect(html).toContain('pointer-coarse:gap-y-2');
       const anchors = [...html.matchAll(/<a\b[^>]*class="([^"]*)"[^>]*>([^<]*)<\/a>/gu)];
       expect(anchors.length).toBeGreaterThan(0);
       for (const [, className, label] of anchors) {
@@ -62,9 +63,8 @@ describe('public page HTML and chat rubric', () => {
           expect(className, `${label} (chat=${chat})`).toContain(token);
         }
       }
-      if (chat) {
-        expect(anchors.some((match) => match[2] === 'Plain text')).toBe(true);
-      }
+      expect(anchors.some((match) => match[2] === 'Plain text')).toBe(true);
+      expect(anchors.some((match) => match[2] === 'References')).toBe(true);
       expect(anchors.some((match) => match[2] === 'GitHub')).toBe(true);
     }
   });
@@ -143,6 +143,149 @@ describe('public page HTML and chat rubric', () => {
           expect(elements.some((element) => element.attrs?.['data-verdict'] === 'strong_fit')).toBe(
             true,
           );
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
+    );
+  });
+
+  test('persists completed turns across remounts, retries failed turns inline, and shows contact links at the 10-question limit', async () => {
+    let savedJson: string | null = null;
+    const storage = {
+      read: () => savedJson,
+      write: (raw: string) => {
+        savedJson = raw;
+      },
+    };
+
+    let shouldFail = true;
+    const askChat: AskPublicChat = ({ question, onText }) => {
+      if (shouldFail) {
+        shouldFail = false;
+        return Promise.resolve({ failed: 'Upstream busy. Try again in a moment.' });
+      }
+      onText(`Answered: ${question}`);
+      return Promise.resolve({ known: true });
+    };
+
+    const Island = PublicChat.makePublicChatIsland(askChat, storage);
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Island, { page: samplePage });
+
+          const starterGrid = Locator.elements(play.root.container).find(
+            (el) => el.attrs?.['aria-label'] === 'Suggested questions',
+          );
+          expect(starterGrid?.attrs?.['class']).toContain('grid-cols-2');
+
+          yield* play.type(
+            HtmlLocator.role('textbox', { name: 'Question or job description' }),
+            'Evaluate distributed queue architecture fit',
+          );
+          yield* play.click(HtmlLocator.role('button', { name: 'Ask' }));
+          yield* play
+            .expect(Locator.text('No answer came. Upstream busy. Try again in a moment.'))
+            .toExist();
+
+          // Inline retry succeeds without forcing the visitor to re-type or copy-paste
+          yield* play.click(HtmlLocator.role('button', { name: 'Try again' }));
+          yield* play
+            .expect(Locator.text('Answered: Evaluate distributed queue architecture fit'))
+            .toExist();
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
+    );
+
+    expect(savedJson).not.toBeNull();
+
+    // Remounting (simulating navigating to /references and pressing Browser Back) restores the conversation
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Island, { page: samplePage });
+          yield* play
+            .expect(Locator.text('Answered: Evaluate distributed queue architecture fit'))
+            .toExist();
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
+    );
+
+    // Reaching the 10-question visit cap renders direct contact links above the disabled composer
+    savedJson = JSON.stringify({
+      draft: '',
+      turns: globalThis.Array.from({ length: 10 }, (_, id) => ({
+        id,
+        question: `Question ${id + 1}`,
+        answer: `Answer ${id + 1}`,
+        state: 'known',
+        reason: '',
+      })),
+    });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Island, { page: samplePage });
+          yield* play
+            .expect(Locator.text('Question limit reached for this visit. Reach Ada directly:'))
+            .toExist();
+          const hasMailto = Locator.elements(play.root.container).some(
+            (el) => el.attrs?.['href'] === 'mailto:ada@example.com',
+          );
+          expect(hasMailto).toBe(true);
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
+    );
+
+    // Rate-limited or throwing history storage writes never crash or unmount the chat UI
+    const throwingStorage = {
+      read: () => null,
+      write: () => {
+        throw new Error('SecurityError: Attempt to use history.replaceState() more than 100 times');
+      },
+    };
+    const ResilientIsland = PublicChat.makePublicChatIsland(askChat, throwingStorage);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(ResilientIsland, { page: samplePage });
+          yield* play.type(
+            HtmlLocator.role('textbox', { name: 'Question or job description' }),
+            'Survives WebKit replaceState rate limit',
+          );
+          yield* play.click(HtmlLocator.role('button', { name: 'Ask' }));
+          yield* play
+            .expect(Locator.text('Answered: Survives WebKit replaceState rate limit'))
+            .toExist();
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
+    );
+
+    // Restoring >20 failed turns followed by a newest successful answer preserves the successful turn
+    savedJson = JSON.stringify({
+      draft: '',
+      turns: [
+        ...globalThis.Array.from({ length: 22 }, (_, id) => ({
+          id,
+          question: `Failed question ${id + 1}`,
+          answer: '',
+          state: 'failed',
+          reason: 'Timed out. Try again.',
+        })),
+        {
+          id: 22,
+          question: 'Newest question',
+          answer: 'Newest preserved answer',
+          state: 'known',
+          reason: '',
+        },
+      ],
+    });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Island, { page: samplePage });
+          yield* play.expect(Locator.text('Newest preserved answer')).toExist();
         }),
       ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer()))),
     );

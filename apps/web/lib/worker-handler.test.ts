@@ -127,6 +127,16 @@ test('worker returns 200 for registered dotted company routes on GET and HEAD, 4
     expect(unknown.status).toBe(404);
     expect(unknown.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(unknown.headers.get('content-security-policy')).toContain("default-src 'self'");
+    const unknownBody = await unknown.text();
+    if (method === 'GET') {
+      expect(unknownBody).toContain('public-spotlight');
+      expect(unknownBody).toContain('name="color-scheme" content="light dark"');
+      expect(unknownBody).toContain('<main');
+      expect(unknownBody).toContain('href="/assets/app.css"');
+      expect(unknownBody).toContain('min-h-11');
+    } else {
+      expect(unknownBody).toBe('');
+    }
 
     for (const assetPath of ['/assets/unavailable.png', '/missing.html']) {
       const missing = await handler.fetch(

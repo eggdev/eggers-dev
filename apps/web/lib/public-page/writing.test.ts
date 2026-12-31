@@ -127,6 +127,8 @@ test('homepage shows up to five newest writing links beside chat and in the mobi
   expect(html).toContain('<aside');
   expect(html).toContain('<summary');
   expect(html).toContain('Writing menu');
+  expect(html).toContain('gap-2');
+  expect(html).not.toContain('absolute inset-x-0 top-full');
   expect(html.match(/>All writing</gu)).toHaveLength(2);
   expect(html.match(/href="\/writing\/(?:b|c|d|e|a-and-b)"/gu)).toHaveLength(10);
   expect(html).toContain('A &amp; B');
@@ -181,6 +183,7 @@ test('article safely renders Markdown and metadata without executable scripts', 
   expect(html).toContain('<strong>bold</strong>');
   expect(html).toContain('<em>emphasis</em>');
   expect(html).toContain('href="/writing">a link</a>');
+  expect(html).toContain('pointer-coarse:min-h-11 pointer-coarse:min-w-11');
   expect(html).toContain('<ol start="3"');
   expect(html).toContain('<ul class="list-disc');
   expect(html).toContain('<blockquote');
