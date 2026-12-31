@@ -132,3 +132,33 @@ test('allows date and award en dashes, technical mechanics, and ordinary negatio
   ).toBeNull();
   expect(ProseSlop.proseSlopProblem('Added robustify and a realmish command.', options)).toBeNull();
 });
+
+test('enforces outward-voice bans on claimed soft skills, weasel claims, colon reveals, and 3-adjective padding', () => {
+  expect(
+    ProseSlop.proseSlopProblem('I am a low-ego engineer and great communicator.', {
+      surface: 'hiring-manager-note',
+    }),
+  ).toContain('Do not claim “low-ego”');
+  expect(
+    ProseSlop.proseSlopProblem('Studies show our queue is faster.', { surface: 'linkedin' }),
+  ).toContain('vague attribution');
+  expect(
+    ProseSlop.proseSlopProblem('The best part: it runs on one box.', {
+      surface: 'hiring-manager-note',
+    }),
+  ).toContain('dramatic colon reveal');
+  expect(
+    ProseSlop.proseSlopProblem('Built a fast, reliable, and scalable checkout service', {
+      surface: 'resume-bullet',
+    }),
+  ).toContain('3-adjective padding');
+  expect(
+    ProseSlop.proseSlopProblem('Bar Savvy boasts 500+ users.', { surface: 'resume-summary' }),
+  ).toContain('Replace “boasts”');
+  expect(
+    ProseSlop.proseSlopProblem('Built a fast, reliable, and scalable checkout service', {
+      surface: 'resume-bullet',
+      sources: ['Built a fast, reliable, and scalable checkout service.'],
+    }),
+  ).toBeNull();
+});

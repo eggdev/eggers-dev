@@ -9,7 +9,7 @@ export type ProseSurface =
 type ProseOptions = { readonly surface: ProseSurface; readonly sources?: ReadonlyArray<string> };
 
 export const plainProseInstruction =
-  'Use plain engineering prose and name the actual work or result. Use periods or commas in place of em dashes. Skip decorative emoji, stock contrasts such as “Not just X, but Y”, and trailing commentary such as “, highlighting the importance of”. Avoid filler like leveraged, spearheaded, streamlined, robust, seamless, orchestrated, fostered, delve, and cutting-edge. Keep exact names and factual qualifiers from the sources.';
+  'Use plain, concrete engineering prose and name the actual work, mechanism, or measured result. Use periods or commas in place of em dashes. Vary sentence and bullet length naturally, cut stacked participial “-ing” tail clauses (such as “, serving…” or “, creating…”), and avoid repeating “across” across consecutive lines. Skip decorative emoji, stock contrasts (“Not just X, but Y”), dramatic colon reveals (“The best part:”), 3-adjective padding (“fast, reliable, and scalable”), self-claimed soft skills (“low ego”, “great communicator”), brochure copulas (“serves as”, “stands as”, “boasts”), and AI filler like leveraged, spearheaded, streamlined, robust, seamless, orchestrated, fostered, delve, and cutting-edge. Keep exact names and factual qualifiers from the sources.';
 
 const vocabulary = [
   'delve',
@@ -116,28 +116,95 @@ const filler = [
   'it is worth noting',
   "it's worth noting",
   'it is important to note',
+  "it's important to note",
   'in order to',
   'due to the fact that',
   "here's the thing",
   'let me be clear',
+  'the uncomfortable truth is',
+  'what most people get wrong',
+  "here's what nobody tells you",
+  'the part everyone misses',
+  "let's dive in",
+  'the future looks bright',
+  'only time will tell',
+  'exciting times ahead',
   'I hope this helps',
+  'let me know if you have any questions',
   'feel free to reach out',
   'I am excited to',
+  'excited to apply',
   'I am thrilled to',
   'I would be thrilled',
+  'reach out to connect',
+  'passionate engineer',
 ];
+
+const weaselAttributions = [
+  'experts agree',
+  'experts believe',
+  'industry reports suggest',
+  'studies show',
+  'widely regarded as',
+  'some critics argue',
+  'many argue',
+];
+
+const claimedSoftSkills = [
+  'low ego',
+  'low-ego',
+  'great communicator',
+  'strong communicator',
+  'natural leader',
+  'servant leader',
+  'humble engineer',
+];
+
+const promoAdjectives = new Set([
+  'fast',
+  'reliable',
+  'scalable',
+  'secure',
+  'clean',
+  'modern',
+  'intuitive',
+  'flexible',
+  'modular',
+  'maintainable',
+  'performant',
+  'responsive',
+  'resilient',
+  'efficient',
+  'simple',
+  'lightweight',
+  'powerful',
+  'smart',
+  'dynamic',
+  'innovative',
+  'impactful',
+  'actionable',
+  'strategic',
+  'collaborative',
+]);
 
 const word = String.raw`[\p{L}\p{M}\p{N}_]`;
 const whole = (phrase: string) => `(?<!${word})(?:${phrase})(?!${word})`;
 const vocabularyPattern = new RegExp(whole(vocabulary.join('|')), 'giu');
 const fillerPattern = new RegExp(whole(filler.join('|')), 'giu');
+const weaselPattern = new RegExp(whole(weaselAttributions.join('|')), 'giu');
+const softSkillPattern = new RegExp(whole(claimedSoftSkills.join('|')), 'giu');
 const contrasts = [
   [/\bnot just\b[^.!?;]*?\bbut\b/iu, 'not just … but'],
   [/\bnot only\b[^.!?;]*?\bbut\b/iu, 'not only … but'],
   [/\bisn't just\b[^.!?;]*?(?:[.!?;]\s*)?\bit's\b/iu, "isn't just … it's"],
   [/\bmore than just\b/iu, 'more than just'],
   [/\bthe question isn't\b[^.!?;]*?[,.:;—]\s*it's\b/iu, "the question isn't … it's"],
+  [/\bthis (?:is not|isn't) [^.!?]{2,50}\.\s+it's\b/iu, "this isn't X. It's Y."],
 ] satisfies ReadonlyArray<readonly [RegExp, string]>;
+const colonReveal =
+  /\b(?:the (?:best|real|hard|wild|funny|key) part|the catch|the secret|the result|the takeaway|here's why|plot twist)\s*:/giu;
+const copula = /\b(?:serves as|stands as|boasts)\b(?! a testament\b)/giu;
+const threeAdjectives = /\b([a-z]+),\s+([a-z]+),?\s+and\s+([a-z]+)\b/giu;
 const commentary =
   /,\s+(highlighting|underscoring|reflecting|showcasing|demonstrating|fostering|empowering|solidifying|reinforcing|bolstering|cementing)\b/giu;
 const weakOpener = /^(responsible for|worked on|tasked with|duties included)\b/iu;
@@ -184,6 +251,85 @@ function resumeProblems(
   return problems;
 }
 
+function addPatternProblems(
+  problems: Set<string>,
+  line: string,
+  pattern: RegExp,
+  fromSource: (phrase: string) => boolean,
+  format: (phrase: string) => string,
+) {
+  for (const [phrase] of line.matchAll(pattern)) {
+    if (!fromSource(phrase)) {
+      problems.add(format(phrase));
+    }
+  }
+}
+
+const copulaSurfaces = new Set<ProseSurface>([
+  'linkedin',
+  'hiring-manager-note',
+  'prep-answer',
+  'resume-summary',
+]);
+
+function addOutwardVoiceProblems(
+  problems: Set<string>,
+  line: string,
+  surface: ProseSurface,
+  fromSource: (phrase: string) => boolean,
+) {
+  addPatternProblems(
+    problems,
+    line,
+    fillerPattern,
+    fromSource,
+    (phrase) => `Remove the filler “${phrase}” and state the fact directly.`,
+  );
+  addPatternProblems(
+    problems,
+    line,
+    weaselPattern,
+    fromSource,
+    (phrase) => `Remove the vague attribution “${phrase}” or name the source.`,
+  );
+  addPatternProblems(
+    problems,
+    line,
+    softSkillPattern,
+    fromSource,
+    (phrase) => `Do not claim “${phrase}” directly. Show it through a concrete action or result.`,
+  );
+  addPatternProblems(
+    problems,
+    line,
+    colonReveal,
+    fromSource,
+    (phrase) => `Drop the dramatic colon reveal “${phrase}” and write a plain sentence.`,
+  );
+  if (copulaSurfaces.has(surface)) {
+    addPatternProblems(
+      problems,
+      line,
+      copula,
+      fromSource,
+      (phrase) => `Replace “${phrase}” with a direct description of what it does.`,
+    );
+  }
+  for (const match of line.matchAll(threeAdjectives)) {
+    const [phrase, w1 = '', w2 = '', w3 = ''] = match;
+    if (
+      promoAdjectives.has(w1.toLowerCase()) &&
+      promoAdjectives.has(w2.toLowerCase()) &&
+      promoAdjectives.has(w3.toLowerCase()) &&
+      !fromSource(phrase)
+    ) {
+      problems.add(
+        `Cut the 3-adjective padding “${phrase}” and name a concrete mechanism or measured result.`,
+      );
+    }
+  }
+}
+
 /** Reports concrete writing problems in a stable order, using sources to preserve real terminology. */
 export function proseSlopProblems(text: string, options: ProseOptions): ReadonlyArray<string> {
   const line = normalized(text);
@@ -207,28 +353,19 @@ export function proseSlopProblems(text: string, options: ProseOptions): Readonly
       problems.add(`State the point directly. Drop the “${phrase}” construction.`);
     }
   }
-  for (const [phrase] of line.matchAll(fillerPattern)) {
-    if (!fromSource(phrase)) {
-      problems.add(`Remove the filler “${phrase}” and state the fact directly.`);
-    }
-  }
-  if (
-    options.surface === 'linkedin' &&
-    /\bserves as\b(?! a testament\b)/iu.test(line) &&
-    !fromSource('serves as')
-  ) {
-    problems.add('Replace “serves as” with a direct description of what it does.');
-  }
+  addOutwardVoiceProblems(problems, line, options.surface, fromSource);
   for (const [phrase] of text.matchAll(commentary)) {
     problems.add(
       `Cut the trailing commentary “${phrase.trim()}” and keep the concrete action or result.`,
     );
   }
-  for (const [phrase] of line.matchAll(vocabularyPattern)) {
-    if (!fromSource(phrase)) {
-      problems.add(`Replace “${phrase}” with a plain word or name the specific work or result.`);
-    }
-  }
+  addPatternProblems(
+    problems,
+    line,
+    vocabularyPattern,
+    fromSource,
+    (phrase) => `Replace “${phrase}” with a plain word or name the specific work or result.`,
+  );
   return [...problems, ...resumeProblems(line, options.surface, fromSource)];
 }
 

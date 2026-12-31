@@ -104,6 +104,11 @@ function failureOfError(error: unknown): ModelFailed {
 
 const chargeOf = (charge: Charge) => charge(Spend.openaiCostOf());
 
+const stripCodeFence = (text: string): string => {
+  const match = /^```(?:json)?\s*([\s\S]*?)\s*```$/iu.exec(text);
+  return match ? (match[1]?.trim() ?? text) : text;
+};
+
 export function askWith<A>(
   options: OpenAiOptions,
   request: ModelRequest<A>,
@@ -150,7 +155,7 @@ export function askWith<A>(
       { stop: choice?.finish_reason ?? null, usage },
       request.maxTokens,
     );
-    const text = choice?.message?.content?.trim() ?? '';
+    const text = stripCodeFence(choice?.message?.content?.trim() ?? '');
     if (text === '') {
       return yield* failed('unreadable', 'The answer held no text.');
     }

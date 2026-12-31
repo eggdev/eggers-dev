@@ -8,7 +8,11 @@ from pathlib import Path
 import sys
 import unittest
 
-DIRECTORIES = ['tools/verification', '.agents/skills/deliver-linear/scripts']
+DIRECTORIES = [
+    'tools/verification',
+    '.agents/skills/deliver-linear/scripts',
+    '.agents/skills/outward-voice/scripts',
+]
 
 
 def iter_cases(suite: unittest.TestSuite):

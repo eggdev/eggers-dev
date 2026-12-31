@@ -12,6 +12,7 @@ import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused'
 import * as ApplyGuide from '@repo/jobs/service/apply-guide';
 import * as HackerNews2 from '@repo/jobs/service/hacker-news';
 import * as JobBoards2 from '@repo/jobs/service/job-boards';
+import * as Pangram2 from '@repo/jobs/service/pangram';
 import * as XPosts2 from '@repo/jobs/service/x-posts';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import * as Model2 from '@repo/model/service/model';
@@ -270,20 +271,12 @@ function seedLegacyDrizzleDb(filename: string, includeHeavyRows = false) {
   }
 }
 
-const makeOwnerActors = (organizationId: string) =>
-  Layer.succeed(Actors)({
-    fromHeaders: () => Effect.succeed({ userId: 'owner', organizationId }),
-  });
-
-const makeOwnerLayer = (organizationId: string) =>
-  Layer.succeed(Owner)({
-    organizationOf: () => Effect.succeed(organizationId),
-  });
-
 const emptyServicesFor = (organizationId: string) =>
   Layer.mergeAll(
-    makeOwnerActors(organizationId),
-    makeOwnerLayer(organizationId),
+    Layer.succeed(Actors)({
+      fromHeaders: () => Effect.succeed({ userId: 'owner', organizationId }),
+    }),
+    Layer.succeed(Owner)({ organizationOf: () => Effect.succeed(organizationId) }),
     Layer.succeed(ServiceTokens)({
       actorFor: () => Effect.fail(new ServiceTokenRefused({ reason: 'not-set-up' })),
     }),
@@ -295,17 +288,13 @@ const emptyServicesFor = (organizationId: string) =>
       readBoard: () => Effect.die('unused'),
       readPosting: () => Effect.die('unused'),
     }),
-    Layer.succeed(ApplyGuide.CareersPages)({
-      readHtml: () => Effect.die('unused'),
-    }),
+    Layer.succeed(ApplyGuide.CareersPages)({ readHtml: () => Effect.die('unused') }),
     Layer.succeed(HackerNews2.HackerNews)({
       latestThread: Effect.die('unused'),
       comments: () => Effect.die('unused'),
     }),
-    Layer.succeed(XPosts2.XPosts)({
-      configured: false,
-      search: () => Effect.die('unused'),
-    }),
+    Layer.succeed(XPosts2.XPosts)({ configured: false, search: () => Effect.die('unused') }),
+    Layer.succeed(Pangram2.Pangram)({ configured: false, check: () => Effect.die('unused') }),
     Layer.succeed(Model2.Model)({
       connected: false,
       ask: () => Effect.die('unused'),

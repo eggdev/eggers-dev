@@ -103,6 +103,7 @@ export type WriteContext = {
   readonly vocabulary: ReadonlyArray<string>;
   readonly grounding: Grounding;
   readonly profile: ResumeProfile;
+  readonly voice?: string;
   readonly avoidTerms?: ReadonlyArray<string>;
   readonly baselineLines?: ReadonlyMap<string, ResumeLine>;
 };
@@ -146,6 +147,7 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
               };
             }),
             context.avoidTerms,
+            context.voice ?? '',
           ),
           schema: ResumeSlots.slotAnswerSchema(slots.map((slot) => slot.slotId)),
           decode: ResumeSlots.decodeSlotAnswer,
@@ -292,6 +294,94 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     return { problem: '', lines: finalLines } satisfies Written;
   });
 
+/**
+ * Rewrites specific slots flagged by the Pangram human-written detector while
+ * enforcing every deterministic and LLM grounding gate. Any slot whose rewrite
+ * passes grounding returns a verified `ResumeLine` keyed by `slotId`.
+ */
+export const rewriteFlaggedSlots = (
+  slots: ReadonlyArray<PlannedSlot>,
+  refusals: ReadonlyMap<string, { readonly text: string; readonly reason: string }>,
+  context: WriteContext,
+) =>
+  Effect.gen(function* () {
+    const writable = slots.filter((slot) => !slot.isDailyMeasure && refusals.has(slot.slotId));
+    if (writable.length === 0) {
+      return new Map<string, ResumeLine>();
+    }
+    const model = yield* Model2.Model;
+    const { bank, grounding } = context;
+    const roles = new Map(bank.roles.map((role) => [role.id, role]));
+    const projects = new Map(bank.projects.map((project) => [project.id, project]));
+    const groups = ResumeSlots.writerGroupsOf(writable);
+    const answers = yield* Effect.all(
+      groups.map((group) =>
+        model
+          .ask({
+            instructions: context.job
+              ? Resume.resumeInstructions
+              : Resume.generalResumeInstructions,
+            context: '',
+            question: ResumeSlots.slotQuestionOf(
+              context.job,
+              context.profile,
+              context.vocabulary,
+              group.map((slot) => {
+                const role = roles.get(slot.roleId);
+                const project = projects.get(slot.projectId);
+                const refusal = refusals.get(slot.slotId);
+                return {
+                  slot,
+                  role: role ? ResumeSlots.roleHeaderOf(role) : 'A project outside any employer',
+                  project: project ? ResumeSlots.projectHeaderOf(project) : slot.projectName,
+                  ...(refusal ? { refusal } : {}),
+                };
+              }),
+              context.avoidTerms,
+              context.voice ?? '',
+            ),
+            schema: ResumeSlots.slotAnswerSchema(group.map((slot) => slot.slotId)),
+            decode: ResumeSlots.decodeSlotAnswer,
+            maxTokens: writerTokens,
+            effort: 'medium',
+          })
+          .pipe(
+            Effect.map((answer) => ResumeSlots.slotDraftsOf(answer.output, group)),
+            Effect.result,
+          ),
+      ),
+      { concurrency: 'unbounded' },
+    );
+    const drafts = new Map<string, Draft>();
+    for (const answer of answers) {
+      if (Result.isSuccess(answer)) {
+        for (const [slotId, draft] of answer.success) {
+          drafts.set(slotId, draft);
+        }
+      }
+    }
+    const answeredSlots = writable.filter((slot) => drafts.has(slot.slotId));
+    if (answeredSlots.length === 0) {
+      return new Map<string, ResumeLine>();
+    }
+    const checked = yield* checkAll(
+      answeredSlots.flatMap((slot) => drafts.get(slot.slotId) ?? []),
+      grounding,
+      context.avoidTerms,
+    );
+    const verified = new Map<string, ResumeLine>();
+    for (const [at, slot] of answeredSlots.entries()) {
+      const item = checked[at];
+      if (item && item.reason === null && item.verdict.kind !== 'refused') {
+        const stored = storedOf([item], grounding, context.profile)[0];
+        if (stored && !stored.refused) {
+          verified.set(slot.slotId, stored);
+        }
+      }
+    }
+    return verified;
+  });
+
 /** Checks decoded summary entries, turning unknown bullet citations into repairable refusals. */
 const checkSummaryEntries = (
   entries: ReadonlyArray<SummaryDraft>,
@@ -328,6 +418,7 @@ export const writtenSummary = (
   prompt: Omit<SummaryPrompt, 'refusals'>,
   grounding: Grounding,
   profile: ResumeProfile,
+  initialRefusals: SummaryPrompt['refusals'] = [],
 ) =>
   Effect.gen(function* () {
     const model = yield* Model2.Model;
@@ -346,7 +437,7 @@ export const writtenSummary = (
           Effect.map((answer) => ResumeSlots.summaryEntriesOf(answer.output, prompt.bullets)),
           Effect.result,
         );
-    const answer = yield* ask();
+    const answer = yield* ask(initialRefusals);
     const none: ReadonlyArray<ResumeLine> = [];
     if (Result.isFailure(answer)) {
       return none;

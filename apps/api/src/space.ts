@@ -4,6 +4,7 @@ import * as GithubSource from '@repo/bank/service/github-source';
 import * as ApplyGuide from '@repo/jobs/service/apply-guide';
 import * as HackerNews from '@repo/jobs/service/hacker-news';
 import * as JobBoards from '@repo/jobs/service/job-boards';
+import * as Pangram from '@repo/jobs/service/pangram';
 import * as XPosts from '@repo/jobs/service/x-posts';
 import * as LayaServer from '@repo/model/runtime/laya.server';
 import * as ModelServer from '@repo/model/runtime/model.server';
@@ -145,6 +146,7 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
           ApplyGuide.CareersPagesLive,
           HackerNews.HackerNewsLive,
           XPosts.XPostsLive,
+          Pangram.PangramLive,
         ),
       ),
       Layer.provide(

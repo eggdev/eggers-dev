@@ -232,6 +232,33 @@ describe('OpenAI-compatible askWith and chatWith', () => {
     expect(result.output).toEqual({ ok: true });
   });
 
+  test('unwraps markdown json code fences returned by reasoning models', async () => {
+    const mockFetch = asFetch(() =>
+      Promise.resolve(
+        Response.json({
+          choices: [
+            {
+              message: { reasoning: 'done', content: '```json\n{"ok": true}\n```' },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+      ),
+    );
+    const result = await Effect.runPromise(
+      OpenAiServer.askWith(
+        {
+          baseUrl: 'http://127.0.0.1:8092/v1',
+          model: ModelService.openaiModel,
+          fetch: mockFetch,
+        },
+        request,
+        noCharge,
+      ),
+    );
+    expect(result.output).toEqual({ ok: true });
+  });
+
   test('chat streams SSE delta.content chunks, ignores reasoning deltas, and settles $0 spend', async () => {
     let seenHeaders: globalThis.Record<string, string> = {};
     let seenBody: unknown;
