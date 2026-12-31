@@ -433,12 +433,11 @@ function resumeSkeleton<M>(h: Html.H<M>, key: string, label: string) {
   return h.div
     .key(key)
     .attrs({ role: 'status', 'aria-label': label })
-    .class('grid gap-4')
+    .class('grid gap-3')
     .children(
-      skeleton(h, { height: 9, width: '35%' }),
-      skeleton(h, { height: 20 }),
-      skeleton(h, { height: 20 }),
-      skeleton(h, { height: 20 }),
+      skeleton(h, { height: 8, width: '35%' }),
+      skeleton(h, { height: 10 }),
+      skeleton(h, { height: 10 }),
     );
 }
 
@@ -472,7 +471,8 @@ export const ResumeWorkbench = Html.component(Screen.definition)
           (read
             ? writingControls(h, model, state, isWriting)
             : resumeSkeleton(h, 'resume-skeleton', 'Loading resume')),
-        !model.readError &&
+        !general &&
+          !model.readError &&
           read &&
           !retained &&
           isWriting &&
