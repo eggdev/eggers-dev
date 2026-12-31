@@ -208,7 +208,15 @@ test('pangramCheckOf enforces strict 100% human-written fractions (including bin
 
 test('pangramClientOf supports synchronous /v3, async /task polling, and fail-closed status codes', async () => {
   const seen: { url: string; method: string; key: string }[] = [];
-  let mode: 'sync' | 'async' | '402' | '429' | 'stage-failed' | 'incomplete' = 'sync';
+  let mode:
+    | 'sync'
+    | 'async'
+    | '402'
+    | '429'
+    | 'stage-failed'
+    | 'incomplete'
+    | 'task-failed-count'
+    | 'poll-failed-count' = 'sync';
   let polls = 0;
 
   const client = Pangram.pangramClientOf({
@@ -242,6 +250,17 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
       }
       if (mode === 'incomplete') {
         return Promise.resolve(Response.json({ fraction_human: 1 }, { status: 200 }));
+      }
+      if (mode === 'task-failed-count') {
+        return Promise.resolve(Response.json({ task_id: 'task-42', failed: 1 }, { status: 200 }));
+      }
+      if (mode === 'poll-failed-count') {
+        if ((init?.method ?? 'GET') === 'POST') {
+          return Promise.resolve(Response.json({ task_id: 'task-42' }, { status: 200 }));
+        }
+        return Promise.resolve(
+          Response.json({ task_id: 'task-42', stage: 'STAGE_RUNNING', failed: 1 }, { status: 200 }),
+        );
       }
       if (mode === 'sync') {
         return Promise.resolve(
@@ -308,4 +327,10 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
   mode = 'incomplete';
   const incomplete = await Effect.runPromise(client.check('Built UpCredit.').pipe(Effect.result));
   expect(Result.isFailure(incomplete) && incomplete.failure.problem).toBe('unreadable');
+
+  for (const failedMode of ['task-failed-count', 'poll-failed-count'] as const) {
+    mode = failedMode;
+    const failedRes = await Effect.runPromise(client.check('Built UpCredit.').pipe(Effect.result));
+    expect(Result.isFailure(failedRes) && failedRes.failure.problem).toBe('rejected');
+  }
 });

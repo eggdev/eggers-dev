@@ -15,7 +15,10 @@ type BulkMode =
   | 'item-cancelled'
   | 'array-poll'
   | 'wrong-bulk-id'
-  | 'results-stage-failed';
+  | 'results-stage-failed'
+  | 'post-failed-items'
+  | 'item-wrapper-failed-count'
+  | 'poll-partial-status';
 
 const validScore = {
   stage: 'STAGE_SUCCESS',
@@ -71,6 +74,14 @@ const resultsOverrides: Partial<globalThis.Record<BulkMode, unknown>> = {
     ],
     failed_items: [],
   },
+  'item-wrapper-failed-count': {
+    bulk_id: 'blk_123',
+    items: [
+      { index: 0, id: 'general', stage: 'STAGE_SUCCESS', failed: 1, result: validScore },
+      { index: 1, id: 'job-1', stage: 'STAGE_SUCCESS', result: validScore },
+    ],
+    failed_items: [],
+  },
   'item-cancelled': {
     bulk_id: 'blk_123',
     items: [
@@ -111,11 +122,24 @@ test('pangramClientOf checkBulk submits batches, polls /bulk/{id}, reads /bulk/{
     fetchImpl: (url, init) => {
       if ((init?.method ?? 'GET') === 'POST') {
         postedBodies.push(JSON.parse(String(init?.body ?? '{}')));
+        if (bulkMode === 'post-failed-items') {
+          return Promise.resolve(
+            Response.json(
+              { bulk_id: 'blk_123', status: 'queued', failed_items: [{ index: 0 }] },
+              { status: 200 },
+            ),
+          );
+        }
         const status = bulkMode === 'null-status' ? null : 'queued';
         return Promise.resolve(Response.json({ bulk_id: 'blk_123', status }, { status: 200 }));
       }
       if (url === 'https://text.external-api.pangram.com/bulk/blk_123') {
         polls += 1;
+        if (bulkMode === 'poll-partial-status' && polls === 1) {
+          return Promise.resolve(
+            Response.json({ bulk_id: 'blk_123', status: 'partial' }, { status: 200 }),
+          );
+        }
         if (bulkMode === 'array-poll' && polls === 1) {
           return Promise.resolve(Response.json([], { status: 200 }));
         }
@@ -185,6 +209,9 @@ test('pangramClientOf checkBulk submits batches, polls /bulk/{id}, reads /bulk/{
     ['array-poll', 'unreadable'],
     ['wrong-bulk-id', 'unreadable'],
     ['results-stage-failed', 'rejected'],
+    ['post-failed-items', 'rejected'],
+    ['item-wrapper-failed-count', 'rejected'],
+    ['poll-partial-status', 'rejected'],
   ] as const) {
     polls = 0;
     bulkMode = modeName;

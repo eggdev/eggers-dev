@@ -81,27 +81,11 @@ const decodeTask = Schema.decodeUnknownOption(taskCreatedSchema);
 const humanLabels = new Set(['human', 'fully human written', 'human written', 'human-written']);
 const binary32UnitComplementCutoff = 2 ** -25;
 
-function isPlainObject(value: unknown): value is object {
-  return Boolean(value) && typeof value === 'object' && !globalThis.Array.isArray(value);
-}
+const { isPlainObject, stageOf } = PangramBulk;
 
 function isHumanWindowLabel(label: string): boolean {
   return humanLabels.has(label.trim().toLowerCase());
 }
-
-function optionalTrimmedStringField(payload: unknown, key: string): string | null {
-  if (!isPlainObject(payload) || !(key in payload)) {
-    return '';
-  }
-  const raw = Reflect.get(payload, key);
-  if (raw === undefined) {
-    return '';
-  }
-  return typeof raw === 'string' ? raw.trim() : null;
-}
-
-const stageOf = (payload: unknown): string | null => optionalTrimmedStringField(payload, 'stage');
-const statusOf = (payload: unknown): string | null => optionalTrimmedStringField(payload, 'status');
 
 /**
  * Pangram 4.2 computes probabilities in IEEE-754 binary32 (`torch.float32`).
@@ -126,34 +110,7 @@ function isBinary32UnitComplement(fractionAi: number, fractionAiAssisted: number
 }
 
 function hasCleanEnvelopeMeta(json: unknown): boolean {
-  if (!isPlainObject(json)) {
-    return false;
-  }
-  const stage = stageOf(json);
-  const status = statusOf(json);
-  if (stage === null || status === null) {
-    return false;
-  }
-  if (stage !== '' && stage !== 'STAGE_SUCCESS') {
-    return false;
-  }
-  const lowerStatus = status.toLowerCase();
-  if (lowerStatus !== '' && lowerStatus !== 'succeeded' && lowerStatus !== 'completed') {
-    return false;
-  }
-  if ('error' in json) {
-    const rawErr = Reflect.get(json, 'error');
-    if (rawErr !== undefined && rawErr !== null) {
-      return false;
-    }
-  }
-  if ('failed' in json) {
-    const rawFailed = Reflect.get(json, 'failed');
-    if (rawFailed !== undefined && rawFailed !== 0) {
-      return false;
-    }
-  }
-  return true;
+  return PangramBulk.checkPangramEnvelopeFields(json, false) === null;
 }
 
 function hasFiniteOptionalNumbers(win: Schema.Schema.Type<typeof windowSchema>): boolean {
@@ -323,23 +280,9 @@ function checkSingleEnvelope(
   payload: unknown,
   expectedTaskId: string | null,
 ): PangramFailed | null {
-  if (!isPlainObject(payload)) {
-    return fail('unreadable', 'Pangram returned a non-object JSON payload.');
-  }
-  const stage = stageOf(payload);
-  const status = statusOf(payload);
-  if (stage === null || status === null) {
-    return fail('unreadable', 'Pangram returned a non-string stage or status field.');
-  }
-  const lower = status.toLowerCase();
-  if (
-    stage === 'STAGE_FAILED' ||
-    lower === 'failed' ||
-    lower === 'cancelled' ||
-    lower === 'canceled' ||
-    ('error' in payload && (Reflect.get(payload, 'error') ?? null) !== null)
-  ) {
-    return fail('rejected', 'Pangram task reported a failure.');
+  const envProblem = PangramBulk.checkPangramEnvelopeFields(payload, true);
+  if (envProblem || !isPlainObject(payload)) {
+    return envProblem ?? fail('unreadable', 'Pangram returned a non-object JSON payload.');
   }
   if (expectedTaskId !== null && 'task_id' in payload) {
     const rawTaskId = Reflect.get(payload, 'task_id');
@@ -443,6 +386,9 @@ export function pangramClientOf(options: PangramClientOptions): Pangram['Service
         if (direct) {
           return redactCheck(direct, key);
         }
+        if (initialStage === 'STAGE_SUCCESS') {
+          return yield* fail('unreadable', 'Pangram completed response lacked score fields.');
+        }
         const task = decodeTask(initial);
         const taskId = Option.isSome(task) ? task.value.task_id.trim() : '';
         if (taskId === '') {
@@ -472,8 +418,6 @@ export function pangramClientOf(options: PangramClientOptions): Pangram['Service
             const parsed = pangramCheckOf(json);
             return parsed ? redactCheck(parsed, key) : undefined;
           },
-          stageOf,
-          statusOf,
         },
         items,
       ),

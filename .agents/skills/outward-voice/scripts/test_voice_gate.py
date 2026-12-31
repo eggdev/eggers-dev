@@ -556,6 +556,12 @@ class VoiceGateTests(unittest.TestCase):
                 if bulk_state["mode"] == "null_status":
                     self._write(200, {"bulk_id": "blk_42", "status": None})
                     return
+                if bulk_state["mode"] == "post_failed_items":
+                    self._write(
+                        200,
+                        {"bulk_id": "blk_42", "status": "queued", "failed_items": [{"index": 0}]},
+                    )
+                    return
                 self._write(200, {"bulk_id": "blk_42", "status": "queued"})
 
             def do_GET(self) -> None:
@@ -569,6 +575,9 @@ class VoiceGateTests(unittest.TestCase):
                         return
                     if bulk_state["mode"] == "running_failed_count" and bulk_state["polls"] == 1:
                         self._write(200, {"bulk_id": "blk_42", "status": "running", "failed": 1})
+                        return
+                    if bulk_state["mode"] == "poll_partial" and bulk_state["polls"] == 1:
+                        self._write(200, {"bulk_id": "blk_42", "status": "partial"})
                         return
                     if bulk_state["polls"] < 2:
                         self._write(200, {"bulk_id": "blk_42", "status": "running"})
@@ -588,7 +597,11 @@ class VoiceGateTests(unittest.TestCase):
                     if bulk_state["mode"] == "null_failed_items":
                         self._write(200, {"bulk_id": "blk_42", "items": [], "failed_items": None})
                         return
-                    if bulk_state["mode"] in ("mismatched_index", "item_cancelled"):
+                    if bulk_state["mode"] in (
+                        "mismatched_index",
+                        "item_cancelled",
+                        "item_wrapper_failed_count",
+                    ):
                         valid_score = {
                             "stage": "STAGE_SUCCESS",
                             "headline": "Human Written",
@@ -599,13 +612,18 @@ class VoiceGateTests(unittest.TestCase):
                             "num_ai_assisted_segments": 0,
                             "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
                         }
-                        items = (
-                            [
+                        if bulk_state["mode"] == "mismatched_index":
+                            items = [
                                 {"index": 0, "id": "doc-a", "result": valid_score},
                                 {"index": 0, "id": "doc-b", "result": valid_score},
                             ]
-                            if bulk_state["mode"] == "mismatched_index"
-                            else [
+                        elif bulk_state["mode"] == "item_wrapper_failed_count":
+                            items = [
+                                {"index": 0, "id": "doc-a", "failed": 1, "result": valid_score},
+                                {"index": 1, "id": "doc-b", "result": valid_score},
+                            ]
+                        else:
+                            items = [
                                 {
                                     "index": 0,
                                     "id": "doc-a",
@@ -614,7 +632,6 @@ class VoiceGateTests(unittest.TestCase):
                                 },
                                 {"index": 1, "id": "doc-b", "result": valid_score},
                             ]
-                        )
                         self._write(200, {"bulk_id": "blk_42", "items": items, "failed_items": []})
                         return
                     if bulk_state["mode"] == "failed_item":
@@ -723,6 +740,9 @@ class VoiceGateTests(unittest.TestCase):
                 "null_failed_items",
                 "mismatched_index",
                 "item_cancelled",
+                "post_failed_items",
+                "item_wrapper_failed_count",
+                "poll_partial",
             ):
                 bulk_state["polls"] = 0
                 bulk_state["mode"] = err_mode
