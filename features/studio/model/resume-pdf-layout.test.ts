@@ -64,7 +64,7 @@ function orderedEmployers(
   return ResumeDocument.resumeSections(lines, sources).roles.map(({ role }) => role.employer);
 }
 
-test('a primary role orders ahead of an overlapping ongoing concurrent venture without disturbing non-overlapping roles', () => {
+test('an active concurrent venture leads ahead of an ended primary role while yielding to an active primary role', () => {
   expect(
     orderedEmployers([
       {
@@ -99,7 +99,7 @@ test('a primary role orders ahead of an overlapping ongoing concurrent venture w
         resumeRole: 'early',
       },
     ]),
-  ).toEqual(['Northstar Health', 'Harbor Labs', 'Cascade Media', 'Brindlewood Maps']);
+  ).toEqual(['Harbor Labs', 'Northstar Health', 'Cascade Media', 'Brindlewood Maps']);
 
   expect(
     orderedEmployers([

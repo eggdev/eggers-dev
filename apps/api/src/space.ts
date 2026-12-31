@@ -37,6 +37,10 @@ export type Env = {
   readonly SPACE: DurableObjectNamespace<Space>;
   readonly AI?: WorkersAi;
   readonly LAYA?: DurableObjectNamespace<Container<Env>>;
+  readonly PANGRAM_API_KEY?: string;
+  readonly PANGRAM_API_URL?: string;
+  readonly PANGRAM_BULK_API_URL?: string;
+  readonly PANGRAM_BULK_MODEL?: string;
   readonly [setting: string]: unknown;
 };
 

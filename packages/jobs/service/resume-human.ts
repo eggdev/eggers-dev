@@ -127,7 +127,7 @@ function pangramRefusalReason(check: PangramCheck, matching: ReadonlyArray<Pangr
   ].join(', ');
   const pct = (check.fractionHuman * 100).toFixed(1);
   const detail = labels || check.headline || 'AI-assisted cadence';
-  return `AI-prose detector flagged this draft (${detail}, human=${pct}%). Rewrite strictly from the cited facts in shorter, blunter human engineering prose: vary clause length, remove participial "-ing" tails and repeated "across" lists, and keep every factual number and qualifier.`;
+  return `AI-prose detector flagged this draft (${detail}, human=${pct}%). Rewrite strictly from the cited facts in shorter, blunter human engineering prose: vary clause length, remove participial "-ing" tails, repeated "across" lists, pipe-delimited headlines, subjectless "including A, B, and C" brochure lists, inline backticks, and internal module/importer counts, while keeping every factual number and qualifier.`;
 }
 
 function slotForBullet(

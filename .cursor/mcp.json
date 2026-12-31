@@ -11,6 +11,9 @@
         "X-MCP-Toolsets": "repos,issues,pull_requests,actions",
         "X-MCP-Readonly": "true"
       }
+    },
+    "pangram": {
+      "url": "https://mcp.pangram.com/mcp"
     }
   }
 }

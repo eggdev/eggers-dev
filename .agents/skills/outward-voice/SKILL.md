@@ -42,6 +42,9 @@ python3 .agents/skills/outward-voice/scripts/voice_gate.py brief --surface resum
 # 2. Gate the draft deterministically (+ --pangram for strict 100% human-written verification)
 python3 .agents/skills/outward-voice/scripts/voice_gate.py check --surface resume --pangram --file draft.txt
 
+# 2b. Or batch-verify multiple resumes/drafts at once via Pangram's Bulk API
+python3 .agents/skills/outward-voice/scripts/voice_gate.py bulk --surface resume --strict --file general.txt --file targeted.txt
+
 # 3. Persist any voice correction or new exemplar Brendan gives you
 python3 .agents/skills/outward-voice/scripts/voice_gate.py learn --kind avoid --phrase "circle back" --replace "follow up" --note "too corporate"
 ```
