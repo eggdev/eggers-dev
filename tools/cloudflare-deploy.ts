@@ -105,14 +105,48 @@ export function deploySteps(dryRun: boolean, sha?: string): Step[] {
   ];
 }
 
+export const defaultWranglerRetryDelaysMs: ReadonlyArray<number> = [5000, 15_000];
+
+export type DeployOptions = {
+  readonly retryDelaysMs?: ReadonlyArray<number>;
+  readonly sleep?: (ms: number) => Promise<void>;
+};
+
+function isWranglerDeployStep(step: Step): boolean {
+  return (
+    step.command.includes('wrangler') &&
+    step.command.includes('deploy') &&
+    !step.command.includes('--dry-run')
+  );
+}
+
 export async function deploy(
   steps: ReadonlyArray<Step>,
   run: (step: Step) => Promise<number>,
   log: (line: string) => void,
+  options: DeployOptions = {},
 ) {
+  const retryDelaysMs = options.retryDelaysMs ?? defaultWranglerRetryDelaysMs;
+  const sleep = options.sleep ?? ((ms) => Bun.sleep(ms));
   for (const step of steps) {
-    log(`$ (${step.cwd}) ${step.command.join(' ')}`);
-    const code = await run(step);
+    const delays = isWranglerDeployStep(step) ? retryDelaysMs : [];
+    const maxAttempts = 1 + delays.length;
+    let code = 0;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const suffix = attempt > 1 ? ` [attempt ${attempt}/${maxAttempts}]` : '';
+      log(`$ (${step.cwd}) ${step.command.join(' ')}${suffix}`);
+      code = await run(step);
+      if (code === 0) {
+        break;
+      }
+      if (attempt < maxAttempts) {
+        const delayMs = delays[attempt - 1] ?? 0;
+        log(
+          `The step \`${step.command.join(' ')}\` failed with exit code ${code} (attempt ${attempt}/${maxAttempts}); retrying in ${Math.round(delayMs / 1000)}s.`,
+        );
+        await sleep(delayMs);
+      }
+    }
     if (code !== 0) {
       log(
         `The step \`${step.command.join(' ')}\` failed with exit code ${code}. Nothing after it ran.`,
@@ -291,12 +325,25 @@ async function spawnStep(step: Step) {
 }
 
 async function checkSecrets(log: (line: string) => void) {
-  const child = Bun.spawn(['bunx', 'wrangler', 'secret', 'list', '--format', 'json'], {
-    cwd: 'apps/api',
-    stdout: 'pipe',
-    stderr: 'inherit',
-  });
-  const [listed, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  let listed = '';
+  let code = 1;
+  const maxAttempts = 1 + defaultWranglerRetryDelaysMs.length;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const child = Bun.spawn(['bunx', 'wrangler', 'secret', 'list', '--format', 'json'], {
+      cwd: 'apps/api',
+      stdout: 'pipe',
+      stderr: 'inherit',
+    });
+    [listed, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    if (code === 0 || attempt === maxAttempts) {
+      break;
+    }
+    const delayMs = defaultWranglerRetryDelaysMs[attempt - 1] ?? 0;
+    log(
+      `\`wrangler secret list\` failed with exit code ${code} (attempt ${attempt}/${maxAttempts}); retrying in ${Math.round(delayMs / 1000)}s.`,
+    );
+    await Bun.sleep(delayMs);
+  }
   const problem =
     code === 0
       ? secretsProblem(listed, requiredSecrets(await Bun.file(apiConfig).text()))

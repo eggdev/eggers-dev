@@ -22,17 +22,22 @@ const listCap = 8;
 function schoolRow(h: Html.H<Msg>, school: Credentials.Education, errors: Errors) {
   const { id } = school;
   const field = (key: SchoolField, label: string, max: number) => {
-    const error = errors[`${id}-${key}`];
+    const fieldId = `${id}-${key}`;
+    const error = errors[fieldId];
+    const commit = (value: string) =>
+      Message.Changed({ change: Change.SchoolEdited({ id, field: key, value }) });
     return Shared.bankField(
       h,
       {
-        id: `${id}-${key}`,
+        id: fieldId,
         label,
         value: school[key] ?? '',
         max,
         ...(error ? { error } : {}),
       },
-      (value) => Message.Changed({ change: Change.SchoolEdited({ id, field: key, value }) }),
+      commit,
+      commit,
+      (dirty) => Message.FieldDirty({ id: fieldId, dirty }),
     );
   };
   const month = (key: 'start' | 'end', label: string) => {
@@ -97,18 +102,23 @@ function certificationRow(
   const { id } = certification;
   const link = Checks.linkOf(certification.link ?? '');
   const field = (key: CertField, label: string, max: number, placeholder?: string) => {
-    const error = errors[`${id}-${key}`];
+    const fieldId = `${id}-${key}`;
+    const error = errors[fieldId];
+    const commit = (value: string) =>
+      Message.Changed({ change: Change.CertificationEdited({ id, field: key, value }) });
     return Shared.bankField(
       h,
       {
-        id: `${id}-${key}`,
+        id: fieldId,
         label,
         value: certification[key] ?? '',
         max,
         ...(placeholder ? { placeholder } : {}),
         ...(error ? { error } : {}),
       },
-      (value) => Message.Changed({ change: Change.CertificationEdited({ id, field: key, value }) }),
+      commit,
+      commit,
+      (dirty) => Message.FieldDirty({ id: fieldId, dirty }),
     );
   };
   return h.div
@@ -200,7 +210,9 @@ export const CredentialsScreen = Html.component(ScreenModel.definition)
         [
           Shared.saveStatus(
             h,
-            h.isRunning(ScreenModel.EditCredential) || h.isRunning(SharedModel.BankPrivacy),
+            h.isRunning(ScreenModel.EditCredential) ||
+              h.isRunning(SharedModel.BankPrivacy) ||
+              model.dirtyFields.length > 0,
             edited,
             error,
           ),

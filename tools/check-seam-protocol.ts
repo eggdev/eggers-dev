@@ -1,13 +1,11 @@
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 
 /**
- * Runs the Spark host monorepo seam protocol gate
- * (`/home/clydeedgar/models/agent-lab/harness/check_seam_protocol.py`) when
- * present on the machine. Skips cleanly on ephemeral/hosted runners where
- * `agent-lab` is not mounted.
+ * Runs the vendored monorepo seam protocol gate (`tools/check_seam_protocol.py`)
+ * via `python3`, failing closed if the checker or Python runtime is missing.
  */
-export const defaultSeamScript = '/home/clydeedgar/models/agent-lab/harness/check_seam_protocol.py';
-const defaultVenvPython = '/home/clydeedgar/models/agent-lab/.venv/bin/python';
+export const defaultSeamScript = 'tools/check_seam_protocol.py';
 
 export type SeamRunOptions = {
   readonly scriptPath?: string;
@@ -23,12 +21,20 @@ export type SeamRunOptions = {
 };
 
 function defaultExec(command: string[], cwd: string) {
-  const res = Bun.spawnSync(command, { cwd, stdout: 'pipe', stderr: 'pipe' });
-  return {
-    exitCode: res.exitCode,
-    stdout: res.stdout.toString().trim(),
-    stderr: res.stderr.toString().trim(),
-  };
+  try {
+    const res = Bun.spawnSync(command, { cwd, stdout: 'pipe', stderr: 'pipe' });
+    return {
+      exitCode: res.exitCode,
+      stdout: res.stdout.toString().trim(),
+      stderr: res.stderr.toString().trim(),
+    };
+  } catch (error) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function hasUncommittedChanges(root: string, exec: NonNullable<SeamRunOptions['exec']>): boolean {
@@ -37,19 +43,19 @@ function hasUncommittedChanges(root: string, exec: NonNullable<SeamRunOptions['e
 }
 
 export function runSeamProtocolCheck(root: string, options: SeamRunOptions = {}): number {
-  const scriptPath = options.scriptPath ?? defaultSeamScript;
+  const rawScript = options.scriptPath ?? defaultSeamScript;
+  const scriptPath = path.isAbsolute(rawScript) ? rawScript : path.resolve(root, rawScript);
   const checkExists = options.exists ?? existsSync;
   const log = options.log ?? console.log;
   const error = options.error ?? console.error;
   const exec = options.exec ?? defaultExec;
 
   if (!checkExists(scriptPath)) {
-    log('Seam protocol gate: Spark agent-lab harness is not present on this machine; skipping.');
-    return 0;
+    error(`Seam protocol gate failed: vendored checker not found at ${scriptPath}.`);
+    return 1;
   }
 
-  const python =
-    options.pythonPath ?? (checkExists(defaultVenvPython) ? defaultVenvPython : 'python3');
+  const python = options.pythonPath ?? 'python3';
   const baseArgs = options.base?.trim() ? ['--base', options.base.trim()] : [];
   const committed = exec([python, scriptPath, '--repo', root, ...baseArgs], root);
   if (committed.stdout) {

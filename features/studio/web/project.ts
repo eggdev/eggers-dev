@@ -63,10 +63,12 @@ function projectField(
   hint?: string,
   multiline = false,
 ) {
+  const id = `project-${field}`;
+  const commit = (value: string) => Message.Changed({ change: Change.Edited({ field, value }) });
   return Shared.bankField(
     h,
     {
-      id: `project-${field}`,
+      id,
       label: textLabel,
       value: project[field] ?? '',
       track: project.id,
@@ -74,7 +76,9 @@ function projectField(
       ...(hint ? { hint } : {}),
       multiline,
     },
-    (value) => Message.Changed({ change: Change.Edited({ field, value }) }),
+    commit,
+    commit,
+    (dirty) => Message.FieldDirty({ id, dirty }),
   );
 }
 
@@ -203,7 +207,9 @@ export const ProjectScreen = Html.component(ScreenModel.definition)
         [
           Shared.saveStatus(
             h,
-            h.isRunning(ScreenModel.EditProject) || h.isRunning(SharedModel.BankPrivacy),
+            h.isRunning(ScreenModel.EditProject) ||
+              h.isRunning(SharedModel.BankPrivacy) ||
+              model.dirtyFields.length > 0,
             model.edited,
             model.error,
           ),

@@ -127,6 +127,7 @@ function factRow(h: Html.H<Msg>, model: Model, fact: Bank.Fact, number: number) 
               },
               (factText) => edit(factText, false),
               (factText) => edit(factText, true),
+              (dirty) => Message.FieldDirty({ id: `fact-${fact.id}`, dirty }),
             ),
           ),
       h.div.class('flex flex-wrap items-center gap-3').children(

@@ -245,6 +245,8 @@ export async function startGroundedOpenAiMock() {
       } else if ('summary' in props) {
         counts.summaryCalls += 1;
         contentObj = buildSummaryAnswer(prompt);
+      } else if ('technologies' in props) {
+        contentObj = { technologies: [] };
       } else {
         res.writeHead(400, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: 'unrecognized schema' }));

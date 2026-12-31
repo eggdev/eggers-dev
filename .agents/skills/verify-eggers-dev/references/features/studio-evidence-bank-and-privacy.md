@@ -2,8 +2,9 @@
 
 ## Surface and entry points
 
-- **Knowledge bank & mining:** `packages/bank/` manages roles, CARL projects, tiered facts, suggested/confirmed technologies, education, certifications, writing-coach suggestions, idempotent `bank-import` v1 blocks, GitHub repository mining (`/studio/bank-mine`), and T3 agentic tool usage (`/studio/agent-stats`).
+- **Knowledge bank & mining:** `packages/bank/` manages roles (`/studio/bank/role/:id`), CARL projects (`/studio/bank/:id`), tiered facts, suggested/confirmed technologies, education and certifications (`/studio/bank/credentials`), writing-coach suggestions, idempotent `bank-import` v1 blocks (`/studio/bank/import`), GitHub repository mining (`/studio/bank-mine`), and T3 agentic tool usage (`/studio/agent-stats`) under `/studio/bank`.
 - **References & sync storage:** `packages/references/` manages work references and visitor introduction requests; `packages/sync/` and `apps/api/src/space.ts` persist all tables inside the `Space` SQLite Durable Object.
+- **Verifiable DOM selectors:** `aria-label="Facts"`, `aria-label="Technologies"`, `aria-label="Suggested technologies"`, `aria-label="Matching technologies"`, `aria-label="Writing coach"`, `aria-label="Loading knowledge bank"`.
 
 ## Invariants and contracts
 

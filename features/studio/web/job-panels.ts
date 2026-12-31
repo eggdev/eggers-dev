@@ -8,6 +8,7 @@ import { button } from '@repo/design-system/ui/web/button';
 import { collapsible } from '@repo/design-system/ui/web/collapsible';
 import { heading as designHeading } from '@repo/design-system/ui/web/heading';
 import * as List from '@repo/design-system/ui/web/list';
+import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text as bodyText } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import * as FitChecks from '@repo/jobs/contract/fit-checks';
@@ -185,24 +186,6 @@ function rateLabel(fit: Jobs.Fit | null, stopped: boolean) {
   return fit.depth === 'quick' ? 'Run deep analysis' : 'Rate again';
 }
 
-function rateButton(
-  h: Html.H<Msg>,
-  job: Jobs.Job,
-  fit: Jobs.Fit | null,
-  stopped: boolean,
-  busy: boolean,
-  connected: boolean | null,
-) {
-  const rating = fit?.state === 'rating';
-  return button(h, {
-    variant: 'secondary',
-    label: rateLabel(fit, stopped),
-    onPress: act(actions.Rate({ id: job.id })),
-    disabled: busy || rating || (connected === false && !stopped) || !job.posting.trim(),
-    className: 'self-start',
-  });
-}
-
 function fitFailureMessage(job: Jobs.Job, fit: Jobs.Fit) {
   if (fit.state !== 'failed') {
     return '';
@@ -211,43 +194,71 @@ function fitFailureMessage(job: Jobs.Job, fit: Jobs.Fit) {
     return 'The studio could not rate this job.';
   }
   const refused = fit.problem === 'refused' && Alerts.hasJobAlerts(job, fit);
-  const reason = refused
-    ? 'The cleaned posting text contains no usable duties.'
-    : Evidence.fitProblemText(fit.problem);
-  return `The studio could not rate this job. ${reason}`;
+  return `The studio could not rate this job. ${refused ? 'The cleaned posting text contains no usable duties.' : Evidence.fitProblemText(fit.problem)}`;
+}
+
+function fitRatingBody(
+  h: Html.H<Msg>,
+  { job, fit }: Detail,
+  bank: Evidence.BankEvidenceInput,
+  connected: boolean | null,
+  { stops, stopped, rated, summary, checkNote, stale }: ReturnType<typeof Evidence.fitStatusLines>,
+) {
+  const failure = fit ? fitFailureMessage(job, fit) : '';
+  return [
+    fit?.state === 'rating' &&
+      !fit.summary &&
+      fit.strengths.length === 0 &&
+      h.div
+        .key('fit-rating-skeleton')
+        .attrs({ role: 'group', 'aria-label': 'Rating job', 'aria-busy': 'true' })
+        .class('flex flex-col gap-3')
+        .children(
+          skeleton(h, { height: 8, width: '40%' }),
+          skeleton(h, { height: 14 }),
+          skeleton(h, { height: 24 }),
+        ),
+    stopped && Work.hardStops(h, stops),
+    rated &&
+      h.div
+        .class('flex flex-wrap gap-2 font-semibold')
+        .children(summary.map((item, index) => item && h.span.key(String(index)).children(item))),
+    fit?.summary && bodyText(h).children(fit.summary),
+    checkNote && Typography.muted(h).children(checkNote),
+    stale && Typography.muted(h).children('Your knowledge bank changed after this rating.'),
+    failure && Alert.alert(h, { variant: 'destructive', description: failure }),
+    !fit && bodyText(h).children('This job has no rating yet'),
+    connected === false && !stopped && bodyText(h).children("The studio's model is not connected."),
+    fit && !stopped && fitEvidence(h, fit, bank),
+  ];
 }
 
 export function fitPanel(
   h: Html.H<Msg>,
-  { job, fit }: Detail,
+  detail: Detail,
   bank: Evidence.BankEvidenceInput,
   connected: boolean | null,
   busy: boolean,
   status = '',
 ) {
-  const { stops, stopped, rated, summary, checkNote, stale } = Evidence.fitStatusLines(fit, bank);
-  const failure = fit ? fitFailureMessage(job, fit) : '';
-  return h.section
-    .class(`${panel} min-h-52`)
-    .children(
-      heading(h, 'Fit'),
-      stopped && Work.hardStops(h, stops),
-      rated &&
-        h.div
-          .class('flex flex-wrap gap-2 font-semibold')
-          .children(summary.map((item, index) => item && h.span.key(String(index)).children(item))),
-      fit?.summary && bodyText(h).children(fit.summary),
-      checkNote && Typography.muted(h).children(checkNote),
-      stale && Typography.muted(h).children('Your knowledge bank changed after this rating.'),
-      failure && Alert.alert(h, { variant: 'destructive', description: failure }),
-      !fit && bodyText(h).children('This job has no rating yet'),
-      connected === false &&
-        !stopped &&
-        bodyText(h).children("The studio's model is not connected."),
-      fit && !stopped && fitEvidence(h, fit, bank),
-      Work.liveStatus(h, fit?.state === 'rating' ? 'Rating this job…' : status, true),
-      (connected !== false || stopped) && rateButton(h, job, fit, stopped, busy, connected),
-    );
+  const { job, fit } = detail;
+  const lines = Evidence.fitStatusLines(fit, bank);
+  const rating = fit?.state === 'rating';
+  const reserve = (rating || lines.rated) && !lines.stopped;
+  return h.section.class(reserve ? `${panel} min-h-160` : `${panel} min-h-52`).children(
+    heading(h, 'Fit'),
+    (connected !== false || lines.stopped) &&
+      button(h, {
+        variant: 'secondary',
+        label: rateLabel(fit, lines.stopped),
+        onPress: act(actions.Rate({ id: job.id })),
+        disabled:
+          busy || Boolean(rating) || (connected === false && !lines.stopped) || !job.posting.trim(),
+        className: 'self-start',
+      }),
+    Work.liveStatus(h, rating ? 'Rating this job…' : status, true),
+    ...fitRatingBody(h, detail, bank, connected, lines),
+  );
 }
 
 function unsupportedMessage(state: 'removed' | 'changed', kind: 'answer' | 'note'): string {

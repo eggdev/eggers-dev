@@ -249,6 +249,7 @@ export function bankField<M>(
   props: typeof BankField.props.Type,
   change: (value: string) => M,
   submit = change,
+  onDirty?: (dirty: boolean) => M,
 ) {
   return BankField(h, {
     key: props.id,
@@ -256,6 +257,7 @@ export function bankField<M>(
     onEmit: {
       Changed: ({ value }) => change(value),
       Submitted: ({ value }) => submit(value),
+      Dirty: ({ dirty }) => onDirty?.(dirty),
     },
   });
 }

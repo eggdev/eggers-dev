@@ -38,11 +38,13 @@ function roleFields(h: Html.H<Msg>, role: Bank.Role, model: Model) {
   const side = RoleKind.isSideRole(role);
   const current = role.end === '' && !model.showEnd;
   const website = Checks.roleWebsiteOf(role.website ?? '', RoleKind.roleKindOf(role));
-  const textField = (key: RoleText, textLabel: string, max: number, hint?: string) =>
-    Shared.bankField(
+  const textField = (key: RoleText, textLabel: string, max: number, hint?: string) => {
+    const id = `role-${key}`;
+    const commit = (value: string) => ScreenModel.Message.Edited({ field: key, value });
+    return Shared.bankField(
       h,
       {
-        id: `role-${key}`,
+        id,
         label: textLabel,
         max,
         value: role[key] ?? '',
@@ -50,8 +52,11 @@ function roleFields(h: Html.H<Msg>, role: Bank.Role, model: Model) {
         ...(hint ? { hint } : {}),
         ...(model.fieldErrors[key] ? { error: model.fieldErrors[key] } : {}),
       },
-      (value) => ScreenModel.Message.Edited({ field: key, value }),
+      commit,
+      commit,
+      (dirty) => ScreenModel.Message.FieldDirty({ id, dirty }),
     );
+  };
   const month = (key: 'start' | 'end', textLabel: string) =>
     Shared.bankMonth(
       h,
@@ -266,7 +271,9 @@ export const RoleScreen = Html.component(ScreenModel.definition)
         [
           Shared.saveStatus(
             h,
-            h.isRunning(ScreenModel.ChangeRole) || h.isRunning(SharedCommand.BankPrivacy),
+            h.isRunning(ScreenModel.ChangeRole) ||
+              h.isRunning(SharedCommand.BankPrivacy) ||
+              model.dirtyFields.length > 0,
             model.edited,
             model.error,
           ),

@@ -7,7 +7,8 @@ import * as Publication from '@repo/jobs/contract/resume-publication';
 import type * as Query from '@repo/jobs/types/studio-query';
 import * as Profile from '@repo/profile/contract/profile';
 import { Effect } from 'effect';
-import { Story } from 'effect/ui/testing';
+import { HtmlScene } from 'effect/ui/html/testing';
+import { Locator, Story } from 'effect/ui/testing';
 
 const seededDetail: typeof Query.jobDetail.Type = {
   job: {
@@ -172,6 +173,61 @@ test('seeds read state and model connection immediately from initialJob props', 
         expect(story.model.read?.id).toBe(seededDetail.job.id);
         expect(story.model.read?.job?.job.title).toBe('Routing Engineer');
         expect(story.model.connected).toBe(false);
+      }),
+    ),
+  ));
+
+test('reserves viewport height and shows a writing skeleton immediately on Write before async ready', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { ChangeResume, Message, Operation } = Screen;
+        const props = {
+          resumeId: seededDetail.job.id,
+          pulseVersion: 1,
+          initialJob: seededDetail,
+          modelConnected: true,
+        };
+        const story = yield* Story.make(Web.ResumeWorkbench, props);
+        story.loaded('profile', Profile.emptyProfile(''));
+
+        story.send(Message.Perform({ operation: Operation.Write({ flagged: false }) }));
+        expect(story.model.writingPhase).toBe('requesting');
+        const writingScene = HtmlScene.start(Web.ResumeWorkbench, props)
+          .given(story.model)
+          .loaded('profile', Profile.emptyProfile(''));
+        expect(Locator.attr('aria-label', 'Writing resume').all(writingScene.root)).toHaveLength(1);
+        expect(writingScene.root.attrs?.['class']).toContain('min-h-dvh');
+
+        story
+          .expectExact(
+            ChangeResume.make({
+              id: seededDetail.job.id,
+              operation: Operation.Write({ flagged: false }),
+              revision: null,
+            }),
+          )
+          .resolve(
+            ChangeResume,
+            Message.Completed({ id: seededDetail.job.id, index: null, revision: null, error: '' }),
+          );
+        expect(story.model.writingPhase).toBe('waiting');
+
+        story.send(
+          Message.Loaded({
+            id: seededDetail.job.id,
+            job: seededDetail,
+            resume: {
+              id: seededDetail.job.id,
+              state: 'ready',
+              problem: '',
+              lines: [],
+              bankVersion: 'v1',
+              updatedAt: '2026-12-22T00:00:00.000Z',
+            },
+          }),
+        );
+        expect(story.model.writingPhase).toBe('idle');
       }),
     ),
   ));

@@ -282,6 +282,7 @@ const modelSchema = Schema.Struct({
   version: Schema.NullOr(Schema.Int),
   showAllPoints: Schema.Boolean,
   showAllKeywords: Schema.Boolean,
+  writingPhase: Schema.Literals(['idle', 'requesting', 'waiting']),
 });
 export type Model = typeof modelSchema.Type;
 
@@ -294,6 +295,27 @@ export const definition = {
 };
 
 const component = Component.define(definition);
+
+function nextWritingPhaseOnLoad(
+  resume: Resume.Resume | null,
+  current: Model['writingPhase'],
+): Model['writingPhase'] {
+  if (resume?.state === 'writing') {
+    return 'waiting';
+  }
+  return current === 'waiting' ? 'idle' : current;
+}
+
+function nextWritingPhaseOnComplete(
+  error: string,
+  index: number | null,
+  current: Model['writingPhase'],
+): Model['writingPhase'] {
+  if (error === '') {
+    return current === 'requesting' && index === null ? 'waiting' : current;
+  }
+  return 'idle';
+}
 
 export const logic = {
   init: component.init(({ props }) => ({
@@ -313,6 +335,7 @@ export const logic = {
     version: null,
     showAllPoints: false,
     showAllKeywords: false,
+    writingPhase: 'idle',
   })),
   subscriptions: component.subscriptions(({ props, model }) => [
     Subscription.make('resume', [props.resumeId, props.pulseVersion, model.refresh], ([id]) =>
@@ -347,12 +370,18 @@ export const logic = {
   ]),
   update: {
     Loaded: ($: Update<typeof component>, { id, resume, job }: typeof Message.cases.Loaded.Type) =>
-      id === $.props.resumeId ? $.evolve({ read: { id, resume, job }, readError: '' }) : $,
+      id === $.props.resumeId
+        ? $.evolve({
+            read: { id, resume, job },
+            readError: '',
+            writingPhase: nextWritingPhaseOnLoad(resume, $.model.writingPhase),
+          })
+        : $,
 
     FailedRead: (
       $: Update<typeof component>,
       { id, error }: typeof Message.cases.FailedRead.Type,
-    ) => (id === $.props.resumeId ? $.evolve({ readError: error }) : $),
+    ) => (id === $.props.resumeId ? $.evolve({ readError: error, writingPhase: 'idle' }) : $),
 
     Retry: ($: Update<typeof component>) => $.evolve({ readError: '', refresh: (n) => n + 1 }),
 
@@ -365,9 +394,10 @@ export const logic = {
     ) => $.evolve({ connected }),
 
     Perform: ($: Update<typeof component>, { operation }: typeof Message.cases.Perform.Type) =>
-      $.evolve({ actionError: '' }).run(
-        ChangeResume.make({ id: $.props.resumeId, operation, revision: null }),
-      ),
+      $.evolve({
+        actionError: '',
+        ...(Operation.guards.Write(operation) ? { writingPhase: 'requesting' as const } : {}),
+      }).run(ChangeResume.make({ id: $.props.resumeId, operation, revision: null })),
 
     Edited: (
       $: Update<typeof component>,
@@ -433,7 +463,8 @@ export const logic = {
           ([key, draft]) => Number(key) !== index || draft.revision !== revision,
         ),
       );
-      return $.evolve({ drafts, actionError: error, refresh: (n) => n + 1 });
+      const writingPhase = nextWritingPhaseOnComplete(error, index, $.model.writingPhase);
+      return $.evolve({ drafts, actionError: error, refresh: (n) => n + 1, writingPhase });
     },
 
     ToggledFacts: (

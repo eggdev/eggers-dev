@@ -77,6 +77,7 @@ export const Message = UiSchema.TaggedEnum({
   Hydrated: { hydrated: Schema.Boolean },
   Loaded: { credentials: Shared.credentialsSnapshot },
   Changed: { change: Change },
+  FieldDirty: { id: Schema.String, dirty: Schema.Boolean },
   ChangedPrivacy: { kind: credentialKind, id: Schema.String, value: Schema.Boolean },
   ToggledAllEducation: {},
   ToggledAllCertifications: {},
@@ -92,6 +93,7 @@ export const definition = {
     showAllEducation: Schema.Boolean,
     showAllCertifications: Schema.Boolean,
     edited: Schema.Boolean,
+    dirtyFields: Schema.Array(Schema.String),
     error: Schema.NullOr(Schema.String),
     fieldErrors: Schema.Record(Schema.String, Schema.String),
   }),
@@ -100,6 +102,13 @@ export const definition = {
 const Screen = Component.define(definition);
 export { Change };
 
+const updateDirtyFields = (fields: ReadonlyArray<string>, id: string, dirty: boolean) => {
+  if (!dirty) {
+    return fields.filter((item) => item !== id);
+  }
+  return fields.includes(id) ? fields : [...fields, id];
+};
+
 export const logic = {
   init: Screen.init(() => ({
     hydrated: false,
@@ -107,6 +116,7 @@ export const logic = {
     showAllEducation: false,
     showAllCertifications: false,
     edited: false,
+    dirtyFields: [],
     error: null,
     fieldErrors: {},
   })),
@@ -119,16 +129,23 @@ export const logic = {
       $.evolve({ showAllEducation: (open) => !open }),
     ToggledAllCertifications: ($: Update<typeof Screen>) =>
       $.evolve({ showAllCertifications: (open) => !open }),
+    FieldDirty: ($: Update<typeof Screen>, { id, dirty }: typeof Message.cases.FieldDirty.Type) =>
+      $.evolve({ dirtyFields: (fields) => updateDirtyFields(fields, id, dirty) }),
     Changed: ($: Update<typeof Screen>, { change }: typeof Message.cases.Changed.Type) => {
       const fieldErrors = { ...$.model.fieldErrors };
       let normalized = change;
+      let clearedField: string | null = null;
       if (Change.is('SchoolEdited')(change) || Change.is('CertificationEdited')(change)) {
         const key = `${change.id}-${change.field}`;
+        clearedField = key;
         const school = $.model.credentials?.education.find((item) => item.id === change.id);
         const { problem, value } = credentialValue(change, school);
         if (problem) {
           fieldErrors[key] = problem;
-          return $.evolve({ fieldErrors });
+          return $.evolve({
+            fieldErrors,
+            dirtyFields: $.model.dirtyFields.filter((item) => item !== key),
+          });
         }
         fieldErrors[key] = '';
         normalized = { ...change, value };
@@ -136,6 +153,10 @@ export const logic = {
       return $.evolve({
         edited: true,
         error: null,
+        dirtyFields:
+          clearedField === null
+            ? $.model.dirtyFields
+            : $.model.dirtyFields.filter((item) => item !== clearedField),
         fieldErrors,
         showAllEducation:
           Change.is('Added')(change) && change.kind === 'education'
