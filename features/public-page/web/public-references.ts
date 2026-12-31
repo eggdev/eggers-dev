@@ -1,8 +1,11 @@
+import type { BrowserSessionStorage } from '@features/public-page/model/public-chat-screen';
 import * as Screen from '@features/public-page/model/public-references-screen';
 import type {
+  InvalidField,
   PublicReferenceItem,
   SubmitIntroRequest,
 } from '@features/public-page/model/public-references-screen';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { heading } from '@repo/design-system/ui/web/heading';
 import { input } from '@repo/design-system/ui/web/input';
@@ -26,6 +29,7 @@ function introForm(
     readonly requesterCompanyRole: string;
     readonly contextMessage: string;
     readonly formError: string;
+    readonly invalidField: InvalidField;
     readonly submitting: boolean;
   },
 ) {
@@ -37,6 +41,7 @@ function introForm(
     requesterCompanyRole,
     contextMessage,
     formError,
+    invalidField,
     submitting,
   } = options;
   const maxContext = Sanitize.referencesLimits.contextMessage;
@@ -48,8 +53,11 @@ function introForm(
   return h.form
     .key(`form-${reference.id}`)
     .attr('novalidate', '')
-    .class('mt-4 flex flex-col gap-4 rounded-surface border border-line bg-surface p-4')
+    .class('mt-4 flex w-full flex-col gap-3.5 border-t border-line pt-4')
     .on('submit', () => ReferencesMessage.SubmitRequested())
+    .on('keydown', ({ key }) =>
+      key === 'Escape' && !submitting ? ReferencesMessage.FormClosed() : undefined,
+    )
     .children(
       heading(h, 2).children(`Introduction to ${reference.name}`),
       h.div.class('flex flex-col gap-1.5').children(
@@ -61,6 +69,7 @@ function introForm(
             required: '',
             autocomplete: 'name',
             maxlength: String(Sanitize.referencesLimits.requesterName),
+            'aria-invalid': invalidField === 'name' ? 'true' : undefined,
           })
           .value(requesterName)
           .on('input', ({ value }) => ReferencesMessage.NameChanged({ value })),
@@ -74,6 +83,7 @@ function introForm(
             required: '',
             autocomplete: 'email',
             maxlength: String(Sanitize.referencesLimits.email),
+            'aria-invalid': invalidField === 'email' ? 'true' : undefined,
           })
           .value(requesterEmail)
           .on('input', ({ value }) => ReferencesMessage.EmailChanged({ value })),
@@ -86,6 +96,7 @@ function introForm(
             type: 'text',
             autocomplete: 'organization',
             maxlength: String(Sanitize.referencesLimits.companyRole),
+            'aria-invalid': invalidField === 'role' ? 'true' : undefined,
           })
           .value(requesterCompanyRole)
           .on('input', ({ value }) => ReferencesMessage.CompanyRoleChanged({ value })),
@@ -103,12 +114,13 @@ function introForm(
             rows: '3',
             maxlength: String(maxContext),
             placeholder: 'Share the role or topic you want to discuss',
+            'aria-invalid': invalidField === 'context' ? 'true' : undefined,
           })
           .value(contextMessage)
           .on('input', ({ value }) => ReferencesMessage.ContextChanged({ value })),
       ),
       formError !== '' &&
-        h.div.attr('role', 'alert').class('text-error-fg').children(text(h).children(formError)),
+        Alert.alert(h, { variant: 'destructive', size: 'sm', description: formError }),
       h.div.class('flex flex-wrap items-center justify-between gap-3 pt-1').children(
         Typography.muted(h).children(`${ownerFirst} approves requests before sending any email.`),
         h.div.class('flex items-center gap-2').children(
@@ -138,9 +150,12 @@ function introForm(
  * Displays ONLY each reference's name, title, and employer, with an inline
  * introduction request form per reference that queues as `pending`.
  */
-export function makePublicReferencesIsland(submitRequest: SubmitIntroRequest) {
+export function makePublicReferencesIsland(
+  submitRequest: SubmitIntroRequest,
+  storage?: BrowserSessionStorage,
+) {
   return Html.component(Screen.definition).make({
-    ...Screen.makePublicReferencesLogic(submitRequest),
+    ...Screen.makePublicReferencesLogic(submitRequest, storage),
     view: (h, model) => {
       const { page } = model;
       if (page.references.length === 0) {
@@ -159,8 +174,8 @@ export function makePublicReferencesIsland(submitRequest: SubmitIntroRequest) {
               .key(ref.id)
               .attr('role', 'listitem')
               .children(
-                h.div.class('flex flex-col py-4').children(
-                  h.div.class('flex flex-wrap items-start justify-between gap-3').children(
+                h.div.class('flex w-full flex-1 flex-col py-4').children(
+                  h.div.class('flex w-full flex-wrap items-start justify-between gap-3').children(
                     h.div
                       .class('flex flex-col gap-0.5')
                       .children(
@@ -184,7 +199,7 @@ export function makePublicReferencesIsland(submitRequest: SubmitIntroRequest) {
                           onPress: open
                             ? ReferencesMessage.FormClosed()
                             : ReferencesMessage.FormOpened({ referenceId: ref.id }),
-                        }),
+                        }).attr('data-intro-toggle', ref.id),
                   ),
                   open &&
                     !requested &&
@@ -196,6 +211,7 @@ export function makePublicReferencesIsland(submitRequest: SubmitIntroRequest) {
                       requesterCompanyRole: model.requesterCompanyRole,
                       contextMessage: model.contextMessage,
                       formError: model.formError,
+                      invalidField: model.invalidField,
                       submitting,
                     }),
                 ),

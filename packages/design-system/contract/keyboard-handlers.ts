@@ -190,9 +190,19 @@ const designSystemWidgetFiles = [
 
 export const keyboardHandlers = [
   {
+    file: 'apps/web/src/public-main.ts',
+    kind: 'widget',
+    reason: 'Closes the mobile header Writing disclosure on Escape and returns focus to summary.',
+  },
+  {
     file: 'features/public-page/web/public-chat.ts',
     kind: 'widget',
     reason: 'Handles Enter-to-send and Shift+Enter newline in the public chat composer.',
+  },
+  {
+    file: 'features/public-page/web/public-references.ts',
+    kind: 'widget',
+    reason: 'Closes the inline introduction request form on Escape.',
   },
   ...designSystemWidgetFiles.map((file) => ({
     file,

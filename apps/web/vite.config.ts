@@ -14,7 +14,7 @@ import { bootScript } from './lib/boot-script.ts';
 import { chunkModules } from './lib/chunk-modules.ts';
 import { apiProxyAgent, readNodeBody, nodeHeaders, writeWebResponse } from './lib/dev-http.ts';
 import { devRouteAction } from './lib/dev-route-policy.ts';
-import { notFoundHtml } from './lib/not-found-html.ts';
+import { renderNotFoundHtml } from './lib/not-found-html.ts';
 import type { handlePublicRequest } from './lib/public-page/routes.ts';
 import { isWritingPath } from './lib/public-page/writing-data.ts';
 import type { htmlSecurityHeaders, isKnownStudioPath } from './lib/security-headers.ts';
@@ -105,7 +105,9 @@ async function handleDevNonPublicRoute(
     for (const [key, value] of Object.entries(headers)) {
       res.setHeader(key, value);
     }
-    res.end(method === 'HEAD' ? undefined : notFoundHtml);
+    res.end(
+      method === 'HEAD' ? undefined : renderNotFoundHtml(['/global.css', '/virtual:stylex.css']),
+    );
   } catch (error) {
     return next(error);
   }
@@ -214,7 +216,7 @@ async function serveDevPublic(
     { DEV_API_URL: devApiUrl, DEV: true },
     {
       scripts: ['/src/public-main.ts'],
-      styles: ['/global.css'],
+      styles: ['/global.css', '/virtual:stylex.css'],
       preloads: [],
       revision: resolveBuildRevision(),
     },

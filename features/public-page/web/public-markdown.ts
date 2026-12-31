@@ -85,7 +85,7 @@ function renderInline<M>(h: Html.H<M>, content: string): (string | View.Input<M,
               target: href.startsWith('http') ? '_blank' : undefined,
             })
             .class(
-              'underline decoration-line-strong underline-offset-3 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus',
+              'underline decoration-line-strong underline-offset-3 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:my-1 pointer-coarse:mr-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center',
             )
             .children(label),
         );

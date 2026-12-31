@@ -1,14 +1,14 @@
 import * as ContactList from '@features/public-page/model/contact-list';
 import * as ChatScreen from '@features/public-page/model/public-chat-screen';
-import type { Turn } from '@features/public-page/model/public-chat-screen';
+import type { BrowserSessionStorage, Turn } from '@features/public-page/model/public-chat-screen';
 import type { AskPublicChat, PublicPage } from '@features/public-page/model/public-page-source';
 import { renderPublicMarkdown } from '@features/public-page/web/public-markdown';
 import * as PublicChatContract from '@repo/chat/contract/public-chat';
+import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
 import { heading } from '@repo/design-system/ui/web/heading';
 import { label } from '@repo/design-system/ui/web/label';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
-import { text } from '@repo/design-system/ui/web/text';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import { Html } from 'effect/ui/html';
@@ -38,7 +38,12 @@ function startersFor(page: PublicPage): ReadonlyArray<Starter> {
   ];
 }
 
-function answerBody(h: Html.H<ChatScreen.ChatMessage>, turn: Turn, page: PublicPage) {
+function answerBody(
+  h: Html.H<ChatScreen.ChatMessage>,
+  turn: Turn,
+  page: PublicPage,
+  status: { readonly busy: boolean; readonly full: boolean },
+) {
   if (turn.state === 'waiting') {
     return h.div
       .key('waiting-answer')
@@ -49,9 +54,21 @@ function answerBody(h: Html.H<ChatScreen.ChatMessage>, turn: Turn, page: PublicP
   if (turn.state === 'failed') {
     return h.div
       .key('failed-answer')
-      .attr('role', 'alert')
-      .class('text-error-fg')
-      .children(text(h).children(`No answer came. ${turn.reason}`));
+      .class('flex flex-col items-start gap-2.5')
+      .children(
+        Alert.alert(h, {
+          variant: 'destructive',
+          size: 'sm',
+          description: `No answer came. ${turn.reason}`,
+        }),
+        button(h, {
+          variant: 'outline',
+          size: 'sm',
+          label: 'Try again',
+          disabled: status.busy || status.full,
+          onPress: ChatMessage.RetryTurn({ id: turn.id }),
+        }),
+      );
   }
   return h.div
     .key('streamed-answer')
@@ -83,6 +100,12 @@ function composer(
   },
 ) {
   const { page, draft, canSend, busy, full, compact, inputId } = options;
+  let placeholder = 'Ask a question or paste a job description…';
+  if (full) {
+    placeholder = 'Question limit reached for this visit';
+  } else if (compact) {
+    placeholder = `Ask ${page.first} a follow-up…`;
+  }
   const askButton = button(h, {
     variant: 'primary',
     size: 'sm',
@@ -114,9 +137,7 @@ function composer(
             id: inputId,
             rows: compact ? '1' : '2',
             maxlength: String(PublicChatContract.publicChatLimits.question),
-            placeholder: compact
-              ? `Ask ${page.first} a follow-up…`
-              : 'Ask a question or paste a job description…',
+            placeholder,
             autocomplete: 'off',
             enterkeyhint: 'send',
           })
@@ -140,66 +161,75 @@ function composer(
  * Empty state: calm centered prompt + expanding composer + 4 soft starter chips.
  * Active state: single-column bubble-free Markdown thread + docked bottom composer.
  */
-export function makePublicChatIsland(askChat: AskPublicChat) {
+export function makePublicChatIsland(askChat: AskPublicChat, storage?: BrowserSessionStorage) {
   return Html.component(ChatScreen.definition).make({
-    ...ChatScreen.makePublicChatLogic(askChat),
+    ...ChatScreen.makePublicChatLogic(askChat, storage),
     view: (h, { page, turns, draft }) => {
-      const last = turns.at(-1);
-      const busy = last?.state === 'waiting' || last?.state === 'streaming';
+      const busy = turns.some((turn) => turn.state === 'waiting' || turn.state === 'streaming');
+      const waiting = turns.some((turn) => turn.state === 'waiting');
       const answered = turns.filter((turn) => turn.state !== 'failed');
-      const full = answered.length >= PublicChatContract.publicChatLimits.questions;
+      const remaining = PublicChatContract.publicChatLimits.questions - answered.length;
+      const full = remaining <= 0;
       const canSend = draft.trim().length > 0 && !busy && !full;
       const starters = startersFor(page);
 
       let liveText = '';
-      if (last?.state === 'waiting') {
+      if (waiting) {
         liveText = 'Writing an answer.';
       } else if (full) {
         liveText = `That is the most questions for one visit. To ask more, reach ${page.first} directly.`;
       }
 
       if (turns.length === 0) {
-        return h.div.class('flex flex-1 flex-col justify-between gap-10 pb-6').children(
-          h.div.class('flex flex-1 flex-col items-center justify-center gap-5 py-12').children(
+        return h.div
+          .class('@container flex flex-1 flex-col justify-between gap-8 pb-6 @md:gap-10')
+          .children(
             h.div
-              .class('flex flex-col items-center gap-1.5 text-center')
+              .class('flex flex-1 flex-col items-center justify-center gap-5 py-6 @md:py-12')
               .children(
-                heading(h, 2).children(`Ask ${page.first} anything.`),
-                page.headline !== '' && Typography.muted(h).children(page.headline),
-              ),
-            composer(h, {
-              page,
-              draft,
-              canSend,
-              busy,
-              full,
-              compact: false,
-              inputId: 'public-chat-home-input',
-            }),
-            h.div
-              .attrs({ role: 'list', 'aria-label': 'Suggested questions' })
-              .class('flex flex-wrap justify-center gap-2')
-              .children(
-                starters.map((starter) =>
-                  h.div
-                    .key(starter.label)
-                    .attrs({ role: 'listitem' })
-                    .children(
-                      button(h, {
-                        variant: 'outline',
-                        size: 'sm',
-                        label: starter.label,
-                        disabled: busy || full,
-                        onPress: ChatMessage.AskSubmitted({ question: starter.prompt }),
-                      }),
+                h.div
+                  .class('flex flex-col items-center gap-1.5 text-center')
+                  .children(
+                    heading(h, 2).children(`Ask ${page.first} anything.`),
+                    page.headline !== '' && Typography.muted(h).children(page.headline),
+                  ),
+                composer(h, {
+                  page,
+                  draft,
+                  canSend,
+                  busy,
+                  full,
+                  compact: false,
+                  inputId: 'public-chat-home-input',
+                }),
+                h.div
+                  .attrs({ role: 'list', 'aria-label': 'Suggested questions' })
+                  .class(
+                    'grid w-full grid-cols-2 gap-2.5 @md:flex @md:w-auto @md:flex-wrap @md:justify-center @md:gap-2',
+                  )
+                  .children(
+                    starters.map((starter) =>
+                      h.div
+                        .key(starter.label)
+                        .attrs({ role: 'listitem' })
+                        .class('flex @md:w-auto')
+                        .children(
+                          button(h, {
+                            variant: 'outline',
+                            size: 'sm',
+                            className: 'w-full',
+                            label: starter.label,
+                            disabled: busy || full,
+                            onPress: ChatMessage.AskSubmitted({ question: starter.prompt }),
+                          }),
+                        ),
                     ),
-                ),
+                  ),
               ),
-          ),
-          h.div
-            .class('flex justify-center')
-            .children(Typography.muted(h).children('AI answering from public work only')),
-        );
+            h.div
+              .class('flex justify-center')
+              .children(Typography.muted(h).children('AI answering from public work only')),
+          );
       }
 
       return h.div.class('flex flex-1 flex-col gap-6').children(
@@ -210,7 +240,8 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
             turns.map((turn) =>
               h.div
                 .key(`turn-${turn.id}`)
-                .class('flex flex-col gap-3')
+                .attr('data-turn-id', String(turn.id))
+                .class('flex scroll-mt-4 flex-col gap-3')
                 .children(
                   h.div
                     .class('public-spotlight-question')
@@ -221,14 +252,13 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
                         turn.state === 'waiting' || turn.state === 'streaming' ? 'true' : undefined,
                     })
                     .class('flex flex-col gap-2')
-                    .children(answerBody(h, turn, page)),
+                    .children(answerBody(h, turn, page, { busy, full })),
                 ),
             ),
           ),
         h.div
-          .attr('role', 'status')
-          .attr('aria-live', 'polite')
-          .class(liveText ? '' : 'sr-only')
+          .attrs({ role: 'status', 'aria-live': 'polite' })
+          .class('sr-only')
           .children(Typography.muted(h).children(liveText)),
         h.div
           .attrs({ role: 'region', 'aria-label': 'Ask a question' })
@@ -236,6 +266,19 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
             'flex flex-col gap-2 bg-bg pt-2 pb-4 [@media(min-height:30rem)]:sticky [@media(min-height:30rem)]:bottom-0',
           )
           .children(
+            full &&
+              (hasContact(page)
+                ? h.div
+                    .class(
+                      'flex flex-col gap-1.5 rounded-surface border border-line bg-surface px-4 py-3',
+                    )
+                    .children(
+                      Typography.muted(h).children(
+                        `Question limit reached for this visit. Reach ${page.first} directly:`,
+                      ),
+                      ContactList.contactList(h, { contact: page.contact }),
+                    )
+                : Typography.muted(h).children('Question limit reached for this visit.')),
             composer(h, {
               page,
               draft,
@@ -246,8 +289,17 @@ export function makePublicChatIsland(askChat: AskPublicChat) {
               inputId: 'public-chat-thread-input',
             }),
             h.div
-              .class('flex justify-center')
-              .children(Typography.muted(h).children('AI answering from public work only')),
+              .class('flex flex-wrap items-center justify-center gap-x-3 gap-y-1')
+              .children(
+                Typography.muted(h).children('AI answering from public work only'),
+                !full &&
+                  remaining <= 3 &&
+                  Typography.muted(h).children(
+                    remaining === 1
+                      ? '1 question left for this visit'
+                      : `${remaining} questions left for this visit`,
+                  ),
+              ),
           ),
       );
     },

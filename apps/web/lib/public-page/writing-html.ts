@@ -8,6 +8,7 @@ import type { WritingArticle, WritingSummary } from '@/lib/public-page/writing-d
 const focus =
   'rounded-control focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2';
 const linked = `underline decoration-line-strong underline-offset-4 hover:decoration-fg ${focus}`;
+const inlineLink = `${linked} pointer-coarse:my-1 pointer-coarse:mr-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center`;
 const navigationLink = `inline-flex min-h-11 items-center py-2 wrap-anywhere ${linked}`;
 const heading = 'font-sans text-heading font-semibold tracking-heading text-balance';
 const page = 'mx-auto min-h-dvh w-full max-w-xl px-5 pt-6 pb-12 desktop:pt-12';
@@ -23,17 +24,21 @@ function writingNav(posts: ReadonlyArray<WritingSummary>): string {
         `<li><a class="${navigationLink}" href="${Writing.articlePath(slug)}">${PublicPageHtml.escapeHtml(title)}</a></li>`,
     )
     .join('');
-  return `<nav aria-label="Writing"><h2 class="font-sans text-heading font-semibold tracking-heading">Writing</h2><ul role="list" class="mt-2 divide-y divide-line">${links}</ul><a class="mt-3 ${navigationLink}" href="/writing">All writing</a></nav>`;
+  return `<nav aria-label="Writing"><h2 class="font-sans text-heading font-semibold tracking-heading">Writing</h2><ul role="list" class="mt-2 flex flex-col gap-2">${links}</ul><a class="mt-2 ${navigationLink}" href="/writing">All writing</a></nav>`;
 }
 
-export function homeWriting(posts: ReadonlyArray<WritingSummary>) {
+export function homeWriting(
+  posts: ReadonlyArray<WritingSummary>,
+  options: { readonly chat?: boolean } = {},
+) {
   if (posts.length === 0) {
     return;
   }
   const nav = writingNav(posts);
+  const railPad = options.chat ? 'pt-6' : 'pt-12 desktop:pt-24';
   return {
-    menu: `<details class="group ml-auto desktop:hidden"><summary class="flex size-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden ${focus}"><span class="sr-only">Writing menu</span>${hamburger}${close}</summary><div class="absolute inset-x-0 top-full max-h-[min(50dvh,calc(100dvh-100%))] overflow-y-auto overscroll-y-contain rounded-surface border border-line bg-bg px-5 py-4">${nav}</div></details>`,
-    rail: `<aside class="hidden min-h-0 min-w-0 overflow-y-auto overscroll-y-contain px-1 pt-6 pb-4 desktop:block">${nav}</aside>`,
+    menu: `<details class="group col-span-2 col-start-1 row-start-1 w-full desktop:hidden"><summary class="ml-auto flex size-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden ${focus}"><span class="sr-only">Writing menu</span>${hamburger}${close}</summary><div class="mt-2 [@media(max-height:30rem)]:mt-0 max-h-[min(50dvh,calc(100dvh-3.5rem))] overflow-y-auto overscroll-y-contain rounded-surface border border-line bg-surface px-5 py-4">${nav}</div></details>`,
+    rail: `<aside class="hidden min-h-0 min-w-0 overflow-y-auto overscroll-y-contain px-1 ${railPad} pb-4 desktop:block">${nav}</aside>`,
   };
 }
 
@@ -72,7 +77,7 @@ function inlineHtml(node: MarkdownInline): string {
     return `<code class="rounded-control bg-surface-raised px-1 font-mono text-caption">${PublicPageHtml.escapeHtml(node.text)}</code>`;
   }
   if (node.kind === 'link') {
-    return `<a class="${linked}" href="${PublicPageHtml.escapeHtml(node.href)}">${node.children.map(inlineHtml).join('')}</a>`;
+    return `<a class="${inlineLink}" href="${PublicPageHtml.escapeHtml(node.href)}">${node.children.map(inlineHtml).join('')}</a>`;
   }
   if (node.kind === 'break') {
     return '<br>';
@@ -105,7 +110,7 @@ function blockHtml(block: MarkdownBlock): string {
 }
 
 export function articleBody(post: WritingArticle): string {
-  return `<div class="public-spotlight bg-bg text-fg"><main class="${page}">${backLink('/writing', 'All writing')}<article><header><h1 class="${heading}">${PublicPageHtml.escapeHtml(post.title)}</h1>${summaryOf(post.summary)}<div class="mt-3">${published(post.publishedAt)}</div></header><div class="mt-8 space-y-4 font-sans text-body wrap-anywhere">${parseMarkdown(post.body).map(blockHtml).join('')}</div></article></main></div>`;
+  return `<div class="public-spotlight bg-bg text-fg"><main class="${page}">${backLink('/writing', 'All writing')}<article><header><h1 class="${heading}">${PublicPageHtml.escapeHtml(post.title)}</h1>${summaryOf(post.summary)}<div class="mt-3">${published(post.publishedAt)}</div></header><div class="mt-8 space-y-4 font-sans text-body wrap-anywhere">${parseMarkdown(post.body).map(blockHtml).join('')}</div></article><footer class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-6"><a class="${navigationLink}" href="/writing">All writing</a><a class="${navigationLink}" href="/">Home</a></footer></main></div>`;
 }
 
 export function writingError(status: 404 | 503) {

@@ -51,12 +51,15 @@ function renderPublicDocument(
       (href) => `<link rel="modulepreload" crossorigin href="${PublicPageHtml.escapeHtml(href)}">`,
     )
     .join('');
-  const bootstrap =
-    page && page.chat
-      ? `<script id="public-page-data" type="application/json">${Seo.scriptJson(page)}</script>${assets.scripts
-          .map((src) => `<script type="module" src="${PublicPageHtml.escapeHtml(src)}"></script>`)
-          .join('')}`
-      : '';
+  const scriptTags = assets.scripts
+    .map((src) => `<script type="module" src="${PublicPageHtml.escapeHtml(src)}"></script>`)
+    .join('');
+  let bootstrap = '';
+  if (page && page.chat) {
+    bootstrap = `<script id="public-page-data" type="application/json">${Seo.scriptJson(page)}</script>${scriptTags}`;
+  } else if (writing) {
+    bootstrap = scriptTags;
+  }
   return publicDocument(
     head,
     assets.styles,
@@ -193,7 +196,9 @@ async function handleHome(
     result.page,
     SiteOrigin.siteOrigin(request, env.SITE_ORIGIN),
     assets,
-    posts === 'unavailable' ? undefined : WritingHtml.homeWriting(posts),
+    posts === 'unavailable'
+      ? undefined
+      : WritingHtml.homeWriting(posts, { chat: Boolean(result.page?.chat) }),
   );
   const hashes = await Security.inlineScriptHashes(html);
   return maybeHead(

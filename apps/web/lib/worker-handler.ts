@@ -1,6 +1,6 @@
 import * as StudioGate from '@features/studio/gate';
 
-import { notFoundHtml } from '@/lib/not-found-html';
+import { renderNotFoundHtml } from '@/lib/not-found-html';
 import type { ApiEnv } from '@/lib/public-page/read-public';
 import { handlePublicRequest } from '@/lib/public-page/routes';
 import type { PublicPageAssets } from '@/lib/public-page/routes';
@@ -67,7 +67,7 @@ export function createWorkerHandler(assets: WorkerAssets) {
       if (url.pathname.startsWith('/assets/') || /\.[^/]+$/u.test(url.pathname)) {
         return withNoIndex(asset);
       }
-      return new Response(request.method === 'HEAD' ? null : notFoundHtml, {
+      return new Response(request.method === 'HEAD' ? null : renderNotFoundHtml(assets.styles), {
         status: 404,
         headers: Security.htmlSecurityHeaders([], {
           'content-type': 'text/html; charset=utf-8',
