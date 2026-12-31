@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import * as Pangram from '@repo/jobs/service/pangram';
 import { Effect, Result } from 'effect';
 
-test('pangramCheckOf enforces strict 100% human-written fractions, segment counts, and window labels', () => {
+test('pangramCheckOf enforces strict 100% human-written fractions (including binary32 softmax tails), segment counts, and window labels', () => {
   const clean = Pangram.pangramCheckOf({
     headline: 'Fully Human Written',
     fraction_human: 1,
@@ -24,6 +24,27 @@ test('pangramCheckOf enforces strict 100% human-written fractions, segment count
   });
   expect(clean?.isStrictlyHuman).toBe(true);
   expect(clean?.flaggedWindows).toEqual([]);
+
+  // Real Pangram 4.2 responses serialize binary32 (`torch.float32`) softmax residuals
+  // (`1.0f - tail === 1.0f`) alongside `fraction_human: 1` and `"Human Written"` windows.
+  const pangram42Float32Tail = Pangram.pangramCheckOf({
+    stage: 'STAGE_SUCCESS',
+    headline: 'Human Written',
+    fraction_human: 1,
+    fraction_ai: 9.6e-9,
+    fraction_ai_assisted: 1.1e-39,
+    num_ai_segments: 0,
+    num_ai_assisted_segments: 0,
+    windows: [
+      {
+        text: 'Full-stack software engineer since Mar 2017, working in TypeScript, React, and Python.',
+        label: 'Human Written',
+        ai_assistance_score: 8.34e-8,
+        is_humanized: false,
+      },
+    ],
+  });
+  expect(pangram42Float32Tail?.isStrictlyHuman).toBe(true);
 
   const assisted = Pangram.pangramCheckOf({
     headline: 'AI Assisted',
@@ -70,6 +91,30 @@ test('pangramCheckOf enforces strict 100% human-written fractions, segment count
     windows: [{ text: 'Almost one.', label: 'Human' }],
   });
   expect(nearOne?.isStrictlyHuman).toBe(false);
+
+  // Residuals larger than IEEE-754 binary32 half-epsilon (`2^-24` ~ `5.96e-8`) must fail
+  // even if a synthetic payload claims `fraction_human: 1`.
+  const inconsistentResidual = Pangram.pangramCheckOf({
+    headline: 'Human Written',
+    fraction_human: 1,
+    fraction_ai_assisted: 0,
+    fraction_ai: 6e-8,
+    num_ai_segments: 0,
+    num_ai_assisted_segments: 0,
+    windows: [{ text: 'Inconsistent residual.', label: 'Human Written' }],
+  });
+  expect(inconsistentResidual?.isStrictlyHuman).toBe(false);
+
+  const negativeResidual = Pangram.pangramCheckOf({
+    headline: 'Human Written',
+    fraction_human: 1,
+    fraction_ai_assisted: 0,
+    fraction_ai: -1e-12,
+    num_ai_segments: 0,
+    num_ai_assisted_segments: 0,
+    windows: [{ text: 'Negative residual.', label: 'Human Written' }],
+  });
+  expect(negativeResidual?.isStrictlyHuman).toBe(false);
 
   const blankLabel = Pangram.pangramCheckOf({
     headline: 'Fully Human Written',
@@ -228,4 +273,181 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
   mode = 'incomplete';
   const incomplete = await Effect.runPromise(client.check('Built UpCredit.').pipe(Effect.result));
   expect(Result.isFailure(incomplete) && incomplete.failure.problem).toBe('unreadable');
+});
+
+test('pangramClientOf checkBulk submits batches, polls /bulk/{id}, reads /bulk/{id}/results, and fails closed on errors', async () => {
+  let polls = 0;
+  let bulkMode: 'ok' | 'item-failed' | 'missing-item' = 'ok';
+  const postedBodies: unknown[] = [];
+
+  const client = Pangram.pangramClientOf({
+    apiKey: 'secret-pangram-key',
+    bulkApiUrl: 'https://text.external-api.pangram.com/bulk',
+    bulkPollInterval: '1 millis',
+    fetchImpl: (url, init) => {
+      if ((init?.method ?? 'GET') === 'POST') {
+        postedBodies.push(JSON.parse(String(init?.body ?? '{}')));
+        return Promise.resolve(
+          Response.json({ bulk_id: 'blk_123', status: 'queued' }, { status: 200 }),
+        );
+      }
+      if (url === 'https://text.external-api.pangram.com/bulk/blk_123') {
+        polls += 1;
+        return Promise.resolve(
+          Response.json(
+            polls < 2
+              ? { bulk_id: 'blk_123', status: 'running', total_items: 2 }
+              : {
+                  bulk_id: 'blk_123',
+                  status: 'succeeded',
+                  total_items: 2,
+                  succeeded: 2,
+                  failed: 0,
+                },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.startsWith('https://text.external-api.pangram.com/bulk/blk_123/results')) {
+        if (bulkMode === 'item-failed') {
+          return Promise.resolve(
+            Response.json(
+              {
+                bulk_id: 'blk_123',
+                items: [{ index: 0, id: 'general', stage: 'STAGE_FAILED', error: 'bad' }],
+                failed_items: [{ index: 0 }],
+              },
+              { status: 200 },
+            ),
+          );
+        }
+        if (bulkMode === 'missing-item') {
+          return Promise.resolve(
+            Response.json(
+              {
+                bulk_id: 'blk_123',
+                items: [
+                  {
+                    index: 0,
+                    id: 'general',
+                    stage: 'STAGE_SUCCESS',
+                    error: null,
+                    result: {
+                      stage: 'STAGE_SUCCESS',
+                      headline: 'Human Written',
+                      fraction_human: 1,
+                      fraction_ai: 1.26e-37,
+                      fraction_ai_assisted: 0,
+                      num_ai_segments: 0,
+                      num_ai_assisted_segments: 0,
+                      windows: [{ text: 'Built UpCredit.', label: 'Human Written' }],
+                    },
+                  },
+                ],
+                failed_items: [],
+              },
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          Response.json(
+            {
+              bulk_id: 'blk_123',
+              offset: 0,
+              limit: 100,
+              total_items: 2,
+              items: [
+                {
+                  index: 0,
+                  id: 'general',
+                  stage: 'STAGE_SUCCESS',
+                  error: null,
+                  result: {
+                    stage: 'STAGE_SUCCESS',
+                    headline: 'Human Written',
+                    fraction_human: 1,
+                    fraction_ai: 1.26e-37,
+                    fraction_ai_assisted: 7.01e-45,
+                    num_ai_segments: 0,
+                    num_ai_assisted_segments: 0,
+                    windows: [{ text: 'Built UpCredit.', label: 'Human Written' }],
+                  },
+                },
+                {
+                  index: 1,
+                  id: null,
+                  stage: 'STAGE_SUCCESS',
+                  error: null,
+                  result: {
+                    stage: 'STAGE_SUCCESS',
+                    headline: 'AI Detected',
+                    fraction_human: 0.35,
+                    fraction_ai: 0.65,
+                    fraction_ai_assisted: 0,
+                    num_ai_segments: 1,
+                    num_ai_assisted_segments: 0,
+                    windows: [{ text: 'Designs and ships...', label: 'AI-Generated' }],
+                  },
+                },
+              ],
+              failed_items: [],
+            },
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response('not found', { status: 404 }));
+    },
+  });
+
+  const checks = await Effect.runPromise(
+    client.checkBulk([
+      { id: 'general', text: 'Built UpCredit.' },
+      { id: 'job-1', text: 'Designs and ships...' },
+    ]),
+  );
+  expect(postedBodies[0]).toEqual({
+    model: 'pangram-4.2',
+    items: [
+      { id: 'general', text: 'Built UpCredit.' },
+      { id: 'job-1', text: 'Designs and ships...' },
+    ],
+  });
+  expect(checks.get('general')?.isStrictlyHuman).toBe(true);
+  expect(checks.get('job-1')?.isStrictlyHuman).toBe(false);
+
+  const dupIds = await Effect.runPromise(
+    client
+      .checkBulk([
+        { id: 'dup', text: 'One' },
+        { id: 'dup', text: 'Two' },
+      ])
+      .pipe(Effect.result),
+  );
+  expect(Result.isFailure(dupIds) && dupIds.failure.problem).toBe('rejected');
+
+  polls = 0;
+  bulkMode = 'item-failed';
+  const failedItem = await Effect.runPromise(
+    client
+      .checkBulk([
+        { id: 'general', text: 'Built UpCredit.' },
+        { id: 'job-1', text: 'Designs and ships...' },
+      ])
+      .pipe(Effect.result),
+  );
+  expect(Result.isFailure(failedItem) && failedItem.failure.problem).toBe('rejected');
+
+  polls = 0;
+  bulkMode = 'missing-item';
+  const missingItem = await Effect.runPromise(
+    client
+      .checkBulk([
+        { id: 'general', text: 'Built UpCredit.' },
+        { id: 'job-1', text: 'Designs and ships...' },
+      ])
+      .pipe(Effect.result),
+  );
+  expect(Result.isFailure(missingItem) && missingItem.failure.problem).toBe('unreadable');
 });

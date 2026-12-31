@@ -11,6 +11,7 @@ product serves no MCP endpoint; see
 | ---------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------- |
 | playwright | Drive a browser for journeys and flow checks: open a page, click, read the page | Locally, with `npx --yes @playwright/mcp@0.0.83`             | Node from `mise.toml`             |
 | github     | Read issues, pull requests, files and Actions runs                              | GitHub's hosted server, `https://api.githubcopilot.com/mcp/` | `GITHUB_TOKEN` in the environment |
+| pangram    | Check outward prose and resumes for human-written classification                | Pangram's hosted server, `https://mcp.pangram.com/mcp`       | Pangram OAuth sign-in in client   |
 
 The GitHub server sends `X-MCP-Readonly: true`, so agents get only its read
 tools. They write to GitHub through the repository's commands, such as

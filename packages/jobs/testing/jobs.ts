@@ -313,6 +313,31 @@ export function fakePangram(configured = false) {
     flaggedWindows: [],
     isStrictlyHuman: true,
   };
+  const evalOne = (text: string) =>
+    Effect.suspend(() => {
+      texts.push(text);
+      const next = queue.shift();
+      if (!next) {
+        return Effect.succeed(defaultHuman);
+      }
+      if ('problem' in next) {
+        return Effect.fail(
+          new PangramFailed({
+            problem: next.problem,
+            detail: next.detail ?? 'The fake Pangram check failed.',
+          }),
+        );
+      }
+      const parsed = Pangram2.pangramCheckOf(next.json);
+      return parsed
+        ? Effect.succeed(parsed)
+        : Effect.fail(
+            new PangramFailed({
+              problem: 'unreadable',
+              detail: 'Fake Pangram answer did not match schema.',
+            }),
+          );
+    });
   return {
     texts,
     answer: (...items: FakePangramAnswer[]) => {
@@ -320,30 +345,14 @@ export function fakePangram(configured = false) {
     },
     layer: Layer.succeed(Pangram2.Pangram)({
       configured,
-      check: (text) =>
-        Effect.suspend(() => {
-          texts.push(text);
-          const next = queue.shift();
-          if (!next) {
-            return Effect.succeed(defaultHuman);
+      check: evalOne,
+      checkBulk: (items) =>
+        Effect.gen(function* () {
+          const out = new Map<string, PangramCheck>();
+          for (const item of items) {
+            out.set(item.id, yield* evalOne(item.text));
           }
-          if ('problem' in next) {
-            return Effect.fail(
-              new PangramFailed({
-                problem: next.problem,
-                detail: next.detail ?? 'The fake Pangram check failed.',
-              }),
-            );
-          }
-          const parsed = Pangram2.pangramCheckOf(next.json);
-          return parsed
-            ? Effect.succeed(parsed)
-            : Effect.fail(
-                new PangramFailed({
-                  problem: 'unreadable',
-                  detail: 'Fake Pangram answer did not match schema.',
-                }),
-              );
+          return out;
         }),
     }),
   };

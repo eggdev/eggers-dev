@@ -294,7 +294,11 @@ const emptyServicesFor = (organizationId: string) =>
       comments: () => Effect.die('unused'),
     }),
     Layer.succeed(XPosts2.XPosts)({ configured: false, search: () => Effect.die('unused') }),
-    Layer.succeed(Pangram2.Pangram)({ configured: false, check: () => Effect.die('unused') }),
+    Layer.succeed(Pangram2.Pangram)({
+      configured: false,
+      check: () => Effect.die('unused'),
+      checkBulk: () => Effect.die('unused'),
+    }),
     Layer.succeed(Model2.Model)({
       connected: false,
       ask: () => Effect.die('unused'),

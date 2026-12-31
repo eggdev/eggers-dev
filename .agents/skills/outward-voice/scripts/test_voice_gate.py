@@ -456,6 +456,180 @@ class VoiceGateTests(unittest.TestCase):
                 "Shipped UpCredit.", api_key="test-key", url=task_url, poll_interval=0.01
             )
             self.assertEqual(async_findings, [])
+
+            ok_f32, f32_findings = voice_gate.evaluate_pangram_payload(
+                {
+                    "stage": "STAGE_SUCCESS",
+                    "headline": "Human Written",
+                    "fraction_human": 1.0,
+                    "fraction_ai": 9.600061190440101e-9,
+                    "fraction_ai_assisted": 1.1029087719284192e-39,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                }
+            )
+            self.assertTrue(ok_f32)
+            self.assertEqual(f32_findings, [])
+
+            ok_inconsistent, inconsistent_findings = voice_gate.evaluate_pangram_payload(
+                {
+                    "headline": "Human Written",
+                    "fraction_human": 1.0,
+                    "fraction_ai": 6e-8,
+                    "fraction_ai_assisted": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                }
+            )
+            self.assertFalse(ok_inconsistent)
+            self.assertEqual(inconsistent_findings[0].rule, "pangram-human-gate")
+
+            ok_neg, _ = voice_gate.evaluate_pangram_payload(
+                {
+                    "headline": "Human Written",
+                    "fraction_human": 1.0,
+                    "fraction_ai": -1e-12,
+                    "fraction_ai_assisted": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                }
+            )
+            self.assertFalse(ok_neg)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_pangram_bulk_api_and_cli_redaction(self) -> None:
+        bulk_state = {"polls": 0, "mode": "ok", "posted": None}
+
+        class BulkHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                bulk_state["posted"] = json.loads(self.rfile.read(length).decode("utf-8"))
+                self._write(200, {"bulk_id": "blk_42", "status": "queued"})
+
+            def do_GET(self) -> None:
+                if self.path == "/bulk/blk_42":
+                    bulk_state["polls"] += 1
+                    if bulk_state["polls"] < 2:
+                        self._write(200, {"bulk_id": "blk_42", "status": "running"})
+                    else:
+                        self._write(
+                            200,
+                            {
+                                "bulk_id": "blk_42",
+                                "status": "succeeded",
+                                "total_items": 2,
+                                "succeeded": 2,
+                                "failed": 0,
+                            },
+                        )
+                    return
+                if self.path.startswith("/bulk/blk_42/results"):
+                    if bulk_state["mode"] == "failed_item":
+                        self._write(
+                            200,
+                            {
+                                "bulk_id": "blk_42",
+                                "items": [],
+                                "failed_items": [{"index": 0, "error": "secret-bulk-key"}],
+                            },
+                        )
+                        return
+                    self._write(
+                        200,
+                        {
+                            "bulk_id": "blk_42",
+                            "offset": 0,
+                            "limit": 100,
+                            "total_items": 2,
+                            "items": [
+                                {
+                                    "index": 0,
+                                    "id": "doc-a",
+                                    "stage": "STAGE_SUCCESS",
+                                    "error": None,
+                                    "result": {
+                                        "stage": "STAGE_SUCCESS",
+                                        "headline": "Human Written secret-bulk-key",
+                                        "fraction_human": 1.0,
+                                        "fraction_ai": 1.26e-37,
+                                        "fraction_ai_assisted": 0.0,
+                                        "num_ai_segments": 0,
+                                        "num_ai_assisted_segments": 0,
+                                        "windows": [
+                                            {"text": "Shipped UpCredit.", "label": "Human Written"}
+                                        ],
+                                    },
+                                },
+                                {
+                                    "index": 1,
+                                    "id": None,
+                                    "stage": "STAGE_SUCCESS",
+                                    "error": None,
+                                    "result": {
+                                        "stage": "STAGE_SUCCESS",
+                                        "headline": "AI Detected",
+                                        "fraction_human": 0.4,
+                                        "fraction_ai": 0.6,
+                                        "fraction_ai_assisted": 0.0,
+                                        "num_ai_segments": 1,
+                                        "num_ai_assisted_segments": 0,
+                                        "windows": [
+                                            {"text": "Designs and ships...", "label": "AI-Generated"}
+                                        ],
+                                    },
+                                },
+                            ],
+                            "failed_items": [],
+                        },
+                    )
+                    return
+                self._write(404, {"error": "not found"})
+
+            def _write(self, code: int, body: dict) -> None:
+                raw = json.dumps(body).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BulkHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        bulk_url = f"http://127.0.0.1:{port}/bulk"
+        try:
+            payloads, item_findings, batch_findings = voice_gate.check_pangram_bulk(
+                [("doc-a", "Shipped UpCredit."), ("doc-b", "Designs and ships...")],
+                api_key="secret-bulk-key",
+                url=bulk_url,
+                poll_interval=0.01,
+            )
+            self.assertEqual(batch_findings, [])
+            assert payloads is not None
+            self.assertEqual(item_findings["doc-a"], [])
+            self.assertEqual(len(item_findings["doc-b"]), 1)
+            self.assertNotIn("secret-bulk-key", json.dumps(payloads))
+
+            bulk_state["polls"] = 0
+            bulk_state["mode"] = "failed_item"
+            payloads_err, _, batch_err = voice_gate.check_pangram_bulk(
+                [("doc-a", "Shipped UpCredit."), ("doc-b", "Designs and ships...")],
+                api_key="secret-bulk-key",
+                url=bulk_url,
+                poll_interval=0.01,
+            )
+            self.assertIsNone(payloads_err)
+            self.assertEqual(len(batch_err), 1)
+            self.assertNotIn("secret-bulk-key", json.dumps([voice_gate.asdict(f) for f in batch_err]))
         finally:
             server.shutdown()
             server.server_close()

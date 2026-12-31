@@ -9,6 +9,8 @@ Subcommands:
   check   Run deterministic anti-slop, voice, and surface checks on a draft.
           Exits 0 when clean (no errors; warnings allowed unless --strict),
           exits 1 when blocking issues are found.
+  bulk    Check multiple drafts in one Pangram Bulk API batch plus deterministic
+          anti-slop checks (--file repeatable and/or --jsonl).
   learn   Record a new exemplar, custom avoid/replace rule, or voice note into
           the persistent voice directory (~/.hermes/voice by default).
   stats   Show counts and summary of active voice state.
@@ -23,6 +25,7 @@ import os
 import re
 import ssl
 import statistics
+import struct
 import sys
 import time
 import urllib.error
@@ -720,6 +723,10 @@ def check_text(
 
 
 DEFAULT_PANGRAM_URL = "https://text.api.pangram.com/v3"
+DEFAULT_PANGRAM_BULK_URL = "https://text.external-api.pangram.com/bulk"
+DEFAULT_PANGRAM_BULK_MODEL = "pangram-4.2"
+MAX_PANGRAM_BULK_ITEMS = 1000
+PANGRAM_BULK_PAGE_LIMIT = 100
 
 
 def _is_human_window_label(label: str) -> bool:
@@ -733,6 +740,18 @@ def _is_real_number(value: Any) -> bool:
     try:
         return math.isfinite(float(value))
     except OverflowError:
+        return False
+
+
+def _is_binary32_unit_complement(frac_ai: float, frac_assisted: float) -> bool:
+    if not (_is_real_number(frac_ai) and _is_real_number(frac_assisted)):
+        return False
+    if frac_ai < 0.0 or frac_assisted < 0.0:
+        return False
+    try:
+        packed = struct.pack("f", 1.0 - (float(frac_ai) + float(frac_assisted)))
+        return float(struct.unpack("f", packed)[0]) == 1.0
+    except (OverflowError, struct.error):
         return False
 
 
@@ -837,8 +856,7 @@ def evaluate_pangram_payload(payload: Dict[str, Any]) -> Tuple[bool, List[Findin
 
     strict_human = (
         frac_human == 1.0
-        and frac_ai == 0.0
-        and frac_assisted == 0.0
+        and _is_binary32_unit_complement(frac_ai, frac_assisted)
         and num_ai == 0
         and num_assisted == 0
         and len(windows) > 0
@@ -1076,6 +1094,297 @@ def check_pangram(
     return redacted_payload, redacted_findings
 
 
+def _optional_str_field(payload: Dict[str, Any], field: str) -> Optional[str]:
+    if field not in payload or payload[field] is None:
+        return ""
+    raw = payload[field]
+    if not isinstance(raw, str):
+        return None
+    return raw.strip()
+
+
+def _validate_bulk_failed_count(payload: Dict[str, Any]) -> Optional[Finding]:
+    if "failed" not in payload or payload["failed"] is None:
+        return None
+    raw_failed = payload["failed"]
+    if not _is_non_negative_int(raw_failed):
+        return Finding(
+            severity="error",
+            rule="pangram-unavailable",
+            match="invalid-shape",
+            message="Pangram bulk status returned a non-integer failed count.",
+        )
+    if int(raw_failed) > 0:
+        return Finding(
+            severity="error",
+            rule="pangram-unavailable",
+            match="bulk-failed",
+            message="Pangram bulk job reported failed items.",
+        )
+    return None
+
+
+def check_pangram_bulk(
+    items: Sequence[Tuple[str, str]],
+    *,
+    api_key: Optional[str] = None,
+    url: Optional[str] = None,
+    model: Optional[str] = None,
+    timeout: float = 25.0,
+    poll_interval: float = 1.0,
+    max_polls: int = 80,
+) -> Tuple[Optional[Dict[str, Dict[str, Any]]], Dict[str, List[Finding]], List[Finding]]:
+    """Submit a batch to Pangram's Bulk API (/bulk -> /bulk/{id} -> /bulk/{id}/results)."""
+    key = (api_key if api_key is not None else os.environ.get("PANGRAM_API_KEY", "")).strip()
+    if not key:
+        return (
+            None,
+            {},
+            [
+                Finding(
+                    severity="error",
+                    rule="pangram-unavailable",
+                    match="PANGRAM_API_KEY",
+                    message="PANGRAM_API_KEY is not set; strict 100% human-written verification could not run.",
+                )
+            ],
+        )
+
+    if len(items) == 0 or len(items) > MAX_PANGRAM_BULK_ITEMS:
+        return (
+            None,
+            {},
+            [
+                Finding(
+                    severity="error",
+                    rule="pangram-unavailable",
+                    match="invalid-batch",
+                    message=f"Pangram bulk batch must contain 1 to {MAX_PANGRAM_BULK_ITEMS} items.",
+                )
+            ],
+        )
+
+    normalized: List[Dict[str, str]] = []
+    seen_ids = set()
+    for raw_id, raw_text in items:
+        if not isinstance(raw_id, str) or not isinstance(raw_text, str):
+            return (
+                None,
+                {},
+                [
+                    Finding(
+                        severity="error",
+                        rule="pangram-unavailable",
+                        match="invalid-batch",
+                        message="Pangram bulk items must have string IDs and texts.",
+                    )
+                ],
+            )
+        clean_id = raw_id.strip()
+        if not clean_id or clean_id in seen_ids or not raw_text.strip():
+            return (
+                None,
+                {},
+                [
+                    Finding(
+                        severity="error",
+                        rule="pangram-unavailable",
+                        match="invalid-batch",
+                        message="Pangram bulk items require unique non-empty IDs and non-empty text.",
+                    )
+                ],
+            )
+        seen_ids.add(clean_id)
+        normalized.append({"id": clean_id, "text": raw_text})
+
+    target = (
+        url or os.environ.get("PANGRAM_BULK_API_URL") or DEFAULT_PANGRAM_BULK_URL
+    ).strip().rstrip("/")
+    chosen_model = (
+        model or os.environ.get("PANGRAM_BULK_MODEL") or DEFAULT_PANGRAM_BULK_MODEL
+    ).strip()
+    headers = {
+        "x-api-key": key,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+    def fail_batch(match: str, message: str) -> Tuple[None, Dict[str, List[Finding]], List[Finding]]:
+        return (
+            None,
+            {},
+            [
+                Finding(
+                    severity="error",
+                    rule="pangram-unavailable",
+                    match=_redact_secret(match, key),
+                    message=_redact_secret(message, key),
+                )
+            ],
+        )
+
+    try:
+        status, created = _http_json_request(
+            "POST",
+            target,
+            headers,
+            json.dumps({"model": chosen_model, "items": normalized}).encode("utf-8"),
+            timeout,
+        )
+    except (OSError, ValueError):
+        return fail_batch(
+            "network-error",
+            "Pangram Bulk API request failed before a valid JSON response was received.",
+        )
+
+    if status < 200 or status >= 300:
+        return fail_batch(f"HTTP {status}", f"Pangram Bulk API answered HTTP {status}.")
+    if not isinstance(created, dict):
+        return fail_batch("invalid-shape", "Pangram Bulk API returned a non-object JSON payload.")
+
+    initial_status = _optional_str_field(created, "status")
+    if initial_status is None:
+        return fail_batch("invalid-shape", "Pangram Bulk API returned a non-string status field.")
+    lower_initial = initial_status.lower()
+    if lower_initial in ("failed", "cancelled", "canceled"):
+        return fail_batch(lower_initial, f"Pangram bulk submission reported {lower_initial}.")
+
+    raw_bulk_id = created.get("bulk_id")
+    if not isinstance(raw_bulk_id, str) or not raw_bulk_id.strip():
+        return fail_batch("invalid-shape", "Pangram Bulk API returned an empty or non-string bulk_id.")
+    bulk_id = raw_bulk_id.strip()
+
+    ready = lower_initial in ("succeeded", "completed")
+    if ready:
+        bad_failed = _validate_bulk_failed_count(created)
+        if bad_failed is not None:
+            return None, {}, [bad_failed]
+
+    status_url = f"{target}/{urllib.parse.quote(bulk_id, safe='')}"
+    for _ in range(max_polls):
+        if ready:
+            break
+        time.sleep(poll_interval)
+        try:
+            poll_code, polled = _http_json_request(
+                "GET",
+                status_url,
+                {"x-api-key": key, "Accept": "application/json"},
+                None,
+                timeout,
+            )
+        except (OSError, ValueError):
+            return fail_batch(
+                "poll-error",
+                "Pangram bulk polling failed before a valid JSON response was received.",
+            )
+        if poll_code < 200 or poll_code >= 300:
+            return fail_batch(f"HTTP {poll_code}", f"Pangram bulk polling answered HTTP {poll_code}.")
+        if not isinstance(polled, dict):
+            return fail_batch("invalid-shape", "Pangram bulk polling returned a non-object JSON payload.")
+        polled_status = _optional_str_field(polled, "status")
+        if polled_status is None:
+            return fail_batch("invalid-shape", "Pangram bulk polling returned a non-string status field.")
+        lower_status = polled_status.lower()
+        if lower_status in ("failed", "cancelled", "canceled"):
+            return fail_batch(lower_status, f"Pangram bulk job reported {lower_status}.")
+        if lower_status in ("succeeded", "completed"):
+            bad_failed = _validate_bulk_failed_count(polled)
+            if bad_failed is not None:
+                return None, {}, [bad_failed]
+            ready = True
+
+    if not ready:
+        return fail_batch("timeout", "Pangram bulk job timed out before completion.")
+
+    payloads_by_id: Dict[str, Dict[str, Any]] = {}
+    findings_by_id: Dict[str, List[Finding]] = {}
+    max_pages = (len(normalized) + PANGRAM_BULK_PAGE_LIMIT - 1) // PANGRAM_BULK_PAGE_LIMIT
+    for _ in range(max_pages):
+        if len(payloads_by_id) >= len(normalized):
+            break
+        offset = len(payloads_by_id)
+        results_url = f"{status_url}/results?offset={offset}&limit={PANGRAM_BULK_PAGE_LIMIT}"
+        try:
+            res_code, page = _http_json_request(
+                "GET",
+                results_url,
+                {"x-api-key": key, "Accept": "application/json"},
+                None,
+                timeout,
+            )
+        except (OSError, ValueError):
+            return fail_batch(
+                "results-error",
+                "Pangram bulk results fetch failed before a valid JSON response was received.",
+            )
+        if res_code < 200 or res_code >= 300:
+            return fail_batch(f"HTTP {res_code}", f"Pangram bulk results answered HTTP {res_code}.")
+        if not isinstance(page, dict):
+            return fail_batch("invalid-shape", "Pangram bulk results returned a non-object JSON payload.")
+        if "failed_items" in page and page["failed_items"] is not None:
+            if not isinstance(page["failed_items"], list):
+                return fail_batch("invalid-shape", "Pangram bulk failed_items was not a list.")
+            if len(page["failed_items"]) > 0:
+                return fail_batch("bulk-failed", "Pangram bulk results reported failed_items.")
+        raw_items = page.get("items")
+        if not isinstance(raw_items, list):
+            return fail_batch("invalid-shape", "Pangram bulk results lacked an items list.")
+        if len(raw_items) == 0:
+            break
+        for entry in raw_items:
+            if not isinstance(entry, dict):
+                return fail_batch("invalid-shape", "Pangram bulk result entry was not an object.")
+            if "stage" in entry and entry["stage"] is not None:
+                entry_stage = _valid_stage(entry)
+                if entry_stage is None:
+                    return fail_batch("invalid-shape", "Pangram bulk item returned a non-string stage.")
+                if entry_stage == "STAGE_FAILED":
+                    return fail_batch("STAGE_FAILED", "Pangram bulk item reported STAGE_FAILED.")
+                if entry_stage not in ("", "STAGE_SUCCESS"):
+                    return fail_batch("invalid-shape", "Pangram bulk item was not in STAGE_SUCCESS.")
+            if entry.get("error") is not None:
+                return fail_batch("item-error", "Pangram bulk item reported an error.")
+            resolved_id: Optional[str] = None
+            if entry.get("id") is not None:
+                if not isinstance(entry["id"], str) or entry["id"].strip() not in seen_ids:
+                    return fail_batch("invalid-shape", "Pangram bulk item returned an unknown id.")
+                resolved_id = entry["id"].strip()
+            elif entry.get("index") is not None:
+                raw_idx = entry["index"]
+                if not _is_non_negative_int(raw_idx) or int(raw_idx) >= len(normalized):
+                    return fail_batch("invalid-shape", "Pangram bulk item returned an out-of-range index.")
+                resolved_id = normalized[int(raw_idx)]["id"]
+            if not resolved_id or resolved_id in payloads_by_id:
+                return fail_batch(
+                    "invalid-shape",
+                    "Pangram bulk item had a missing or duplicate identifier.",
+                )
+            raw_result = entry["result"] if "result" in entry else entry
+            redacted_result = _redact_payload(raw_result, key)
+            if not isinstance(redacted_result, dict) or not _has_complete_pangram_scores(
+                redacted_result
+            ):
+                return fail_batch("invalid-shape", "Pangram bulk item lacked complete score fields.")
+            _, item_findings = evaluate_pangram_payload(redacted_result)
+            payloads_by_id[resolved_id] = redacted_result
+            findings_by_id[resolved_id] = [
+                replace(
+                    item,
+                    match=_redact_secret(item.match, key),
+                    message=_redact_secret(item.message, key),
+                )
+                for item in item_findings
+            ]
+
+    if len(payloads_by_id) != len(normalized):
+        return fail_batch("invalid-shape", "Pangram bulk results did not include every item.")
+
+    ordered_payloads = {item["id"]: payloads_by_id[item["id"]] for item in normalized}
+    ordered_findings = {item["id"]: findings_by_id[item["id"]] for item in normalized}
+    return ordered_payloads, ordered_findings, []
+
+
 def _cmd_brief(args: argparse.Namespace) -> int:
     voice_dir = Path(args.voice_dir)
     profile = load_json(voice_dir / "voice-profile.json", {})
@@ -1225,6 +1534,131 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _load_bulk_inputs(args: argparse.Namespace) -> Tuple[Optional[List[Tuple[str, str]]], Optional[str]]:
+    batch: List[Tuple[str, str]] = []
+    seen = set()
+    for raw_file in args.file or []:
+        path = Path(raw_file)
+        item_id = path.name
+        if item_id in seen:
+            item_id = str(path)
+        seen.add(item_id)
+        batch.append((item_id, path.read_text(encoding="utf-8")))
+    if args.jsonl:
+        for line_no, raw_line in enumerate(
+            Path(args.jsonl).read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                return None, f"Invalid JSON on line {line_no} of {args.jsonl}."
+            if (
+                not isinstance(obj, dict)
+                or not isinstance(obj.get("id"), str)
+                or not isinstance(obj.get("text"), str)
+            ):
+                return None, f"Line {line_no} of {args.jsonl} must have string 'id' and 'text'."
+            batch.append((obj["id"], obj["text"]))
+    if not batch:
+        return None, "Provide at least one --file or --jsonl input."
+    return batch, None
+
+
+def _cmd_bulk(args: argparse.Namespace) -> int:
+    voice_dir = Path(args.voice_dir)
+    profile = load_json(voice_dir / "voice-profile.json", {})
+    batch, err = _load_bulk_inputs(args)
+    if err is not None or batch is None:
+        print(f"ERROR: {err}", file=sys.stderr)
+        return 2
+
+    sources: List[str] = list(args.source or [])
+    if args.sources_file:
+        sources.append(Path(args.sources_file).read_text(encoding="utf-8"))
+
+    local_by_id: Dict[str, List[Finding]] = {}
+    for item_id, text in batch:
+        local_by_id[item_id.strip()] = check_text(
+            text,
+            surface=args.surface,
+            sources=sources,
+            profile=profile,
+            allow_long=args.long,
+        )
+
+    pangram_by_id, pangram_findings_by_id, batch_findings = check_pangram_bulk(
+        batch,
+        url=getattr(args, "pangram_bulk_url", None),
+        model=getattr(args, "model", None),
+    )
+
+    overall_failed = bool(batch_findings)
+    item_reports: List[Dict[str, Any]] = []
+    for raw_id, _ in batch:
+        clean_id = raw_id.strip()
+        combined = list(local_by_id.get(clean_id, [])) + list(
+            pangram_findings_by_id.get(clean_id, [])
+        )
+        errors = [f for f in combined if f.severity == "error"]
+        warnings = [f for f in combined if f.severity == "warning"]
+        item_failed = bool(errors) or (args.strict and bool(warnings)) or bool(batch_findings)
+        if item_failed:
+            overall_failed = True
+        raw_p = (pangram_by_id or {}).get(clean_id)
+        p_summary = (
+            {
+                "headline": raw_p.get("headline"),
+                "prediction_short": raw_p.get("prediction_short"),
+                "fraction_human": raw_p.get("fraction_human"),
+                "fraction_ai_assisted": raw_p.get("fraction_ai_assisted"),
+                "fraction_ai": raw_p.get("fraction_ai"),
+            }
+            if isinstance(raw_p, dict)
+            else None
+        )
+        item_reports.append(
+            {
+                "id": clean_id,
+                "ok": not item_failed,
+                "error_count": len(errors),
+                "warning_count": len(warnings),
+                "findings": [asdict(f) for f in combined],
+                **({"pangram": p_summary} if p_summary is not None else {}),
+            }
+        )
+
+    if args.json:
+        out: Dict[str, Any] = {
+            "ok": not overall_failed,
+            "surface": args.surface,
+            "batch_findings": [asdict(f) for f in batch_findings],
+            "items": item_reports,
+        }
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+    else:
+        for bf in batch_findings:
+            print(f"FAIL [BATCH] ({bf.rule}) {bf.message}")
+        for rep in item_reports:
+            p_info = rep.get("pangram")
+            p_note = (
+                f" [Pangram human={float(p_info['fraction_human']) * 100:.1f}%]"
+                if isinstance(p_info, dict)
+                else ""
+            )
+            tag = "PASS" if rep["ok"] else "FAIL"
+            print(
+                f"{tag} ({rep['id']}): {rep['error_count']} error(s), {rep['warning_count']} warning(s){p_note}"
+            )
+            for f_dict in rep["findings"]:
+                sev = "ERROR" if f_dict["severity"] == "error" else "WARN "
+                print(f"  [{sev}] ({f_dict['rule']}) {f_dict['message']}")
+
+    return 1 if overall_failed else 0
+
+
 def _cmd_learn(args: argparse.Namespace) -> int:
     voice_dir = Path(args.voice_dir)
     voice_dir.mkdir(parents=True, exist_ok=True)
@@ -1366,6 +1800,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional Pangram endpoint URL override.",
     )
     p_check.set_defaults(func=_cmd_check)
+
+    p_bulk = sub.add_parser(
+        "bulk",
+        help="Check multiple drafts against anti-slop rules and Pangram's Bulk API.",
+    )
+    p_bulk.add_argument("--surface", default="resume", choices=SURFACES)
+    p_bulk.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        help="Draft file path to include in the batch (repeatable).",
+    )
+    p_bulk.add_argument(
+        "--jsonl",
+        default=None,
+        help='JSONL file of {"id": "...", "text": "..."} items.',
+    )
+    p_bulk.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        help="Source text whose exact terms are exempt (repeatable).",
+    )
+    p_bulk.add_argument("--sources-file", default=None, help="File with source text to exempt.")
+    p_bulk.add_argument("--long", action="store_true", help="Relax short-form length warnings.")
+    p_bulk.add_argument("--strict", action="store_true", help="Exit 1 on warnings too.")
+    p_bulk.add_argument("--json", action="store_true", help="Emit JSON report.")
+    p_bulk.add_argument(
+        "--pangram-bulk-url",
+        default=None,
+        help="Optional Pangram Bulk API URL override.",
+    )
+    p_bulk.add_argument(
+        "--model",
+        default=None,
+        help="Optional Pangram model override (default: pangram-4.2).",
+    )
+    p_bulk.set_defaults(func=_cmd_bulk)
 
     p_learn = sub.add_parser("learn", help="Record an exemplar, custom ban, or voice note.")
     p_learn.add_argument("--kind", required=True, choices=("exemplar", "avoid", "note"))
