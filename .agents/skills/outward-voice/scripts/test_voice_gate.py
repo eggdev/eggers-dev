@@ -472,6 +472,47 @@ class VoiceGateTests(unittest.TestCase):
             self.assertTrue(ok_f32)
             self.assertEqual(f32_findings, [])
 
+            ok_exact, _ = voice_gate.evaluate_pangram_payload(
+                {
+                    "headline": "Human Written",
+                    "fraction_human": 1.0,
+                    "fraction_ai": 2.0**-25,
+                    "fraction_ai_assisted": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                }
+            )
+            self.assertTrue(ok_exact)
+
+            ok_next_ulp, _ = voice_gate.evaluate_pangram_payload(
+                {
+                    "headline": "Human Written",
+                    "fraction_human": 1.0,
+                    "fraction_ai": 2.0**-25 + 2.0**-77,
+                    "fraction_ai_assisted": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                }
+            )
+            self.assertFalse(ok_next_ulp)
+
+            ok_cancelled_score, cancelled_findings = voice_gate.evaluate_pangram_payload(
+                {
+                    "status": "cancelled",
+                    "headline": "Human Written",
+                    "fraction_human": 1.0,
+                    "fraction_ai": 0.0,
+                    "fraction_ai_assisted": 0.0,
+                    "num_ai_segments": 0,
+                    "num_ai_assisted_segments": 0,
+                    "windows": [{"text": "Shipped UpCredit.", "label": "Human Written"}],
+                }
+            )
+            self.assertFalse(ok_cancelled_score)
+            self.assertEqual(cancelled_findings[0].match, "invalid-shape")
+
             ok_inconsistent, inconsistent_findings = voice_gate.evaluate_pangram_payload(
                 {
                     "headline": "Human Written",

@@ -120,8 +120,9 @@ function rolesOverlap(a: Role, b: Role): boolean {
 
 /**
  * Orders experience roles newest first, placing a concurrent venture directly
- * after an overlapping primary (or active non-concurrent) role so an ongoing
- * parallel venture never leads ahead of the owner's main job.
+ * after an overlapping primary (or active non-concurrent) role that ends in
+ * the same month (including when both are current), while never pulling an
+ * active role below an ended past job.
  */
 function orderExperienceRoles(roles: ReadonlyArray<ResumeRole>): ReadonlyArray<ResumeRole> {
   const keys = roles.map((entry) => {
@@ -141,7 +142,7 @@ function orderExperienceRoles(roles: ReadonlyArray<ResumeRole>): ReadonlyArray<R
         }
       }
     }
-    if (!anchor || anchor > ownEnd) {
+    if (anchor !== ownEnd) {
       return { entry, end: ownEnd, rank: 0 };
     }
     return { entry, end: anchor, rank: 1 };

@@ -25,7 +25,6 @@ import os
 import re
 import ssl
 import statistics
-import struct
 import sys
 import time
 import urllib.error
@@ -743,16 +742,21 @@ def _is_real_number(value: Any) -> bool:
         return False
 
 
+BINARY32_UNIT_COMPLEMENT_CUTOFF = 2.0**-25
+
+
 def _is_binary32_unit_complement(frac_ai: float, frac_assisted: float) -> bool:
     if not (_is_real_number(frac_ai) and _is_real_number(frac_assisted)):
         return False
-    if frac_ai < 0.0 or frac_assisted < 0.0:
+    a = float(frac_ai)
+    b = float(frac_assisted)
+    if a < 0.0 or b < 0.0:
         return False
-    try:
-        packed = struct.pack("f", 1.0 - (float(frac_ai) + float(frac_assisted)))
-        return float(struct.unpack("f", packed)[0]) == 1.0
-    except (OverflowError, struct.error):
-        return False
+    s = a + b
+    err = (a - s + b) if a >= b else (b - s + a)
+    return s < BINARY32_UNIT_COMPLEMENT_CUTOFF or (
+        s == BINARY32_UNIT_COMPLEMENT_CUTOFF and err <= 0.0
+    )
 
 
 def _is_non_negative_int(value: Any) -> bool:
@@ -773,6 +777,17 @@ def _has_complete_pangram_scores(payload: Any) -> bool:
         return False
     stage = _valid_stage(payload)
     if stage is None or stage not in ("", "STAGE_SUCCESS"):
+        return False
+    if "status" in payload:
+        raw_status = payload["status"]
+        if not isinstance(raw_status, str):
+            return False
+        lower_status = raw_status.strip().lower()
+        if lower_status not in ("", "succeeded", "completed"):
+            return False
+    if "error" in payload and payload["error"] is not None:
+        return False
+    if "failed" in payload and (not _is_non_negative_int(payload["failed"]) or payload["failed"] != 0):
         return False
     for opt_str in ("headline", "prediction_short"):
         if opt_str in payload and not isinstance(payload[opt_str], str):
@@ -978,22 +993,28 @@ def check_pangram(
         ]
 
     initial_stage = _valid_stage(payload)
-    if initial_stage is None:
+    initial_status = _optional_str_field(payload, "status")
+    if initial_stage is None or initial_status is None:
         return None, [
             Finding(
                 severity="error",
                 rule="pangram-unavailable",
                 match="invalid-shape",
-                message="Pangram API returned a non-string stage field.",
+                message="Pangram API returned a non-string stage or status field.",
             )
         ]
-    if initial_stage == "STAGE_FAILED":
+    lower_single_status = initial_status.lower()
+    if (
+        initial_stage == "STAGE_FAILED"
+        or lower_single_status in ("failed", "cancelled", "canceled")
+        or ("error" in payload and payload["error"] is not None)
+    ):
         return None, [
             Finding(
                 severity="error",
                 rule="pangram-unavailable",
                 match="STAGE_FAILED",
-                message="Pangram analysis task reported STAGE_FAILED.",
+                message="Pangram analysis task reported a failure.",
             )
         ]
 
@@ -1049,17 +1070,32 @@ def check_pangram(
                         message="Pangram task polling returned a non-object JSON payload.",
                     )
                 ]
+            if "task_id" in polled:
+                if not isinstance(polled["task_id"], str) or polled["task_id"].strip() != task_id:
+                    return None, [
+                        Finding(
+                            severity="error",
+                            rule="pangram-unavailable",
+                            match="invalid-shape",
+                            message="Pangram task polling returned a mismatched task_id.",
+                        )
+                    ]
             stage = _valid_stage(polled)
-            if stage is None:
+            polled_single_status = _optional_str_field(polled, "status")
+            if stage is None or polled_single_status is None:
                 return None, [
                     Finding(
                         severity="error",
                         rule="pangram-unavailable",
                         match="invalid-shape",
-                        message="Pangram task polling returned a non-string stage field.",
+                        message="Pangram task polling returned a non-string stage or status field.",
                     )
                 ]
-            if stage == "STAGE_FAILED":
+            if (
+                stage == "STAGE_FAILED"
+                or polled_single_status.lower() in ("failed", "cancelled", "canceled")
+                or ("error" in polled and polled["error"] is not None)
+            ):
                 return None, [
                     Finding(
                         severity="error",
@@ -1125,8 +1161,19 @@ def _validate_bulk_failed_count(payload: Dict[str, Any]) -> Optional[Finding]:
 
 
 def _validate_bulk_envelope(
-    payload: Dict[str, Any], require_completed_stage: bool
+    payload: Dict[str, Any],
+    require_completed_stage: bool,
+    expected_bulk_id: Optional[str] = None,
 ) -> Optional[Finding]:
+    if expected_bulk_id is not None and "bulk_id" in payload:
+        raw_bid = payload["bulk_id"]
+        if not isinstance(raw_bid, str) or raw_bid.strip() != expected_bulk_id:
+            return Finding(
+                severity="error",
+                rule="pangram-unavailable",
+                match="invalid-shape",
+                message="Pangram bulk response returned a mismatched bulk_id.",
+            )
     status_val = _optional_str_field(payload, "status")
     stage_val = _valid_stage(payload)
     if status_val is None or stage_val is None:
@@ -1137,19 +1184,26 @@ def _validate_bulk_envelope(
             message="Pangram bulk response returned a non-string status or stage.",
         )
     lower = status_val.lower()
-    if lower in ("failed", "cancelled", "canceled") or stage_val == "STAGE_FAILED":
+    if (
+        lower in ("failed", "cancelled", "canceled")
+        or stage_val == "STAGE_FAILED"
+        or ("error" in payload and payload["error"] is not None)
+    ):
         return Finding(
             severity="error",
             rule="pangram-unavailable",
-            match="STAGE_FAILED" if stage_val == "STAGE_FAILED" else lower,
+            match="STAGE_FAILED" if stage_val == "STAGE_FAILED" else (lower or "bulk-error"),
             message="Pangram bulk job reported a failure status or stage.",
         )
-    if require_completed_stage and stage_val not in ("", "STAGE_SUCCESS"):
+    if require_completed_stage and (
+        stage_val not in ("", "STAGE_SUCCESS")
+        or (lower != "" and lower not in ("succeeded", "completed"))
+    ):
         return Finding(
             severity="error",
             rule="pangram-unavailable",
             match="invalid-shape",
-            message="Pangram completed bulk job lacked STAGE_SUCCESS.",
+            message="Pangram completed bulk job lacked completion metadata.",
         )
     return _validate_bulk_failed_count(payload)
 
@@ -1307,7 +1361,7 @@ def check_pangram_bulk(
             return fail_batch("invalid-shape", "Pangram bulk polling returned a non-object JSON payload.")
         polled_status = _optional_str_field(polled, "status")
         is_done = polled_status is not None and polled_status.lower() in ("succeeded", "completed")
-        poll_problem = _validate_bulk_envelope(polled, is_done)
+        poll_problem = _validate_bulk_envelope(polled, is_done, expected_bulk_id=bulk_id)
         if poll_problem is not None:
             return fail_batch(poll_problem.match, poll_problem.message)
         if is_done:
@@ -1342,6 +1396,9 @@ def check_pangram_bulk(
             return fail_batch(f"HTTP {res_code}", f"Pangram bulk results answered HTTP {res_code}.")
         if not isinstance(page, dict):
             return fail_batch("invalid-shape", "Pangram bulk results returned a non-object JSON payload.")
+        page_problem = _validate_bulk_envelope(page, True, expected_bulk_id=bulk_id)
+        if page_problem is not None:
+            return fail_batch(page_problem.match, page_problem.message)
         if "failed_items" in page:
             if not isinstance(page["failed_items"], list):
                 return fail_batch("invalid-shape", "Pangram bulk failed_items was not a list.")

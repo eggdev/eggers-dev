@@ -63,8 +63,12 @@ const isFailedStatus = (lower: string): boolean =>
 const isCompletedStatus = (lower: string): boolean =>
   lower === 'succeeded' || lower === 'completed';
 
+function isPlainObject(value: unknown): value is object {
+  return Boolean(value) && typeof value === 'object' && !globalThis.Array.isArray(value);
+}
+
 function validateBulkFailedCount(payload: unknown): PangramFailed | null {
-  if (!payload || typeof payload !== 'object' || !('failed' in payload)) {
+  if (!isPlainObject(payload) || !('failed' in payload)) {
     return null;
   }
   const raw = Reflect.get(payload, 'failed');
@@ -77,22 +81,48 @@ function validateBulkFailedCount(payload: unknown): PangramFailed | null {
   return raw > 0 ? fail('rejected', 'Pangram bulk job reported failed items.') : null;
 }
 
+function validateBulkIdMatch(payload: object, expectedBulkId: string | null): PangramFailed | null {
+  if (expectedBulkId === null || !('bulk_id' in payload)) {
+    return null;
+  }
+  const raw = Reflect.get(payload, 'bulk_id');
+  if (typeof raw !== 'string' || raw.trim() !== expectedBulkId) {
+    return fail('unreadable', 'Pangram bulk response returned a mismatched bulk_id.');
+  }
+  return null;
+}
+
 function validateBulkEnvelope<Check>(
   cfg: PangramBulkConfig<Check>,
   payload: unknown,
   requireCompletedStage: boolean,
+  expectedBulkId: string | null,
 ): PangramFailed | null {
+  if (!isPlainObject(payload)) {
+    return fail('unreadable', 'Pangram bulk response returned a non-object payload.');
+  }
+  const idMismatch = validateBulkIdMatch(payload, expectedBulkId);
+  if (idMismatch) {
+    return idMismatch;
+  }
   const status = cfg.statusOf(payload);
   const stage = cfg.stageOf(payload);
   if (status === null || stage === null) {
     return fail('unreadable', 'Pangram bulk response returned a non-string status or stage.');
   }
   const lower = status.toLowerCase();
-  if (isFailedStatus(lower) || stage === 'STAGE_FAILED') {
+  if (
+    isFailedStatus(lower) ||
+    stage === 'STAGE_FAILED' ||
+    ('error' in payload && (Reflect.get(payload, 'error') ?? null) !== null)
+  ) {
     return fail('rejected', 'Pangram bulk job reported a failure status or stage.');
   }
-  if (requireCompletedStage && stage !== '' && stage !== 'STAGE_SUCCESS') {
-    return fail('unreadable', 'Pangram completed bulk job lacked STAGE_SUCCESS.');
+  if (
+    requireCompletedStage &&
+    ((stage !== '' && stage !== 'STAGE_SUCCESS') || (lower !== '' && !isCompletedStatus(lower)))
+  ) {
+    return fail('unreadable', 'Pangram completed bulk response lacked completion metadata.');
   }
   return validateBulkFailedCount(payload);
 }
@@ -142,7 +172,7 @@ function submitBulkJob<Check>(
     );
     const status = cfg.statusOf(created);
     const ready = status !== null && isCompletedStatus(status.toLowerCase());
-    const problem = validateBulkEnvelope(cfg, created, ready);
+    const problem = validateBulkEnvelope(cfg, created, ready, null);
     if (problem) {
       return yield* problem;
     }
@@ -174,7 +204,7 @@ function pollBulkUntilReady<Check>(
       );
       const status = cfg.statusOf(polled);
       const ready = status !== null && isCompletedStatus(status.toLowerCase());
-      const problem = validateBulkEnvelope(cfg, polled, ready);
+      const problem = validateBulkEnvelope(cfg, polled, ready, bulkId);
       if (problem) {
         return yield* problem;
       }
@@ -281,7 +311,7 @@ function parseBulkEntry<Check>(
   into: Map<string, Check>,
   seenIndices: Set<number>,
 ): Effect.Effect<void, PangramFailed> {
-  if (!entry || typeof entry !== 'object') {
+  if (!isPlainObject(entry)) {
     return Effect.fail(fail('unreadable', 'Pangram bulk result entry was not an object.'));
   }
   const metaProblem = validateBulkItemMeta(cfg, entry);
@@ -306,13 +336,18 @@ function parseBulkEntry<Check>(
 function parseBulkResultsPage<Check>(
   cfg: PangramBulkConfig<Check>,
   page: unknown,
+  bulkId: string,
   normalizedItems: ReadonlyArray<PangramBulkItem>,
   idSet: ReadonlySet<string>,
   into: Map<string, Check>,
   seenIndices: Set<number>,
 ): Effect.Effect<number, PangramFailed> {
   return Effect.gen(function* () {
-    if (!page || typeof page !== 'object') {
+    const envProblem = validateBulkEnvelope(cfg, page, true, bulkId);
+    if (envProblem) {
+      return yield* envProblem;
+    }
+    if (!isPlainObject(page)) {
       return yield* fail('unreadable', 'Pangram bulk results returned a non-object payload.');
     }
     if ('failed_items' in page) {
@@ -363,6 +398,7 @@ export function runPangramBulkCheck<Check>(
       const count = yield* parseBulkResultsPage(
         cfg,
         page,
+        bulkId,
         normalizedItems,
         idSet,
         byId,

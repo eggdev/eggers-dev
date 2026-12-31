@@ -92,8 +92,42 @@ test('pangramCheckOf enforces strict 100% human-written fractions (including bin
   });
   expect(nearOne?.isStrictlyHuman).toBe(false);
 
-  // Residuals larger than IEEE-754 binary32 half-epsilon (`2^-24` ~ `5.96e-8`) must fail
-  // even if a synthetic payload claims `fraction_human: 1`.
+  // Exact 2^-25 cutoff: `2^-25` passes, while `2^-25 + 2^-78` (next float64 above 2^-25) fails
+  // without float64 double-rounding, and contradictory `status: "cancelled"` fails.
+  const exactCutoff = Pangram.pangramCheckOf({
+    headline: 'Human Written',
+    fraction_human: 1,
+    fraction_ai: 2 ** -25,
+    fraction_ai_assisted: 0,
+    num_ai_segments: 0,
+    num_ai_assisted_segments: 0,
+    windows: [{ text: 'At exact cutoff.', label: 'Human Written' }],
+  });
+  expect(exactCutoff?.isStrictlyHuman).toBe(true);
+
+  const aboveCutoffNextRepresentable = Pangram.pangramCheckOf({
+    headline: 'Human Written',
+    fraction_human: 1,
+    fraction_ai: 2 ** -25 + 2 ** -77,
+    fraction_ai_assisted: 0,
+    num_ai_segments: 0,
+    num_ai_assisted_segments: 0,
+    windows: [{ text: 'One ULP above 2^-25.', label: 'Human Written' }],
+  });
+  expect(aboveCutoffNextRepresentable?.isStrictlyHuman).toBe(false);
+
+  expect(
+    Pangram.pangramCheckOf({
+      status: 'cancelled',
+      headline: 'Human Written',
+      fraction_human: 1,
+      fraction_ai: 0,
+      fraction_ai_assisted: 0,
+      num_ai_segments: 0,
+      num_ai_assisted_segments: 0,
+      windows: [{ text: 'Cancelled status.', label: 'Human Written' }],
+    }),
+  ).toBeUndefined();
   const inconsistentResidual = Pangram.pangramCheckOf({
     headline: 'Human Written',
     fraction_human: 1,
@@ -213,13 +247,13 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
         return Promise.resolve(
           Response.json(
             {
-              headline: 'Fully Human Written',
+              headline: 'Fully Human Written secret-pangram-key',
               fraction_human: 1,
               fraction_ai_assisted: 0,
               fraction_ai: 0,
               num_ai_segments: 0,
               num_ai_assisted_segments: 0,
-              windows: [{ text: 'Built UpCredit.', label: 'Human' }],
+              windows: [{ text: 'Built UpCredit secret-pangram-key.', label: 'Human' }],
             },
             { status: 200 },
           ),
@@ -231,7 +265,7 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
       polls += 1;
       const body =
         polls < 2
-          ? { task_id: 't-42', stage: 'STAGE_RUNNING' }
+          ? { task_id: 'task-42', stage: 'STAGE_RUNNING' }
           : {
               task_id: 'task-42',
               stage: 'STAGE_SUCCESS',
@@ -250,6 +284,7 @@ test('pangramClientOf supports synchronous /v3, async /task polling, and fail-cl
   expect(client.configured).toBe(true);
   const syncCheck = await Effect.runPromise(client.check('Built UpCredit.'));
   expect(syncCheck.isStrictlyHuman).toBe(true);
+  expect(JSON.stringify(syncCheck)).not.toContain('secret-pangram-key');
   expect(seen[0]?.key).toBe('secret-pangram-key');
 
   mode = 'async';
