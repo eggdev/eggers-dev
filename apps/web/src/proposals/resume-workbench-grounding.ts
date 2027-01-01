@@ -5,7 +5,7 @@ const comparatorNumberPattern =
   /(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
 
 const negationPattern =
-  /\b(?:no|not|never|none|neither|nor|without|zero|lacks|lacking|omits|omitting)\b|\b[a-z]+n['’]t\b/giu;
+  /\b(?:instead\s+of|rather\s+than|no\s+longer|no|not|never|none|neither|nor|without|zero|lacks|lacking|omits|omitting)\b|\b[a-z]+n['’]t\b/giu;
 const articleWords = new Set(['a', 'an', 'the']);
 // No hyphen guards: cadence words bind inside compounds too ("monthly-permits"),
 // so a hyphenated cadence cannot smuggle an unbound number unit.

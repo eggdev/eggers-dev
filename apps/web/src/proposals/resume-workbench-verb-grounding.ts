@@ -14,9 +14,12 @@ export const glueWords = new Set(
 
 const articleWords = new Set(['a', 'an', 'the']);
 const verbParticles = new Set(['out', 'up']);
+const clauseBreakBeforeVerb = /[.!?;,()–—]|\b(?:and|or|but|so|while|because)\b/iu;
+const negatedVerbClausePattern =
+  /\b(?:instead\s+of|rather\s+than|without|no\s+longer|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
 
 const actionVerbSource =
-  'added|architected|automated|built|builds|building|cover|covering|covers|cut|delivered|designed|developed|directed|drove|eliminated|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notified|notify|notifying|owned|ran|reconcile|reconciled|reconciling|reduced|replaced|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|ships|shipping|supported|unified|used|uses|using|writes|writing|wrote';
+  'added|architected|architecting|architects|automate|automated|automates|automating|built|builds|building|cover|covering|covers|cut|deliver|delivered|delivering|delivers|designed|developed|directed|drove|eliminate|eliminated|eliminates|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notified|notify|notifying|owned|ran|reconcile|reconciled|reconciles|reconciling|reduced|replace|replaced|replaces|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|ships|shipping|supported|unified|unifies|unify|unifying|used|uses|using|writes|writing|wrote';
 export const clauseVerbSource = `are|is|${actionVerbSource}`;
 
 const comparatorNumberPattern =
@@ -63,6 +66,7 @@ export function matchesCorpusWord(
 type ExtractedVerbObject = {
   readonly verbRaw: string;
   readonly verbRoot: string;
+  readonly polarity: 'pos' | 'neg';
   readonly npRaw: string;
   readonly headRoot: string;
 };
@@ -89,6 +93,8 @@ function extractVerbObjectPairs(input: string): ReadonlyArray<ExtractedVerbObjec
     if (articleWords.has(prevWord) || prevWord === 'in' || prevWord === 'monthly') {
       continue;
     }
+    const clausePrefix = input.slice(0, vStart).split(clauseBreakBeforeVerb).at(-1) ?? '';
+    const polarity: 'pos' | 'neg' = negatedVerbClausePattern.test(clausePrefix) ? 'neg' : 'pos';
     let after = input.slice(vStart + verbRaw.length).trimStart();
     const firstWord = (after.match(/^[A-Za-z]+/u)?.[0] ?? '').toLowerCase();
     if (verbParticles.has(firstWord)) {
@@ -104,6 +110,7 @@ function extractVerbObjectPairs(input: string): ReadonlyArray<ExtractedVerbObjec
         pairs.push({
           verbRaw,
           verbRoot: RoleGrounding.wordRoot(verbRaw.toLowerCase()),
+          polarity,
           npRaw: seg.trim(),
           headRoot,
         });
@@ -174,15 +181,16 @@ export function collectVerbObjectViolations(
   const out: string[] = [];
   const attestedVO = new Map<string, Set<string>>();
   for (const pair of extractVerbObjectPairs(allowedCorpus)) {
-    const set = attestedVO.get(pair.verbRoot) ?? new Set<string>();
+    const key = `${pair.polarity}:${pair.verbRoot}`;
+    const set = attestedVO.get(key) ?? new Set<string>();
     set.add(pair.headRoot);
-    attestedVO.set(pair.verbRoot, set);
+    attestedVO.set(key, set);
   }
   for (const pair of extractVerbObjectPairs(trimmed)) {
-    const allowedHeads = attestedVO.get(pair.verbRoot);
+    const allowedHeads = attestedVO.get(`${pair.polarity}:${pair.verbRoot}`);
     const phrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
-    // Fail closed: an unattested verb (no attested object at all) is as
-    // unsupported as an attested verb bound to an unattested object.
+    // Fail closed: an unattested verb, flipped clause polarity, or unattested
+    // object head is rejected before replacing any confirmed line.
     if ((allowedHeads === undefined || !allowedHeads.has(pair.headRoot)) && !out.includes(phrase)) {
       out.push(phrase);
     }

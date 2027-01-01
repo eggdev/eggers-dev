@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 
 import * as Data from '@/src/proposals/resume-workbench-data';
 import { validateDraftAgainstSource } from '@/src/proposals/resume-workbench-grounding';
+import * as M from '@/src/proposals/resume-workbench-model';
+import * as S from '@/src/proposals/resume-workbench-schema';
 
 const factOnly = (bullet: Data.SampleBullet) => bullet.factText;
 const full = (bullet: Data.SampleBullet) =>
@@ -51,12 +53,64 @@ test('unattested action verbs fail closed', () => {
   expectRefusal(
     validateDraftAgainstSource(
       'Reconciled 4 separate exports',
-      `${lv2.factText} ${lv2.rewriteText}`,
+      full(lv2),
       'Fact 34',
       lv2.factText,
       'bullet',
     ),
   );
+  expectRefusal(
+    validateDraftAgainstSource(
+      'Reconciling 4 separate exports',
+      full(lv2),
+      'Fact 34',
+      lv2.factText,
+      'bullet',
+    ),
+  );
+});
+
+test('commitDraftModel blocks every Round-23 unsupported claim against full live corpora', () => {
+  const base = S.initFrameModel({
+    direction: 'a',
+    initialSelectedId: undefined,
+    initialRefusedDraft: undefined,
+  });
+  const probes: ReadonlyArray<{
+    readonly itemId: string;
+    readonly fallback: string;
+    readonly draft: string;
+  }> = [
+    { itemId: bs1.id, fallback: bs1.text, draft: 'Builds SQLite FTS5 search' },
+    { itemId: bs1.id, fallback: bs1.text, draft: 'Indexed monthly-permits' },
+    { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciled 4 separate exports' },
+    { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciling 4 separate exports' },
+    {
+      itemId: Data.summaryItemId,
+      fallback: Data.sampleHeader.summary,
+      draft: 'Lead Software Engineer at Bar Savvy and LV Collective',
+    },
+    {
+      itemId: Data.summaryItemId,
+      fallback: Data.sampleHeader.summary,
+      draft: 'Former Lead Software Engineer, Bar Savvy',
+    },
+    {
+      itemId: Data.summaryItemId,
+      fallback: Data.sampleHeader.summary,
+      draft: 'Current Director of Software Engineering, LV Collective',
+    },
+  ];
+  for (const probe of probes) {
+    const model = {
+      ...base,
+      selectedItemId: probe.itemId,
+      draftById: { [probe.itemId]: probe.draft },
+    };
+    const patch = M.commitDraftModel(model, probe.itemId, probe.fallback, 'test line');
+    expect(patch.committedById).toBeUndefined();
+    expect(patch.refusalById?.[probe.itemId]).toMatch(/not in (Fact \d+|your profile timeline)/u);
+  }
 });
 
 test('hyphenated cadence binds to the number unit', () => {

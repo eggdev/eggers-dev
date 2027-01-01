@@ -77,6 +77,53 @@ type EntityStatus = {
   readonly status: 'past' | 'current';
 };
 
+function appendConjoinedRoleEmployers(
+  sentence: string,
+  entities: ReadonlyArray<DateGrounding.EntitySpan>,
+  chosen: DateGrounding.EntitySpan,
+  rightBound: boolean,
+  spanStart: number,
+  spanEnd: number,
+  root: string,
+  out: RoleEmployerPair[],
+): void {
+  if (rightBound) {
+    let prev = chosen;
+    for (const next of entities) {
+      if (next.start <= prev.end) {
+        continue;
+      }
+      const gap = sentence.slice(prev.end, next.start);
+      if (!/^(?:[\s,]+|[\s,]*\b(?:and|or)\b[\s,]*(?:at|for|with|on)?[\s,]*)$/iu.test(gap)) {
+        break;
+      }
+      out.push({
+        raw: sentence.slice(spanStart, next.end).trim(),
+        roleRoots: [root],
+        empKey: next.key,
+      });
+      prev = next;
+    }
+    return;
+  }
+  let nextRight = chosen;
+  for (const prev of entities.toReversed()) {
+    if (prev.end >= nextRight.start) {
+      continue;
+    }
+    const gap = sentence.slice(prev.end, nextRight.start);
+    if (!/^(?:[\s,]+|[\s,]*\b(?:and|or)\b[\s,]*)$/iu.test(gap)) {
+      break;
+    }
+    out.push({
+      raw: sentence.slice(prev.start, spanEnd).trim(),
+      roleRoots: [root],
+      empKey: prev.key,
+    });
+    nextRight = prev;
+  }
+}
+
 function extractRoleEmployerPairs(input: string): ReadonlyArray<RoleEmployerPair> {
   const out: RoleEmployerPair[] = [];
   for (const sentence of input.split(DateGrounding.sentenceBreakPattern)) {
@@ -107,27 +154,16 @@ function extractRoleEmployerPairs(input: string): ReadonlyArray<RoleEmployerPair
           roleRoots: [root],
           empKey: chosen.key,
         });
-        // A title bound to a conjunction of employers ("Lead ... at Bar Savvy
-        // and LV Collective") binds every employer in the chain, not just the
-        // first: each must independently attest the title.
-        if (rightEntity !== undefined && rightEntity === chosen) {
-          let prev = chosen;
-          for (const next of entities) {
-            if (next.start <= prev.end) {
-              continue;
-            }
-            const gap = sentence.slice(prev.end, next.start);
-            if (!/^[\s,]*\b(?:and|or)\b[\s,]*(?:at|for|with|on)?[\s,]*$/iu.test(gap)) {
-              break;
-            }
-            out.push({
-              raw: sentence.slice(spanStart, next.end).trim(),
-              roleRoots: [root],
-              empKey: next.key,
-            });
-            prev = next;
-          }
-        }
+        appendConjoinedRoleEmployers(
+          sentence,
+          entities,
+          chosen,
+          rightEntity !== undefined && rightEntity === chosen,
+          spanStart,
+          spanEnd,
+          root,
+          out,
+        );
       }
     }
   }
@@ -206,11 +242,13 @@ function extractEntityStatuses(input: string): ReadonlyArray<EntityStatus> {
         continue;
       }
       // A status marker in its own comma clause ("Former Lead Software
-      // Engineer, Bar Savvy") binds the entity in the next clause.
+      // Engineer, Bar Savvy" or "Current Director ..., LV Collective") binds
+      // the entity in the next clause.
       const next = clauses[i + 1];
       if (
         next !== undefined &&
-        new RegExp(pastStatusPattern.source, 'iu').test(clause) &&
+        (new RegExp(pastStatusPattern.source, 'iu').test(clause) ||
+          new RegExp(currentStatusPattern.source, 'iu').test(clause)) &&
         DateGrounding.extractEntities(next).length > 0
       ) {
         const merged = `${clause}, ${next}`;
