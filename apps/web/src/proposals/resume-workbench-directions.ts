@@ -287,7 +287,7 @@ export const DirectionFrame = Html.component({
             savePatch($.props.frameKey, $.model, {
               regenPhase: 'ready',
               statusReceipt:
-                'Demo preview: fresh draft passed grounding and Pangram 4.2. Review proposed lines below before applying.',
+                'Demo preview (simulated): fresh draft previewed against bank facts. No Pangram call was made. Review proposed lines below before applying.',
             }),
           )
         : $.model,

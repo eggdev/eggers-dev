@@ -3,6 +3,7 @@ import { field } from '@repo/design-system/ui/web/field';
 import { switchControl } from '@repo/design-system/ui/web/switch';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Resume from '@repo/jobs/contract/resume';
 import * as ResumeRoles from '@repo/jobs/contract/resume-roles';
 import type { Html } from 'effect/ui/html';
 
@@ -26,7 +27,9 @@ function todayBulletField<Msg>(h: Html.H<Msg>, id: string, labelText: string, bo
         field(h, {
           label: labelText,
           htmlFor: id,
-          children: textarea(h).attrs({ id, rows: '3' }).value(body),
+          children: textarea(h)
+            .attrs({ id, rows: '3', maxlength: String(Resume.resumeLimits.line) })
+            .value(body),
         }),
       ),
       button(h, {
@@ -91,6 +94,19 @@ export function renderTodayBaseline<Msg>(h: Html.H<Msg>, frameKey: string) {
     .key(frameKey)
     .class('grid content-start gap-4 p-4')
     .children(
+      // Production chrome: `Workspace.collection` in
+      // features/studio/web/general-resume.ts puts the Profile back link and
+      // the `General resume` h1 above the workbench. Today mirrors that header
+      // so the first-viewport comparison uses equivalent scope.
+      h.header
+        .class('workspace-header')
+        .children(
+          h.a
+            .attr('href', '/studio/profile')
+            .class('text-label text-fg-muted underline underline-offset-4')
+            .children('Profile'),
+          Typography.h1(h).children('General resume'),
+        ),
       h.div
         .class('flex flex-col gap-2')
         .children(
@@ -99,7 +115,7 @@ export function renderTodayBaseline<Msg>(h: Html.H<Msg>, frameKey: string) {
             .children(
               button(h, { variant: 'primary', size: 'sm', label: 'Write resume again' }),
               h.a
-                .attr('href', '/resume.pdf')
+                .attrs({ href: '/resume.pdf', target: '_blank', rel: 'noopener' })
                 .class('text-label underline underline-offset-4')
                 .children('Open public PDF'),
             ),

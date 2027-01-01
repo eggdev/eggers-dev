@@ -16,13 +16,15 @@ const articleWords = new Set(['a', 'an', 'the']);
 const verbParticles = new Set(['out', 'up']);
 
 const actionVerbSource =
-  'added|architected|automated|built|cover|covering|covers|cut|delivered|designed|developed|directed|drove|eliminated|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notifying|owned|ran|reconciled|reconciling|reduced|replaced|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|shipping|supported|unified|used|uses|using|wrote';
+  'added|architected|automated|built|builds|building|cover|covering|covers|cut|delivered|designed|developed|directed|drove|eliminated|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notified|notify|notifying|owned|ran|reconcile|reconciled|reconciling|reduced|replaced|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|ships|shipping|supported|unified|used|uses|using|writes|writing|wrote';
 export const clauseVerbSource = `are|is|${actionVerbSource}`;
 
 const comparatorNumberPattern =
   /(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
+// No hyphen guards: cadence words bind inside compounds too ("monthly-permits",
+// "month-over-month"), so a hyphenated cadence cannot smuggle an unbound target.
 const cadenceWordPattern =
-  /(?<!-)\b(?:hourly|hour|daily|day|weekly|biweekly|week|monthly|month|quarterly|quarter|yearly|annual|annually|year)\b(?!-)/giu;
+  /\b(?:hourly|hour|daily|day|weekly|biweekly|week|monthly|month|quarterly|quarter|yearly|annual|annually|year)\b/giu;
 const actionVerbGlobalPattern = new RegExp(`(?<!-)\\b(${actionVerbSource})\\b(?!-)`, 'giu');
 const objectBoundaryPattern = new RegExp(
   `[.!?;()–—]|(?<!-)\\b(?:with|without|across|into|from|for|by|on|in|at|to|as|of|under|below|within|over|above|during|instead|via|while|so|that|which|where|when|because|after|before)\\b(?!-)|,\\s*(?=(?:${clauseVerbSource})\\b)|\\b(?:and|or|but)\\s+(?=(?:${clauseVerbSource})\\b)|\\b(?=(?:indexing|covering|keeping|replacing|eliminating|notifying|serving|reconciling|shipping|using)\\b)`,
@@ -179,7 +181,9 @@ export function collectVerbObjectViolations(
   for (const pair of extractVerbObjectPairs(trimmed)) {
     const allowedHeads = attestedVO.get(pair.verbRoot);
     const phrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
-    if (allowedHeads !== undefined && !allowedHeads.has(pair.headRoot) && !out.includes(phrase)) {
+    // Fail closed: an unattested verb (no attested object at all) is as
+    // unsupported as an attested verb bound to an unattested object.
+    if ((allowedHeads === undefined || !allowedHeads.has(pair.headRoot)) && !out.includes(phrase)) {
       out.push(phrase);
     }
   }

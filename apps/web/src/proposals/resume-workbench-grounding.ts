@@ -7,8 +7,10 @@ const comparatorNumberPattern =
 const negationPattern =
   /\b(?:no|not|never|none|neither|nor|without|zero|lacks|lacking|omits|omitting)\b|\b[a-z]+n['’]t\b/giu;
 const articleWords = new Set(['a', 'an', 'the']);
+// No hyphen guards: cadence words bind inside compounds too ("monthly-permits"),
+// so a hyphenated cadence cannot smuggle an unbound number unit.
 const cadenceWordPattern =
-  /(?<!-)\b(?:hourly|hour|daily|day|weekly|biweekly|week|monthly|month|quarterly|quarter|yearly|annual|annually|year)\b(?!-)/giu;
+  /\b(?:hourly|hour|daily|day|weekly|biweekly|week|monthly|month|quarterly|quarter|yearly|annual|annually|year)\b/giu;
 const npClauseSplit =
   /[.,;()–—]|(?<!-)\b(?:and|or|so|that|which|where|when|while|because|instead|with|across|into|from|for|by|on|in|at|to|of|after|before|during|replacing|eliminating|reviewed|notifying|keeping|covering|indexing|serving)\b(?!-)/iu;
 const adverbialNextWords = new Set(

@@ -382,7 +382,7 @@ export function applyVerifiedRegenModel(model: Model): Partial<Model> {
     focusTarget: 'status-receipt',
     focusSeq: model.focusSeq + 1,
     statusReceipt: hasDrafts
-      ? 'Demo preview: applied verified regeneration after grounding and Pangram 4.2 checks passed (unsaved drafts preserved).'
-      : 'Demo preview: applied verified regeneration after grounding and Pangram 4.2 checks passed.',
+      ? 'Demo preview (simulated): applied regeneration preview after a simulated grounding and Pangram 4.2 check (unsaved drafts preserved; no Pangram call was made).'
+      : 'Demo preview (simulated): applied regeneration preview after a simulated grounding and Pangram 4.2 check (no Pangram call was made).',
   };
 }

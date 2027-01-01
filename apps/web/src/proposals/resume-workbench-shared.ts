@@ -166,8 +166,8 @@ function renderRegenReviewCard(h: H, frameKey: string, model: Model, syncOffline
       verifying && h.span.class('sr-only').onMount(Focus.regenVerifyTimerMount({})),
       Typography.muted(h).children(
         verifying
-          ? 'Checking fresh draft against bank facts and Pangram 4.2… Current confirmed lines stay live while verification runs.'
-          : 'Verification passed (grounded & 100% human-written). Review the proposed wording below before replacing your confirmed lines:',
+          ? 'Simulated check in this proposal: checking fresh draft against bank facts and Pangram 4.2… Current confirmed lines stay live while verification runs. No Pangram call is made here.'
+          : 'Simulated check passed in this proposal (grounded & 100% human-written). No Pangram call was made — review the proposed wording below before replacing your confirmed lines:',
       ),
       !verifying &&
         h.div
@@ -226,7 +226,7 @@ function regenHelperText(aiOffline: boolean, syncOffline: boolean): string {
   if (syncOffline) {
     return 'Choose Retry refresh above before regenerating confirmed lines.';
   }
-  return 'Full regeneration previews a fresh verified draft before replacing lines.';
+  return 'Full regeneration previews a fresh simulated draft before replacing lines.';
 }
 
 export function workbenchTopBar(
@@ -321,7 +321,7 @@ export function workbenchTopBar(
                 Typography.muted(h).children(
                   hasDrafts
                     ? 'Queue a fresh draft from your current bank? Confirmed lines stay live during verification, and unsaved local drafts stay intact.'
-                    : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the verified draft.',
+                    : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the previewed draft.',
                 ),
                 h.div.class('flex flex-wrap items-center gap-2').children(
                   button(h, {

@@ -1,4 +1,3 @@
-import { badge } from '@repo/design-system/ui/web/badge';
 import { button } from '@repo/design-system/ui/web/button';
 import * as WebDrawer from '@repo/design-system/ui/web/drawer';
 import * as Typography from '@repo/design-system/ui/web/typography';
@@ -148,11 +147,10 @@ export function renderDirectionB(
                           .children(`${role.title}, ${role.employer}`),
                         Typography.muted(h).class('tabular-nums').children(role.dates),
                       ),
+                    // Routine priority is muted role metadata, not a colored
+                    // pill: the shelf picker is the single control for it.
                     desktop
-                      ? badge(h, {
-                          variant: 'secondary',
-                          label: Data.priorityBadgeLabel[role.priority],
-                        })
+                      ? Typography.muted(h).children(Data.priorityBadgeLabel[role.priority])
                       : renderPhoneRoleSheet(h, frameKey, model, role, roles, syncOffline),
                   ),
                   ...role.bullets.map((bullet, idx) =>

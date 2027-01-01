@@ -16,6 +16,11 @@ const irregularWordRoots: Readonly<globalThis.Record<string, string>> = {
   wrote: 'write',
   written: 'write',
   writing: 'write',
+  notify: 'notif',
+  notified: 'notif',
+  reconcile: 'reconcil',
+  reconciled: 'reconcil',
+  reconciling: 'reconcil',
 };
 
 const roleTitleRoots = new Set([
@@ -48,7 +53,13 @@ export function wordRoot(word: string): string {
   }
   for (const suffix of ['ing', 'ed', 'es', 's'] as const) {
     if (word.endsWith(suffix) && word.length - suffix.length >= 4) {
-      return word.slice(0, -suffix.length).replace(/([bcdfghjklmnpqrstvwxz])\1$/u, '$1');
+      let stem = word.slice(0, -suffix.length);
+      // `-ing` forms carry a silent `i` the `-ed` form drops: `reconciling`
+      // stems to `reconcili` while `reconciled` stems to `reconcil`.
+      if (suffix === 'ing' && stem.endsWith('i')) {
+        stem = stem.slice(0, -1);
+      }
+      return stem.replace(/([bcdfghjklmnpqrstvwxz])\1$/u, '$1');
     }
   }
   return word;
@@ -96,6 +107,27 @@ function extractRoleEmployerPairs(input: string): ReadonlyArray<RoleEmployerPair
           roleRoots: [root],
           empKey: chosen.key,
         });
+        // A title bound to a conjunction of employers ("Lead ... at Bar Savvy
+        // and LV Collective") binds every employer in the chain, not just the
+        // first: each must independently attest the title.
+        if (rightEntity !== undefined && rightEntity === chosen) {
+          let prev = chosen;
+          for (const next of entities) {
+            if (next.start <= prev.end) {
+              continue;
+            }
+            const gap = sentence.slice(prev.end, next.start);
+            if (!/^[\s,]*\b(?:and|or)\b[\s,]*(?:at|for|with|on)?[\s,]*$/iu.test(gap)) {
+              break;
+            }
+            out.push({
+              raw: sentence.slice(spanStart, next.end).trim(),
+              roleRoots: [root],
+              empKey: next.key,
+            });
+            prev = next;
+          }
+        }
       }
     }
   }
@@ -166,10 +198,23 @@ function extractEntityStatuses(input: string): ReadonlyArray<EntityStatus> {
     }
   }
   for (const sentence of input.split(DateGrounding.sentenceBreakPattern)) {
-    for (const clause of sentence.split(/,/u)) {
+    const clauses = sentence.split(/,/u);
+    for (const [i, clause] of clauses.entries()) {
       const entities = DateGrounding.extractEntities(clause);
       if (entities.length > 0) {
         collectMarkerStatuses(clause, entities, out);
+        continue;
+      }
+      // A status marker in its own comma clause ("Former Lead Software
+      // Engineer, Bar Savvy") binds the entity in the next clause.
+      const next = clauses[i + 1];
+      if (
+        next !== undefined &&
+        new RegExp(pastStatusPattern.source, 'iu').test(clause) &&
+        DateGrounding.extractEntities(next).length > 0
+      ) {
+        const merged = `${clause}, ${next}`;
+        collectMarkerStatuses(merged, DateGrounding.extractEntities(merged), out);
       }
     }
   }
