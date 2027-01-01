@@ -4,7 +4,7 @@
 
 - **Web Worker & SSR routes:** `apps/web/lib/worker-handler.ts`, `apps/web/lib/public-page/routes.ts`, and `apps/web/lib/public-page/read-public.ts` render `/`, `/writing`, `/writing/:slug`, `/references`, `/resume.pdf`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, and `/version`.
 - **Packages & Studio editors:** `packages/profile/` owns the single owner profile record; `packages/writing/` owns draft saving, explicit publication, unpublishing, and public article reads; `features/public-page/` and `features/studio/` own the rendered HTML and Studio screens (`/studio/profile`, `/studio/writing`, `/studio/writing/new`, `/studio/writing/:id`).
-- **Verifiable DOM selectors:** `aria-label="Navigation"`, `aria-label="Contact details"`, `aria-label="Work references"`, `aria-label="Loading posts"`, `aria-label="Loading profile"`.
+- **Verifiable DOM selectors:** `aria-label="Writing"`, `aria-label="Contact details"`, `aria-label="Work references"`, `aria-label="Loading posts"`, `aria-label="Loading profile"`.
 
 ## Invariants and contracts
 
