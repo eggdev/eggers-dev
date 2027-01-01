@@ -245,7 +245,7 @@ export function workbenchTopBar(
       button(h, {
         variant: 'link',
         size: 'sm',
-        element: h.a.attr('href', '/resume.pdf'),
+        element: h.a.attrs({ href: '/resume.pdf' }),
         label: 'View public resume',
       }),
     ),

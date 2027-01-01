@@ -257,12 +257,10 @@ export const drawerPullThresholdMount = Mount.makeStream(
               activeAnim = undefined;
               panel.style.transitionDuration = '0s';
               panel.style.transform = `translateY(${liveOffsetPx}px)`;
-              if (panel.setPointerCapture) {
-                try {
-                  panel.setPointerCapture(e.pointerId);
-                } catch {
-                  // synthetic pointer events may omit active pointer id
-                }
+              // Synthetic pointer events carry no active pointer id, so only
+              // capture for trusted events; untrusted ones drag by clientY.
+              if (e.isTrusted && panel.setPointerCapture) {
+                panel.setPointerCapture(e.pointerId);
               }
               e.stopImmediatePropagation();
               drag = {

@@ -24,7 +24,7 @@ export type ProposalStateKind =
 export const stateCaptions: Readonly<globalThis.Record<ProposalStateKind, string>> = {
   empty: 'Empty resume',
   loading: 'Loading skeleton',
-  'load-error': 'First-load error',
+  'load-error': 'First-load error — retry the load',
   'refresh-error': 'Refresh error (resume retained)',
   refused: 'Write refused (live line kept)',
   offline: 'AI model offline (manual editing live)',
