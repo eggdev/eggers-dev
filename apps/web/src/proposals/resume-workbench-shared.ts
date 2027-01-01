@@ -114,9 +114,11 @@ export function directPriorityPicker(
   model?: Model,
   fromDesktopShelf = false,
   disabled = false,
+  visibleLabelText?: string,
 ) {
   const selectId = `${frameKey}-prio-${role.id}`;
   const accessible = `Role priority for ${role.employer}`;
+  const labelText = visibleLabelText ?? accessible;
   return select(h, {
     key: selectId,
     id: selectId,
@@ -138,7 +140,7 @@ export function directPriorityPicker(
         p.value(),
       );
       return h.div.class('grid gap-1').children(
-        showVisibleLabel && uiLabel(h, { htmlFor: selectId }).children(accessible),
+        showVisibleLabel && uiLabel(h, { htmlFor: selectId }).children(labelText),
         triggerNode.onMount(
           Focus.focusTargetMount({
             active:
@@ -233,24 +235,29 @@ export function workbenchTopBar(
   h: H,
   frameKey: string,
   model: Model,
-  statusItems: ReadonlyArray<string>,
   aiOffline = false,
   syncOffline = false,
 ) {
   const statusLead = syncOffline ? 'Last confirmed' : 'Live';
   const hasDrafts = S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model);
-  return h.div.class('grid gap-1.5 border-b border-line pb-2.5').children(
-    h.div.class('flex items-center justify-between gap-2').children(
-      Typography.h3(h).children('General resume'),
-      button(h, {
-        variant: 'link',
-        size: 'sm',
-        element: h.a.attrs({ href: '/resume.pdf' }),
-        label: 'View public resume',
-      }),
-    ),
-    h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-      metaPills(h, `${frameKey}-sub`, [statusLead, ...statusItems]),
+  return h.div
+    .attrs({ 'data-workbench-toolbar': frameKey })
+    .class('grid gap-1.5 border-b border-line pb-2')
+    .children(
+      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+        h.div
+          .class('flex items-baseline gap-2')
+          .children(
+            Typography.h4(h).children('General resume'),
+            Typography.muted(h).children(statusLead),
+          ),
+        button(h, {
+          variant: 'link',
+          size: 'sm',
+          element: h.a.attrs({ href: '/resume.pdf' }),
+          label: 'View public resume',
+        }),
+      ),
       h.div.class('flex flex-wrap items-center gap-2').children(
         button(h, {
           variant: 'primary',
@@ -273,89 +280,88 @@ export function workbenchTopBar(
             }),
           ),
       ),
-    ),
-    h.div
-      .attrs({ role: 'status', 'aria-live': 'polite', tabindex: '-1' })
-      .class(
-        model.statusReceipt === ''
-          ? 'sr-only'
-          : 'rounded-control text-caption text-success-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
-      )
-      .onMount(
-        Focus.focusTargetMount({
-          active: model.focusTarget === 'status-receipt',
-          seq: model.focusSeq,
-        }),
-      )
-      .children(model.statusReceipt),
-    model.regenPhase !== 'idle' && renderRegenReviewCard(h, frameKey, model, syncOffline),
-    model.moreActionsOpen &&
-      h.div.class('grid gap-3 rounded-surface border border-line bg-surface p-3').children(
-        h.div.class('flex flex-wrap items-center gap-2').children(
-          ...secondaryFormats.map((fmt) =>
+      h.div
+        .attrs({ role: 'status', 'aria-live': 'polite', tabindex: '-1' })
+        .class(
+          model.statusReceipt === ''
+            ? 'sr-only'
+            : 'rounded-control text-caption text-success-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
+        )
+        .onMount(
+          Focus.focusTargetMount({
+            active: model.focusTarget === 'status-receipt',
+            seq: model.focusSeq,
+          }),
+        )
+        .children(model.statusReceipt),
+      model.regenPhase !== 'idle' && renderRegenReviewCard(h, frameKey, model, syncOffline),
+      model.moreActionsOpen &&
+        h.div.class('grid gap-3 rounded-surface border border-line bg-surface p-3').children(
+          h.div.class('flex flex-wrap items-center gap-2').children(
+            ...secondaryFormats.map((fmt) =>
+              button(h, {
+                variant: 'outline',
+                label: fmt,
+                onPress: FrameMessage.DemoReceipt({ note: `Demo preview: ${fmt.toLowerCase()}.` }),
+              }).key(`${frameKey}-${fmt}`),
+            ),
             button(h, {
-              variant: 'outline',
-              label: fmt,
-              onPress: FrameMessage.DemoReceipt({ note: `Demo preview: ${fmt.toLowerCase()}.` }),
-            }).key(`${frameKey}-${fmt}`),
+              variant: 'secondary',
+              disabled: syncOffline,
+              label: 'Save version',
+              onPress: FrameMessage.DemoReceipt({
+                note: 'Demo preview: saved Version 3 snapshot.',
+              }),
+            }),
+            button(h, {
+              variant: 'ghost',
+              label: 'Saved versions (2)',
+              onPress: FrameMessage.DemoReceipt({
+                note: 'Demo preview: Version 2 (Saved) and Version 1 (Before rewrite).',
+              }),
+            }),
           ),
-          button(h, {
-            variant: 'secondary',
-            disabled: syncOffline,
-            label: 'Save version',
-            onPress: FrameMessage.DemoReceipt({
-              note: 'Demo preview: saved Version 3 snapshot.',
-            }),
-          }),
-          button(h, {
-            variant: 'ghost',
-            label: 'Saved versions (2)',
-            onPress: FrameMessage.DemoReceipt({
-              note: 'Demo preview: Version 2 (Saved) and Version 1 (Before rewrite).',
-            }),
-          }),
-        ),
-        h.div.class('grid gap-2 border-t border-line pt-3').children(
-          model.confirmRegenerate && !aiOffline && !syncOffline
-            ? h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-                Typography.muted(h).children(
-                  hasDrafts
-                    ? 'Queue a fresh draft from your current bank? Confirmed lines stay live during verification, and unsaved local drafts stay intact.'
-                    : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the previewed draft.',
-                ),
-                h.div.class('flex flex-wrap items-center gap-2').children(
-                  button(h, {
-                    variant: 'secondary',
-                    label: 'Preview new draft',
-                    onPress: FrameMessage.ConfirmRegenerate(),
-                  }),
+          h.div.class('grid gap-2 border-t border-line pt-3').children(
+            model.confirmRegenerate && !aiOffline && !syncOffline
+              ? h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+                  Typography.muted(h).children(
+                    hasDrafts
+                      ? 'Queue a fresh draft from your current bank? Confirmed lines stay live during verification, and unsaved local drafts stay intact.'
+                      : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the previewed draft.',
+                  ),
+                  h.div.class('flex flex-wrap items-center gap-2').children(
+                    button(h, {
+                      variant: 'secondary',
+                      label: 'Preview new draft',
+                      onPress: FrameMessage.ConfirmRegenerate(),
+                    }),
+                    button(h, {
+                      variant: 'outline',
+                      label: 'Keep current resume',
+                      onPress: FrameMessage.CancelRegenerate(),
+                    }).onMount(
+                      Focus.focusTargetMount({
+                        active: model.focusTarget === 'keep-regenerate',
+                        seq: model.focusSeq,
+                      }),
+                    ),
+                  ),
+                )
+              : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+                  Typography.muted(h).children(regenHelperText(aiOffline, syncOffline)),
                   button(h, {
                     variant: 'outline',
-                    label: 'Keep current resume',
-                    onPress: FrameMessage.CancelRegenerate(),
+                    disabled: aiOffline || syncOffline,
+                    label: 'Write entire resume again',
+                    onPress: FrameMessage.AskRegenerate(),
                   }).onMount(
                     Focus.focusTargetMount({
-                      active: model.focusTarget === 'keep-regenerate',
+                      active: model.focusTarget === 'ask-regenerate',
                       seq: model.focusSeq,
                     }),
                   ),
                 ),
-              )
-            : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-                Typography.muted(h).children(regenHelperText(aiOffline, syncOffline)),
-                button(h, {
-                  variant: 'outline',
-                  disabled: aiOffline || syncOffline,
-                  label: 'Write entire resume again',
-                  onPress: FrameMessage.AskRegenerate(),
-                }).onMount(
-                  Focus.focusTargetMount({
-                    active: model.focusTarget === 'ask-regenerate',
-                    seq: model.focusSeq,
-                  }),
-                ),
-              ),
+          ),
         ),
-      ),
-  );
+    );
 }

@@ -82,7 +82,7 @@ export const sampleHeader = {
     excerpt:
       'Co-Founder & Lead Software Engineer at Bar Savvy (Aug 2023 – Present); former Director of Software Engineering at LV Collective (Oct 2024 – Dec 2026); Senior Software Engineer on NBA.com & League Pass (Mar 2022 – Oct 2024); software engineering roles since Mar 2017.',
     studioPath:
-      '/studio/profile?from=%2Fstudio%2Fprofile%2Fresume&line=summary-main#profile-identity',
+      '/gallery/proposal-resume-workbench?evidence=profile&from=%2Fstudio%2Fprofile%2Fresume&line=summary-main#profile-identity',
     openLabel: 'Open profile timeline in Studio',
   } satisfies SourceCitation,
 } as const;
@@ -243,7 +243,7 @@ export const initialRoles: ReadonlyArray<SampleRole> = [
 ];
 
 function bankProjectPath(projectId: string, factId: string, returnLineId: string): string {
-  return `/studio/bank/${encodeURIComponent(projectId)}?from=%2Fstudio%2Fprofile%2Fresume&line=${encodeURIComponent(returnLineId)}#${encodeURIComponent(factId)}`;
+  return `/gallery/proposal-resume-workbench?evidence=bank&project=${encodeURIComponent(projectId)}&fact=${encodeURIComponent(factId)}&from=%2Fstudio%2Fprofile%2Fresume&line=${encodeURIComponent(returnLineId)}#${encodeURIComponent(factId)}`;
 }
 
 export function citationForBullet(

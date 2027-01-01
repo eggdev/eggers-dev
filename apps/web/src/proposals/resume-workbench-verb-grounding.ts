@@ -7,7 +7,7 @@ import * as RoleGrounding from '@/src/proposals/resume-workbench-role-grounding'
  * targets must be attested in the cited source corpus.
  */
 export const glueWords = new Set(
-  'a an and are as at be been by for from in into is it its of on or so that the their them these this through to via was were which while with within'.split(
+  'a an and are as at be been by for from in into is it its of on or so that the their them these they this through to via was were which while with within'.split(
     ' ',
   ),
 );
@@ -16,7 +16,10 @@ const articleWords = new Set(['a', 'an', 'the']);
 const verbParticles = new Set(['out', 'up']);
 const clauseBreakBeforeVerb = /[.!?;,()–—]|\b(?:and|or|but|so|while|because)\b/iu;
 const negatedVerbClausePattern =
-  /\b(?:instead\s+of|rather\s+than|without|no\s+longer|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
+  /\b(?:instead\s+of|rather\s+than|without|no\s+longer|no|none|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
+const passiveAuxTailPattern =
+  /^(?<subject>[\s\S]*?)\b(?:(?:has|have|had|will|would|can|could|may|might|must|should)\s+(?:not\s+|never\s+)?)?(?:(?:is|are|was|were|be|been|being|get|gets|got|gotten)(?:\s+(?:not|never|no\s+longer|also|already|still|fully|automatically|manually|directly|strictly|being))*)\s*$/iu;
+const segmentCoordSplit = /,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu;
 
 const actionVerbSource =
   'added|architected|architecting|architects|automate|automated|automates|automating|built|builds|building|cover|covering|covers|cut|deliver|delivered|delivering|delivers|designed|developed|directed|drove|eliminate|eliminated|eliminates|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notified|notify|notifying|owned|ran|reconcile|reconciled|reconciles|reconciling|reduced|replace|replaced|replaces|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|ships|shipping|supported|unified|unifies|unify|unifying|used|uses|using|writes|writing|wrote';
@@ -84,6 +87,56 @@ function headRootOfSegment(seg: string): string | undefined {
   return RoleGrounding.wordRoot(lastPart);
 }
 
+function pushPassiveTargets(
+  verbRaw: string,
+  verbRoot: string,
+  polarity: 'pos' | 'neg',
+  clausePrefix: string,
+  subjectZone: string,
+  pairs: ExtractedVerbObject[],
+): void {
+  const fullPhrase = `${clausePrefix.trim()} ${verbRaw}`.trim();
+  let pushed = 0;
+  for (const seg of subjectZone.split(segmentCoordSplit)) {
+    const headRoot = headRootOfSegment(seg);
+    if (headRoot !== undefined) {
+      pairs.push({ verbRaw, verbRoot, polarity, npRaw: fullPhrase, headRoot });
+      pushed += 1;
+    }
+  }
+  if (pushed === 0) {
+    pairs.push({
+      verbRaw,
+      verbRoot,
+      polarity,
+      npRaw: fullPhrase,
+      headRoot: '__ungrounded_passive__',
+    });
+  }
+}
+
+function pushActiveTargets(
+  verbRaw: string,
+  verbRoot: string,
+  polarity: 'pos' | 'neg',
+  objectZone: string,
+  pairs: ExtractedVerbObject[],
+): void {
+  let pushed = 0;
+  if (objectZone !== '') {
+    for (const seg of objectZone.split(segmentCoordSplit)) {
+      const headRoot = headRootOfSegment(seg);
+      if (headRoot !== undefined) {
+        pairs.push({ verbRaw, verbRoot, polarity, npRaw: seg.trim(), headRoot });
+        pushed += 1;
+      }
+    }
+  }
+  if (pushed === 0) {
+    pairs.push({ verbRaw, verbRoot, polarity, npRaw: verbRaw, headRoot: '__intransitive__' });
+  }
+}
+
 function extractVerbObjectPairs(input: string): ReadonlyArray<ExtractedVerbObject> {
   const pairs: ExtractedVerbObject[] = [];
   for (const m of input.matchAll(actionVerbGlobalPattern)) {
@@ -95,27 +148,28 @@ function extractVerbObjectPairs(input: string): ReadonlyArray<ExtractedVerbObjec
     }
     const clausePrefix = input.slice(0, vStart).split(clauseBreakBeforeVerb).at(-1) ?? '';
     const polarity: 'pos' | 'neg' = negatedVerbClausePattern.test(clausePrefix) ? 'neg' : 'pos';
+    const verbRoot = RoleGrounding.wordRoot(verbRaw.toLowerCase());
+    const passiveMatch = verbRaw.toLowerCase().endsWith('ing')
+      ? null
+      : passiveAuxTailPattern.exec(clausePrefix);
+    if (passiveMatch !== null) {
+      pushPassiveTargets(
+        verbRaw,
+        verbRoot,
+        polarity,
+        clausePrefix,
+        (passiveMatch.groups?.['subject'] ?? '').trim(),
+        pairs,
+      );
+      continue;
+    }
     let after = input.slice(vStart + verbRaw.length).trimStart();
     const firstWord = (after.match(/^[A-Za-z]+/u)?.[0] ?? '').toLowerCase();
     if (verbParticles.has(firstWord)) {
       after = after.slice(firstWord.length).trimStart();
     }
     const objectZone = (after.split(objectBoundaryPattern)[0] ?? '').trim();
-    if (objectZone === '') {
-      continue;
-    }
-    for (const seg of objectZone.split(/,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu)) {
-      const headRoot = headRootOfSegment(seg);
-      if (headRoot !== undefined) {
-        pairs.push({
-          verbRaw,
-          verbRoot: RoleGrounding.wordRoot(verbRaw.toLowerCase()),
-          polarity,
-          npRaw: seg.trim(),
-          headRoot,
-        });
-      }
-    }
+    pushActiveTargets(verbRaw, verbRoot, polarity, objectZone, pairs);
   }
   return pairs;
 }

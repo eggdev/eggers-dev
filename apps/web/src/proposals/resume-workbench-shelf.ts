@@ -1,4 +1,5 @@
 import { button } from '@repo/design-system/ui/web/button';
+import { label as uiLabel } from '@repo/design-system/ui/web/label';
 import { select } from '@repo/design-system/ui/web/select';
 import { text } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
@@ -152,21 +153,14 @@ export function renderBankShelfBody(
             value: focused.id,
             onValueChange: (roleId) => FrameMessage.FocusRole({ roleId }),
             view: (p) =>
-              h.div.children(
-                p
-                  .trigger(
-                    {
-                      className: 'min-h-control w-full',
-                      attrs: { 'aria-label': 'Inspect bank role' },
-                    },
-                    p.value(),
-                  )
-                  .onMount(
-                    Focus.focusTargetMount({
-                      active: model.focusTarget === `shelf-role-switcher-${focused.id}`,
-                      seq: model.focusSeq,
-                    }),
-                  ),
+              h.div.class('grid gap-1').children(
+                uiLabel(h, { htmlFor: `${frameKey}-role-sel` }).children('Role'),
+                p.trigger({ className: 'min-h-control w-full' }, p.value()).onMount(
+                  Focus.focusTargetMount({
+                    active: model.focusTarget === `shelf-role-switcher-${focused.id}`,
+                    seq: model.focusSeq,
+                  }),
+                ),
                 p.content(
                   {},
                   ...roles.map((r) =>
@@ -180,11 +174,12 @@ export function renderBankShelfBody(
             `${frameKey}-shelf`,
             focused,
             focused.priority,
-            false,
+            true,
             false,
             model,
             false,
             syncOffline,
+            'Role priority',
           ),
         ),
     showInlineComparison && renderSelectedComparisonBlock(h, model, focused),

@@ -160,136 +160,133 @@ export function renderDirectionA(
   const allRoles = M.visibleRolesOf(model);
   const included = allRoles.filter((role) => role.priority !== 'omit');
   const omitted = allRoles.filter((role) => role.priority === 'omit');
-  const totalBullets = included.reduce((sum, role) => sum + role.bullets.length, 0);
 
-  return h.div.class('grid min-w-0 gap-5 p-4').children(
-    Shared.workbenchTopBar(
-      h,
-      frameKey,
-      model,
-      [S.pluralCount(included.length, 'role'), S.pluralCount(totalBullets, 'grounded bullet')],
-      aiOffline,
-      syncOffline,
-    ),
+  return h.div.class(desktop ? 'grid min-w-0 gap-4 p-4' : 'grid min-w-0 gap-3 p-3').children(
+    Shared.workbenchTopBar(h, frameKey, model, aiOffline, syncOffline),
     bannerNode,
-    h.div.class('grid min-w-0 max-w-xl gap-5').children(
-      h.div
-        .class('grid gap-1')
-        .children(
-          Typography.h4(h).children(Data.sampleHeader.name),
-          Shared.metaPills(h, `${frameKey}-contact`, Data.sampleHeader.contact),
-        ),
-      summaryBlock(h, frameKey, model, desktop, aiOffline),
-      h.div.class('grid min-w-0 gap-5').children(
-        Typography.h4(h).children('Experience'),
-        ...included.map((role) => {
-          const bankOpen = model.openBankRoleId === role.id;
-          return h.div
-            .key(`${frameKey}-a-${role.id}`)
-            .class('grid min-w-0 gap-3 border-t border-line pt-4')
-            .children(
-              h.div
-                .class('flex flex-wrap items-center justify-between gap-2')
-                .children(
-                  h.div
-                    .class('grid gap-0.5')
-                    .children(
-                      h.div
-                        .class('font-medium text-fg')
-                        .children(`${role.title}, ${role.employer}`),
-                      Shared.metaPills(h, `${frameKey}-rm-${role.id}`, [
-                        role.dates,
-                        S.pluralCount(role.bullets.length, 'bullet'),
-                      ]),
-                    ),
-                  Shared.directPriorityPicker(
-                    h,
-                    frameKey,
-                    role,
-                    role.priority,
-                    false,
-                    true,
-                    model,
-                    false,
-                    syncOffline,
-                  ),
-                ),
-              h.div
-                .class('grid min-w-0 gap-1')
-                .children(
-                  ...role.bullets.map((bullet, idx) =>
-                    model.selectedItemId === bullet.id
-                      ? Editors.inlineBulletEditor(
-                          h,
-                          frameKey,
-                          model,
-                          role,
-                          bullet,
-                          idx,
-                          role.bullets.length,
-                          desktop,
-                          aiOffline,
-                          syncOffline,
-                        )
-                      : restingBulletRow(h, frameKey, model, role, bullet),
-                  ),
-                ),
-              role.unusedFacts.length > 0 &&
-                h.div.class('grid justify-items-start gap-2').children(
-                  button(h, {
-                    variant: 'outline',
-                    icon: Plus,
-                    disabled: syncOffline,
-                    label: bankOpen
-                      ? `Hide unused bank facts (${role.unusedFacts.length})`
-                      : `Add bullet from bank (${role.unusedFacts.length})`,
-                    accessibleName: bankOpen
-                      ? `Hide unused bank facts (${role.unusedFacts.length}) for ${role.employer}`
-                      : `Add bullet from bank (${role.unusedFacts.length}) for ${role.employer}`,
-                    onPress: FrameMessage.ToggleBankPicker({ roleId: role.id }),
-                  }).attr('aria-expanded', bankOpen ? 'true' : 'false'),
-                  bankOpen &&
+    h.div
+      .attrs({ 'data-primary-content': frameKey })
+      .class('grid min-w-0 max-w-xl gap-5')
+      .children(
+        h.div
+          .class('grid gap-1')
+          .children(
+            Typography.h4(h).children(Data.sampleHeader.name),
+            Shared.metaPills(h, `${frameKey}-contact`, Data.sampleHeader.contact),
+          ),
+        summaryBlock(h, frameKey, model, desktop, aiOffline),
+        h.div.class('grid min-w-0 gap-5').children(
+          Typography.h4(h).children('Experience'),
+          ...included.map((role) => {
+            const bankOpen = model.openBankRoleId === role.id;
+            return h.div
+              .key(`${frameKey}-a-${role.id}`)
+              .class('grid min-w-0 gap-3 border-t border-line pt-4')
+              .children(
+                h.div
+                  .class('flex flex-wrap items-center justify-between gap-2')
+                  .children(
                     h.div
-                      .class('grid w-full gap-3 rounded-surface border border-line bg-surface p-3')
+                      .class('grid gap-0.5')
                       .children(
-                        ...role.unusedFacts.map((fact) =>
-                          h.div
-                            .key(`${frameKey}-fact-${fact.id}`)
-                            .class(
-                              'grid justify-items-start gap-2 border-b border-line pb-2 last:border-b-0 last:pb-0',
-                            )
-                            .children(
-                              h.div
-                                .class('flex w-full flex-wrap items-center justify-between gap-2')
-                                .children(
-                                  Typography.muted(h).children(fact.projectTitle),
-                                  Shared.sourceCitation(
-                                    h,
-                                    `${frameKey}-a-cite-${fact.id}`,
-                                    Data.citationForCandidate(role, fact),
-                                    `Fact ${fact.factNumber} source`,
-                                    { returnTarget: '', model },
-                                  ),
-                                ),
-                              text(h).children(fact.draftedBullet),
-                              button(h, {
-                                variant: 'secondary',
-                                icon: Plus,
-                                disabled: syncOffline,
-                                label: `Insert Fact ${fact.factNumber} bullet`,
-                                onPress: FrameMessage.AddFactBullet({
-                                  roleId: role.id,
-                                  factId: fact.id,
-                                }),
-                              }),
-                            ),
-                        ),
+                        h.div
+                          .class('font-medium text-fg')
+                          .children(`${role.title}, ${role.employer}`),
+                        Shared.metaPills(h, `${frameKey}-rm-${role.id}`, [
+                          role.dates,
+                          S.pluralCount(role.bullets.length, 'bullet'),
+                        ]),
                       ),
-                ),
-            );
-        }),
-        omittedRolesFooter(h, frameKey, model, omitted, syncOffline),
+                    Shared.directPriorityPicker(
+                      h,
+                      frameKey,
+                      role,
+                      role.priority,
+                      false,
+                      true,
+                      model,
+                      false,
+                      syncOffline,
+                    ),
+                  ),
+                h.div
+                  .class('grid min-w-0 gap-1')
+                  .children(
+                    ...role.bullets.map((bullet, idx) =>
+                      model.selectedItemId === bullet.id
+                        ? Editors.inlineBulletEditor(
+                            h,
+                            frameKey,
+                            model,
+                            role,
+                            bullet,
+                            idx,
+                            role.bullets.length,
+                            desktop,
+                            aiOffline,
+                            syncOffline,
+                          )
+                        : restingBulletRow(h, frameKey, model, role, bullet),
+                    ),
+                  ),
+                role.unusedFacts.length > 0 &&
+                  h.div.class('grid justify-items-start gap-2').children(
+                    button(h, {
+                      variant: 'outline',
+                      icon: Plus,
+                      disabled: syncOffline,
+                      label: bankOpen
+                        ? `Hide unused bank facts (${role.unusedFacts.length})`
+                        : `Add bullet from bank (${role.unusedFacts.length})`,
+                      accessibleName: bankOpen
+                        ? `Hide unused bank facts (${role.unusedFacts.length}) for ${role.employer}`
+                        : `Add bullet from bank (${role.unusedFacts.length}) for ${role.employer}`,
+                      onPress: FrameMessage.ToggleBankPicker({ roleId: role.id }),
+                    }).attr('aria-expanded', bankOpen ? 'true' : 'false'),
+                    bankOpen &&
+                      h.div
+                        .class(
+                          'grid w-full gap-3 rounded-surface border border-line bg-surface p-3',
+                        )
+                        .children(
+                          ...role.unusedFacts.map((fact) =>
+                            h.div
+                              .key(`${frameKey}-fact-${fact.id}`)
+                              .class(
+                                'grid justify-items-start gap-2 border-b border-line pb-2 last:border-b-0 last:pb-0',
+                              )
+                              .children(
+                                h.div
+                                  .class('flex w-full flex-wrap items-center justify-between gap-2')
+                                  .children(
+                                    Typography.muted(h).children(fact.projectTitle),
+                                    Shared.sourceCitation(
+                                      h,
+                                      `${frameKey}-a-cite-${fact.id}`,
+                                      Data.citationForCandidate(role, fact),
+                                      `Fact ${fact.factNumber} source`,
+                                      { returnTarget: '', model },
+                                    ),
+                                  ),
+                                text(h).children(fact.draftedBullet),
+                                button(h, {
+                                  variant: 'secondary',
+                                  icon: Plus,
+                                  disabled: syncOffline,
+                                  label: `Insert Fact ${fact.factNumber} bullet`,
+                                  onPress: FrameMessage.AddFactBullet({
+                                    roleId: role.id,
+                                    factId: fact.id,
+                                  }),
+                                }),
+                              ),
+                          ),
+                        ),
+                  ),
+              );
+          }),
+          omittedRolesFooter(h, frameKey, model, omitted, syncOffline),
+        ),
       ),
-    ),
   );
 }

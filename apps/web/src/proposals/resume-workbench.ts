@@ -7,6 +7,7 @@ import type { View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { DirectionFrame } from '@/src/proposals/resume-workbench-directions';
+import * as Evidence from '@/src/proposals/resume-workbench-evidence';
 import * as Focus from '@/src/proposals/resume-workbench-focus';
 import * as States from '@/src/proposals/resume-workbench-states';
 import * as Storage from '@/src/proposals/resume-workbench-storage';
@@ -225,8 +226,12 @@ export const ResumeWorkbenchProposal = Html.component({
       return $.evolve({ openStatesByDirection: nextMap });
     },
   },
-  view: (h, model) =>
-    h.main
+  view: (h, model) => {
+    const evidenceReq = Evidence.activeEvidenceRequest();
+    if (evidenceReq !== null) {
+      return Evidence.renderFixtureEvidence(h, evidenceReq);
+    }
+    return h.main
       .class('@container mx-auto grid min-w-0 w-full grid-cols-1 gap-9 px-0 py-8 @md:px-4')
       .children(
         h.header.class('grid max-w-4xl gap-3 px-4 @md:px-0').children(
@@ -273,5 +278,6 @@ export const ResumeWorkbenchProposal = Html.component({
           .attr('id', 'choose-question')
           .class('px-4 @md:px-0')
           .children(Typography.h2(h).children('Which direction: A, B or C?')),
-      ),
+      );
+  },
 });

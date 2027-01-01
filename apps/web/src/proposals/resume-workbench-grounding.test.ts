@@ -82,9 +82,16 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
     readonly draft: string;
   }> = [
     { itemId: bs1.id, fallback: bs1.text, draft: 'Builds SQLite FTS5 search' },
+    { itemId: bs1.id, fallback: bs1.text, draft: 'SQLite FTS5 search was built' },
+    { itemId: bs1.id, fallback: bs1.text, draft: 'Builds with SQLite FTS5 search' },
     { itemId: bs1.id, fallback: bs1.text, draft: 'Indexed monthly-permits' },
+    { itemId: bs1.id, fallback: bs1.text, draft: 'Monthly permits were indexed' },
     { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciled 4 separate exports' },
     { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciling 4 separate exports' },
+    { itemId: lv2.id, fallback: lv2.text, draft: 'Separate exports were reconciled' },
+    { itemId: lv2.id, fallback: lv2.text, draft: '4 separate exports were reconciled' },
+    { itemId: lv2.id, fallback: lv2.text, draft: 'It was reconciled across 12 properties' },
+    { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciled across 12 properties' },
     {
       itemId: Data.summaryItemId,
       fallback: Data.sampleHeader.summary,

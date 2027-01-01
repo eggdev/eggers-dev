@@ -111,19 +111,12 @@ export function renderDirectionB(
   const roles = M.visibleRolesOf(model);
   const included = roles.filter((role) => role.priority !== 'omit');
   const omitted = roles.filter((role) => role.priority === 'omit');
-  const unusedTotal = roles.reduce((sum, role) => sum + role.unusedFacts.length, 0);
 
-  return h.div.class('grid min-w-0 gap-4 p-4').children(
-    Shared.workbenchTopBar(
-      h,
-      frameKey,
-      model,
-      [S.pluralCount(included.length, 'role'), S.pluralCount(unusedTotal, 'unused bank fact')],
-      aiOffline,
-      syncOffline,
-    ),
+  return h.div.class(desktop ? 'grid min-w-0 gap-4 p-4' : 'grid min-w-0 gap-3 p-3').children(
+    Shared.workbenchTopBar(h, frameKey, model, aiOffline, syncOffline),
     bannerNode,
     h.div
+      .attrs({ 'data-primary-content': frameKey })
       .class(
         desktop ? 'grid min-w-0 grid-cols-12 items-start gap-5' : 'grid min-w-0 grid-cols-1 gap-4',
       )
