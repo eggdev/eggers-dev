@@ -70,6 +70,9 @@ describe('public page SSR and SEO', () => {
     expect(html.match(/<h1\b/gu)?.length).toBe(1);
   });
 
+  // Evidence: apps/web/lib/public-page/writing-html.ts:27 renders the only public <nav>
+  // (aria-label="Writing" via homeWriting); features/public-page/model/public-page-html.ts:90
+  // is the renderPublicPageBodyHtml used below to assert the rendered page.
   test('renders the Writing nav with aria-label "Writing" when published posts are present', () => {
     const html = PublicPageHtml.renderPublicPageBodyHtml(
       samplePage,
