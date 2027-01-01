@@ -296,7 +296,7 @@ export function renderBankShelf(
       'grid min-w-0 max-w-full content-start gap-3 rounded-surface border border-line bg-surface p-4 wrap-anywhere',
     )
     .children(
-      Typography.h4(h).children('Role & bank evidence'),
+      Shared.sectionTitle(h, 'Role & bank evidence'),
       renderBankShelfBody(h, frameKey, model, roles, true, true, true, syncOffline),
     );
 }

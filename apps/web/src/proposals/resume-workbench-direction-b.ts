@@ -125,7 +125,7 @@ export function renderDirectionB(
           .class(desktop ? 'col-span-7 grid min-w-0 max-w-xl gap-4' : 'grid min-w-0 gap-4')
           .children(
             summaryBlock(h, frameKey, model, desktop, aiOffline),
-            Typography.h4(h).children('Experience'),
+            Shared.sectionTitle(h, 'Experience'),
             ...included.map((role) =>
               h.div
                 .key(`${frameKey}-b-${role.id}`)

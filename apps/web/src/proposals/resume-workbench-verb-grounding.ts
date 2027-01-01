@@ -14,12 +14,17 @@ export const glueWords = new Set(
 
 const articleWords = new Set(['a', 'an', 'the']);
 const verbParticles = new Set(['out', 'up']);
-const clauseBreakBeforeVerb = /[.!?;,()–—]|\b(?:and|or|but|so|while|because)\b/iu;
+const hardClauseBreak = /[.!?;()–—]|\b(?:but|so|while|because)\b/iu;
+const softClauseSplit = /,\s*(?:and|or)\b|,|\b(?:and|or)\b/giu;
+const frontedPrepPattern =
+  /^\s*(?:without|with|in|on|at|for|from|by|after|before|during|under|over|across|through|despite|instead\s+of|rather\s+than)\b/iu;
 const negatedVerbClausePattern =
   /\b(?:instead\s+of|rather\s+than|without|no\s+longer|no|none|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
 const passiveAuxTailPattern =
   /^(?<subject>[\s\S]*?)\b(?:(?:has|have|had|will|would|can|could|may|might|must|should)\s+(?:not\s+|never\s+)?)?(?:(?:is|are|was|were|be|been|being|get|gets|got|gotten)(?:\s+(?:not|never|no\s+longer|also|already|still|fully|automatically|manually|directly|strictly|being))*)\s*$/iu;
 const segmentCoordSplit = /,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu;
+const subjectModifierBoundary =
+  /(?<!-)\b(?:with|without|across|into|from|for|by|on|in|at|to|as|of|under|below|within|over|above|during|instead|via|through|between|among)\b(?!-)/iu;
 
 const actionVerbSource =
   'added|architected|architecting|architects|automate|automated|automates|automating|built|builds|building|cover|covering|covers|cut|deliver|delivered|delivering|delivers|designed|developed|directed|drove|eliminate|eliminated|eliminates|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notified|notify|notifying|owned|ran|reconcile|reconciled|reconciles|reconciling|reduced|replace|replaced|replaces|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|ships|shipping|supported|unified|unifies|unify|unifying|used|uses|using|writes|writing|wrote';
@@ -87,6 +92,20 @@ function headRootOfSegment(seg: string): string | undefined {
   return RoleGrounding.wordRoot(lastPart);
 }
 
+function clausePrefixBeforeVerb(input: string, vStart: number): string {
+  const clauseVerbTest = new RegExp(`\\b(?:${clauseVerbSource})\\b`, 'iu');
+  const sentSeg = input.slice(0, vStart).split(hardClauseBreak).at(-1) ?? '';
+  let start = 0;
+  for (const m of sentSeg.matchAll(softClauseSplit)) {
+    const idx = m.index ?? 0;
+    const left = sentSeg.slice(start, idx);
+    if (clauseVerbTest.test(left) || (m[0].startsWith(',') && frontedPrepPattern.test(left))) {
+      start = idx + m[0].length;
+    }
+  }
+  return sentSeg.slice(start);
+}
+
 function pushPassiveTargets(
   verbRaw: string,
   verbRoot: string,
@@ -98,7 +117,8 @@ function pushPassiveTargets(
   const fullPhrase = `${clausePrefix.trim()} ${verbRaw}`.trim();
   let pushed = 0;
   for (const seg of subjectZone.split(segmentCoordSplit)) {
-    const headRoot = headRootOfSegment(seg);
+    const headChunk = (seg.trim().split(subjectModifierBoundary)[0] ?? '').trim();
+    const headRoot = headRootOfSegment(headChunk);
     if (headRoot !== undefined) {
       pairs.push({ verbRaw, verbRoot, polarity, npRaw: fullPhrase, headRoot });
       pushed += 1;
@@ -146,7 +166,7 @@ function extractVerbObjectPairs(input: string): ReadonlyArray<ExtractedVerbObjec
     if (articleWords.has(prevWord) || prevWord === 'in' || prevWord === 'monthly') {
       continue;
     }
-    const clausePrefix = input.slice(0, vStart).split(clauseBreakBeforeVerb).at(-1) ?? '';
+    const clausePrefix = clausePrefixBeforeVerb(input, vStart);
     const polarity: 'pos' | 'neg' = negatedVerbClausePattern.test(clausePrefix) ? 'neg' : 'pos';
     const verbRoot = RoleGrounding.wordRoot(verbRaw.toLowerCase());
     const passiveMatch = verbRaw.toLowerCase().endsWith('ing')

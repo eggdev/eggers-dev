@@ -171,12 +171,12 @@ export function renderDirectionA(
         h.div
           .class('grid gap-1')
           .children(
-            Typography.h4(h).children(Data.sampleHeader.name),
+            Shared.sectionTitle(h, Data.sampleHeader.name),
             Shared.metaPills(h, `${frameKey}-contact`, Data.sampleHeader.contact),
           ),
         summaryBlock(h, frameKey, model, desktop, aiOffline),
         h.div.class('grid min-w-0 gap-5').children(
-          Typography.h4(h).children('Experience'),
+          Shared.sectionTitle(h, 'Experience'),
           ...included.map((role) => {
             const bankOpen = model.openBankRoleId === role.id;
             return h.div
@@ -202,11 +202,13 @@ export function renderDirectionA(
                       frameKey,
                       role,
                       role.priority,
-                      false,
+                      true,
                       true,
                       model,
                       false,
                       syncOffline,
+                      'Role priority',
+                      true,
                     ),
                   ),
                 h.div

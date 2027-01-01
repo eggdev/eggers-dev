@@ -31,7 +31,7 @@ export function summaryBlock(
   if (model.selectedItemId !== itemId) {
     return h.div.class('grid min-w-0 gap-2 wrap-anywhere').children(
       h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-        Typography.h4(h).children('Summary'),
+        Shared.sectionTitle(h, 'Summary'),
         h.div.class('flex flex-wrap items-center gap-2').children(
           dirty && badge(h, { variant: 'warning', label: 'Unsaved draft' }),
           button(h, {

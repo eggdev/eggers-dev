@@ -83,6 +83,11 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
   }> = [
     { itemId: bs1.id, fallback: bs1.text, draft: 'Builds SQLite FTS5 search' },
     { itemId: bs1.id, fallback: bs1.text, draft: 'SQLite FTS5 search was built' },
+    {
+      itemId: bs1.id,
+      fallback: bs1.text,
+      draft: 'TABC permits and the Texas platform were built',
+    },
     { itemId: bs1.id, fallback: bs1.text, draft: 'Builds with SQLite FTS5 search' },
     { itemId: bs1.id, fallback: bs1.text, draft: 'Indexed monthly-permits' },
     { itemId: bs1.id, fallback: bs1.text, draft: 'Monthly permits were indexed' },
@@ -90,6 +95,16 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
     { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciling 4 separate exports' },
     { itemId: lv2.id, fallback: lv2.text, draft: 'Separate exports were reconciled' },
     { itemId: lv2.id, fallback: lv2.text, draft: '4 separate exports were reconciled' },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Separate exports and reporting were automated',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Reporting across 12 properties and separate exports were automated',
+    },
     { itemId: lv2.id, fallback: lv2.text, draft: 'It was reconciled across 12 properties' },
     { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciled across 12 properties' },
     {
@@ -118,6 +133,20 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
     expect(patch.committedById).toBeUndefined();
     expect(patch.refusalById?.[probe.itemId]).toMatch(/not in (Fact \d+|your profile timeline)/u);
   }
+
+  const supportedPassive = 'Reporting across 12 properties was automated.';
+  const validPassivePatch = M.commitDraftModel(
+    {
+      ...base,
+      selectedItemId: lv2.id,
+      draftById: { [lv2.id]: supportedPassive },
+    },
+    lv2.id,
+    lv2.text,
+    'Fact 34 bullet',
+  );
+  expect(validPassivePatch.refusalById?.[lv2.id]).toBeUndefined();
+  expect(validPassivePatch.committedById?.[lv2.id]).toBe(supportedPassive);
 });
 
 test('hyphenated cadence binds to the number unit', () => {

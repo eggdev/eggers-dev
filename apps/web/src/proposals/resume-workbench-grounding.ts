@@ -25,8 +25,10 @@ const vpCoordSplitPattern = new RegExp(
   'giu',
 );
 
-const phraseBreakPattern =
-  /[.,;()–—]|(?<!-)\b(?:and|or|instead|so|of|for|from|into|with|across|by|on|in|at|to|that|which|where|while|during|under|below|within|over|above|eliminating|replacing|notifying|serving|keeping|covering|reconciling|backed)\b(?!-)/iu;
+const phraseBreakPattern = new RegExp(
+  `[.,;()–—]|(?<!-)\\b(?:and|or|instead|so|of|for|from|into|with|across|by|on|in|at|to|that|which|where|while|during|under|below|within|over|above|was|were|be|been|being|has|have|had|backed|${VerbGrounding.clauseVerbSource})\\b(?!-)`,
+  'iu',
+);
 
 function canonicalizeNumericClaim(raw: string): string {
   const compact = raw.trim().toLowerCase().replaceAll(',', '').replaceAll(/\s+/gu, ' ');

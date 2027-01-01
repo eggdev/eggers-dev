@@ -3,7 +3,6 @@ import { button } from '@repo/design-system/ui/web/button';
 import { emptyState } from '@repo/design-system/ui/web/empty-state';
 import { icon } from '@repo/design-system/ui/web/icon';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
-import * as Typography from '@repo/design-system/ui/web/typography';
 import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -11,6 +10,7 @@ import { FileText, ShieldAlert } from 'lucide';
 
 import * as Data from '@/src/proposals/resume-workbench-data';
 import { DirectionFrame } from '@/src/proposals/resume-workbench-directions';
+import * as Shared from '@/src/proposals/resume-workbench-shared';
 
 export type ProposalStateKind =
   | 'empty'
@@ -42,7 +42,7 @@ function stateHeader<Msg>(h: Html.H<Msg>, directionId: 'a' | 'b' | 'c') {
   return h.div
     .class('flex items-center justify-between gap-2 border-b border-line pb-3')
     .children(
-      Typography.h3(h).children('General resume'),
+      Shared.screenTitle(h, 'General resume'),
       badge(h, { variant: 'secondary', label: modeLabel }),
     );
 }

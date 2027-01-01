@@ -10,6 +10,8 @@ import * as Data from '@/src/proposals/resume-workbench-data';
 import * as Focus from '@/src/proposals/resume-workbench-focus';
 import * as Shared from '@/src/proposals/resume-workbench-shared';
 
+const initialFactCap = 8;
+
 export type EvidenceRequest =
   | { readonly kind: 'profile'; readonly lineId: string }
   | {
@@ -40,8 +42,25 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
   return null;
 }
 
+function cameFromWorkbenchGallery(): boolean {
+  const ref = globalThis.document?.referrer ?? '';
+  if (ref === '' || (globalThis.history?.length ?? 0) <= 1 || !URL.canParse(ref)) {
+    return false;
+  }
+  const parsed = new URL(ref);
+  const loc = globalThis.location;
+  if (loc !== undefined && parsed.origin !== loc.origin) {
+    return false;
+  }
+  return (
+    parsed.pathname === '/gallery/proposal-resume-workbench' &&
+    !parsed.searchParams.has('evidence') &&
+    !parsed.searchParams.has('unrelated')
+  );
+}
+
 function handleEvidenceBackClick(event: MouseEvent): void {
-  if ((globalThis.history?.length ?? 0) > 1) {
+  if (cameFromWorkbenchGallery()) {
     event.preventDefault();
     globalThis.history.back();
   }
@@ -64,32 +83,123 @@ const historyBackMount = Mount.make(
     }).pipe(Effect.scoped),
 );
 
-type FixtureFactItem = {
+type ProjectFactRow = {
   readonly factId: string;
   readonly factNumber: number;
-  readonly projectId: string;
-  readonly projectTitle: string;
   readonly text: string;
 };
 
-function factsForRole(role: Data.SampleRole): ReadonlyArray<FixtureFactItem> {
-  const real: FixtureFactItem[] = [
-    ...role.bullets.map((b) => ({
-      factId: b.factId,
-      factNumber: b.factNumber,
-      projectId: b.projectId,
-      projectTitle: b.projectTitle,
-      text: b.factText,
-    })),
-    ...role.unusedFacts.map((f) => ({
-      factId: f.id,
-      factNumber: f.factNumber,
-      projectId: f.projectId,
-      projectTitle: f.projectTitle,
-      text: f.text,
-    })),
-  ];
-  return real.toSorted((a, b) => a.factNumber - b.factNumber);
+const tabcEarlierProjectFacts: ReadonlyArray<ProjectFactRow> = [
+  {
+    factId: 'fact-1',
+    factNumber: 1,
+    text: 'Ingested daily Texas Comptroller mixed-beverage gross-receipts CSV dumps with deterministic schema checks.',
+  },
+  {
+    factId: 'fact-2',
+    factNumber: 2,
+    text: 'Normalized TABC active, pending, and suspended liquor license statuses into one SQLite schema.',
+  },
+  {
+    factId: 'fact-3',
+    factNumber: 3,
+    text: 'Built prefix and trigram FTS5 tokenizers over trade names, taxpayer names, and street addresses.',
+  },
+  {
+    factId: 'fact-4',
+    factNumber: 4,
+    text: 'Partitioned liquor, wine, and beer tax receipts per venue obligation month for 24-month trend sparklines.',
+  },
+  {
+    factId: 'fact-5',
+    factNumber: 5,
+    text: 'Cached county and ZIP facets in memory-mapped SQLite views so filter counts update alongside search results.',
+  },
+  {
+    factId: 'fact-6',
+    factNumber: 6,
+    text: 'Linked TABC permit holders to Comptroller taxpayer numbers across county boundary and suite-number variations.',
+  },
+  {
+    factId: 'fact-7',
+    factNumber: 7,
+    text: 'Recorded per-release ingestion checksums so monthly Comptroller restatements diff cleanly before promotion.',
+  },
+  {
+    factId: 'fact-9',
+    factNumber: 9,
+    text: 'Exposed read-only venue detail endpoints returning 24 months of itemized beverage receipts in one round trip.',
+  },
+  {
+    factId: 'fact-10',
+    factNumber: 10,
+    text: 'Added zero-downtime SQLite snapshot swaps on Cloudflare R2 + Worker edge caches after each monthly filing drop.',
+  },
+  {
+    factId: 'fact-12',
+    factNumber: 12,
+    text: 'Verified sub-80ms p95 FTS5 query latency across cold and warm venue searches in automated benchmarks.',
+  },
+  {
+    factId: 'fact-13',
+    factNumber: 13,
+    text: 'Surfaced new-permit issue dates and obligation start dates on venue cards for beverage rep territory planning.',
+  },
+];
+
+function singleProjectFixture(req: { readonly projectId: string; readonly factId: string }): {
+  readonly employer: string;
+  readonly dates: string;
+  readonly projectTitle: string;
+  readonly facts: ReadonlyArray<ProjectFactRow>;
+} {
+  for (const role of Data.initialRoles) {
+    for (const b of role.bullets) {
+      if (b.projectId === req.projectId || b.factId === req.factId) {
+        const primary: ProjectFactRow = {
+          factId: b.factId,
+          factNumber: b.factNumber,
+          text: b.factText,
+        };
+        const facts =
+          b.projectId === 'tabc-market-intelligence'
+            ? [...tabcEarlierProjectFacts, primary]
+            : [primary];
+        return {
+          employer: role.employer,
+          dates: role.dates,
+          projectTitle: b.projectTitle,
+          facts,
+        };
+      }
+    }
+    for (const f of role.unusedFacts) {
+      if (f.projectId === req.projectId || f.id === req.factId) {
+        return {
+          employer: role.employer,
+          dates: role.dates,
+          projectTitle: f.projectTitle,
+          facts: [{ factId: f.id, factNumber: f.factNumber, text: f.text }],
+        };
+      }
+    }
+  }
+  const fallbackRole = Data.initialRoles[0];
+  return {
+    employer: fallbackRole?.employer ?? 'Bar Savvy',
+    dates: fallbackRole?.dates ?? 'Aug 2023 – Present',
+    projectTitle: 'TABC market intelligence engine',
+    facts: [
+      ...tabcEarlierProjectFacts,
+      {
+        factId: 'fact-14',
+        factNumber: 14,
+        text:
+          fallbackRole?.bullets[0]?.factText ??
+          'Bar Savvy indexes 26,400+ Texas TABC permits and monthly mixed-beverage receipts with SQLite FTS5 search under 80ms.',
+      },
+    ],
+  };
 }
 
 export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest) {
@@ -120,7 +230,7 @@ export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest)
           h.div
             .class('flex flex-wrap items-center justify-between gap-2')
             .children(
-              Typography.h2(h).children('Profile identity & role timeline'),
+              Shared.screenTitle(h, 'Profile identity & role timeline'),
               badge(h, { variant: 'secondary', label: 'Cited by Summary' }),
             ),
           text(h).children(Data.sampleHeader.summarySource.excerpt),
@@ -139,15 +249,10 @@ export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest)
     );
   }
 
-  const matchedRole =
-    Data.initialRoles.find(
-      (r) =>
-        r.bullets.some((b) => b.projectId === req.projectId || b.factId === req.factId) ||
-        r.unusedFacts.some((f) => f.projectId === req.projectId || f.id === req.factId),
-    ) ?? Data.initialRoles[0];
-  const roleFacts = matchedRole ? factsForRole(matchedRole) : [];
-  const citedFact = roleFacts.find((f) => f.factId === req.factId) ?? roleFacts[0];
-  const projectTitle = citedFact?.projectTitle ?? req.projectId;
+  const project = singleProjectFixture(req);
+  const citedIndex = project.facts.findIndex((f) => f.factId === req.factId);
+  const revealPastCap = citedIndex >= initialFactCap;
+  const visibleFacts = revealPastCap ? project.facts : project.facts.slice(0, initialFactCap);
   const liveRoute = `/studio/bank/${req.projectId}?fact=${req.factId}#fact-${req.factId}`;
 
   return h.main.class('mx-auto grid min-w-0 max-w-xl gap-5 px-4 py-8').children(
@@ -160,23 +265,28 @@ export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest)
     h.header
       .class('grid gap-1')
       .children(
-        Typography.h2(h).children(projectTitle),
-        matchedRole &&
-          Shared.metaPills(h, 'ev-role-header', [
-            matchedRole.employer,
-            matchedRole.dates,
-            'All facts revealed past the 8-fact cap',
-          ]),
+        Shared.screenTitle(h, project.projectTitle),
+        Shared.metaPills(h, 'ev-role-header', [
+          project.employer,
+          project.dates,
+          revealPastCap
+            ? `Showing all ${project.facts.length} project facts (revealed past the ${initialFactCap}-fact cap)`
+            : `${visibleFacts.length} of ${project.facts.length} project facts`,
+        ]),
       ),
     h.section
       .attrs({ 'aria-label': 'Project facts' })
       .class('grid gap-3')
       .children(
-        ...roleFacts.map((fact) => {
+        ...visibleFacts.map((fact, idx) => {
           const isCited = fact.factId === req.factId;
           return h.div
             .key(`ev-${fact.factId}`)
-            .attrs({ id: fact.factId, tabindex: '-1' })
+            .attrs({
+              id: fact.factId,
+              tabindex: '-1',
+              'data-project-fact-row': String(idx + 1),
+            })
             .class(
               isCited
                 ? 'grid gap-2 rounded-surface border border-fg bg-surface p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg'
@@ -192,8 +302,8 @@ export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest)
                     .children(
                       h.span
                         .class('font-medium text-fg tabular-nums')
-                        .children(`Fact ${fact.factNumber}`),
-                      Typography.muted(h).children(fact.projectTitle),
+                        .children(`Fact ${fact.factNumber} (row ${idx + 1})`),
+                      Typography.muted(h).children(project.projectTitle),
                     ),
                   isCited && badge(h, { variant: 'secondary', label: 'Cited fact' }),
                 ),

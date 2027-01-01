@@ -23,6 +23,14 @@ const secondaryFormats = [
   'Copy plain text',
 ] as const;
 
+export function screenTitle<Msg>(h: Html.H<Msg>, titleText: string) {
+  return Typography.large(h).children(titleText);
+}
+
+export function sectionTitle<Msg>(h: Html.H<Msg>, titleText: string) {
+  return Typography.large(h).children(titleText);
+}
+
 export function metaPills<Msg>(h: Html.H<Msg>, keyPrefix: string, parts: ReadonlyArray<string>) {
   return h.div
     .class('flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-muted tabular-nums')
@@ -48,10 +56,9 @@ export function sourceCitation<Msg>(
   const titleId = `${citationKey}-title`;
   const triggerTarget = `cite-trigger-${citationKey}`;
   const triggerBtn = button(h, {
-    variant: 'link',
+    variant: 'ghost',
     size: 'sm',
-    label: linkLabel,
-  });
+  }).children(h.span.class('underline underline-offset-4').children(linkLabel));
   const mountedTrigger =
     navReturn === undefined
       ? triggerBtn
@@ -115,6 +122,7 @@ export function directPriorityPicker(
   fromDesktopShelf = false,
   disabled = false,
   visibleLabelText?: string,
+  inlineLabel = false,
 ) {
   const selectId = `${frameKey}-prio-${role.id}`;
   const accessible = `Role priority for ${role.employer}`;
@@ -135,12 +143,16 @@ export function directPriorityPicker(
       const triggerNode = p.trigger(
         {
           className: 'min-h-control min-w-control',
-          attrs: showVisibleLabel ? {} : { 'aria-label': accessible },
+          attrs: { 'aria-label': accessible },
         },
         p.value(),
       );
-      return h.div.class('grid gap-1').children(
-        showVisibleLabel && uiLabel(h, { htmlFor: selectId }).children(labelText),
+      return h.div.class(inlineLabel ? 'flex items-center gap-2' : 'grid gap-1').children(
+        showVisibleLabel &&
+          uiLabel(h, {
+            htmlFor: selectId,
+            ...(inlineLabel ? { className: 'shrink-0 text-fg-muted' } : {}),
+          }).children(labelText),
         triggerNode.onMount(
           Focus.focusTargetMount({
             active:
@@ -247,16 +259,12 @@ export function workbenchTopBar(
       h.div.class('flex flex-wrap items-center justify-between gap-2').children(
         h.div
           .class('flex items-baseline gap-2')
-          .children(
-            Typography.h4(h).children('General resume'),
-            Typography.muted(h).children(statusLead),
-          ),
+          .children(screenTitle(h, 'General resume'), Typography.muted(h).children(statusLead)),
         button(h, {
-          variant: 'link',
+          variant: 'ghost',
           size: 'sm',
           element: h.a.attrs({ href: '/resume.pdf' }),
-          label: 'View public resume',
-        }),
+        }).children(h.span.class('underline underline-offset-4').children('View public resume')),
       ),
       h.div.class('flex flex-wrap items-center gap-2').children(
         button(h, {

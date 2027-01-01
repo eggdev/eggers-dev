@@ -39,7 +39,7 @@ export function renderDirectionC(
       .attrs({ 'data-primary-content': frameKey })
       .class('grid min-w-0 gap-2')
       .children(
-        Typography.h4(h).children('Experience sequence & bullet count'),
+        Shared.sectionTitle(h, 'Experience sequence & bullet count'),
         h.div
           .attrs({ role: 'list', 'aria-label': 'Included experience roles' })
           .class('min-w-0 divide-y divide-line rounded-surface border border-line bg-surface')
