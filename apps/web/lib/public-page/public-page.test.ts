@@ -7,6 +7,7 @@ import * as Crawl from '@/lib/public-page/crawl';
 import * as Routes from '@/lib/public-page/routes';
 import * as Seo from '@/lib/public-page/seo';
 import * as SiteOrigin from '@/lib/public-page/site-origin';
+import * as WritingHtml from '@/lib/public-page/writing-html';
 
 const samplePage: PublicPage = {
   name: 'Ada Lovelace',
@@ -67,6 +68,28 @@ describe('public page SSR and SEO', () => {
     expect(html).toContain('id="public-chat-root"');
     expect(html).toContain('data-ssr-chat-shell="true"');
     expect(html.match(/<h1\b/gu)?.length).toBe(1);
+  });
+
+  test('renders the Writing nav with aria-label "Writing" when published posts are present', () => {
+    const html = PublicPageHtml.renderPublicPageBodyHtml(
+      samplePage,
+      WritingHtml.homeWriting(
+        [
+          {
+            title: 'A post',
+            summary: '',
+            slug: 'a-post',
+            publishedAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            showInSearch: true,
+          },
+        ],
+        { chat: true },
+      ),
+    );
+    expect(html).toContain('<nav aria-label="Writing">');
+    expect(html).toContain('href="/writing/a-post"');
+    expect(html).not.toContain('aria-label="Navigation"');
   });
 
   test('omits chat heading, mount, and inputs when chat is disabled while keeping /references and /llms.txt reachable', () => {
