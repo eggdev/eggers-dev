@@ -1,24 +1,20 @@
 ---
 title: Studio resume workbench
-status: adopted
+status: current
 date: 2026-12-31
 issue: '#250'
 screen: features/studio/web/resume-workbench.ts
-prototype: apps/web/src/proposals/resume-workbench.ts
-gallery: /gallery/proposal-resume-workbench
 directions: [today, a, b, c]
 adopted: a
+tasteEntry: T-005
 decided: 2027-01-02
-retired: ''
 ---
 
 # Studio resume workbench
 
 ## Choose
 
-Which direction did Brendan choose from A, B or C?
-
-Recommended: **A**, because current roles come first automatically and you can fix a weak line while reading the resume.
+Brendan chose **A**. Current roles come first automatically, and you can fix a weak line while reading the resume.
 
 |                    | Thesis                              | Optimizes          | Gives up               |
 | ------------------ | ----------------------------------- | ------------------ | ---------------------- |
@@ -27,11 +23,11 @@ Recommended: **A**, because current roles come first automatically and you can f
 | B: Bank split desk | Keep the facts beside the draft.    | Comparing evidence | Space for the draft    |
 | C: Section outline | Start with dates and bullet counts. | Balancing roles    | Full text at a glance  |
 
-Renders: `docs/design/proposals/resume-workbench/`. View: `/gallery/proposal-resume-workbench`.
+The [archived phone and desktop renders](https://github.com/eggdev/eggers-dev/tree/50306230663dbc085710d995189fc5e2cb6b6c60/docs/design/proposals/resume-workbench) show the original editor and direction A with fictional examples.
 
 ## Problem
 
-Brendan wants the active Bar Savvy role ahead of an inactive role. Today he can edit bullet text, but cannot change a role’s priority or pick a different fact in place. The gallery uses fictional examples and simulates checks locally.
+Brendan wanted the active Bar Savvy role ahead of a past role. The original editor let him change bullet text but gave him no way to adjust role priority or pick a different fact in place.
 
 ## Directions
 
@@ -79,7 +75,7 @@ Brendan chose **A (Inline dossier)** on 2027-01-02 for [#250](https://github.com
 
 > A is good. Auto sort the roles by end date (present is first in order) and if there is overlap sort by start date, order is lower
 
-The gallery keeps Today and A as the before and after examples. The comparison above records the original alternatives.
+[Role ordering](https://github.com/eggdev/eggers-dev/pull/255) and [inline editing](https://github.com/eggdev/eggers-dev/pull/253) implement this choice. [T-005](../taste/005-inline-resume-editing.md) records the rule for future document editors.
 
 ## Spec
 
