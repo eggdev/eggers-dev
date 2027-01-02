@@ -127,14 +127,17 @@ export function setPriorityModel(
   } else {
     nextLastNonOmit = { ...model.lastNonOmitPriorities, [roleId]: priority };
   }
-  const roleDisappears = priority === 'omit' && !fromDesktopShelf;
   const closingPhoneSheet = priority === 'omit' && model.phoneSheetRoleId === roleId;
+  const roleDisappears =
+    priority === 'omit' &&
+    !fromDesktopShelf &&
+    (model.phoneSheetRoleId === '' || closingPhoneSheet);
   let nextFocusTarget = model.focusTarget;
   let nextFocusSeq = model.focusSeq;
   if (roleDisappears) {
     nextFocusTarget = 'omitted-toggle';
     nextFocusSeq = model.focusSeq + 1;
-  } else if (!fromDesktopShelf && model.phoneSheetRoleId === '') {
+  } else if (!fromDesktopShelf) {
     nextFocusTarget = `prio-picker-${roleId}`;
     nextFocusSeq = model.focusSeq + 1;
   }

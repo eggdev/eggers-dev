@@ -312,25 +312,20 @@ export function collectRelationalViolations(
   }
 
   const attestedPrep = new Map<string, PrepRelation[]>();
-  const attestedPrepMods = new Map<string, Set<string>>();
   for (const pr of extractPrepRelations(allowedCorpus, corpusDateSpans)) {
     const list = attestedPrep.get(pr.key) ?? [];
     list.push(pr);
     attestedPrep.set(pr.key, list);
-    const modSet = attestedPrepMods.get(pr.key) ?? new Set<string>();
-    for (const mr of pr.modRoots) {
-      modSet.add(mr);
-    }
-    attestedPrepMods.set(pr.key, modSet);
   }
   for (const dpr of extractPrepRelations(trimmed, validDateSpans)) {
     const candidates = attestedPrep.get(dpr.key);
-    const allowedMods = attestedPrepMods.get(dpr.key);
-    const modsOk = allowedMods !== undefined && dpr.modRoots.every((mr) => allowedMods.has(mr));
     const matched =
-      modsOk &&
       candidates !== undefined &&
       candidates.some((att) => {
+        const modsMatch = dpr.modRoots.every((mr) => att.modRoots.includes(mr));
+        if (!modsMatch) {
+          return false;
+        }
         if (att.verbs.size === 0) {
           return true;
         }

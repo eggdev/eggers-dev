@@ -344,21 +344,21 @@ export function collectVerbObjectViolations(
 ): ReadonlyArray<string> {
   const out: string[] = [];
   const attestedVO = new Map<string, Set<string>>();
-  const attestedMods = new Map<string, Set<string>>();
+  const attestedPhraseMods = new Map<string, ReadonlySet<string>[]>();
+  const attestedSharedHeads = new Map<string, Set<string>>();
   for (const pair of extractVerbObjectPairs(allowedCorpus)) {
     const key = `${pair.polarity}:${pair.verbRoot}`;
     const targetHead = pair.sharedHeadRoot ?? pair.headRoot;
     const modKey = `${key}|${targetHead}`;
-    const modSet = attestedMods.get(modKey) ?? new Set<string>();
-    for (const mr of pair.modifierRoots) {
-      modSet.add(mr);
-    }
+    const phraseList = attestedPhraseMods.get(modKey) ?? [];
+    phraseList.push(new Set(pair.modifierRoots));
+    attestedPhraseMods.set(modKey, phraseList);
     if (pair.sharedHeadRoot !== undefined) {
-      modSet.add(pair.headRoot);
-      attestedMods.set(modKey, modSet);
+      const sharedSet = attestedSharedHeads.get(modKey) ?? new Set<string>();
+      sharedSet.add(pair.headRoot);
+      attestedSharedHeads.set(modKey, sharedSet);
       continue;
     }
-    attestedMods.set(modKey, modSet);
     const set = attestedVO.get(key) ?? new Set<string>();
     set.add(pair.headRoot);
     attestedVO.set(key, set);
@@ -368,11 +368,12 @@ export function collectVerbObjectViolations(
     const allowedHeads = attestedVO.get(key);
     const canBindShared =
       pair.sharedHeadRoot !== undefined &&
-      (attestedMods.get(`${key}|${pair.sharedHeadRoot}`)?.has(pair.headRoot) ?? false);
+      (attestedSharedHeads.get(`${key}|${pair.sharedHeadRoot}`)?.has(pair.headRoot) ?? false);
     const effectiveHead = canBindShared ? (pair.sharedHeadRoot ?? pair.headRoot) : pair.headRoot;
-    const allowedModifiers = attestedMods.get(`${key}|${effectiveHead}`);
+    const allowedPhraseSets = attestedPhraseMods.get(`${key}|${effectiveHead}`);
     const modifiersValid =
-      allowedModifiers !== undefined && pair.modifierRoots.every((mr) => allowedModifiers.has(mr));
+      allowedPhraseSets !== undefined &&
+      allowedPhraseSets.some((pset) => pair.modifierRoots.every((mr) => pset.has(mr)));
     const phrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
     if (
       (allowedHeads === undefined || !allowedHeads.has(effectiveHead) || !modifiersValid) &&

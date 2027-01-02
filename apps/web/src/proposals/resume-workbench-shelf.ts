@@ -175,7 +175,7 @@ export function renderBankShelfBody(
             focused,
             focused.priority,
             true,
-            false,
+            model.phoneSheetRoleId !== '',
             model,
             false,
             syncOffline,
