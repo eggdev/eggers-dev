@@ -61,6 +61,19 @@ test('present roles lead regardless of priority and restore returns to the chose
   }
 });
 
+test('equal dates and priority preserve the supplied role order in both directions', () => {
+  const seed = Data.initialRoles[0] as Data.SampleRole;
+  const roles = ['z', 'a'].map((id) => ({
+    ...seed,
+    id,
+    active: false,
+    startKey: '2023-01',
+    endKey: '2025-09',
+  }));
+  expect(Data.orderRolesForResume(roles).map((role) => role.id)).toEqual(['z', 'a']);
+  expect(Data.orderRolesForResume(roles.toReversed()).map((role) => role.id)).toEqual(['a', 'z']);
+});
+
 test('orderRolesForResume sorts present first, descending end date, descending start date, then priority tie-breaker', () => {
   const seed = Data.initialRoles[0] as Data.SampleRole;
   const role = (

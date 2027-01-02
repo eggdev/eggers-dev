@@ -290,7 +290,6 @@ export function orderRolesForResume(roles: ReadonlyArray<SampleRole>): ReadonlyA
       Number(b.active) - Number(a.active) ||
       b.endKey.localeCompare(a.endKey) ||
       b.startKey.localeCompare(a.startKey) ||
-      prioritySortRank[a.priority] - prioritySortRank[b.priority] ||
-      a.id.localeCompare(b.id),
+      prioritySortRank[a.priority] - prioritySortRank[b.priority],
   );
 }
