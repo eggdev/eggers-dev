@@ -31,7 +31,7 @@ Renders: `docs/design/proposals/resume-workbench/`. View: `/gallery/proposal-res
 
 ## Problem
 
-Brendan wants the active Bar Savvy role ahead of an inactive role. Today he can edit bullet text, but cannot change a role’s priority or pick a different fact in place. The gallery uses fictional examples and simulates checks locally.
+Brendan wants the active Bar Savvy role ahead of an inactive role. Today he can edit bullet text, but cannot change a role’s priority or pick a different fact in place. The gallery saves only the supplied fictional examples. Studio runs the actual source and Pangram checks.
 
 ## Directions
 

@@ -139,7 +139,7 @@ export const DirectionFrame = Html.component({
           regenSnapshot: M.buildRegenSnapshot($.model),
           ...M.clearOverwriteConfirm,
           statusReceipt:
-            'Demo preview: verifying fresh draft — confirmed lines stay live until you review and apply.',
+            'Preparing a sample draft. Your confirmed lines stay in place until you apply it.',
         }),
         'cancel-regeneration',
       ),
@@ -147,8 +147,7 @@ export const DirectionFrame = Html.component({
       $.model.regenPhase === 'verifying'
         ? commit($, {
             regenPhase: 'ready',
-            statusReceipt:
-              'Demo preview (simulated): fresh draft previewed against bank facts. No Pangram call was made. Review proposed lines below before applying.',
+            statusReceipt: 'Review the sample lines before applying them.',
           })
         : $.model,
     ApplyVerifiedRegeneration: ($) =>

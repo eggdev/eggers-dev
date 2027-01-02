@@ -48,10 +48,7 @@ export function addFactBulletModel(model: Model, roleId: string, factId: string)
     bulletOrderByRole,
     ...M.dropItemRecords(model, new Set([addedId])),
     ...M.focusPatch(model, `trigger-${addedId}`),
-    ...M.invalidateRegenIfActive(
-      model,
-      'Demo preview: inserted grounded bullet from your knowledge bank.',
-    ),
+    ...M.invalidateRegenIfActive(model, 'Inserted a sample bullet from the demo bank.'),
   };
 }
 

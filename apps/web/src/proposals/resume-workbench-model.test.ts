@@ -181,3 +181,91 @@ test('applying a preview preserves a separate unsaved line draft', () => {
   expect(applied.draftById[bulletId]).toBe('Local draft');
   expect(applied.committedById[bulletId]).toBe(Data.initialRoles[0]?.bullets[0]?.rewriteText);
 });
+
+test('saving every sample fact and rewrite uses the same role timeline as the editor', () => {
+  const model = S.initFrameModel({
+    direction: 'a',
+    initialSelectedId: undefined,
+    initialRefusedDraft: undefined,
+  });
+  for (const role of Data.initialRoles) {
+    for (const bullet of role.bullets) {
+      for (const draft of [bullet.factText, bullet.text, bullet.rewriteText]) {
+        const patch = M.commitDraftModel(
+          { ...model, selectedItemId: bullet.id, draftById: { [bullet.id]: draft } },
+          bullet.id,
+          bullet.text,
+          'Original or suggested line',
+        );
+        expect(patch.committedById?.[bullet.id]).toBe(draft);
+      }
+    }
+  }
+});
+
+test('removing a bullet keeps focus in the edited role even when its last bullet is removed', () => {
+  const lv1 = Data.initialRoles[1]?.bullets[0] as Data.SampleBullet;
+  const lv2 = Data.initialRoles[1]?.bullets[1] as Data.SampleBullet;
+  const kfm1 = Data.initialRoles[2]?.bullets[0] as Data.SampleBullet;
+  const siblingPatch = Bank.confirmRemoveBulletModel(
+    S.initFrameModel({
+      frameKey: 'a-phone',
+      direction: 'a',
+      initialSelectedId: lv1.id,
+      initialRefusedDraft: undefined,
+    }),
+    lv1.id,
+  );
+  expect(siblingPatch.focusTarget).toBe(`trigger-${lv2.id}`);
+
+  const expectedByFrame: ReadonlyArray<readonly [string, 'a', string]> = [
+    ['a-phone', 'a', 'add-bank-kitefern'],
+    ['a-desktop', 'a', 'add-bank-kitefern'],
+  ];
+  for (const [frameKey, direction, expectedTarget] of expectedByFrame) {
+    const patch = Bank.confirmRemoveBulletModel(
+      S.initFrameModel({
+        frameKey,
+        direction,
+        initialSelectedId: kfm1.id,
+        initialRefusedDraft: undefined,
+      }),
+      kfm1.id,
+    );
+    expect(patch.focusTarget).toBe(expectedTarget);
+  }
+});
+
+const saveDraft = (model: S.Model, id: string, text: string) =>
+  M.commitDraftModel({ ...model, draftById: { [id]: text } }, id, text, 'example');
+
+test('the demo saves only the examples for the active item and source', () => {
+  const { summary, summaryRewrite, summarySource } = Data.sampleHeader;
+  for (const text of [summary, summaryRewrite, summarySource.excerpt]) {
+    expect(saveDraft(base, Data.summaryItemId, text).committedById?.[Data.summaryItemId]).toBe(
+      text,
+    );
+  }
+  const staged = { ...base, ...Bank.replaceWithFactModel(base, roleId, bulletId, 'fact-22') };
+  const original = Data.initialRoles[0]?.bullets[0]?.factText;
+  if (!original) {
+    throw new Error('Expected a cited fact on the first sample bullet');
+  }
+  const missing = { ...base, stagedSwapByBulletId: { [bulletId]: 'missing' } };
+  for (const [model, id, text] of [
+    [base, bulletId, Data.refusedSampleDraft],
+    [base, bulletId, original.replace('90ms', '9ms')],
+    [base, bulletId, ''],
+    [base, bulletId, summary],
+    [base, Data.summaryItemId, original],
+    [base, 'unknown', original],
+    [staged, bulletId, original],
+    [missing, bulletId, original],
+  ] as const) {
+    const patch = saveDraft(model, id, text);
+    expect(patch.committedById).toBeUndefined();
+    expect(patch.draftById?.[id]).toBe(text);
+    expect(patch.refusalById?.[id]).toContain('sample wording');
+    expect(patch.focusTarget).toBe(`editor-${id}`);
+  }
+});

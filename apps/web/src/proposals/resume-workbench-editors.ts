@@ -26,9 +26,9 @@ function refusalAlertRow(h: H, fieldId: string, refusal: string | undefined) {
       Alert.alert(h, {
         variant: 'destructive',
         icon: CircleAlert,
-        title: 'Draft kept off public resume',
+        title: 'Draft kept in this tab',
         description:
-          'Your confirmed public line stayed live. Fix or restore the draft below before saving.',
+          'The sample resume is unchanged. Restore the cited wording or use the sample rewrite.',
       }),
     )
   );

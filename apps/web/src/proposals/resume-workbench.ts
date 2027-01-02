@@ -212,7 +212,7 @@ export const ResumeWorkbenchProposal = Html.component({
         h.header.class('grid max-w-4xl gap-3 px-4 @md:px-0').children(
           Typography.h1(h).children('Studio resume workbench'),
           Typography.p(h).children(
-            'Compare ways to edit a resume and check each line against its source. This demo uses fictional data. Edits stay in this tab and Pangram checks are simulated.',
+            'Try editing a fictional resume. Only the supplied examples can be saved in this tab. The demo runs no source or Pangram checks.',
           ),
           h.nav
             .attrs({ 'aria-label': 'Proposal directions' })

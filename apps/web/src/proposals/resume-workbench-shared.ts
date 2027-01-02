@@ -257,8 +257,8 @@ function renderRegenReviewCard(h: H, frameKey: string, model: Model, syncOffline
       verifying && h.span.class('sr-only').onMount(Focus.regenVerifyTimerMount({})),
       Typography.muted(h).children(
         verifying
-          ? 'Simulated check in this proposal: checking fresh draft against bank facts and Pangram 4.2… Current confirmed lines stay live while verification runs. No Pangram call is made here.'
-          : 'Simulated check passed in this proposal (grounded & 100% human-written). No Pangram call was made — review the proposed wording below before replacing your confirmed lines:',
+          ? 'Preparing the sample draft… Your confirmed lines stay in place.'
+          : 'Review the sample wording before replacing your confirmed lines. The demo runs no source or Pangram checks.',
       ),
       !verifying &&
         h.div
