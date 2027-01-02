@@ -151,6 +151,9 @@ async function seedBankAndAddJob(page: Page) {
   await field('Fact 2').fill(facts[1] ?? '');
   await field('Name').click();
   await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(field('Fact 1')).toHaveValue(facts[0] ?? '');
+  await expect(field('Fact 2')).toHaveValue(facts[1] ?? '');
 
   await page.goto('/studio/jobs/add');
   await field('Title').fill(title);
