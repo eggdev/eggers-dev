@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import * as Tree from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
 import * as ResumeDocument from '@repo/jobs/contract/resume-document';
-import type { ResumeSources } from '@repo/jobs/contract/resume-document';
 import { resumePdf } from '@repo/jobs/contract/resume-pdf';
+import * as Publication from '@repo/jobs/contract/resume-publication';
 import * as Profile from '@repo/profile/contract/profile';
 import { extractText, getDocumentProxy } from 'unpdf';
 
@@ -47,17 +46,15 @@ function orderedEmployers(
       updatedAt: stamp,
     },
   ];
-  const sources: ResumeSources = {
-    tree: Tree.bankTree(roles, projects, facts),
-    technologies: [],
-    profile: {
+  const sources = Publication.publicResumeSourcesOf(
+    { roles, projects, facts, technologies: [], education: [], certifications: [] },
+    {
       ...Profile.emptyProfile(stamp),
       name: 'Ada Example',
       email: 'ada@example.com',
       place: 'Oslo, Norway',
     },
-    credentials: { education: [], certifications: [] },
-  };
+  );
   const lines: Resume['lines'] = [
     { part: 'Result', text: 'Delivered verified production release.', factIds: ['f-1'] },
   ];
@@ -179,6 +176,12 @@ const job = (id: string, start: string, end: string, resumeRole: Role['resumeRol
   start,
   end,
   resumeRole: resumeRole ?? '',
+});
+
+test('publication preserves input order when dates and priority tie', () => {
+  const roles = ['z', 'a'].map((id) => job(id, '2023-01', '2025-09', 'primary'));
+  expect(orderedEmployers(roles)).toEqual(['z', 'a']);
+  expect(orderedEmployers(roles.toReversed())).toEqual(['a', 'z']);
 });
 
 test('same-end roles use later starts before marks, and undated roles stay below dated work', () => {

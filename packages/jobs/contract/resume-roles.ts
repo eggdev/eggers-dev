@@ -14,9 +14,7 @@ export function newestFirst(a: Role, b: Role): number {
     current(b) - current(a) ||
     b.end.localeCompare(a.end) ||
     b.start.localeCompare(a.start) ||
-    emphasis[a.resumeRole ?? ''] - emphasis[b.resumeRole ?? ''] ||
-    b.createdAt.localeCompare(a.createdAt) ||
-    a.id.localeCompare(b.id)
+    emphasis[a.resumeRole ?? ''] - emphasis[b.resumeRole ?? '']
   );
 }
 

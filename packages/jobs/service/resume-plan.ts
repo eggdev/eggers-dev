@@ -93,10 +93,10 @@ export function omittedFactIdsOf(bank: Pick<PlanBank, 'roles' | 'projects' | 'fa
 
 /** The units of the plan, in resume date order, each with its clusters and budget. */
 function unitsOf(bank: PlanBank, asOf: string): Unit[] {
-  const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
+  const roles = bank.roles.toSorted(ResumeRoles.newestFirst);
+  const tree = Tree.groupByRole(roles, bank.projects, bank.facts);
   const units = new Map<string, Unit>();
-  const roles = tree.roles.toSorted((a, b) => ResumeRoles.newestFirst(a.role, b.role));
-  for (const node of Tree.projectsIn({ ...tree, roles })) {
+  for (const node of Tree.projectsIn(tree)) {
     if (node.role?.resumeRole === 'omit') {
       continue;
     }

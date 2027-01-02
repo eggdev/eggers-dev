@@ -35,7 +35,7 @@ export function snapshotDocumentFromDb(
     const bank = general ? Public.publicBankRecordsOf(records) : records;
     const profile = row && general ? Checks.publicProfileOf(row) : (row ?? undefined);
     const sources: ResumeSources = {
-      tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
+      tree: Tree.groupByRole(bank.roles, bank.projects, bank.facts),
       technologies: bank.technologies,
       profile,
       credentials: {

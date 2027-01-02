@@ -49,7 +49,7 @@ export function documentSourcesOf(
   profile: ResumeDocument.ResumeSources['profile'],
 ): ResumeDocument.ResumeSources {
   return {
-    tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
+    tree: Tree.groupByRole(bank.roles, bank.projects, bank.facts),
     technologies: bank.technologies,
     profile,
     credentials: {
