@@ -288,7 +288,7 @@ const makeProject = (id: string, roleId: string, name: string, createdAt: string
 });
 
 test('records from one import UUID keep strict transitive block order across interleaved timestamps and all permutations', () => {
-  // Cites packages/bank/contract/tree.ts:37 (Tree.sortByCreation maps each import group to a total-order key).
+  // Cites packages/bank/contract/tree.ts:44 (Tree.sortByCreation maps each import group to a total-order key).
   const firstBase = '0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10';
   const secondBase = '1a2b3c4d-5e6f-4789-8abc-0def12345678';
   const roleId = firstBase;
@@ -362,7 +362,7 @@ test('records from one import UUID keep strict transitive block order across int
 });
 
 test('facts or projects in another parent never change sibling order inside a parent', () => {
-  // Cites packages/bank/contract/tree.ts:81 (bankTree groups by parent before calling sortByCreation).
+  // Cites packages/bank/contract/tree.ts:95 (bankTree groups by parent before calling sortByCreation).
   const baseA = '0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10';
   const baseB = '1a2b3c4d-5e6f-4789-8abc-0def12345678';
   const r1 = makeRole('role-1', '2024-01');
@@ -397,4 +397,65 @@ test('facts or projects in another parent never change sibling order inside a pa
   expect(
     withCross.roles[0]?.projects.find((n) => n.project.id === pP.id)?.facts.map((f) => f.text),
   ).toEqual(['B-001', 'A-002']);
+});
+
+test('multi-digit import suffixes sort numerically including base and arbitrary-precision values', () => {
+  // Cites packages/bank/contract/tree.ts:28 (parseImportId uses bigint sequence ordering within a UUID group).
+  const base = '2c3d4e5f-6a7b-4890-9cde-1f2a3b4c5d6e';
+  const role = makeRole('role-seq', '2024-01');
+  const project = makeProject('proj-seq', role.id, 'Long import', '2026-12-02T09:00:00.000Z');
+  const expectedIds = [
+    base,
+    `${base}-001`,
+    `${base}-999`,
+    `${base}-1000`,
+    `${base}-10000000000000000001`,
+  ];
+  const sameTime = expectedIds.map((id) =>
+    makeFact(id, project.id, id, '2026-12-02T09:00:00.000Z'),
+  );
+  const interleaved = [
+    makeFact(
+      expectedIds[0] ?? base,
+      project.id,
+      expectedIds[0] ?? base,
+      '2026-12-02T09:00:00.050Z',
+    ),
+    makeFact(
+      expectedIds[1] ?? base,
+      project.id,
+      expectedIds[1] ?? base,
+      '2026-12-02T09:00:00.020Z',
+    ),
+    makeFact(
+      expectedIds[2] ?? base,
+      project.id,
+      expectedIds[2] ?? base,
+      '2026-12-02T09:00:00.040Z',
+    ),
+    makeFact(
+      expectedIds[3] ?? base,
+      project.id,
+      expectedIds[3] ?? base,
+      '2026-12-02T09:00:00.000Z',
+    ),
+    makeFact(
+      expectedIds[4] ?? base,
+      project.id,
+      expectedIds[4] ?? base,
+      '2026-12-02T09:00:00.010Z',
+    ),
+  ];
+  for (const dataset of [sameTime, interleaved]) {
+    for (const ordered of [dataset, dataset.toReversed()]) {
+      expect(Tree.sortByCreation(ordered).map((item) => item.id)).toEqual(expectedIds);
+      const tree = Tree.bankTree([role], [project], ordered);
+      expect(tree.roles[0]?.projects[0]?.facts.map((item) => item.id)).toEqual(expectedIds);
+      const pub = PublicBank.publicBankOf([role], [project], ordered, [], {
+        education: [],
+        certifications: [],
+      });
+      expect(pub.roles[0]?.projects[0]?.facts).toEqual(expectedIds);
+    }
+  }
 });
