@@ -1,9 +1,38 @@
 import { expect, test } from 'bun:test';
 
 import * as CheckWorkflows from '@tools/check-workflows';
+import { parse } from 'yaml';
 
 const sha = '3d3c42e5aac5ba805825da76410c181273ba90b1';
 const file = '.github/workflows/ci.yml';
+
+test('a failed shard keeps its diagnostics outside the journey aggregate on retry', async () => {
+  type Step = {
+    if?: string;
+    uses?: string;
+    with?: { name?: string; path?: string; pattern?: string };
+  };
+  type Job = { steps: Step[] };
+  const { jobs }: { jobs: { journeys: Job; journeys_shard: Job } } = parse(
+    await Bun.file(new URL(`../${file}`, import.meta.url)).text(),
+  );
+  const download = jobs.journeys.steps.find((step) =>
+    step.uses?.startsWith('actions/download-artifact@'),
+  );
+  const pattern = new Bun.Glob(download?.with?.pattern ?? '');
+  const uploads = jobs.journeys_shard.steps.filter((step) =>
+    step.uses?.startsWith('actions/upload-artifact@'),
+  );
+  const inputs = uploads.filter((step) => pattern.match(step.with?.name ?? ''));
+
+  expect(inputs).toHaveLength(1);
+  expect(inputs[0]).toMatchObject({
+    if: 'success()',
+    with: { path: 'test-results/journeys/measures', 'if-no-files-found': 'error' },
+  });
+  const traces = uploads.find((step) => step.with?.path === 'test-results/journeys');
+  expect(traces?.if).toBe('failure()');
+});
 
 /** A workflow whose one job runs `steps`, or calls `uses` as a reusable workflow. */
 function workflow({ steps = [], uses }: { steps?: string[]; uses?: string }) {

@@ -288,8 +288,10 @@ jobs:
           name: journey-traces-shard-${{ matrix.shard }}
           path: test-results/journeys
           if-no-files-found: ignore
-      - name: Keep shard measures
-        if: ${{ !cancelled() }}
+      # Failed measures stay in the trace archive above. Publishing them under
+      # the aggregate's input name can shadow a passing rerun of this shard.
+      - name: Publish passing shard measures
+        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: journey-measures-web-shard-${{ matrix.shard }}
