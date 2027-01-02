@@ -87,6 +87,44 @@ test('shows only the latest section save status on the job detail page', () =>
     ),
   ));
 
+test('a failed posting read leaves the save confirmation visible and explains manual entry', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const props = { jobId: 'job-1', pulseVersion: 0 };
+        const story = yield* Story.make(Web.JobScreen, props);
+        const data = detailWith('Harbor Systems', 'Staff Platform Engineer');
+        story.send(
+          Screen.Message.Received({
+            id: props.jobId,
+            problem: '',
+            data: {
+              ...data,
+              job: {
+                ...data.job,
+                source: 'link',
+                readState: 'failed',
+                readProblem: 'gone',
+                posting: '',
+              },
+            },
+          }),
+        );
+        const scene = HtmlScene.start(Web.JobScreen, props).given({
+          ...story.model,
+          status: { ...story.model.status, job: 'All changes saved' },
+        });
+        expect(Locator.textOf(scene.get(Locator.attr('role', 'alert')))).toBe(
+          'The job board link no longer exists.',
+        );
+        expect(Locator.text('All changes saved').all(scene.root)).toHaveLength(1);
+        expect(
+          Locator.text('Enter the job title and posting text below.').all(scene.root),
+        ).toHaveLength(1);
+      }),
+    ),
+  ));
+
 test('renders warm-path search links in Contacts when company is set and hides them when blank', () =>
   Effect.runSync(
     Effect.scoped(

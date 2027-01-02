@@ -162,9 +162,11 @@ const ownFields = [
 }>;
 
 function posting(h: Html.H<Msg>, job: Jobs.Job, status: string) {
+  const hint =
+    job.readProblem && job.source !== 'pull' ? 'Enter the job title and posting text below.' : '';
   return h.section.class(panel).children(
     heading(h, 'Posting'),
-    Work.liveStatus(h, status, true),
+    Work.liveStatus(h, status || hint, true),
     job.source === 'pull'
       ? h.div
           .class('whitespace-pre-wrap')
@@ -225,9 +227,10 @@ function jobHeaderDetails(
     job.postedAt?.slice(0, 10),
   ];
   const reading = job.readState === 'reading' ? 'Reading the posting from its job board…' : '';
-  const readProblem =
-    job.readProblem &&
-    `The studio could not read this posting. ${Boards.problemSentences[job.readProblem]} Type its title and text below.`;
+  const warning =
+    job.readProblem === 'unreadable'
+      ? 'Studio could not read this posting.'
+      : job.readProblem && Boards.problemSentences[job.readProblem];
   return h.section.class('flex flex-col gap-2').children(
     h.div
       .class('flex flex-wrap gap-x-3 gap-y-1')
@@ -238,7 +241,6 @@ function jobHeaderDetails(
       ),
     !job.listed &&
       Typography.muted(h).children('Its posting is no longer listed on the job board.'),
-    readProblem && Alert.alert(h, { variant: 'destructive', description: readProblem }),
     h.div.class('flex flex-wrap items-end gap-3').children(
       Work.stagePicker(
         h,
@@ -256,7 +258,17 @@ function jobHeaderDetails(
           onPress: act(actions.Watch({ name: job.company, boardUrl: board })),
         }),
     ),
-    Work.liveStatus(h, reading || status, true),
+    // A linked posting can show both a warning and a save confirmation.
+    h.div
+      .class(
+        'flex flex-wrap content-start gap-x-3',
+        job.source === 'link' ? 'min-h-11 @lg:min-h-6' : 'min-h-6',
+      )
+      .children(
+        warning &&
+          h.div.attr('role', 'alert').class('text-caption text-error-fg').children(warning),
+        Work.liveStatus(h, status || reading),
+      ),
     Array.isReadonlyArrayNonEmpty(alerts) &&
       Alert.alert(h, {
         title: 'Suspicious instructions found',
