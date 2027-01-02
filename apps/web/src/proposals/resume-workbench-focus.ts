@@ -79,19 +79,10 @@ export const focusTargetMount = Mount.make(
           node.focus({ preventScroll: true });
           revealElementInViewport(node);
         };
-        const enclosingDrawer = node.closest('[data-vaul-drawer]');
-        const hadClosingDrawer =
-          enclosingDrawer === null && doc.querySelector('[data-vaul-drawer]') !== null;
         frame = requestAnimationFrame(() => {
           // Closing an editor can queue a return just as the user moves to another line.
           const current = doc.activeElement;
-          if (
-            !enclosingDrawer &&
-            !hadClosingDrawer &&
-            current !== focusAtRequest &&
-            current !== node &&
-            !lostToBody(current)
-          ) {
+          if (current !== focusAtRequest && current !== node && !lostToBody(current)) {
             clearPending();
             return;
           }
@@ -107,7 +98,6 @@ export const focusTargetMount = Mount.make(
             return;
           }
           if (
-            enclosingDrawer === null &&
             lostToBody(cur) &&
             doc.querySelector('[data-state="open"] [role="listbox"]') === null
           ) {
@@ -115,39 +105,6 @@ export const focusTargetMount = Mount.make(
           }
         };
         timers.push(setTimeout(recheckAfterSettle, 80), setTimeout(recheckAfterSettle, 200));
-        if (enclosingDrawer !== null) {
-          const reclaimInsideDrawer = () => {
-            if (!node.isConnected) {
-              return;
-            }
-            const cur = doc.activeElement;
-            const isDrawerClose =
-              cur instanceof HTMLElement &&
-              enclosingDrawer.contains(cur) &&
-              (cur.textContent?.trim() === 'Close' || cur.getAttribute('aria-label') === 'Close');
-            if (lostToBody(cur) || cur === enclosingDrawer || isDrawerClose) {
-              node.scrollIntoView({ block: 'nearest' });
-              focusAndReveal();
-            }
-          };
-          for (const delay of [40, 140, 280] as const) {
-            timers.push(setTimeout(reclaimInsideDrawer, delay));
-          }
-        }
-        if (hadClosingDrawer) {
-          timers.push(
-            setTimeout(() => {
-              const cur = doc.activeElement;
-              const lostToDrawerClose =
-                lostToBody(cur) ||
-                (cur instanceof HTMLElement &&
-                  (cur.textContent?.includes('Bank & priority') ?? false));
-              if (node.isConnected && lostToDrawerClose) {
-                focusAndReveal();
-              }
-            }, 180),
-          );
-        }
       };
       run(initial.active, initial.seq);
       yield* Effect.addFinalizer(() =>

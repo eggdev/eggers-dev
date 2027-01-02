@@ -25,10 +25,10 @@ export function summaryBlock(
   const dirty = S.hasDirtyDraft(model, itemId, header.summary);
 
   if (model.selectedItemId !== itemId) {
-    return h.div.class('grid min-w-0 gap-2 wrap-anywhere').children(
-      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+    return h.div.class('grid min-w-0 gap-3 wrap-anywhere').children(
+      h.div.class('flex flex-wrap items-center justify-between gap-x-3 gap-y-4').children(
         Shared.sectionTitle(h, 'Summary'),
-        h.div.class('flex flex-wrap items-center gap-2').children(
+        h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
           dirty && badge(h, { variant: 'warning', label: 'Unsaved draft' }),
           button(h, {
             variant: 'outline',
@@ -39,7 +39,7 @@ export function summaryBlock(
       ),
       text(h).children(confirmed),
       h.div
-        .class('flex flex-wrap items-center gap-x-3 gap-y-1')
+        .class('flex flex-wrap items-center gap-x-3 gap-y-2')
         .children(
           Shared.sourceCitation(
             h,
@@ -63,6 +63,7 @@ export function summaryBlock(
     aiOffline,
     citationRow: h.div
       .key(`${fieldId}-cite`)
+      .class('pb-1')
       .children(
         Shared.sourceCitation(
           h,

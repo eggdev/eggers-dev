@@ -37,7 +37,7 @@ test('profile evidence round-trips a return token and line without exposing draf
   expect(Sources.evidenceRequest('')).toBeNull();
   const source = Data.sampleHeader.summarySource.studioPath;
   const target = 'editor-summary-main';
-  const href = Storage.withCitationReturnParams(source, 'c-phone', target);
+  const href = Storage.withCitationReturnParams(source, 'a-phone', target);
   const req = Sources.evidenceRequest(address(href).search);
   if (req?.kind !== 'profile') {
     throw new Error('Expected a profile citation');
@@ -52,24 +52,31 @@ test('profile evidence round-trips a return token and line without exposing draf
   expect(Storage.withCitationReturnParams(source, '', target)).toBe(source);
 });
 
-test('returning from evidence reopens the owning role and consumes focus only once', () => {
-  const frameKey = 'c-editing';
+test('returning from evidence reopens the edited line or bank drawer and consumes focus only once', () => {
+  const frameKey = 'a-editing';
   const base = S.initFrameModel({
     frameKey,
-    direction: 'c',
+    direction: 'a',
     initialSelectedId: undefined,
     initialRefusedDraft: undefined,
   });
   const draftById = { 'lv-2': 'A private edit to the property report' };
-  Storage.saveGalleryOpenStates({ c: true });
+  Storage.saveGalleryOpenStates({ a: true });
   Storage.saveFrameModel(frameKey, { ...base, draftById });
   Storage.rememberCitation({ frameKey, returnTarget: 'editor-lv-2' });
-  expect(Storage.loadGalleryOpenStates({ a: false, c: false })).toEqual({ a: false, c: true });
+  expect(Storage.loadGalleryOpenStates({ a: false })).toEqual({ a: true });
   expect(Storage.loadFrameModel('a-phone', base)).toEqual(base);
   const restored = Storage.loadFrameModel(frameKey, base);
   expect(restored.draftById).toEqual(draftById);
-  expect(restored.activeRoleId).toBe('lumen-vale');
   expect(restored.selectedItemId).toBe('lv-2');
   expect(restored.focusTarget).toBe('editor-lv-2');
   expect(Storage.loadFrameModel(frameKey, base).focusTarget).toBe('');
+
+  Storage.rememberCitation({
+    frameKey,
+    returnTarget: 'cite-trigger-a-editing-a-cite-fact-37',
+  });
+  const bankRestored = Storage.loadFrameModel(frameKey, base);
+  expect(bankRestored.openBankRoleId).toBe('lumen-vale');
+  expect(bankRestored.focusTarget).toBe('cite-trigger-a-editing-a-cite-fact-37');
 });

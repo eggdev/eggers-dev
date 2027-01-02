@@ -2,8 +2,6 @@ import { Html } from 'effect/ui/html';
 
 import * as BankOps from '@/src/proposals/resume-workbench-bank-ops';
 import * as DirA from '@/src/proposals/resume-workbench-direction-a';
-import { renderDirectionB } from '@/src/proposals/resume-workbench-direction-b';
-import { renderDirectionC } from '@/src/proposals/resume-workbench-direction-c';
 import * as M from '@/src/proposals/resume-workbench-model';
 import * as S from '@/src/proposals/resume-workbench-schema';
 import * as Storage from '@/src/proposals/resume-workbench-storage';
@@ -20,12 +18,6 @@ type UpdateCtx<R> = {
 
 const offlineWriteBlockedReceipt =
   'Refresh failed: choose Retry refresh above before changing confirmed resume lines.';
-
-const directionRenderers = {
-  a: DirA.renderDirectionA,
-  b: renderDirectionB,
-  c: renderDirectionC,
-};
 
 const isSyncOffline = (props: Props, model: Model): boolean =>
   props.bannerKind === 'retry' && !model.retryReconnected;
@@ -77,12 +69,11 @@ export const DirectionFrame = Html.component({
       }),
     ),
   update: {
-    OpenEditor: ($, { itemId, roleId }) =>
+    OpenEditor: ($, { itemId }) =>
       commit(
         $,
         {
           selectedItemId: itemId,
-          activeRoleId: roleId === '' ? $.model.activeRoleId : roleId,
           ...M.clearAllConfirms,
         },
         `editor-${itemId}`,
@@ -93,32 +84,13 @@ export const DirectionFrame = Html.component({
         { selectedItemId: '', ...M.clearAllConfirms },
         $.model.selectedItemId === '' ? '' : `trigger-${$.model.selectedItemId}`,
       ),
-    FocusRole: ($, { roleId, fromOutline }) =>
-      commit(
-        $,
-        { activeRoleId: roleId },
-        fromOutline === true && roleId !== '' ? `c-role-${roleId}` : undefined,
-      ),
-    FocusShelfEvidence: ($, { roleId, bulletId }) =>
-      commit($, { activeRoleId: roleId }, `shelf-comparison-${bulletId}`),
-    ReturnToDraftEditor: ($, { itemId }) => commit($, {}, `editor-${itemId}`),
     ToggleBankPicker: ($, { roleId }) =>
       commit($, { openBankRoleId: $.model.openBankRoleId === roleId ? '' : roleId }),
-    OpenPhoneSheet: ($, { roleId }) =>
-      commit($, { phoneSheetRoleId: roleId, activeRoleId: roleId }),
-    ClosePhoneSheet: ($) =>
-      commit(
-        $,
-        { phoneSheetRoleId: '' },
-        $.model.phoneSheetRoleId === '' ? '' : `sheet-trigger-${$.model.phoneSheetRoleId}`,
-      ),
     ToggleMoreActions: ($) =>
       commit($, { moreActionsOpen: !$.model.moreActionsOpen, confirmRegenerate: false }),
     ToggleOmitted: ($) => commit($, { omittedOpen: !$.model.omittedOpen }),
-    SetPriority: ($, { roleId, priority, fromDesktopShelf }) =>
-      commitOnline($, () =>
-        M.setPriorityModel($.model, roleId, priority, fromDesktopShelf ?? false),
-      ),
+    SetPriority: ($, { roleId, priority }) =>
+      commitOnline($, () => M.setPriorityModel($.model, roleId, priority)),
     RestoreRole: ($, { roleId }) => commitOnline($, () => M.restoreRoleModel($.model, roleId)),
     UpdateDraft: ($, { itemId, value }) => commit($, M.stageDraftFields($.model, itemId, value)),
     RequestRewrite: ($, { itemId, initialText, rewriteText }) =>
@@ -147,12 +119,6 @@ export const DirectionFrame = Html.component({
       commitOnline($, () => BankOps.moveBulletModel($.model, roleId, bulletId, delta)),
     AddFactBullet: ($, { roleId, factId }) =>
       commitOnline($, () => BankOps.addFactBulletModel($.model, roleId, factId)),
-    RequestReplaceWithFact: ($, { roleId, bulletId, initialText, factId }) =>
-      commitOverwriteOr($, bulletId, initialText, factId, `keep-replace-${factId}`, () =>
-        BankOps.replaceWithFactModel($.model, roleId, bulletId, factId),
-      ),
-    ConfirmReplaceWithFact: ($, { roleId, bulletId, factId }) =>
-      commit($, BankOps.replaceWithFactModel($.model, roleId, bulletId, factId)),
     AskRemoveBullet: ($, { bulletId }) =>
       commitOnline($, () => ({ confirmRemoveId: bulletId }), `keep-remove-${bulletId}`),
     CancelRemoveBullet: ($, { bulletId }) =>
@@ -197,7 +163,6 @@ export const DirectionFrame = Html.component({
         },
         'more-actions-toggle',
       ),
-    SetDrawerThreshold: ($, { threshold }) => $.evolve({ drawerCloseThreshold: threshold }),
     RetrySync: ($) =>
       commit(
         $,
@@ -211,8 +176,8 @@ export const DirectionFrame = Html.component({
     DemoReceipt: ($, { note }) => commit($, { statusReceipt: note }),
   },
   view: (h, model) => {
-    const { frameKey, direction, desktop, bannerKind = 'none' } = h.props;
-    return directionRenderers[direction](
+    const { frameKey, desktop, bannerKind = 'none' } = h.props;
+    return DirA.renderDirectionA(
       h,
       frameKey,
       model,

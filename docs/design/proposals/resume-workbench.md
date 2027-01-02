@@ -1,13 +1,14 @@
 ---
 title: Studio resume workbench
-status: proposed
+status: adopted
 date: 2026-12-31
+issue: '#250'
 screen: features/studio/web/resume-workbench.ts
 prototype: apps/web/src/proposals/resume-workbench.ts
 gallery: /gallery/proposal-resume-workbench
 directions: [today, a, b, c]
-adopted: ''
-decided: ''
+adopted: a
+decided: 2027-01-02
 retired: ''
 ---
 
@@ -15,9 +16,9 @@ retired: ''
 
 ## Choose
 
-Which direction: A, B or C? "A, but …" works too.
+Which direction did Brendan choose from A, B or C?
 
-Recommended: **A**, because you can move a current role ahead of a past one and fix a weak line while reading the resume.
+Recommended: **A**, because current roles come first automatically and you can fix a weak line while reading the resume.
 
 |                    | Thesis                              | Optimizes          | Gives up               |
 | ------------------ | ----------------------------------- | ------------------ | ---------------------- |
@@ -34,7 +35,7 @@ Brendan wants the active Bar Savvy role ahead of an inactive role. Today he can 
 
 ## Directions
 
-**A. Inline dossier.** Read a single column at about 65 characters per line. Choose Primary role, Parallel venture, Earlier career or Omit from resume. Within a priority, current roles lead. Open one bullet to edit it, check the source or request a rewrite. Use “Add bullet from bank” to fill a gap.
+**A. Inline dossier (adopted).** Read a single column at about 65 characters per line. Roles sort automatically in chronological order: Present roles first, then descending end date, then descending start date for overlapping or tied end dates, with role priority (`Primary role`, `Parallel venture`, `Earlier career`) as the final tie-breaker. Choosing `Omit from resume` moves a role into the footer disclosure and remembers its prior priority when restored. Open one bullet to edit it, check the source or request a rewrite. Use “Add bullet from bank” to fill a gap.
 
 **B. Bank split desk.** At 1024px and above, compare the draft with a sticky shelf of unused facts for the selected employer. Insert a fact or swap it for a bullet. On phones the shelf opens as a bottom sheet.
 
@@ -74,11 +75,32 @@ Emil flagged targets, dismissal and keyboard use. In Chromium at 390×844, phone
 
 ## Decision
 
+Brendan chose **A (Inline dossier)** on 2027-01-02 for [#250](https://github.com/eggdev/eggers-dev/issues/250).
+
+> A is good. Auto sort the roles by end date (present is first in order) and if there is overlap sort by start date, order is lower
+
+The gallery keeps Today and A as the before and after examples. The comparison above records the original alternatives.
+
 ## Spec
 
-These requirements apply to whichever direction the owner chooses.
+### Reading and exporting
 
-- Keep the public status and link on `/studio/profile/resume`. On `/studio/jobs/:id`, name the employer, retain requirement and keyword coverage below the resume, and restore scroll, draft and focus on return.
-- Make Download PDF primary once text exists and Write resume primary while empty. Keep plain text, DOCX, Markdown, copy, save and earlier versions under Exports & versions. Confirm a full rewrite and show it pending.
-- Before replacing confirmed text, check grounding and require Pangram’s 100% human classification for summary and bullet edits, insertions, swaps, rewrites and regeneration. Keep drafts on refusal or failed sync. Block writes offline.
-- Link the summary to `/studio/profile?from=...&line=summary-main#profile-identity` and bullets to `/studio/bank/:projectId?fact=:factId&from=...&line=:bulletId#fact-:factId`. Reveal the target even beyond the initial eight facts. Browser Back restores the open editor without putting draft text in a URL.
+Show the general resume under Profile and a tailored resume under its job. Lead with the public PDF status on the general resume. Keep Download PDF visible above a single column of confirmed text. Group other export formats, saved versions and full regeneration under Exports & versions. Ask before rewriting the whole document. Keep job requirements and keyword coverage below the tailored resume.
+
+### Role order
+
+Put Present first. For completed roles, sort by latest end month. When both roles are current or end in the same month, show the later start first. Put roles with neither date last. A role with an end month and no start month still belongs with completed work.
+
+When both dates match, use Primary role, Automatic, Parallel venture, then Earlier career. Keep exact ties stable. Apply the same order when writing, reading, publishing and exporting. The role setting still guides how many bullets to write. Omit removes a role from the resume and leaves the source material in the bank. Offer a way to restore it.
+
+### Editing and evidence
+
+Keep each line readable until the owner opens it. Edit one summary or bullet at a time, with its supporting facts and confirmed wording close by. Let the owner inspect the original source, including a fact beyond the first eight, and return to the draft. Keep draft text out of URLs. Allow adding unused facts, replacing a bullet from the same role, moving bullets within a section, and removing a bullet while keeping the bank fact.
+
+A rewrite proposes wording in the editor. Typing and rewriting leave confirmed text alone. Ask before discarding a draft or removing a bullet. On save, check the evidence and require Pangram’s 100% human classification for the full document before publishing new wording. A refusal or failed sync keeps the confirmed version available and lets the owner correct the draft.
+
+### States and layout
+
+Offer a write action when empty, a loading skeleton while fetching, and a retry on read failure. Keep the last confirmed document visible on refresh errors. Disable writes while offline. If only the model is disconnected, keep confirmed downloads available and disable model actions. Clear private state when access expires.
+
+Use the design system’s text, headings, buttons, select, fields, alerts and skeletons. Keep one reading column on desktop and phone. Wrap the controls and place the priority selector beneath long role headings on narrow screens. Keep touch targets at least 44 px with 8 px between them. Use at least 16 px type in phone textareas.

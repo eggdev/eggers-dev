@@ -146,7 +146,7 @@ export function confirmActionRow(
     opts.tabularPrompt
       ? Typography.muted(h).class('tabular-nums').children(opts.prompt)
       : Typography.muted(h).children(opts.prompt),
-    h.div.class('flex flex-wrap items-center gap-2').children(
+    h.div.class('flex flex-wrap items-center gap-x-3 gap-y-4').children(
       button(h, {
         variant: opts.confirmVariant,
         label: opts.confirmLabel,
@@ -203,13 +203,12 @@ export function directPriorityPicker(
   showVisibleLabel = false,
   focusOnRestore = false,
   model?: Model,
-  fromDesktopShelf = false,
   disabled = false,
   visibleLabelText?: string,
   inlineLabel = false,
 ) {
   const selectId = `${frameKey}-prio-${role.id}`;
-  const accessible = `Role priority for ${role.employer}`;
+  const accessible = `Tie-break priority for ${role.employer}`;
   return select(h, {
     key: selectId,
     id: selectId,
@@ -219,7 +218,7 @@ export function directPriorityPicker(
     onValueChange: (next) => {
       const match = Data.priorityOptions.find((item) => item.value === next);
       return match
-        ? FrameMessage.SetPriority({ roleId: role.id, priority: match.value, fromDesktopShelf })
+        ? FrameMessage.SetPriority({ roleId: role.id, priority: match.value })
         : undefined;
     },
     view: (p) =>
@@ -285,7 +284,7 @@ function renderRegenReviewCard(h: H, frameKey: string, model: Model, syncOffline
                 ),
             ),
           ),
-      h.div.class('flex flex-wrap items-center justify-between gap-4').children(
+      h.div.class('flex flex-wrap items-center justify-between gap-x-3 gap-y-4').children(
         button(h, {
           variant: 'outline',
           label: 'Keep current lines',
@@ -321,13 +320,13 @@ function workbenchTopBar(
   const hasDrafts = S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model);
   return h.div
     .attrs({ 'data-workbench-toolbar': frameKey })
-    .class('grid gap-3 border-b border-line pb-2')
+    .class('grid gap-5 border-b border-line pb-3')
     .children(
       h.div
-        .class('flex flex-wrap items-center justify-between gap-1.5')
+        .class('flex flex-wrap items-center justify-between gap-x-3 gap-y-5')
         .children(
           h.div
-            .class('flex flex-wrap items-center gap-1.5')
+            .class('flex flex-wrap items-center gap-x-2 gap-y-2')
             .children(
               parentProfileLink(h),
               screenTitle(h, 'General resume'),
@@ -335,7 +334,7 @@ function workbenchTopBar(
             ),
           ghostUnderlinedLink(h, 'Public PDF', { href: '/resume.pdf' }),
         ),
-      h.div.class('flex flex-wrap items-center gap-2').children(
+      h.div.class('flex flex-wrap items-center gap-x-3 gap-y-4').children(
         button(h, {
           variant: 'primary',
           icon: Download,
@@ -363,8 +362,8 @@ function workbenchTopBar(
         .children(model.statusReceipt),
       model.regenPhase !== 'idle' && renderRegenReviewCard(h, frameKey, model, syncOffline),
       model.moreActionsOpen &&
-        h.div.class('grid gap-3 rounded-surface border border-line bg-surface p-3').children(
-          h.div.class('flex flex-wrap items-center gap-2').children(
+        h.div.class('grid gap-4 rounded-surface border border-line bg-surface p-3').children(
+          h.div.class('flex flex-wrap items-center gap-x-3 gap-y-4').children(
             ...secondaryFormats.map((fmt) =>
               button(h, {
                 variant: 'outline',
@@ -389,10 +388,10 @@ function workbenchTopBar(
               }),
             }),
           ),
-          h.div.class('grid gap-2 border-t border-line pt-3').children(
+          h.div.class('grid gap-3 border-t border-line pt-3').children(
             model.confirmRegenerate && !aiOffline && !syncOffline
               ? confirmActionRow(h, model, {
-                  className: 'flex flex-wrap items-center justify-between gap-2',
+                  className: 'flex flex-wrap items-center justify-between gap-3',
                   prompt: hasDrafts
                     ? 'Queue a fresh draft from your current bank? Confirmed lines stay live during verification, and unsaved local drafts stay intact.'
                     : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the previewed draft.',
@@ -403,7 +402,7 @@ function workbenchTopBar(
                   onCancel: FrameMessage.CancelRegenerate(),
                   cancelFocusTarget: 'keep-regenerate',
                 })
-              : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+              : h.div.class('flex flex-wrap items-center justify-between gap-3').children(
                   Typography.muted(h).children(regenHelperText(aiOffline, syncOffline)),
                   button(h, {
                     variant: 'outline',

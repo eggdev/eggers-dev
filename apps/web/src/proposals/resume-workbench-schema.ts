@@ -12,7 +12,7 @@ const RegenPhaseSchema = Schema.Literals(['idle', 'verifying', 'ready']);
 
 export const FrameProps = Schema.Struct({
   frameKey: Schema.String,
-  direction: Schema.Literals(['a', 'b', 'c']),
+  direction: Schema.Literals(['a']),
   desktop: Schema.Boolean,
   initialSelectedId: Schema.optionalKey(Schema.String),
   initialRefusedDraft: Schema.optionalKey(Schema.String),
@@ -35,9 +35,7 @@ const RegenSnapshotRoleSchema = Schema.Struct({
 export const FrameModel = Schema.Struct({
   frameKey: Schema.String,
   selectedItemId: Schema.String,
-  activeRoleId: Schema.String,
   openBankRoleId: Schema.String,
-  phoneSheetRoleId: Schema.String,
   moreActionsOpen: Schema.Boolean,
   omittedOpen: Schema.Boolean,
   confirmRemoveId: Schema.String,
@@ -47,7 +45,6 @@ export const FrameModel = Schema.Struct({
   regenPhase: RegenPhaseSchema,
   regenSnapshot: Schema.Array(RegenSnapshotRoleSchema),
   retryReconnected: Schema.Boolean,
-  drawerCloseThreshold: Schema.Number,
   focusTarget: Schema.String,
   focusSeq: Schema.Number,
   addedFactIds: Schema.Array(Schema.String),
@@ -65,18 +62,12 @@ export const FrameModel = Schema.Struct({
 export const FrameMessage = UiSchema.TaggedEnum({
   OpenEditor: { itemId: Schema.String, roleId: Schema.String },
   CloseEditor: {},
-  FocusRole: { roleId: Schema.String, fromOutline: Schema.optionalKey(Schema.Boolean) },
-  FocusShelfEvidence: { roleId: Schema.String, bulletId: Schema.String },
-  ReturnToDraftEditor: { itemId: Schema.String },
   ToggleBankPicker: { roleId: Schema.String },
-  OpenPhoneSheet: { roleId: Schema.String },
-  ClosePhoneSheet: {},
   ToggleMoreActions: {},
   ToggleOmitted: {},
   SetPriority: {
     roleId: Schema.String,
     priority: RolePrioritySchema,
-    fromDesktopShelf: Schema.optionalKey(Schema.Boolean),
   },
   RestoreRole: { roleId: Schema.String },
   UpdateDraft: { itemId: Schema.String, value: Schema.String },
@@ -92,17 +83,6 @@ export const FrameMessage = UiSchema.TaggedEnum({
   DiscardDraft: { itemId: Schema.String },
   MoveBullet: { roleId: Schema.String, bulletId: Schema.String, delta: Schema.Int },
   AddFactBullet: { roleId: Schema.String, factId: Schema.String },
-  RequestReplaceWithFact: {
-    roleId: Schema.String,
-    bulletId: Schema.String,
-    initialText: Schema.String,
-    factId: Schema.String,
-  },
-  ConfirmReplaceWithFact: {
-    roleId: Schema.String,
-    bulletId: Schema.String,
-    factId: Schema.String,
-  },
   AskRemoveBullet: { bulletId: Schema.String },
   CancelRemoveBullet: { bulletId: Schema.String },
   ConfirmRemoveBullet: { bulletId: Schema.String },
@@ -112,7 +92,6 @@ export const FrameMessage = UiSchema.TaggedEnum({
   CompleteRegenVerification: {},
   ApplyVerifiedRegeneration: {},
   CancelQueuedRegeneration: {},
-  SetDrawerThreshold: { threshold: Schema.Number },
   RetrySync: {},
   DemoReceipt: { note: Schema.String },
 });
@@ -135,12 +114,11 @@ function initialNonOmitMap(): globalThis.Record<string, Data.NonOmitPriority> {
 
 export function initFrameModel(options: {
   readonly frameKey?: string;
-  readonly direction: 'a' | 'b' | 'c';
+  readonly direction: 'a';
   readonly initialSelectedId: string | undefined;
   readonly initialRefusedDraft: string | undefined;
 }): Model {
   const selectedItemId = options.initialSelectedId ?? '';
-  const activeRoleId = options.direction === 'c' && selectedItemId === '' ? '' : 'birch-signal';
   const refusedDraft = options.initialRefusedDraft;
   const draftById: globalThis.Record<string, string> =
     selectedItemId !== '' && refusedDraft !== undefined ? { [selectedItemId]: refusedDraft } : {};
@@ -163,9 +141,7 @@ export function initFrameModel(options: {
   return {
     frameKey: options.frameKey ?? '',
     selectedItemId,
-    activeRoleId,
     openBankRoleId: '',
-    phoneSheetRoleId: '',
     moreActionsOpen: false,
     omittedOpen: false,
     confirmRemoveId: '',
@@ -175,7 +151,6 @@ export function initFrameModel(options: {
     regenPhase: 'idle',
     regenSnapshot: [],
     retryReconnected: false,
-    drawerCloseThreshold: 0.2,
     focusTarget: '',
     focusSeq: 0,
     addedFactIds: [],

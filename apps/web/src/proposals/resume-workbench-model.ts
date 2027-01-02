@@ -170,7 +170,6 @@ export function setPriorityModel(
   model: Model,
   roleId: string,
   priority: Data.RolePriority,
-  fromDesktopShelf = false,
 ): Partial<Model> {
   const initial = Data.initialRoles.find((r) => r.id === roleId)?.priority ?? 'primary';
   const current = model.priorities[roleId] ?? initial;
@@ -179,21 +178,15 @@ export function setPriorityModel(
     remembered === 'omit'
       ? model.lastNonOmitPriorities
       : { ...model.lastNonOmitPriorities, [roleId]: remembered };
-  const closingPhoneSheet = priority === 'omit' && model.phoneSheetRoleId === roleId;
-  const roleDisappears =
-    priority === 'omit' &&
-    !fromDesktopShelf &&
-    (model.phoneSheetRoleId === '' || closingPhoneSheet);
-  const focusTarget = roleDisappears ? 'omitted-toggle' : `prio-picker-${roleId}`;
+  const focusTarget = priority === 'omit' ? 'omitted-toggle' : `prio-picker-${roleId}`;
   return {
     priorities: { ...model.priorities, [roleId]: priority },
     lastNonOmitPriorities,
     omittedOpen: priority === 'omit' ? true : model.omittedOpen,
-    phoneSheetRoleId: closingPhoneSheet ? '' : model.phoneSheetRoleId,
-    ...(fromDesktopShelf ? {} : focusPatch(model, focusTarget)),
+    ...focusPatch(model, focusTarget),
     ...invalidateRegenIfActive(
       model,
-      `Updated role priority to ${Data.priorityBadgeLabel[priority]}.`,
+      `Updated tie-break priority to ${Data.priorityBadgeLabel[priority]}.`,
     ),
   };
 }
@@ -202,7 +195,6 @@ export function restoreRoleModel(model: Model, roleId: string): Partial<Model> {
   const restored = S.restorePriorityFor(model, roleId);
   return {
     priorities: { ...model.priorities, [roleId]: restored },
-    activeRoleId: model.activeRoleId === '' ? '' : roleId,
     ...focusPatch(model, `restored-role-${roleId}`),
     ...invalidateRegenIfActive(model, `Restored role to ${Data.priorityBadgeLabel[restored]}.`),
   };

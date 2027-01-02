@@ -98,11 +98,9 @@ function fallbackTarget(frame: string, line: string): string {
 }
 
 function stateDisclosureDirection(targetFrame: string): string {
-  const dirPrefix = targetFrame.split('-')[0] ?? '';
-  const isProposed = dirPrefix === 'a' || dirPrefix === 'b' || dirPrefix === 'c';
   const isStateFrame =
-    targetFrame !== `${dirPrefix}-phone` && targetFrame !== `${dirPrefix}-desktop`;
-  return isProposed && isStateFrame ? dirPrefix : '';
+    targetFrame.startsWith('a-') && targetFrame !== 'a-phone' && targetFrame !== 'a-desktop';
+  return isStateFrame ? 'a' : '';
 }
 
 function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
@@ -194,24 +192,16 @@ function findOwnerRoleId(token: string): string {
   return '';
 }
 
-function revealTargetContainers(
-  frameKey: string,
-  baseModel: S.Model,
-  returnTarget: string,
-): S.Model {
+function revealTargetContainers(baseModel: S.Model, returnTarget: string): S.Model {
   const itemId = /(?:^editor-|-cite-edit-)(.+)$/u.exec(returnTarget)?.[1] ?? '';
   const trigger = /^trigger-(.+)$/u.exec(returnTarget)?.[1];
   const citation = /.*-cite-(.+)$/u.exec(returnTarget)?.[1];
   const roleId = findOwnerRoleId(itemId || trigger || citation || '');
-  const sheetOpener = /-sheet-([a-z0-9-]+)-shelf-cite-/u.exec(returnTarget)?.[1] ?? '';
   return {
     ...baseModel,
     selectedItemId: itemId || baseModel.selectedItemId,
-    activeRoleId: roleId && /^[bc]-/u.test(frameKey) ? roleId : baseModel.activeRoleId,
     openBankRoleId:
       roleId && returnTarget.includes('-a-cite-fact-') ? roleId : baseModel.openBankRoleId,
-    phoneSheetRoleId:
-      baseModel.phoneSheetRoleId || (returnTarget.includes('-sheet-') ? sheetOpener || roleId : ''),
     focusTarget: returnTarget,
     focusSeq: Math.max(1, baseModel.focusSeq + 1),
   };
@@ -232,7 +222,7 @@ export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
   const saved = Option.isSome(decoded)
     ? { ...decoded.value, focusTarget: '', focusSeq: 0 }
     : fallback;
-  return returnTarget ? revealTargetContainers(frameKey, saved, returnTarget) : saved;
+  return returnTarget ? revealTargetContainers(saved, returnTarget) : saved;
 }
 
 export function rememberCitation(binding: typeof ReturnBindingSchema.Type): void {
