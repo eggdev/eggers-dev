@@ -126,3 +126,120 @@ test('clears previous section save status so only one All changes saved line ren
       }),
     ),
   ));
+
+test('an earlier places save cannot announce success while sponsorship is still queued', () =>
+  Effect.gen(function* () {
+    const props = { pulseVersion: 0 };
+    const story = yield* Story.make(Web.WatchingScreen, props);
+    const view = () => HtmlScene.start(Web.WatchingScreen, props).given(story.model).root;
+    const places = Screen.SaveWatching.make({
+      request: Screen.actions.Preferences(),
+      edit: { field: 'places', raw: ' Oslo ' },
+    });
+    const sponsorship = Screen.SaveWatching.make({
+      request: Screen.actions.Preferences(),
+      edit: { value: { needsSponsorship: true } },
+    });
+    story
+      .send(Screen.Message.CompaniesRead({ companies: [], hydrated: true }))
+      .send(Screen.Message.PreferenceTyped({ field: 'places', raw: ' Oslo ' }))
+      .send(Screen.Message.PreferenceCommitted({ field: 'places', raw: ' Oslo ' }))
+      .send(Screen.Message.OptionsChanged({ value: { needsSponsorship: true } }))
+      .expectExact(places, sponsorship)
+      .resolve(places, '')
+      .expectExact(sponsorship);
+    expect(story.model.drafts.places).toBe('Oslo');
+    expect(story.model.status.preferences).toBe('');
+    expect(story.model.status.stops).toBe('Saving…');
+    expect(Locator.text('All changes saved').all(view())).toHaveLength(0);
+    expect(Locator.text('Saving…').all(view())).toHaveLength(1);
+
+    story.resolve(sponsorship, '').expectNone();
+    expect(story.model.status.stops).toBe('All changes saved');
+    expect(Locator.text('All changes saved').all(view())).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test('successive edits in one section wait for the final result and preserve newer drafts', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Web.WatchingScreen, { pulseVersion: 0 });
+    for (const raw of ['Oslo', 'Bergen', 'Trondheim']) {
+      story
+        .send(Screen.Message.PreferenceTyped({ field: 'places', raw }))
+        .send(Screen.Message.PreferenceCommitted({ field: 'places', raw }));
+    }
+    for (const raw of ['Oslo', 'Bergen']) {
+      story.resolve(
+        Screen.SaveWatching.make({
+          request: Screen.actions.Preferences(),
+          edit: { field: 'places', raw },
+        }),
+        '',
+      );
+      expect(story.model.drafts.places).toBe('Trondheim');
+      expect(story.model.status.preferences).toBe('Saving…');
+    }
+    story.resolve(Screen.SaveWatching, 'Try again').expectNone();
+    expect(story.model.status.preferences).toBe('Try again');
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test('a queued success does not hide a failed save in another section', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Web.WatchingScreen, { pulseVersion: 0 });
+    story
+      .send(Screen.Message.PreferenceCommitted({ field: 'places', raw: 'Oslo' }))
+      .send(Screen.Message.OptionsChanged({ value: { needsSponsorship: true } }))
+      .resolve(Screen.SaveWatching, 'Places could not be saved');
+    expect(story.model.status.preferences).toBe('Places could not be saved');
+    expect(story.model.status.stops).toBe('Saving…');
+    story.resolve(Screen.SaveWatching, '').expectNone();
+    expect(story.model.status.preferences).toBe('Places could not be saved');
+    expect(story.model.status.stops).toBe('');
+
+    story
+      .send(Screen.Message.PreferenceCommitted({ field: 'places', raw: 'Oslo' }))
+      .resolve(Screen.SaveWatching, '');
+    expect(story.model.status.preferences).toBe('All changes saved');
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test('finishing a pull releases the button without replacing a later save status', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Web.WatchingScreen, { pulseVersion: 0 });
+    story
+      .send(Screen.Message.PullRequested())
+      .send(Screen.Message.OptionsChanged({ value: { needsSponsorship: true } }))
+      .resolve(Screen.SaveWatching, '');
+    expect(story.model.pulling).toBe(false);
+    expect(story.model.status.pull).toBe('');
+    expect(story.model.status.stops).toBe('Saving…');
+    story.resolve(Screen.SaveWatching, '').expectNone();
+    expect(story.model.status.stops).toBe('All changes saved');
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test('a missing board link and an unrelated pending save both keep their feedback', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Web.WatchingScreen, { pulseVersion: 0 });
+    story
+      .send(Screen.Message.OptionsChanged({ value: { needsSponsorship: true } }))
+      .send(Screen.Message.WatchAdded());
+    expect(story.model.status.watch).toBe('Paste the link to the job board.');
+    expect(story.model.status.stops).toBe('Saving…');
+    story.resolve(Screen.SaveWatching, '').expectNone();
+    expect(story.model.status.watch).toBe('Paste the link to the job board.');
+    expect(story.model.status.stops).toBe('');
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test('a successful correction clears only the failed field it replaces', () =>
+  Effect.gen(function* () {
+    for (const field of ['places', 'titleWords'] as const) {
+      const story = yield* Story.make(Web.WatchingScreen, { pulseVersion: 0 });
+      story
+        .send(Screen.Message.PreferenceCommitted({ field: 'places', raw: 'Oslo' }))
+        .send(Screen.Message.PreferenceCommitted({ field, raw: 'Bergen' }))
+        .resolve(Screen.SaveWatching, 'Places could not be saved');
+      expect(story.model.status.preferences).toBe('Saving…');
+      story.resolve(Screen.SaveWatching, '').expectNone();
+      expect(story.model.status.preferences).toBe(
+        field === 'places' ? 'All changes saved' : 'Places could not be saved',
+      );
+    }
+  }).pipe(Effect.scoped, Effect.runSync));

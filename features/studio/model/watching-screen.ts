@@ -118,14 +118,6 @@ export class SaveWatching extends Command.Service<SaveWatching>()('StudioJobs/Sa
   );
 }
 
-const statusFields = {
-  watch: Schema.String,
-  pull: Schema.String,
-  sources: Schema.String,
-  preferences: Schema.String,
-  career: Schema.String,
-  stops: Schema.String,
-};
 const statusSection = Schema.Literals([
   'watch',
   'pull',
@@ -134,7 +126,13 @@ const statusSection = Schema.Literals([
   'career',
   'stops',
 ]);
-const noStatus: globalThis.Record<typeof statusSection.Type, string> = {
+const sectionStatus = Schema.Record(statusSection, Schema.String);
+const saveProblem = Schema.Struct({
+  section: statusSection,
+  target: Schema.String,
+  text: Schema.String,
+});
+const noStatus: typeof sectionStatus.Type = {
   watch: '',
   pull: '',
   sources: '',
@@ -184,6 +182,7 @@ export const Message = UiSchema.TaggedEnum({
   Saved: {
     problem: Schema.String,
     operation: Schema.String,
+    target: Schema.String,
     section: statusSection,
     edit: Schema.optionalKey(preferenceEdit),
   },
@@ -197,7 +196,9 @@ const model = Schema.Struct({
   pull: Schema.NullOr(pull),
   name: Schema.String,
   link: Schema.String,
-  status: Schema.Struct(statusFields),
+  status: sectionStatus,
+  pendingSaves: Schema.Array(statusSection),
+  saveProblems: Schema.Array(saveProblem),
   adding: Schema.Boolean,
   pulling: Schema.Boolean,
 });
@@ -211,23 +212,66 @@ export const definition = {
 const component = Component.define(definition);
 export const layers = SaveWatching.layer;
 
+function saveFeedback(
+  pendingSaves: typeof model.Type.pendingSaves,
+  problems: typeof model.Type.saveProblems,
+  result?: typeof saveProblem.Type,
+) {
+  // A retry replaces only its own failure, even when two fields share a section.
+  const saveProblems = problems.filter(({ target }) => target !== result?.target);
+  if (result?.text) {
+    saveProblems.push(result);
+  }
+  const status = { ...noStatus };
+  for (const { section, text } of saveProblems) {
+    status[section] = text;
+  }
+  const latest = pendingSaves.at(-1);
+  if (latest) {
+    status[latest] = 'Saving…';
+  } else if (result && saveProblems.length === 0) {
+    status[result.section] = result.section === 'pull' ? 'Job pull requested' : 'All changes saved';
+  }
+  return { pendingSaves, saveProblems: latest ? saveProblems : [], status };
+}
+
+function watchProblem($: Update<typeof component>, text: string) {
+  return $.evolve(
+    saveFeedback($.model.pendingSaves, $.model.saveProblems, {
+      section: 'watch',
+      target: 'Add',
+      text,
+    }),
+  );
+}
+
 function save(
   $: Update<typeof component>,
   request: typeof actions.Type,
   edit?: typeof preferenceEdit.Type,
   changes?: Partial<typeof model.Type>,
 ) {
-  const section = actions.match(request, {
-    Add: (): typeof statusSection.Type => 'watch',
-    Remove: (): typeof statusSection.Type => 'watch',
-    Source: (): typeof statusSection.Type => 'sources',
-    Preferences: () => preferenceSection(edit),
-    Pull: (): typeof statusSection.Type => 'pull',
+  const [section, target] = actions.match(request, {
+    Add: () => ['watch', 'Add'] as const,
+    Remove: ({ id }) => ['watch', `Remove:${id}`] as const,
+    Source: ({ id }) => ['sources', `Source:${id}`] as const,
+    Preferences: () =>
+      [
+        preferenceSection(edit),
+        edit?.field ??
+          Object.keys(edit?.value ?? {})
+            .toSorted()
+            .join(','),
+      ] as const,
+    Pull: () => ['pull', 'Pull'] as const,
   });
-  return $.evolve({ ...changes, status: { ...noStatus, [section]: 'Saving…' } }).run(
+  return $.evolve({
+    ...changes,
+    ...saveFeedback([...$.model.pendingSaves, section], $.model.saveProblems),
+  }).run(
     SaveWatching.make({ request, ...(edit && { edit }) }).pipe(
       Command.map((problem) =>
-        Message.Saved({ problem, operation: request._tag, section, ...(edit && { edit }) }),
+        Message.Saved({ problem, operation: request._tag, section, target, ...(edit && { edit }) }),
       ),
     ),
   );
@@ -264,6 +308,8 @@ export const logic = {
     name: '',
     link: '',
     status: noStatus,
+    pendingSaves: [],
+    saveProblems: [],
     adding: false,
     pulling: false,
   })),
@@ -301,16 +347,12 @@ export const logic = {
       const problem = Boards.boardLinkProblem($.model.link);
       const board = Boards.boardOf($.model.link);
       if (problem || !board) {
-        return $.evolve({
-          status: { ...noStatus, watch: problem || 'Paste the link to the job board.' },
-        });
+        return watchProblem($, problem || 'Paste the link to the job board.');
       }
       const boardUrl = Boards.boardUrlOf(board);
       const duplicate = $.model.companies.some((item) => item.boardUrl === boardUrl);
       if (duplicate) {
-        return $.evolve({
-          status: { ...noStatus, watch: 'You already watch this company.' },
-        });
+        return watchProblem($, 'You already watch this company.');
       }
       const name = $.model.name.trim() || board.name;
       return save($, actions.Add({ name, boardUrl }), undefined, { adding: true });
@@ -351,7 +393,7 @@ export const logic = {
         : save($, actions.Pull(), undefined, { pulling: true }),
     Saved: (
       $: Update<typeof component>,
-      { operation, problem, edit, section }: typeof Message.cases.Saved.Type,
+      { operation, problem, edit, section, target }: typeof Message.cases.Saved.Type,
     ) => {
       const fieldName = edit?.field;
       const drafts = { ...$.model.drafts };
@@ -360,10 +402,12 @@ export const logic = {
         drafts[fieldName] = preferenceText(fieldName, current);
       }
       return $.evolve({
-        status: {
-          ...noStatus,
-          [section]: problem || (operation === 'Pull' ? 'Job pull requested' : 'All changes saved'),
-        },
+        // SaveWatching runs in order. A completion retires only the oldest save.
+        ...saveFeedback($.model.pendingSaves.slice(1), $.model.saveProblems, {
+          section,
+          target,
+          text: problem,
+        }),
         drafts,
         ...(operation === 'Add'
           ? { adding: false, ...(problem ? {} : { name: '', link: '' }) }
