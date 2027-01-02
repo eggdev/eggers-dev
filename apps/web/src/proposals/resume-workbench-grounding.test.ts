@@ -136,6 +136,41 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
       draft: 'Replaced 12 properties',
     },
     {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated construction draw.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Construction draw was automated.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated lease-up.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Construction draw and reporting were automated.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Separate export and vendor budget reporting was automated.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated reporting for 4 separate exports.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Reporting for 4 separate exports was automated.',
+    },
+    {
       itemId: bs1.id,
       fallback: bs1.text,
       draft: 'Built the Texas platform across 26,400+ permits',
@@ -196,6 +231,25 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
   );
   expect(validReplacedPatch.refusalById?.[lv2.id]).toBeUndefined();
   expect(validReplacedPatch.committedById?.[lv2.id]).toBe(supportedReplacedPassive);
+
+  for (const supported of [
+    'Automated reporting for 12 properties.',
+    'Reporting for 12 properties was automated.',
+    'Automated construction draw reporting.',
+  ]) {
+    const patch = M.commitDraftModel(
+      {
+        ...base,
+        selectedItemId: lv2.id,
+        draftById: { [lv2.id]: supported },
+      },
+      lv2.id,
+      lv2.text,
+      'Fact 34 bullet',
+    );
+    expect(patch.refusalById?.[lv2.id]).toBeUndefined();
+    expect(patch.committedById?.[lv2.id]).toBe(supported);
+  }
 });
 
 test('hyphenated cadence binds to the number unit', () => {

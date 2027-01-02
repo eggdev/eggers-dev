@@ -29,6 +29,10 @@ const prepObjectStopPattern = new RegExp(
 );
 const segmentCoordSplit = /,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu;
 
+function canonicalPrepRole(prep: string): string {
+  return prep === 'across' || prep === 'for' ? 'scope' : prep;
+}
+
 type Span = { readonly start: number; readonly end: number };
 
 type ActionClause = {
@@ -173,7 +177,7 @@ function extractQuantRelations(
       const canonical = canonicalizeNumber(m[0]);
       const headStem = headStemAroundNumber(clause.text, localStart, localEnd);
       const govPrep = governingPrepBefore(clause.text, localStart);
-      const role = govPrep ? `prep:${govPrep.prep}` : 'arg';
+      const role = govPrep ? `prep:${canonicalPrepRole(govPrep.prep)}` : 'arg';
       const leftHead = govPrep
         ? headRootOfChunk(clause.text.slice(0, govPrep.prepStart))
         : undefined;
@@ -225,11 +229,12 @@ function extractPrepRelations(
         continue;
       }
       const leftHead = headRootOfChunk(clause.text.slice(0, pStart));
+      const prepKey = canonicalPrepRole(pLow);
       for (const seg of objSlice.split(segmentCoordSplit)) {
         const npHead = headRootOfChunk(seg);
         if (npHead !== undefined) {
           out.push({
-            key: `${pLow}|${npHead}`,
+            key: `${prepKey}|${npHead}`,
             verbs: clause.verbs,
             leftHead,
             raw: `${pm[0]} ${seg.trim()}`.trim(),

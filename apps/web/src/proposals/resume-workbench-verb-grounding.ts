@@ -77,19 +77,50 @@ type ExtractedVerbObject = {
   readonly polarity: 'pos' | 'neg';
   readonly npRaw: string;
   readonly headRoot: string;
+  readonly sharedHeadRoot?: string | undefined;
+  readonly finalModifierRoots?: ReadonlyArray<string> | undefined;
 };
 
-function headRootOfSegment(seg: string): string | undefined {
+const leadingDeterminerOrNumberPattern =
+  /^\s*(?:a|an|the|one|two|three|each|every|all|both)\b|(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*)?\d/iu;
+const leadingArticlePattern = /^\s*(?:a|an|the)\b/iu;
+const nonPluralSEndingPattern = /(?:ss|us|is|os|as|ios|postgres)$/iu;
+
+function contentTokensOfSegment(seg: string): ReadonlyArray<string> {
   const cleaned = seg.replaceAll(comparatorNumberPattern, ' ').replaceAll(cadenceWordPattern, ' ');
-  const tokens = (cleaned.match(/[A-Za-z]+(?:-[A-Za-z]+)*/gu) ?? [])
+  return (cleaned.match(/[A-Za-z]+(?:-[A-Za-z]+)*/gu) ?? [])
     .map((t) => t.toLowerCase())
     .filter((t) => t.length >= 2 && !glueWords.has(t) && !t.endsWith('ly'));
+}
+
+function headRootOfTokens(tokens: ReadonlyArray<string>): string | undefined {
   const last = tokens.at(-1);
   if (last === undefined) {
     return undefined;
   }
   const lastPart = last.includes('-') ? (last.split('-').at(-1) ?? last) : last;
   return RoleGrounding.wordRoot(lastPart);
+}
+
+function headRootOfSegment(seg: string): string | undefined {
+  return headRootOfTokens(contentTokensOfSegment(seg));
+}
+
+function isPluralCountWord(word: string): boolean {
+  const part = word.includes('-') ? (word.split('-').at(-1) ?? word) : word;
+  return part.length >= 4 && part.endsWith('s') && !nonPluralSEndingPattern.test(part);
+}
+
+function canShareTrailingHead(seg: string, finalSeg: string): boolean {
+  if (leadingDeterminerOrNumberPattern.test(seg) || leadingArticlePattern.test(finalSeg)) {
+    return false;
+  }
+  const segTokens = contentTokensOfSegment(seg);
+  const lastToken = segTokens.at(-1);
+  if (lastToken === undefined || isPluralCountWord(lastToken)) {
+    return false;
+  }
+  return contentTokensOfSegment(finalSeg).length >= 2;
 }
 
 function clausePrefixBeforeVerb(input: string, vStart: number): string {
@@ -106,6 +137,60 @@ function clausePrefixBeforeVerb(input: string, vStart: number): string {
   return sentSeg.slice(start);
 }
 
+function pushCoordinatedSegments(
+  segments: ReadonlyArray<string>,
+  verbRaw: string,
+  verbRoot: string,
+  polarity: 'pos' | 'neg',
+  npLabelForSeg: (seg: string) => string,
+  emptyFallbackHead: string,
+  emptyFallbackRaw: string,
+  pairs: ExtractedVerbObject[],
+): void {
+  const trimmedSegs = segments.map((s) => s.trim()).filter((s) => s !== '');
+  const finalSeg = trimmedSegs.at(-1);
+  const finalHeadChunk = finalSeg ? (finalSeg.split(subjectModifierBoundary)[0] ?? '').trim() : '';
+  const finalTokens = contentTokensOfSegment(finalHeadChunk);
+  const finalHead = headRootOfTokens(finalTokens);
+  const finalModRoots = finalTokens
+    .slice(0, -1)
+    .map((t) => RoleGrounding.wordRoot(t.includes('-') ? (t.split('-').at(-1) ?? t) : t));
+
+  let pushed = 0;
+  for (const [idx, seg] of trimmedSegs.entries()) {
+    const isLast = idx === trimmedSegs.length - 1;
+    const headChunk = (seg.split(subjectModifierBoundary)[0] ?? '').trim();
+    const headRoot = headRootOfSegment(headChunk);
+    if (headRoot === undefined) {
+      continue;
+    }
+    const sharesFinal =
+      !isLast &&
+      finalSeg !== undefined &&
+      finalHead !== undefined &&
+      canShareTrailingHead(headChunk, finalHeadChunk);
+    pairs.push({
+      verbRaw,
+      verbRoot,
+      polarity,
+      npRaw: npLabelForSeg(seg),
+      headRoot,
+      sharedHeadRoot: sharesFinal ? finalHead : undefined,
+      finalModifierRoots: isLast ? finalModRoots : undefined,
+    });
+    pushed += 1;
+  }
+  if (pushed === 0) {
+    pairs.push({
+      verbRaw,
+      verbRoot,
+      polarity,
+      npRaw: emptyFallbackRaw,
+      headRoot: emptyFallbackHead,
+    });
+  }
+}
+
 function pushPassiveTargets(
   verbRaw: string,
   verbRoot: string,
@@ -115,24 +200,16 @@ function pushPassiveTargets(
   pairs: ExtractedVerbObject[],
 ): void {
   const fullPhrase = `${clausePrefix.trim()} ${verbRaw}`.trim();
-  let pushed = 0;
-  for (const seg of subjectZone.split(segmentCoordSplit)) {
-    const headChunk = (seg.trim().split(subjectModifierBoundary)[0] ?? '').trim();
-    const headRoot = headRootOfSegment(headChunk);
-    if (headRoot !== undefined) {
-      pairs.push({ verbRaw, verbRoot, polarity, npRaw: fullPhrase, headRoot });
-      pushed += 1;
-    }
-  }
-  if (pushed === 0) {
-    pairs.push({
-      verbRaw,
-      verbRoot,
-      polarity,
-      npRaw: fullPhrase,
-      headRoot: '__ungrounded_passive__',
-    });
-  }
+  pushCoordinatedSegments(
+    subjectZone.split(segmentCoordSplit),
+    verbRaw,
+    verbRoot,
+    polarity,
+    () => fullPhrase,
+    '__ungrounded_passive__',
+    fullPhrase,
+    pairs,
+  );
 }
 
 function pushActiveTargets(
@@ -142,19 +219,16 @@ function pushActiveTargets(
   objectZone: string,
   pairs: ExtractedVerbObject[],
 ): void {
-  let pushed = 0;
-  if (objectZone !== '') {
-    for (const seg of objectZone.split(segmentCoordSplit)) {
-      const headRoot = headRootOfSegment(seg);
-      if (headRoot !== undefined) {
-        pairs.push({ verbRaw, verbRoot, polarity, npRaw: seg.trim(), headRoot });
-        pushed += 1;
-      }
-    }
-  }
-  if (pushed === 0) {
-    pairs.push({ verbRaw, verbRoot, polarity, npRaw: verbRaw, headRoot: '__intransitive__' });
-  }
+  pushCoordinatedSegments(
+    objectZone === '' ? [] : objectZone.split(segmentCoordSplit),
+    verbRaw,
+    verbRoot,
+    polarity,
+    (seg) => seg,
+    '__intransitive__',
+    verbRaw,
+    pairs,
+  );
 }
 
 function extractVerbObjectPairs(input: string): ReadonlyArray<ExtractedVerbObject> {
@@ -254,18 +328,40 @@ export function collectVerbObjectViolations(
 ): ReadonlyArray<string> {
   const out: string[] = [];
   const attestedVO = new Map<string, Set<string>>();
+  const attestedSharedMods = new Map<string, Set<string>>();
   for (const pair of extractVerbObjectPairs(allowedCorpus)) {
     const key = `${pair.polarity}:${pair.verbRoot}`;
+    if (pair.sharedHeadRoot !== undefined) {
+      const modKey = `${key}|${pair.sharedHeadRoot}`;
+      const modSet = attestedSharedMods.get(modKey) ?? new Set<string>();
+      modSet.add(pair.headRoot);
+      attestedSharedMods.set(modKey, modSet);
+      continue;
+    }
     const set = attestedVO.get(key) ?? new Set<string>();
     set.add(pair.headRoot);
     attestedVO.set(key, set);
+    if (pair.finalModifierRoots && pair.finalModifierRoots.length > 0) {
+      const modKey = `${key}|${pair.headRoot}`;
+      const modSet = attestedSharedMods.get(modKey) ?? new Set<string>();
+      for (const mr of pair.finalModifierRoots) {
+        modSet.add(mr);
+      }
+      attestedSharedMods.set(modKey, modSet);
+    }
   }
   for (const pair of extractVerbObjectPairs(trimmed)) {
-    const allowedHeads = attestedVO.get(`${pair.polarity}:${pair.verbRoot}`);
+    const key = `${pair.polarity}:${pair.verbRoot}`;
+    const allowedHeads = attestedVO.get(key);
+    const effectiveHead =
+      pair.sharedHeadRoot !== undefined &&
+      (attestedSharedMods.get(`${key}|${pair.sharedHeadRoot}`)?.has(pair.headRoot) ?? false)
+        ? pair.sharedHeadRoot
+        : pair.headRoot;
     const phrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
     // Fail closed: an unattested verb, flipped clause polarity, or unattested
     // object head is rejected before replacing any confirmed line.
-    if ((allowedHeads === undefined || !allowedHeads.has(pair.headRoot)) && !out.includes(phrase)) {
+    if ((allowedHeads === undefined || !allowedHeads.has(effectiveHead)) && !out.includes(phrase)) {
       out.push(phrase);
     }
   }

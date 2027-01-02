@@ -81,6 +81,7 @@ export function sourceCitation<Msg>(
           source.studioPath,
           navReturn.model.frameKey,
           resolvedReturnTarget,
+          navReturn.model,
         );
   const linkBtn = button(h, {
     variant: 'outline',
@@ -268,7 +269,7 @@ export function workbenchTopBar(
   const hasDrafts = S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model);
   return h.div
     .attrs({ 'data-workbench-toolbar': frameKey })
-    .class('grid gap-1.5 border-b border-line pb-2')
+    .class('grid gap-3 border-b border-line pb-2')
     .children(
       h.div.class('flex flex-wrap items-center justify-between gap-1.5').children(
         h.div

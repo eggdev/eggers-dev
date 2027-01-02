@@ -19,6 +19,7 @@ export type EvidenceRequest =
       readonly lineId: string;
       readonly frameKey: string;
       readonly returnTarget: string;
+      readonly frameState: string;
     }
   | {
       readonly kind: 'bank';
@@ -27,6 +28,7 @@ export type EvidenceRequest =
       readonly lineId: string;
       readonly frameKey: string;
       readonly returnTarget: string;
+      readonly frameState: string;
     };
 
 export function activeEvidenceRequest(): EvidenceRequest | null {
@@ -38,8 +40,9 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
   const lineId = params.get('line') ?? '';
   const frameKey = params.get('frame') ?? '';
   const returnTarget = params.get('return') ?? '';
+  const frameState = params.get('state') ?? '';
   if (evidence === 'profile') {
-    return { kind: 'profile', lineId, frameKey, returnTarget };
+    return { kind: 'profile', lineId, frameKey, returnTarget, frameState };
   }
   if (evidence === 'bank') {
     return {
@@ -49,6 +52,7 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
       lineId,
       frameKey,
       returnTarget,
+      frameState,
     };
   }
   return null;
@@ -125,6 +129,9 @@ function buildGalleryReturnHref(req: EvidenceRequest): string {
   }
   if (req.lineId !== '') {
     params.set('returnLine', req.lineId);
+  }
+  if (req.frameState !== '') {
+    params.set('returnState', req.frameState);
   }
   const qs = params.toString();
   return qs === '' ? galleryPath : `${galleryPath}?${qs}`;
@@ -234,21 +241,12 @@ function singleProjectFixture(req: { readonly projectId: string; readonly factId
   for (const role of Data.initialRoles) {
     for (const b of role.bullets) {
       if (b.projectId === req.projectId || b.factId === req.factId) {
-        const primary: ProjectFactRow = {
-          factId: b.factId,
-          factNumber: b.factNumber,
-          text: b.factText,
-        };
+        const primary = { factId: b.factId, factNumber: b.factNumber, text: b.factText };
         const facts =
           b.projectId === 'tabc-market-intelligence'
             ? [...tabcEarlierProjectFacts, primary]
             : [primary];
-        return {
-          employer: role.employer,
-          dates: role.dates,
-          projectTitle: b.projectTitle,
-          facts,
-        };
+        return { employer: role.employer, dates: role.dates, projectTitle: b.projectTitle, facts };
       }
     }
     for (const f of role.unusedFacts) {

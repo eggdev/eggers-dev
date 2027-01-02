@@ -32,7 +32,7 @@ export function restingBulletRow(
     .class('grid min-w-0 gap-2 border-b border-line py-3 wrap-anywhere last:border-b-0')
     .children(
       text(h).children(confirmed),
-      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+      h.div.class('flex flex-wrap items-center justify-between gap-x-3 gap-y-3').children(
         h.div
           .class('flex flex-wrap items-center gap-x-3 gap-y-1')
           .children(

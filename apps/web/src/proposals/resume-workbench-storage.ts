@@ -1,7 +1,10 @@
 import { Effect, Option, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 
+import * as Data from '@/src/proposals/resume-workbench-data';
 import * as S from '@/src/proposals/resume-workbench-schema';
+
+const FrameModelFromJson = Schema.fromJsonString(S.FrameModel);
 
 const UnknownRecordSchema = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -76,8 +79,25 @@ function stripUrlReturnParams(): string {
   params.delete('returnFrame');
   params.delete('returnTarget');
   params.delete('returnLine');
+  params.delete('returnState');
   const qs = params.toString();
   return `${globalThis.location.pathname}${qs === '' ? '' : `?${qs}`}${globalThis.location.hash}`;
+}
+
+function decodeReturnStateParam(rawState: string): S.Model | undefined {
+  if (rawState === '') {
+    return undefined;
+  }
+  const decoded = Schema.decodeUnknownOption(FrameModelFromJson)(rawState);
+  return Option.isSome(decoded) ? decoded.value : undefined;
+}
+
+function stateDisclosureDirection(targetFrame: string): string {
+  const dirPrefix = targetFrame.split('-')[0] ?? '';
+  const isProposed = dirPrefix === 'a' || dirPrefix === 'b' || dirPrefix === 'c';
+  const isStateFrame =
+    targetFrame !== `${dirPrefix}-phone` && targetFrame !== `${dirPrefix}-desktop`;
+  return isProposed && isStateFrame ? dirPrefix : '';
 }
 
 function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
@@ -91,20 +111,21 @@ function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
   const returnFrame = params.get('returnFrame') ?? '';
   const returnTarget = params.get('returnTarget') ?? '';
   const returnLine = params.get('returnLine') ?? '';
-  if (returnFrame === '' && returnTarget === '' && returnLine === '') {
+  const returnState = params.get('returnState') ?? '';
+  if ([returnFrame, returnTarget, returnLine, returnState].every((v) => v === '')) {
     return current;
   }
   const targetFrame = returnFrame === '' ? 'a-phone' : returnFrame;
   const resolvedTarget = resolveUrlReturnTarget(targetFrame, returnTarget, returnLine);
+  const decodedModel = decodeReturnStateParam(returnState);
   const cleanUrl = stripUrlReturnParams();
-  const dirPrefix = targetFrame.split('-')[0] ?? '';
-  const needsStateDisclosure =
-    (dirPrefix === 'a' || dirPrefix === 'b' || dirPrefix === 'c') &&
-    targetFrame !== `${dirPrefix}-phone` &&
-    targetFrame !== `${dirPrefix}-desktop`;
+  const openDir = stateDisclosureDirection(targetFrame);
   const next: HistoryEnvelope = {
     ...current,
-    ...(needsStateDisclosure ? { galleryOpen: { ...current.galleryOpen, [dirPrefix]: true } } : {}),
+    ...(openDir === '' ? {} : { galleryOpen: { ...current.galleryOpen, [openDir]: true } }),
+    ...(decodedModel === undefined
+      ? {}
+      : { frames: { ...current.frames, [targetFrame]: decodedModel } }),
     ...(resolvedTarget === ''
       ? {}
       : { returns: { ...current.returns, [targetFrame]: resolvedTarget } }),
@@ -126,6 +147,7 @@ export function withCitationReturnParams(
   studioPath: string,
   frameKey: string,
   returnTarget: string,
+  model?: S.Model,
 ): string {
   if (!URL.canParse(studioPath, 'http://proposal.local')) {
     return studioPath;
@@ -136,6 +158,9 @@ export function withCitationReturnParams(
   }
   if (returnTarget !== '') {
     url.searchParams.set('return', returnTarget);
+  }
+  if (model !== undefined) {
+    url.searchParams.set('state', JSON.stringify(model));
   }
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -160,6 +185,58 @@ export function saveFrameModel(frameKey: string, model: S.Model): void {
   });
 }
 
+function findOwnerRoleId(token: string): string {
+  for (const role of Data.initialRoles) {
+    if (
+      role.bullets.some(
+        (b) => b.id === token || `added-${b.factId}` === token || b.factId === token,
+      ) ||
+      role.unusedFacts.some((f) => f.id === token || `added-${f.id}` === token)
+    ) {
+      return role.id;
+    }
+  }
+  return '';
+}
+
+function revealTargetContainers(
+  frameKey: string,
+  baseModel: S.Model,
+  returnTarget: string,
+): S.Model {
+  let itemId = '';
+  if (returnTarget.startsWith('editor-')) {
+    itemId = returnTarget.slice('editor-'.length);
+  } else if (returnTarget.includes('-cite-edit-')) {
+    itemId = returnTarget.split('-cite-edit-')[1] ?? '';
+  }
+  const triggerItem = returnTarget.startsWith('trigger-')
+    ? returnTarget.slice('trigger-'.length)
+    : '';
+  const citeSuffix = returnTarget.includes('-cite-')
+    ? (returnTarget.split('-cite-').at(-1) ?? '')
+    : '';
+  const roleId = findOwnerRoleId(itemId || triggerItem || citeSuffix);
+  const nextSelected = itemId === '' ? baseModel.selectedItemId : itemId;
+  const nextActiveRole =
+    roleId !== '' && (frameKey.startsWith('c-') || frameKey.startsWith('b-'))
+      ? roleId
+      : baseModel.activeRoleId;
+  const nextBankRole =
+    roleId !== '' && returnTarget.includes('-a-cite-fact-') ? roleId : baseModel.openBankRoleId;
+  const nextPhoneSheet =
+    roleId !== '' && returnTarget.includes('-sheet-') ? roleId : baseModel.phoneSheetRoleId;
+  return {
+    ...baseModel,
+    selectedItemId: nextSelected,
+    activeRoleId: nextActiveRole,
+    openBankRoleId: nextBankRole,
+    phoneSheetRoleId: nextPhoneSheet,
+    focusTarget: returnTarget,
+    focusSeq: Math.max(1, baseModel.focusSeq + 1),
+  };
+}
+
 export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
   const env = readEnvelope();
   const returnTarget = env.returns?.[frameKey];
@@ -170,15 +247,7 @@ export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
   const rawFrame = env.frames?.[frameKey];
   if (rawFrame === undefined) {
     if (returnTarget && returnTarget !== '') {
-      const editorItemId = returnTarget.startsWith('editor-')
-        ? returnTarget.slice('editor-'.length)
-        : fallback.selectedItemId;
-      return {
-        ...fallback,
-        selectedItemId: editorItemId,
-        focusTarget: returnTarget,
-        focusSeq: Math.max(1, fallback.focusSeq + 1),
-      };
+      return revealTargetContainers(frameKey, fallback, returnTarget);
     }
     return fallback;
   }
@@ -188,11 +257,7 @@ export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
   }
   const saved = decoded.value;
   if (returnTarget && returnTarget !== '') {
-    return {
-      ...saved,
-      focusTarget: returnTarget,
-      focusSeq: Math.max(1, saved.focusSeq + 1),
-    };
+    return revealTargetContainers(frameKey, saved, returnTarget);
   }
   return {
     ...saved,
