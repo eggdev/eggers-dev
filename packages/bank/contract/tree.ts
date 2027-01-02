@@ -21,11 +21,56 @@ export type BankTree = {
 /** A month that sorts after every real one: a role with no end, or with no start yet. */
 const latest = '9999-12';
 
-/** The order of records inside a parent: the order the owner added them. */
-function byCreation(a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) {
-  return a.createdAt === b.createdAt
-    ? a.id.localeCompare(b.id)
-    : a.createdAt.localeCompare(b.createdAt);
+/** UUID prefix shared by every record emitted by a single bank import run. */
+const importBasePattern =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:-(\d{3,}))?$/iu;
+
+function parseImportId(id: string): { readonly group: string; readonly seq: bigint } {
+  const match = importBasePattern.exec(id);
+  if (!match?.[1]) {
+    return { group: id, seq: 0n };
+  }
+  return {
+    group: match[1].toLowerCase(),
+    seq: match[2] === undefined ? -1n : BigInt(match[2]),
+  };
+}
+
+/**
+ * Total-order sort inside a parent: items sharing one UUID import base sort
+ * together at the earliest `createdAt` in that import run (in numeric suffix order),
+ * eliminating pairwise transitivity cycles when server acks arrive staggered.
+ */
+export function sortByCreation<T extends { readonly createdAt: string; readonly id: string }>(
+  items: ReadonlyArray<T>,
+): T[] {
+  const minCreatedAt = new Map<string, string>();
+  const keyed = items.map((item) => {
+    const { group, seq } = parseImportId(item.id);
+    const prev = minCreatedAt.get(group);
+    if (prev === undefined || item.createdAt.localeCompare(prev) < 0) {
+      minCreatedAt.set(group, item.createdAt);
+    }
+    return { item, group, seq };
+  });
+  return keyed
+    .toSorted((a, b) => {
+      const timeA = minCreatedAt.get(a.group) ?? a.item.createdAt;
+      const timeB = minCreatedAt.get(b.group) ?? b.item.createdAt;
+      let seqOrder = 0;
+      if (a.seq < b.seq) {
+        seqOrder = -1;
+      } else if (a.seq > b.seq) {
+        seqOrder = 1;
+      }
+      return (
+        timeA.localeCompare(timeB) ||
+        a.group.localeCompare(b.group) ||
+        seqOrder ||
+        a.item.id.localeCompare(b.item.id)
+      );
+    })
+    .map((entry) => entry.item);
 }
 
 /**
@@ -52,20 +97,22 @@ export function bankTree(
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
 ): BankTree {
-  const factsOf = new Map<string, Fact[]>();
-  for (const fact of facts.toSorted(byCreation)) {
-    factsOf.set(fact.projectId, [...(factsOf.get(fact.projectId) ?? []), fact]);
+  const factsByProject = new Map<string, Fact[]>();
+  for (const fact of facts) {
+    factsByProject.set(fact.projectId, [...(factsByProject.get(fact.projectId) ?? []), fact]);
   }
-  const projectsOf = new Map<string, ProjectNode[]>();
-  for (const project of projects.toSorted(byCreation)) {
-    const node = { project, facts: factsOf.get(project.id) ?? [] };
-    projectsOf.set(project.roleId, [...(projectsOf.get(project.roleId) ?? []), node]);
+  const projectsByRole = new Map<string, Project[]>();
+  for (const project of projects) {
+    projectsByRole.set(project.roleId, [...(projectsByRole.get(project.roleId) ?? []), project]);
   }
+  const projectNodes = (roleId: string): ProjectNode[] =>
+    sortByCreation(projectsByRole.get(roleId) ?? []).map((project) => ({
+      project,
+      facts: sortByCreation(factsByProject.get(project.id) ?? []),
+    }));
   return {
-    roles: roles
-      .toSorted(newestFirst)
-      .map((role) => ({ role, projects: projectsOf.get(role.id) ?? [] })),
-    outside: projectsOf.get('') ?? [],
+    roles: roles.toSorted(newestFirst).map((role) => ({ role, projects: projectNodes(role.id) })),
+    outside: projectNodes(''),
   };
 }
 
