@@ -1,6 +1,5 @@
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import { validateDraftAgainstSource } from '@/src/proposals/testing/resume-workbench-grounding';
-import * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import * as S from '@/src/proposals/resume-workbench-schema';
 
 type Model = S.Model;
 type StringMap = Readonly<globalThis.Record<string, string>>;
@@ -213,36 +212,18 @@ export function stageRewriteModel(
   };
 }
 
-function sourceCheckForItem(model: Model, itemId: string) {
+function sampleWording(model: Model, itemId: string): ReadonlyArray<string> {
+  if (model.stagedSwapByBulletId[itemId] !== undefined) {
+    const owner = ownerRoleOf(model, itemId);
+    const staged = owner && stagedCandidateOf(model, owner.id, itemId);
+    return staged ? [staged.text, staged.draftedBullet] : [];
+  }
   if (itemId === Data.summaryItemId) {
-    return {
-      corpus: [
-        Data.sampleHeader.summary,
-        Data.sampleHeader.summaryRewrite,
-        Data.sampleHeader.summarySource.excerpt,
-      ].join('. '),
-      sourceName: 'your profile timeline',
-      sourceExcerpt: Data.sampleHeader.summarySource.excerpt,
-      itemKind: 'summary' as const,
-    };
+    const { summary, summaryRewrite, summarySource } = Data.sampleHeader;
+    return [summary, summaryRewrite, summarySource.excerpt];
   }
-  const role = ownerRoleOf(model, itemId);
-  const bullet = role?.bullets.find((b) => b.id === itemId);
-  if (!bullet || !role) {
-    return null;
-  }
-  const staged = stagedCandidateOf(model, role.id, itemId);
-  const factNumber = staged ? staged.factNumber : bullet.factNumber;
-  const sourceExcerpt = staged ? staged.text : bullet.factText;
-  const parts = staged
-    ? [staged.projectTitle, staged.text, staged.draftedBullet]
-    : [bullet.projectTitle, bullet.factText, bullet.text, bullet.rewriteText];
-  return {
-    corpus: [`${role.employer} (${role.dates})`, role.title, ...parts].join('. '),
-    sourceName: `Fact ${factNumber}`,
-    sourceExcerpt,
-    itemKind: 'bullet' as const,
-  };
+  const bullet = ownerRoleOf(model, itemId)?.bullets.find((b) => b.id === itemId);
+  return bullet ? [bullet.text, bullet.factText, bullet.rewriteText] : [];
 }
 
 function refusalPatch(
@@ -266,10 +247,7 @@ function commitSavedPatch(model: Model, targetId: string, subject: string): Part
     selectedItemId: '',
     ...clearOverwriteConfirm,
     ...focusPatch(model, `trigger-${targetId}`),
-    ...invalidateRegenIfActive(
-      model,
-      `Demo preview: saved ${subject} (simulated local source check; live Studio runs grounding and Pangram 4.2 gates).`,
-    ),
+    ...invalidateRegenIfActive(model, `Saved the sample ${subject} in this tab.`),
   };
 }
 
@@ -281,18 +259,8 @@ export function commitDraftModel(
   syncOffline = false,
 ): Partial<Model> {
   const nextText = S.draftTextOf(model, itemId, fallbackText);
-  const sourceCheck = sourceCheckForItem(model, itemId);
-  if (sourceCheck !== null) {
-    const refusal = validateDraftAgainstSource(
-      nextText,
-      sourceCheck.corpus,
-      sourceCheck.sourceName,
-      sourceCheck.sourceExcerpt,
-      sourceCheck.itemKind,
-    );
-    if (refusal !== null) {
-      return refusalPatch(model, itemId, nextText, refusal);
-    }
+  if (!sampleWording(model, itemId).includes(nextText)) {
+    return refusalPatch(model, itemId, nextText, Data.sampleOnlyMessage(label));
   }
   if (syncOffline) {
     return {
@@ -361,12 +329,14 @@ export function applyVerifiedRegenModel(model: Model): Partial<Model> {
     }
   }
   const draftNote =
-    S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model) ? 'unsaved drafts preserved; ' : '';
+    S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model)
+      ? ' Your unsaved drafts are still here.'
+      : '';
   return {
     regenPhase: 'idle',
     regenSnapshot: [],
     committedById: nextCommitted,
     ...focusPatch(model, 'status-receipt'),
-    statusReceipt: `Demo preview (simulated): applied regeneration preview after a simulated grounding and Pangram 4.2 check (${draftNote}no Pangram call was made).`,
+    statusReceipt: `Applied the sample wording in this tab.${draftNote}`,
   };
 }

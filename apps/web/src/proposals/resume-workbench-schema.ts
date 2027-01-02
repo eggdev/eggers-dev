@@ -1,8 +1,8 @@
 import { Record, Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
 
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import { validateDraftAgainstSource } from '@/src/proposals/testing/resume-workbench-grounding';
+import * as Data from '@/src/proposals/resume-workbench-data';
 
 const NonOmitPrioritySchema = Schema.Literals(['primary', 'concurrent', 'early']);
 const RolePrioritySchema = Schema.Literals(['primary', 'concurrent', 'early', 'omit']);
@@ -96,6 +96,7 @@ export const FrameMessage = UiSchema.TaggedEnum({
   DemoReceipt: { note: Schema.String },
 });
 
+export type H = Html.H<typeof FrameMessage.Type>;
 export type Model = typeof FrameModel.Type;
 
 export function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
@@ -125,16 +126,7 @@ export function initFrameModel(options: {
   if (selectedItemId !== '' && refusedDraft !== undefined) {
     const bullet = Data.initialRoles.flatMap((r) => r.bullets).find((b) => b.id === selectedItemId);
     if (bullet) {
-      const err = validateDraftAgainstSource(
-        refusedDraft,
-        `${bullet.factText} ${bullet.text} ${bullet.rewriteText}`,
-        `Fact ${bullet.factNumber}`,
-        bullet.factText,
-        'bullet',
-      );
-      if (err !== null) {
-        refusalById[selectedItemId] = err;
-      }
+      refusalById[selectedItemId] = Data.sampleOnlyMessage(`Fact ${bullet.factNumber} bullet`);
     }
   }
   return {

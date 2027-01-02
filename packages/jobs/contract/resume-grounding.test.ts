@@ -187,6 +187,27 @@ test('the sources of a line are its facts, their rows and confirmed technologies
   expect(sourcesOf({ part: 'Result', factIds: ['gone'] })).toBeNull();
 });
 
+test('a search latency bound belongs to its cited fact and cannot be silently changed', () => {
+  const text = 'Kept permit search under 90ms.';
+  const grounding = ResumeGrounding.groundingOf({
+    ...bank,
+    facts: [fact('search', text), fact('other', 'Kept report generation under 9ms.')],
+  });
+  const line = { part: 'Result', factIds: ['search'], text } as const;
+  expect(ResumeGrounding.groundedLine(line, grounding)).toBe(true);
+  for (const bound of ['90ms', 'above 90ms', 'under 9ms']) {
+    const changed = { ...line, text: text.replace('under 90ms', bound) };
+    expect(ResumeGrounding.groundedLine(changed, grounding)).toBe(false);
+  }
+  const basis = ResumeGrounding.basisOf(grounding.sourcesOf(line) ?? []);
+  expect(
+    ResumeGrounding.groundedLine(
+      { ...line, text: 'Kept permit search under 9ms.', basis },
+      grounding,
+    ),
+  ).toBe(false);
+});
+
 test('server and client permutations agree on new bases and keep older checked lines grounded', () => {
   const server = {
     ...bank,

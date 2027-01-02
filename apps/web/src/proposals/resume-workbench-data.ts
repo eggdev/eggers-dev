@@ -64,6 +64,8 @@ export const priorityBadgeLabel: Readonly<globalThis.Record<RolePriority, string
 };
 
 export const summaryItemId = 'summary-main';
+export const sampleOnlyMessage = (label: string) =>
+  `This demo can only save sample wording for the ${label}. Restore the source or use the sample rewrite.`;
 export const refusedSampleDraft =
   'Built the Oregon marina permit search platform indexing 41,000 permits on Kubernetes with sub-90ms SQLite FTS5 search.';
 

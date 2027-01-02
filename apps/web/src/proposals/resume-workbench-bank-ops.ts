@@ -1,6 +1,6 @@
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import * as M from '@/src/proposals/testing/resume-workbench-model';
-import type * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import * as M from '@/src/proposals/resume-workbench-model';
+import type * as S from '@/src/proposals/resume-workbench-schema';
 
 type Model = S.Model;
 
@@ -48,10 +48,7 @@ export function addFactBulletModel(model: Model, roleId: string, factId: string)
     bulletOrderByRole,
     ...M.dropItemRecords(model, new Set([addedId])),
     ...M.focusPatch(model, `trigger-${addedId}`),
-    ...M.invalidateRegenIfActive(
-      model,
-      'Demo preview: inserted grounded bullet from your knowledge bank.',
-    ),
+    ...M.invalidateRegenIfActive(model, 'Inserted a sample bullet from the demo bank.'),
   };
 }
 
