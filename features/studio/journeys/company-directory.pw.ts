@@ -103,6 +103,12 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await expect(roles.first().getByRole('link')).toHaveText('Senior Engineer');
   await expect(roles.last()).toContainText('Unknown');
   await Fixtures.ensureFiltersOpen(page, 'Sort openings');
+  // The labels need full contrast even on the first visible frame of the panel.
+  const trigger = page.getByRole('button', { name: /^Filters/u });
+  const panelId = await trigger.getAttribute('aria-controls');
+  const panel = page.locator(`[id="${panelId}"]`);
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveCSS('transition-property', /\b(?:opacity|all)\b/u);
   await page.getByLabel('Sort openings').press('ArrowDown');
   await expect(page.getByLabel('Sort openings')).toHaveValue('oldest');
   await expect(roles.first().getByRole('link')).toHaveText('Product Designer');
