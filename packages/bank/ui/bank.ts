@@ -39,8 +39,8 @@ export const bank = snapshot((pool) => {
 export const technologies = snapshot((pool) => records(pool, Bank.technologyRecord));
 
 export const credentials = snapshot((pool) => ({
-  education: records(pool, Credentials.educationRecord).toSorted(Tree.byCreation),
-  certifications: records(pool, Credentials.certificationRecord).toSorted(Tree.byCreation),
+  education: Tree.sortByCreation(records(pool, Credentials.educationRecord)),
+  certifications: Tree.sortByCreation(records(pool, Credentials.certificationRecord)),
 }));
 
 export const suggestions = snapshot(

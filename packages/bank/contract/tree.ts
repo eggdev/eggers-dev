@@ -29,18 +29,34 @@ function importBaseOf(id: string): string | undefined {
   return importBasePattern.exec(id)?.[1]?.toLowerCase();
 }
 
-/** The order of records inside a parent: block order within one import, else creation order. */
-export function byCreation(
-  a: { readonly createdAt: string; readonly id: string },
-  b: { readonly createdAt: string; readonly id: string },
-): number {
-  const baseA = importBaseOf(a.id);
-  if (baseA !== undefined && baseA === importBaseOf(b.id)) {
-    return a.id.localeCompare(b.id);
-  }
-  return a.createdAt === b.createdAt
-    ? a.id.localeCompare(b.id)
-    : a.createdAt.localeCompare(b.createdAt);
+/**
+ * Total-order sort inside a parent: items sharing one UUID import base sort
+ * together at the earliest `createdAt` in that import run (in suffix order),
+ * eliminating pairwise transitivity cycles when server acks arrive staggered.
+ */
+export function sortByCreation<T extends { readonly createdAt: string; readonly id: string }>(
+  items: ReadonlyArray<T>,
+): T[] {
+  const minCreatedAt = new Map<string, string>();
+  const keyed = items.map((item) => {
+    const group = importBaseOf(item.id) ?? item.id;
+    const prev = minCreatedAt.get(group);
+    if (prev === undefined || item.createdAt < prev) {
+      minCreatedAt.set(group, item.createdAt);
+    }
+    return { item, group };
+  });
+  return keyed
+    .toSorted((a, b) => {
+      const timeA = minCreatedAt.get(a.group) ?? a.item.createdAt;
+      const timeB = minCreatedAt.get(b.group) ?? b.item.createdAt;
+      return (
+        timeA.localeCompare(timeB) ||
+        a.group.localeCompare(b.group) ||
+        a.item.id.localeCompare(b.item.id)
+      );
+    })
+    .map((entry) => entry.item);
 }
 
 /**
@@ -68,11 +84,11 @@ export function bankTree(
   facts: ReadonlyArray<Fact>,
 ): BankTree {
   const factsOf = new Map<string, Fact[]>();
-  for (const fact of facts.toSorted(byCreation)) {
+  for (const fact of sortByCreation(facts)) {
     factsOf.set(fact.projectId, [...(factsOf.get(fact.projectId) ?? []), fact]);
   }
   const projectsOf = new Map<string, ProjectNode[]>();
-  for (const project of projects.toSorted(byCreation)) {
+  for (const project of sortByCreation(projects)) {
     const node = { project, facts: factsOf.get(project.id) ?? [] };
     projectsOf.set(project.roleId, [...(projectsOf.get(project.roleId) ?? []), node]);
   }

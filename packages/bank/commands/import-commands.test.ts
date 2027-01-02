@@ -253,8 +253,8 @@ const makeFact = (id: string, projectId: string, text: string, createdAt: string
   updatedAt: createdAt,
 });
 
-test('records from one import UUID keep block order across staggered server acks while later imports still sort by createdAt', () => {
-  // Cites packages/bank/contract/tree.ts:33 (Tree.byCreation keeps import block order by shared UUID base).
+test('records from one import UUID keep strict transitive block order across interleaved timestamps and all permutations', () => {
+  // Cites packages/bank/contract/tree.ts:37 (Tree.sortByCreation maps each import group to a total-order key).
   const firstBase = '0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10';
   const secondBase = '1a2b3c4d-5e6f-4789-8abc-0def12345678';
   const roleId = firstBase;
@@ -290,31 +290,39 @@ test('records from one import UUID keep block order across staggered server acks
     createdAt,
     updatedAt: createdAt,
   });
-  // First project confirmed on server at +48ms while second project is still optimistic at +0ms;
-  // a retried fact inside the first project arrives at +5s.
-  const projects = [
-    project(`${firstBase}-001`, 'Route planner rewrite', '2026-12-02T09:00:00.048Z'),
-    project(`${firstBase}-004`, 'Courier app', '2026-12-02T09:00:00.000Z'),
-    project(`${secondBase}-001`, 'Later import project', '2026-12-02T09:00:01.000Z'),
-  ];
+  // Interleaved timestamps: A-001 at +48ms, B-001 at +24ms, A-004 at +0ms.
+  // Group A's earliest timestamp is +0ms, so every input permutation yields [A-001, A-004, B-001].
+  const pA1 = project(`${firstBase}-001`, 'Route planner rewrite', '2026-12-02T09:00:00.048Z');
+  const pA4 = project(`${firstBase}-004`, 'Courier app', '2026-12-02T09:00:00.000Z');
+  const pB1 = project(`${secondBase}-001`, 'Later import project', '2026-12-02T09:00:00.024Z');
   const facts = [
     makeFact(`${firstBase}-002`, `${firstBase}-001`, 'First fact.', '2026-12-02T09:00:05.000Z'),
     makeFact(`${firstBase}-003`, `${firstBase}-001`, 'Second fact.', '2026-12-02T09:00:00.000Z'),
   ];
-  const tree = Tree.bankTree([role], projects, facts);
-  expect(shape(tree)).toEqual([
-    ['Route planner rewrite', ['First fact.', 'Second fact.']],
-    ['Courier app', []],
-    ['Later import project', []],
-  ]);
-  const pub = PublicBank.publicBankOf([role], projects, facts, [], {
-    education: [],
-    certifications: [],
-  });
-  expect(pub.roles[0]?.projects.map((item) => item.name)).toEqual([
-    'Route planner rewrite',
-    'Courier app',
-    'Later import project',
-  ]);
-  expect(pub.roles[0]?.projects[0]?.facts).toEqual(['First fact.', 'Second fact.']);
+  const permutations = [
+    [pA1, pA4, pB1],
+    [pA1, pB1, pA4],
+    [pA4, pA1, pB1],
+    [pA4, pB1, pA1],
+    [pB1, pA1, pA4],
+    [pB1, pA4, pA1],
+  ];
+  for (const ordered of permutations) {
+    const tree = Tree.bankTree([role], ordered, facts);
+    expect(shape(tree)).toEqual([
+      ['Route planner rewrite', ['First fact.', 'Second fact.']],
+      ['Courier app', []],
+      ['Later import project', []],
+    ]);
+    const pub = PublicBank.publicBankOf([role], ordered, facts, [], {
+      education: [],
+      certifications: [],
+    });
+    expect(pub.roles[0]?.projects.map((item) => item.name)).toEqual([
+      'Route planner rewrite',
+      'Courier app',
+      'Later import project',
+    ]);
+    expect(pub.roles[0]?.projects[0]?.facts).toEqual(['First fact.', 'Second fact.']);
+  }
 });
