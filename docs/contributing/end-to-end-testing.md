@@ -102,14 +102,15 @@ widths of [mobile first](../principles/mobile-first.md#three-widths).
 | Desktop | 1440 × 900 | Desktop Chrome                                | `desktop`       |
 
 `webDevices` in `tools/journeys/journeys.ts` names them. The Playwright config
-makes one project for each device. CI runs three shards in parallel. On the
-shared self-hosted machine each shard runs one device at a time so concurrent
-reloads do not flood its dev proxy with module requests. All three devices
-still run every selected journey in that shard.
+makes one project for each device. CI runs three shards in parallel. Each
+shard covers all three devices. Playwright uses up to one worker per active
+device, limited by available CPUs and memory. Set `JOURNEY_WORKERS` to a
+positive integer to override the count.
 
-Elsewhere Playwright chooses up to one worker per active device, limited by
-available CPUs and memory. Set `JOURNEY_WORKERS` to a positive integer to
-override the count.
+The CI journey step gives Node one second to connect over IPv4 before it
+tries IPv6. Portless connects to Vite on 127.0.0.1 for each module. When
+the proxy stalls for longer than Node's default 250 ms, it can abandon a
+working connection and return a 502 because Vite does not listen on ::1.
 
 A journey takes `test` from
 `@repo/journeys/testing/test`, which measures each run:
