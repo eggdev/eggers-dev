@@ -202,6 +202,45 @@ function confirmation(
   );
 }
 
+function matches(draft: Draft, entry: Entry) {
+  return draft.index === entry.index && draft.original === entry.line.text;
+}
+
+function closeEditor(h: H, draft: Draft, dirty: boolean) {
+  return button(h, {
+    variant: 'ghost',
+    disabled: draft.submitted,
+    onPress: dirty ? Message.Confirm({ kind: 'discard' }) : close,
+  }).children('Close editor');
+}
+
+// Keep unsaved wording separate from the document if its source disappears.
+// Never repeat the hidden original or offer edits against a replacement row.
+export function unavailableDraft(h: H, state: Screen.Model, entries: ReadonlyArray<Entry>) {
+  const { draft } = state;
+  if (
+    !draft ||
+    (!state.read && !state.readError) ||
+    entries.some((entry) => matches(draft, entry))
+  ) {
+    return;
+  }
+  const dirty = draft.text !== draft.original;
+  return h.div
+    .key('unavailable-draft')
+    .class('grid min-w-0 justify-items-start gap-3')
+    .children(
+      Alert.alert(h, {
+        description: dirty
+          ? 'This line is unavailable. Copy your draft before closing it.'
+          : 'This line is no longer available.',
+      }),
+      dirty && h.div.class('min-w-0 break-words').children(text(h).children(draft.text)),
+      closeEditor(h, draft, dirty),
+      state.confirm === 'discard' && confirmation(h, 'discard', false, close),
+    );
+}
+
 export function inlineRows(
   h: H,
   state: Screen.Model,
@@ -230,8 +269,7 @@ export function inlineRows(
     const summary = line.part === 'Summary';
     const dirty = changed(draft, entry);
     const id = `resume-line-${index}`;
-    const stale =
-      !draft.submitted && (draft.updatedAt !== resume.updatedAt || draft.original !== line.text);
+    const stale = !draft.submitted && draft.updatedAt !== resume.updatedAt;
     const problem = dirty
       ? Claims.claimProblem(
           draft.text,
@@ -283,11 +321,7 @@ export function inlineRows(
             disabled,
             onPress: Message.Confirm({ kind: 'remove' }),
           }).children('Remove from resume'),
-        button(h, {
-          variant: 'ghost',
-          disabled: draft.submitted,
-          onPress: dirty ? Message.Confirm({ kind: 'discard' }) : close,
-        }).children('Close editor'),
+        closeEditor(h, draft, dirty),
       );
     return h.div
       .key('editing')
@@ -327,7 +361,7 @@ export function inlineRows(
         entries.map((entry, i) => {
           const { index, line } = entry;
           const open = state.facts.includes(index);
-          const draft = editing?.index === index ? editing : null;
+          const draft = editing && matches(editing, entry) ? editing : null;
           return h.div
             .key(String(index))
             .attr('role', 'listitem')

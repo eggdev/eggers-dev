@@ -43,8 +43,11 @@ function nextWritingPhaseOnComplete(
 // A sync acknowledgement only queues a content edit. Keep the draft until
 // the server publishes its decision, and let a refusal be corrected in place.
 function reconcile(draft: Model['draft'], resume: Resume.Resume | null): Model['draft'] {
-  if (!draft?.submitted || !resume || draft.updatedAt === resume.updatedAt) {
+  if (!draft?.submitted || draft.updatedAt === resume?.updatedAt) {
     return draft;
+  }
+  if (!resume) {
+    return { ...draft, submitted: false };
   }
   if (!resume.lineEdit) {
     return null;
@@ -158,12 +161,10 @@ export const logic = {
         actionError: '',
       });
     },
+    // Navigation scopes the draft to this resume. The bank and resume can
+    // arrive in either order, so let the view match it to a visible line.
     Restored: ($: Update<typeof component>, { draft }: typeof Message.cases.Restored.Type) =>
-      !$.model.draft &&
-      $.model.read?.resume?.updatedAt === draft.updatedAt &&
-      $.model.read.resume.lines[draft.index] !== undefined
-        ? $.evolve({ draft, revision: (n) => n + 1 })
-        : $,
+      !$.model.draft && !draft.submitted ? $.evolve({ draft, revision: (n) => n + 1 }) : $,
     Closed: ($: Update<typeof component>) =>
       $.evolve({ draft: null, confirm: '', revision: (n) => n + 1, actionError: '', bankRole: '' }),
     Edited: ($: Update<typeof component>, { text, factIds }: typeof Message.cases.Edited.Type) => {
