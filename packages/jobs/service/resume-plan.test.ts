@@ -128,6 +128,18 @@ test('every job the resume keeps shows, by its budget, and a role marked omit gi
   expect(ResumePlan2.planResume(shuffled, {}, [], '2026-12')).toEqual(plan);
 });
 
+test('the plan preserves tied roles even if the second was created later', () => {
+  const roles = ['z', 'a'].map((id) => role(id, '2024-01', ''));
+  const bank = {
+    roles,
+    projects: roles.map(({ id }) => project(id, id)),
+    facts: roles.flatMap(({ id }) => factsOf(id, 1)),
+    technologies: [],
+  };
+  const plan = ResumePlan2.planResume(bank, {}, [], '2026-12');
+  expect(plan.slots.map((slot) => slot.roleId)).toEqual(['z', 'a']);
+});
+
 test('a concurrent role takes 3 to 4, and budgets scale down when their minimums pass the cap', () => {
   const concurrent = ResumePlan2.planResume(
     {

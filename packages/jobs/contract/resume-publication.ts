@@ -17,7 +17,7 @@ export function publicResumeSourcesOf(
   const bank = Public.publicBankRecordsOf(records);
   return {
     bankVersion: Tree.bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
-    tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
+    tree: Tree.groupByRole(bank.roles, bank.projects, bank.facts),
     technologies: bank.technologies,
     credentials: bank,
     profile: profile ? Checks.publicProfileOf(profile) : undefined,

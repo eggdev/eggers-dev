@@ -7,6 +7,7 @@ import * as Resume from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import type * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
+import * as ResumeRoles from '@repo/jobs/contract/resume-roles';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as WriteResumeCommit from '@repo/jobs/jobs/write-resume-commit';
 import * as Fits from '@repo/jobs/repo/fits';
@@ -44,9 +45,9 @@ export const resumeGroundingOf = (db: SqlDatabase, organizationId: string, id: s
 
 /** The jobs a summary may name, newest first, with the month the earliest one started. */
 function careerOf(bank: BankRecords) {
-  const jobs = Tree.bankTree(bank.roles, bank.projects, bank.facts)
-    .roles.map((node) => node.role)
-    .filter((role) => !RoleKind.isSideRole(role) && role.resumeRole !== 'omit');
+  const jobs = bank.roles
+    .filter((role) => !RoleKind.isSideRole(role) && role.resumeRole !== 'omit')
+    .toSorted(ResumeRoles.newestFirst);
   const starts = jobs.map((role) => role.start).filter((start) => /^\d{4}-\d{2}$/u.test(start));
   return {
     roles: jobs.map(ResumeSlots.roleHeaderOf),

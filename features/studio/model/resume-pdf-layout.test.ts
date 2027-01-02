@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
-import * as Tree from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
 import * as ResumeDocument from '@repo/jobs/contract/resume-document';
-import type { ResumeSources } from '@repo/jobs/contract/resume-document';
 import { resumePdf } from '@repo/jobs/contract/resume-pdf';
+import * as Publication from '@repo/jobs/contract/resume-publication';
 import * as Profile from '@repo/profile/contract/profile';
 import { extractText, getDocumentProxy } from 'unpdf';
 
@@ -47,24 +46,22 @@ function orderedEmployers(
       updatedAt: stamp,
     },
   ];
-  const sources: ResumeSources = {
-    tree: Tree.bankTree(roles, projects, facts),
-    technologies: [],
-    profile: {
+  const sources = Publication.publicResumeSourcesOf(
+    { roles, projects, facts, technologies: [], education: [], certifications: [] },
+    {
       ...Profile.emptyProfile(stamp),
       name: 'Ada Example',
       email: 'ada@example.com',
       place: 'Oslo, Norway',
     },
-    credentials: { education: [], certifications: [] },
-  };
+  );
   const lines: Resume['lines'] = [
     { part: 'Result', text: 'Delivered verified production release.', factIds: ['f-1'] },
   ];
   return ResumeDocument.resumeSections(lines, sources).roles.map(({ role }) => role.employer);
 }
 
-test('an active concurrent venture leads ahead of an ended primary role while yielding to an active primary role', () => {
+test('current roles lead, then latest end, then latest start regardless of the role mark', () => {
   expect(
     orderedEmployers([
       {
@@ -120,7 +117,7 @@ test('an active concurrent venture leads ahead of an ended primary role while yi
         resumeRole: 'primary',
       },
     ]),
-  ).toEqual(['Northstar Health', 'Harbor Labs']);
+  ).toEqual(['Harbor Labs', 'Northstar Health']);
 
   expect(
     orderedEmployers([
@@ -170,6 +167,39 @@ test('an active concurrent venture leads ahead of an ended primary role while yi
       },
     ]),
   ).toEqual(['Summit Data', 'Redwood Cloud', 'Pinecone Studio']);
+});
+
+const job = (id: string, start: string, end: string, resumeRole: Role['resumeRole']) => ({
+  id,
+  employer: id,
+  title: 'Engineer',
+  start,
+  end,
+  resumeRole: resumeRole ?? '',
+});
+
+test('publication preserves input order when dates and priority tie', () => {
+  const roles = ['z', 'a'].map((id) => job(id, '2023-01', '2025-09', 'primary'));
+  expect(orderedEmployers(roles)).toEqual(['z', 'a']);
+  expect(orderedEmployers(roles.toReversed())).toEqual(['a', 'z']);
+});
+
+test('same-end roles use later starts before marks, and undated roles stay below dated work', () => {
+  const roles = [
+    job('short', '2025-01', '2025-09', 'early'),
+    job('venture', '2023-01', '2025-09', 'concurrent'),
+    job('primary', '2023-01', '2025-09', 'primary'),
+    job('ended', '', '2025-09', ''),
+    job('undated', '', '', 'primary'),
+    job('current', '2020-01', '', 'early'),
+    job('older', '2019-01', '2020-01', 'primary'),
+    job('hidden', '2025-02', '', 'omit'),
+  ];
+  const expected = ['current', 'short', 'primary', 'venture', 'ended', 'older', 'undated'];
+  expect(orderedEmployers(roles)).toEqual(expected);
+  expect(orderedEmployers([...roles.slice(0, 7).toReversed(), ...roles.slice(7)])).toEqual(
+    expected,
+  );
 });
 
 test('a near-one-page resume compacts cleanly onto one ATS-safe page', async () => {
