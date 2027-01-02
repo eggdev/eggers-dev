@@ -1,4 +1,4 @@
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
+import * as Data from '@/src/proposals/resume-workbench-data';
 
 export const initialFactCap = 8;
 export const galleryPath = '/gallery/proposal-resume-workbench';

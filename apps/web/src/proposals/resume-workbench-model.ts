@@ -1,6 +1,6 @@
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import { validateDraftAgainstSource } from '@/src/proposals/testing/resume-workbench-grounding';
-import * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import { validateDraftAgainstSource } from '@/src/proposals/resume-workbench-grounding';
+import * as S from '@/src/proposals/resume-workbench-schema';
 
 type Model = S.Model;
 type StringMap = Readonly<globalThis.Record<string, string>>;

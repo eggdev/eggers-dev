@@ -1,7 +1,7 @@
 import { Option, Schema } from 'effect';
 
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import * as S from '@/src/proposals/resume-workbench-schema';
 
 const UnknownRecordSchema = Schema.Record(Schema.String, Schema.Unknown);
 const windowNamePrefix = 'eggersProposalRw:';

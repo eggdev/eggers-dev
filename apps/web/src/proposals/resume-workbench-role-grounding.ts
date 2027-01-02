@@ -1,5 +1,5 @@
-import * as Dates from '@/src/proposals/testing/resume-workbench-date-grounding';
-import * as Status from '@/src/proposals/testing/resume-workbench-status-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Status from '@/src/proposals/resume-workbench-status-grounding';
 
 const irregularWordRoots: Readonly<globalThis.Record<string, string>> = {
   built: 'build',

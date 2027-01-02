@@ -1,5 +1,5 @@
-import * as Dates from '@/src/proposals/testing/resume-workbench-date-grounding';
-import * as Words from '@/src/proposals/testing/resume-workbench-language';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
 
 export type ResolvedActor = {
   readonly actorKey: string;

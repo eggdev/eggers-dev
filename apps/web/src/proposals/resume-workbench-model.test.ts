@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test';
 
 import { Schema } from 'effect';
 
-import * as Bank from '@/src/proposals/testing/resume-workbench-bank-ops';
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import * as M from '@/src/proposals/testing/resume-workbench-model';
-import * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as Bank from '@/src/proposals/resume-workbench-bank-ops';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import * as M from '@/src/proposals/resume-workbench-model';
+import * as S from '@/src/proposals/resume-workbench-schema';
 
 const roleId = 'birch-signal';
 const bulletId = 'bs-1';

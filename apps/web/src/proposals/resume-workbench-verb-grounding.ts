@@ -1,6 +1,6 @@
-import * as Actors from '@/src/proposals/testing/resume-workbench-actor-grounding';
-import * as Words from '@/src/proposals/testing/resume-workbench-language';
-import * as Roles from '@/src/proposals/testing/resume-workbench-role-grounding';
+import * as Actors from '@/src/proposals/resume-workbench-actor-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
+import * as Roles from '@/src/proposals/resume-workbench-role-grounding';
 
 /**
  * Pure English function/stop words ONLY — zero action verbs, domain nouns, or

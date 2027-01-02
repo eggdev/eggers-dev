@@ -1,8 +1,9 @@
 import { Record, Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
 
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import { validateDraftAgainstSource } from '@/src/proposals/testing/resume-workbench-grounding';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import { validateDraftAgainstSource } from '@/src/proposals/resume-workbench-grounding';
 
 const NonOmitPrioritySchema = Schema.Literals(['primary', 'concurrent', 'early']);
 const RolePrioritySchema = Schema.Literals(['primary', 'concurrent', 'early', 'omit']);
@@ -116,6 +117,7 @@ export const FrameMessage = UiSchema.TaggedEnum({
   DemoReceipt: { note: Schema.String },
 });
 
+export type H = Html.H<typeof FrameMessage.Type>;
 export type Model = typeof FrameModel.Type;
 
 export function pluralCount(count: number, singular: string, plural = `${singular}s`): string {

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import * as BankOps from '@/src/proposals/testing/resume-workbench-bank-ops';
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import { validateDraftAgainstSource } from '@/src/proposals/testing/resume-workbench-grounding';
-import * as M from '@/src/proposals/testing/resume-workbench-model';
-import * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as BankOps from '@/src/proposals/resume-workbench-bank-ops';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import { validateDraftAgainstSource } from '@/src/proposals/resume-workbench-grounding';
+import * as M from '@/src/proposals/resume-workbench-model';
+import * as S from '@/src/proposals/resume-workbench-schema';
 
 const factOnly = (bullet: Data.SampleBullet) => bullet.factText;
 const full = (bullet: Data.SampleBullet) =>

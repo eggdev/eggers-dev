@@ -1,6 +1,6 @@
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import * as M from '@/src/proposals/testing/resume-workbench-model';
-import type * as S from '@/src/proposals/testing/resume-workbench-schema';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import * as M from '@/src/proposals/resume-workbench-model';
+import type * as S from '@/src/proposals/resume-workbench-schema';
 
 type Model = S.Model;
 

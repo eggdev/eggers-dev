@@ -237,8 +237,7 @@ async function runDevPublic(
   next: (error?: unknown) => void,
 ) {
   try {
-    const handled = await serveDevPublic(server, devApiUrl, rawUrl, req, res);
-    if (!handled) {
+    if (!(await serveDevPublic(server, devApiUrl, rawUrl, req, res))) {
       return next();
     }
   } catch (error) {
@@ -259,6 +258,10 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
       server.middlewares.use((req, res, next) => {
         const rawUrl = req.url ?? '/';
         const pathname = rawUrl.split('?')[0] ?? '/';
+        if (pathname === '/gallery/proposal-resume-workbench') {
+          req.url = '/src/proposals/resume-workbench.html';
+          return next();
+        }
         if (pathname.endsWith('.woff2') || pathname.endsWith('.ttf')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
@@ -281,8 +284,7 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
             isKnownStudioPath: () => false,
           });
           if (fast === 'passthrough') {
-            next();
-            return;
+            return next();
           }
           void handleDevNonPublicRoute(server, options, pathname, method, res, next);
           return;

@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import * as Data from '@/src/proposals/testing/resume-workbench-data';
-import * as S from '@/src/proposals/testing/resume-workbench-schema';
-import * as Sources from '@/src/proposals/testing/resume-workbench-sources';
-import * as Storage from '@/src/proposals/testing/resume-workbench-storage';
+import * as Data from '@/src/proposals/resume-workbench-data';
+import * as S from '@/src/proposals/resume-workbench-schema';
+import * as Sources from '@/src/proposals/resume-workbench-sources';
+import * as Storage from '@/src/proposals/resume-workbench-storage';
 
 const address = (path: string) => new URL(path, 'https://proposal.example');
 

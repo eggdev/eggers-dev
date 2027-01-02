@@ -1,8 +1,8 @@
-import * as Dates from '@/src/proposals/testing/resume-workbench-date-grounding';
-import * as Words from '@/src/proposals/testing/resume-workbench-language';
-import * as Relations from '@/src/proposals/testing/resume-workbench-prep-grounding';
-import * as Roles from '@/src/proposals/testing/resume-workbench-role-grounding';
-import * as Verbs from '@/src/proposals/testing/resume-workbench-verb-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
+import * as Relations from '@/src/proposals/resume-workbench-prep-grounding';
+import * as Roles from '@/src/proposals/resume-workbench-role-grounding';
+import * as Verbs from '@/src/proposals/resume-workbench-verb-grounding';
 
 const negationPattern =
   /\b(?:instead\s+of|rather\s+than|no\s+longer|no|not|never|none|neither|nor|without|zero|lacks|lacking|omits|omitting)\b|\b[a-z]+n['’]t\b/giu;

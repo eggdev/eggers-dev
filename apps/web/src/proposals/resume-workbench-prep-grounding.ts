@@ -1,7 +1,7 @@
-import * as Dates from '@/src/proposals/testing/resume-workbench-date-grounding';
-import * as Words from '@/src/proposals/testing/resume-workbench-language';
-import * as Roles from '@/src/proposals/testing/resume-workbench-role-grounding';
-import * as Verbs from '@/src/proposals/testing/resume-workbench-verb-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
+import * as Roles from '@/src/proposals/resume-workbench-role-grounding';
+import * as Verbs from '@/src/proposals/resume-workbench-verb-grounding';
 
 const relationalPrepSource =
   'across|into|from|for|with|by|on|in|at|to|of|during|after|before|through|via|between|among';

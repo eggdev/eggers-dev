@@ -1,4 +1,4 @@
-import * as Dates from '@/src/proposals/testing/resume-workbench-date-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
 
 type Span = { readonly start: number; readonly end: number };
 type EntityStatus = {
