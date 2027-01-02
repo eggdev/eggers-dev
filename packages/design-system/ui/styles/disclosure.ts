@@ -91,15 +91,15 @@ export const disclosure = stylex.create({
   panel: {
     display: 'grid',
     gridTemplateRows: '0fr',
-    opacity: 0,
+    // Reveal the clipped content at full contrast, including the first visible frame.
     transitionProperty: {
-      default: 'grid-template-rows, opacity',
+      default: 'grid-template-rows',
       '@media (prefers-reduced-motion: reduce)': 'none',
     },
     transitionTimingFunction: 'ease-out',
     transitionDuration: 'var(--speed-quick)',
   },
-  panelOpen: { gridTemplateRows: '1fr', opacity: 1 },
+  panelOpen: { gridTemplateRows: '1fr' },
   concealed: { visibility: 'hidden' },
   clip: { overflow: 'hidden', minHeight: 0 },
 });
