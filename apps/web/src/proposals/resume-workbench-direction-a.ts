@@ -18,7 +18,7 @@ const { FrameMessage } = S;
 type H = S.H;
 type Model = S.Model;
 
-export function splitVisibleRoles(model: Model) {
+function splitVisibleRoles(model: Model) {
   const roles = M.visibleRolesOf(model);
   return {
     roles,
@@ -66,7 +66,7 @@ function restingBulletRow(
     );
 }
 
-export function roleBulletNodes(
+function roleBulletNodes(
   h: H,
   frameKey: string,
   rowKeyPrefix: string,
@@ -94,7 +94,7 @@ export function roleBulletNodes(
   );
 }
 
-export function omittedRolesFooter(
+function omittedRolesFooter(
   h: H,
   frameKey: string,
   model: Model,
@@ -215,6 +215,7 @@ export function renderDirectionA(
               ),
             ),
           ...included.map((role) => {
+            const selected = role.bullets.find((b) => b.id === model.selectedItemId);
             const bankOpen = model.openBankRoleId === role.id;
             const bankLabel = bankOpen
               ? `Hide unused bank facts (${role.unusedFacts.length})`
@@ -299,16 +300,33 @@ export function renderDirectionA(
                               model,
                               role,
                               fact,
-                              actions: button(h, {
-                                variant: 'secondary',
-                                icon: Plus,
-                                disabled: syncOffline,
-                                label: `Insert Fact ${fact.factNumber} bullet`,
-                                onPress: FrameMessage.AddFactBullet({
-                                  roleId: role.id,
-                                  factId: fact.id,
-                                }),
-                              }),
+                              actions: h.div
+                                .class('flex flex-wrap items-center gap-x-3 gap-y-4')
+                                .children(
+                                  button(h, {
+                                    variant: 'secondary',
+                                    icon: Plus,
+                                    disabled: syncOffline,
+                                    label: `Insert Fact ${fact.factNumber} bullet`,
+                                    onPress: FrameMessage.AddFactBullet({
+                                      roleId: role.id,
+                                      factId: fact.id,
+                                    }),
+                                  }),
+                                  selected &&
+                                    button(h, {
+                                      variant: 'outline',
+                                      disabled:
+                                        syncOffline ||
+                                        S.hasDirtyDraft(model, selected.id, selected.text),
+                                      label: `Use Fact ${fact.factNumber} in draft`,
+                                      onPress: FrameMessage.ReplaceWithFact({
+                                        roleId: role.id,
+                                        bulletId: selected.id,
+                                        factId: fact.id,
+                                      }),
+                                    }),
+                                ),
                             }),
                           ),
                         ),

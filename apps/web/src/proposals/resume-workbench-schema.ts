@@ -82,6 +82,7 @@ export const FrameMessage = UiSchema.TaggedEnum({
   CommitDraft: { itemId: Schema.String, fallbackText: Schema.String, label: Schema.String },
   DiscardDraft: { itemId: Schema.String },
   MoveBullet: { roleId: Schema.String, bulletId: Schema.String, delta: Schema.Int },
+  ReplaceWithFact: { roleId: Schema.String, bulletId: Schema.String, factId: Schema.String },
   AddFactBullet: { roleId: Schema.String, factId: Schema.String },
   AskRemoveBullet: { bulletId: Schema.String },
   CancelRemoveBullet: { bulletId: Schema.String },
