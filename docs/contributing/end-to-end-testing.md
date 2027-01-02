@@ -102,10 +102,14 @@ widths of [mobile first](../principles/mobile-first.md#three-widths).
 | Desktop | 1440 × 900 | Desktop Chrome                                | `desktop`       |
 
 `webDevices` in `tools/journeys/journeys.ts` names them. The Playwright config
-makes one project for each one. In GitHub Actions, `bun run journey --all`
-uses one worker per available CPU, up to six. Tests in the same file on the
-same device still run in order. Other runs use one worker by default.
-Set `JOURNEY_WORKERS` to a positive integer to override the count.
+makes one project for each device. CI runs three shards in parallel. On the
+shared self-hosted machine each shard runs one device at a time so concurrent
+reloads do not flood its dev proxy with module requests. All three devices
+still run every selected journey in that shard.
+
+Elsewhere Playwright chooses up to one worker per active device, limited by
+available CPUs and memory. Set `JOURNEY_WORKERS` to a positive integer to
+override the count.
 
 A journey takes `test` from
 `@repo/journeys/testing/test`, which measures each run:

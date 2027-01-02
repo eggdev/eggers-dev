@@ -1,10 +1,29 @@
 import { expect, test } from 'bun:test';
 
 import * as CheckWorkflows from '@tools/check-workflows';
+import * as Journeys from '@tools/journeys/journeys';
 import { parse } from 'yaml';
 
 const sha = '3d3c42e5aac5ba805825da76410c181273ba90b1';
 const file = '.github/workflows/ci.yml';
+
+test('self-hosted shards run one browser at a time and still cover all three devices', async () => {
+  type Step = { env?: Record<string, string>; run?: string };
+  const { jobs }: { jobs: { journeys_shard: { steps: Step[] } } } = parse(
+    await Bun.file(new URL(`../${file}`, import.meta.url)).text(),
+  );
+  const step = jobs.journeys_shard.steps.find((s) =>
+    s.run?.includes('tools/journeys/run.ts --all'),
+  );
+  const env = step?.env ?? {};
+  expect(env['JOURNEY_WORKERS']).toBe(`\${{ runner.environment == 'self-hosted' && '1' || '' }}`);
+  expect(env['JOURNEY_REQUIRE_NONEMPTY']).toBe('1');
+  expect(Journeys.activeWebDevices(env).map((device) => device.name)).toEqual([
+    'Phone',
+    'Tablet',
+    'Desktop',
+  ]);
+});
 
 test('a failed shard keeps its diagnostics outside the journey aggregate on retry', async () => {
   type Step = {
