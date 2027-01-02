@@ -253,6 +253,40 @@ const makeFact = (id: string, projectId: string, text: string, createdAt: string
   updatedAt: createdAt,
 });
 
+const makeRole = (id: string, start: string) => ({
+  id,
+  kind: 'job' as const,
+  employer: id,
+  website: '',
+  title: 'Engineer',
+  standardTitle: '',
+  location: '',
+  legalName: '',
+  resumeRole: '' as const,
+  start,
+  end: '',
+  private: false,
+  createdAt: '2026-12-02T09:00:00.000Z',
+  updatedAt: '2026-12-02T09:00:00.000Z',
+});
+
+const makeProject = (id: string, roleId: string, name: string, createdAt: string) => ({
+  id,
+  roleId,
+  name,
+  context: '',
+  action: '',
+  result: '',
+  learning: '',
+  teamSize: '',
+  partners: '',
+  reach: '',
+  active: false,
+  private: false,
+  createdAt,
+  updatedAt: createdAt,
+});
+
 test('records from one import UUID keep strict transitive block order across interleaved timestamps and all permutations', () => {
   // Cites packages/bank/contract/tree.ts:37 (Tree.sortByCreation maps each import group to a total-order key).
   const firstBase = '0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10';
@@ -325,4 +359,42 @@ test('records from one import UUID keep strict transitive block order across int
     ]);
     expect(pub.roles[0]?.projects[0]?.facts).toEqual(['First fact.', 'Second fact.']);
   }
+});
+
+test('facts or projects in another parent never change sibling order inside a parent', () => {
+  // Cites packages/bank/contract/tree.ts:81 (bankTree groups by parent before calling sortByCreation).
+  const baseA = '0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10';
+  const baseB = '1a2b3c4d-5e6f-4789-8abc-0def12345678';
+  const r1 = makeRole('role-1', '2024-01');
+  const r2 = makeRole('role-2', '2022-01');
+  const pP = makeProject(`${baseA}-001`, 'role-1', 'Project P', '2026-12-02T09:00:00.048Z');
+  const pQ = makeProject(`${baseB}-001`, 'role-1', 'Project Q', '2026-12-02T09:00:00.024Z');
+  const pOtherRole = makeProject(
+    `${baseA}-003`,
+    'role-2',
+    'Other Role',
+    '2026-12-02T09:00:00.000Z',
+  );
+  const factsP = [
+    makeFact(`${baseA}-002`, pP.id, 'A-002', '2026-12-02T09:00:00.048Z'),
+    makeFact(`${baseB}-001`, pP.id, 'B-001', '2026-12-02T09:00:00.024Z'),
+  ];
+  const factQ = makeFact(`${baseA}-003`, pQ.id, 'A-003', '2026-12-02T09:00:00.000Z');
+
+  const withoutCross = Tree.bankTree([r1, r2], [pP, pQ], factsP);
+  const withCross = Tree.bankTree([r1, r2], [pP, pQ, pOtherRole], [...factsP, factQ]);
+  expect(withoutCross.roles[0]?.projects.map((n) => n.project.name)).toEqual([
+    'Project Q',
+    'Project P',
+  ]);
+  expect(withCross.roles[0]?.projects.map((n) => n.project.name)).toEqual([
+    'Project Q',
+    'Project P',
+  ]);
+  expect(
+    withoutCross.roles[0]?.projects.find((n) => n.project.id === pP.id)?.facts.map((f) => f.text),
+  ).toEqual(['B-001', 'A-002']);
+  expect(
+    withCross.roles[0]?.projects.find((n) => n.project.id === pP.id)?.facts.map((f) => f.text),
+  ).toEqual(['B-001', 'A-002']);
 });

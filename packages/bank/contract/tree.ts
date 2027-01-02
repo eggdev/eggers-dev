@@ -83,20 +83,22 @@ export function bankTree(
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
 ): BankTree {
-  const factsOf = new Map<string, Fact[]>();
-  for (const fact of sortByCreation(facts)) {
-    factsOf.set(fact.projectId, [...(factsOf.get(fact.projectId) ?? []), fact]);
+  const factsByProject = new Map<string, Fact[]>();
+  for (const fact of facts) {
+    factsByProject.set(fact.projectId, [...(factsByProject.get(fact.projectId) ?? []), fact]);
   }
-  const projectsOf = new Map<string, ProjectNode[]>();
-  for (const project of sortByCreation(projects)) {
-    const node = { project, facts: factsOf.get(project.id) ?? [] };
-    projectsOf.set(project.roleId, [...(projectsOf.get(project.roleId) ?? []), node]);
+  const projectsByRole = new Map<string, Project[]>();
+  for (const project of projects) {
+    projectsByRole.set(project.roleId, [...(projectsByRole.get(project.roleId) ?? []), project]);
   }
+  const projectNodes = (roleId: string): ProjectNode[] =>
+    sortByCreation(projectsByRole.get(roleId) ?? []).map((project) => ({
+      project,
+      facts: sortByCreation(factsByProject.get(project.id) ?? []),
+    }));
   return {
-    roles: roles
-      .toSorted(newestFirst)
-      .map((role) => ({ role, projects: projectsOf.get(role.id) ?? [] })),
-    outside: projectsOf.get('') ?? [],
+    roles: roles.toSorted(newestFirst).map((role) => ({ role, projects: projectNodes(role.id) })),
+    outside: projectNodes(''),
   };
 }
 
