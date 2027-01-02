@@ -11,14 +11,22 @@ import * as Focus from '@/src/proposals/resume-workbench-focus';
 import * as Shared from '@/src/proposals/resume-workbench-shared';
 
 const initialFactCap = 8;
+const galleryPath = '/gallery/proposal-resume-workbench';
 
 export type EvidenceRequest =
-  | { readonly kind: 'profile'; readonly lineId: string }
+  | {
+      readonly kind: 'profile';
+      readonly lineId: string;
+      readonly frameKey: string;
+      readonly returnTarget: string;
+    }
   | {
       readonly kind: 'bank';
       readonly projectId: string;
       readonly factId: string;
       readonly lineId: string;
+      readonly frameKey: string;
+      readonly returnTarget: string;
     };
 
 export function activeEvidenceRequest(): EvidenceRequest | null {
@@ -28,8 +36,10 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
   const params = new URLSearchParams(globalThis.location.search);
   const evidence = params.get('evidence');
   const lineId = params.get('line') ?? '';
+  const frameKey = params.get('frame') ?? '';
+  const returnTarget = params.get('return') ?? '';
   if (evidence === 'profile') {
-    return { kind: 'profile', lineId };
+    return { kind: 'profile', lineId, frameKey, returnTarget };
   }
   if (evidence === 'bank') {
     return {
@@ -37,33 +47,87 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
       projectId: params.get('project') ?? '',
       factId: params.get('fact') ?? '',
       lineId,
+      frameKey,
+      returnTarget,
     };
   }
   return null;
 }
 
-function cameFromWorkbenchGallery(): boolean {
-  const ref = globalThis.document?.referrer ?? '';
-  if (ref === '' || (globalThis.history?.length ?? 0) <= 1 || !URL.canParse(ref)) {
+function isCleanWorkbenchGalleryUrl(rawUrl: string): boolean {
+  if (rawUrl === '' || !URL.canParse(rawUrl)) {
     return false;
   }
-  const parsed = new URL(ref);
+  const parsed = new URL(rawUrl);
   const loc = globalThis.location;
   if (loc !== undefined && parsed.origin !== loc.origin) {
     return false;
   }
   return (
-    parsed.pathname === '/gallery/proposal-resume-workbench' &&
+    parsed.pathname === galleryPath &&
     !parsed.searchParams.has('evidence') &&
     !parsed.searchParams.has('unrelated')
   );
 }
 
-function handleEvidenceBackClick(event: MouseEvent): void {
-  if (cameFromWorkbenchGallery()) {
-    event.preventDefault();
-    globalThis.history.back();
+function readAdjacentNavigationUrl(): string | null {
+  if (!('navigation' in globalThis)) {
+    return null;
   }
+  const nav = globalThis.navigation;
+  if (
+    typeof nav !== 'object' ||
+    nav === null ||
+    !('entries' in nav) ||
+    typeof nav.entries !== 'function'
+  ) {
+    return null;
+  }
+  const currentEntry = 'currentEntry' in nav ? nav.currentEntry : null;
+  const idx =
+    typeof currentEntry === 'object' &&
+    currentEntry !== null &&
+    'index' in currentEntry &&
+    typeof currentEntry.index === 'number'
+      ? currentEntry.index
+      : -1;
+  if (idx <= 0) {
+    return '';
+  }
+  const list: unknown = nav.entries();
+  if (!globalThis.Array.isArray(list)) {
+    return '';
+  }
+  const prev: unknown = list[idx - 1];
+  return typeof prev === 'object' && prev !== null && 'url' in prev && typeof prev.url === 'string'
+    ? prev.url
+    : '';
+}
+
+function adjacentEntryIsWorkbenchGallery(adjacentHashClean: boolean): boolean {
+  const navPrevUrl = readAdjacentNavigationUrl();
+  if (navPrevUrl !== null) {
+    return isCleanWorkbenchGalleryUrl(navPrevUrl);
+  }
+  if (!adjacentHashClean || (globalThis.history?.length ?? 0) <= 1) {
+    return false;
+  }
+  return isCleanWorkbenchGalleryUrl(globalThis.document?.referrer ?? '');
+}
+
+function buildGalleryReturnHref(req: EvidenceRequest): string {
+  const params = new URLSearchParams();
+  if (req.frameKey !== '') {
+    params.set('returnFrame', req.frameKey);
+  }
+  if (req.returnTarget !== '') {
+    params.set('returnTarget', req.returnTarget);
+  }
+  if (req.lineId !== '') {
+    params.set('returnLine', req.lineId);
+  }
+  const qs = params.toString();
+  return qs === '' ? galleryPath : `${galleryPath}?${qs}`;
 }
 
 const historyBackMount = Mount.make(
@@ -74,9 +138,23 @@ const historyBackMount = Mount.make(
       if (!(node instanceof HTMLElement)) {
         return Component.noop;
       }
-      node.addEventListener('click', handleEvidenceBackClick);
+      let adjacentHashClean = true;
+      const onHashChange = () => {
+        adjacentHashClean = false;
+      };
+      const onClick = (event: MouseEvent) => {
+        if (adjacentEntryIsWorkbenchGallery(adjacentHashClean)) {
+          event.preventDefault();
+          globalThis.history.back();
+        }
+      };
+      globalThis.addEventListener('hashchange', onHashChange);
+      node.addEventListener('click', onClick);
       yield* Effect.addFinalizer(() =>
-        Effect.sync(() => node.removeEventListener('click', handleEvidenceBackClick)),
+        Effect.sync(() => {
+          globalThis.removeEventListener('hashchange', onHashChange);
+          node.removeEventListener('click', onClick);
+        }),
       );
       yield* Stream.runDrain(changes);
       return Component.noop;
@@ -205,7 +283,7 @@ function singleProjectFixture(req: { readonly projectId: string; readonly factId
 export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest) {
   const backButton = button(h, {
     variant: 'outline',
-    element: h.a.attrs({ href: '/gallery/proposal-resume-workbench' }),
+    element: h.a.attrs({ href: buildGalleryReturnHref(req) }),
     label: 'Back to resume workbench',
   }).onMount(historyBackMount({}));
 
@@ -230,7 +308,7 @@ export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest)
           h.div
             .class('flex flex-wrap items-center justify-between gap-2')
             .children(
-              Shared.screenTitle(h, 'Profile identity & role timeline'),
+              Shared.screenTitle(h, 'Profile identity & role timeline', '1'),
               badge(h, { variant: 'secondary', label: 'Cited by Summary' }),
             ),
           text(h).children(Data.sampleHeader.summarySource.excerpt),
@@ -265,7 +343,7 @@ export function renderFixtureEvidence<Msg>(h: Html.H<Msg>, req: EvidenceRequest)
     h.header
       .class('grid gap-1')
       .children(
-        Shared.screenTitle(h, project.projectTitle),
+        Shared.screenTitle(h, project.projectTitle, '1'),
         Shared.metaPills(h, 'ev-role-header', [
           project.employer,
           project.dates,

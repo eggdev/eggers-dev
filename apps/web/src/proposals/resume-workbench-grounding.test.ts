@@ -105,6 +105,41 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
       fallback: lv2.text,
       draft: 'Reporting across 12 properties and separate exports were automated',
     },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Reporting across 4 separate exports was automated',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated reporting across 4 separate exports',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Reporting across separate exports was automated',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Reporting across 12 properties and 4 separate exports was automated',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: '4 separate exports across 12 properties were replaced',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Replaced 12 properties',
+    },
+    {
+      itemId: bs1.id,
+      fallback: bs1.text,
+      draft: 'Built the Texas platform across 26,400+ permits',
+    },
     { itemId: lv2.id, fallback: lv2.text, draft: 'It was reconciled across 12 properties' },
     { itemId: lv2.id, fallback: lv2.text, draft: 'Reconciled across 12 properties' },
     {
@@ -147,6 +182,20 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
   );
   expect(validPassivePatch.refusalById?.[lv2.id]).toBeUndefined();
   expect(validPassivePatch.committedById?.[lv2.id]).toBe(supportedPassive);
+
+  const supportedReplacedPassive = '4 separate manual exports were replaced.';
+  const validReplacedPatch = M.commitDraftModel(
+    {
+      ...base,
+      selectedItemId: lv2.id,
+      draftById: { [lv2.id]: supportedReplacedPassive },
+    },
+    lv2.id,
+    lv2.text,
+    'Fact 34 bullet',
+  );
+  expect(validReplacedPatch.refusalById?.[lv2.id]).toBeUndefined();
+  expect(validReplacedPatch.committedById?.[lv2.id]).toBe(supportedReplacedPassive);
 });
 
 test('hyphenated cadence binds to the number unit', () => {

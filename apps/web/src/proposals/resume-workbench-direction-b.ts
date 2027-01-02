@@ -62,16 +62,19 @@ function renderPhoneRoleSheet(
           )
           .children(
             WebDrawer.drawerHeader(h, { className: 'shrink-0' }).children(
-              h.div.class('flex items-center justify-between gap-2').children(
-                s.title().children(`Bank evidence for ${focused.employer}`),
-                s.close(
-                  button(h, {
-                    variant: 'ghost',
-                    icon: X,
-                    label: 'Close',
-                  }),
+              h.div
+                .class('flex items-center justify-between gap-2')
+                .style({ '--font-weight-semibold': 'var(--font-weight-medium)' })
+                .children(
+                  s.title().children(`Bank evidence for ${focused.employer}`),
+                  s.close(
+                    button(h, {
+                      variant: 'ghost',
+                      icon: X,
+                      label: 'Close',
+                    }),
+                  ),
                 ),
-              ),
               s
                 .description()
                 .class('sr-only')
@@ -136,6 +139,7 @@ export function renderDirectionB(
                       .class('grid gap-0.5')
                       .children(
                         h.div
+                          .attrs({ role: 'heading', 'aria-level': '5' })
                           .class('font-medium text-fg')
                           .children(`${role.title}, ${role.employer}`),
                         Typography.muted(h).class('tabular-nums').children(role.dates),

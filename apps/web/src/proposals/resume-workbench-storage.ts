@@ -54,10 +54,90 @@ function writeEnvelope(next: HistoryEnvelope): void {
   globalThis.history.replaceState({ ...base, eggersProposalRw: next }, '');
 }
 
+function resolveUrlReturnTarget(
+  targetFrame: string,
+  returnTarget: string,
+  returnLine: string,
+): string {
+  if (returnTarget !== '') {
+    return returnTarget;
+  }
+  if (returnLine.startsWith('candidate-')) {
+    return `cite-trigger-${targetFrame}-a-cite-${returnLine.slice('candidate-'.length)}`;
+  }
+  if (returnLine !== '') {
+    return `trigger-${returnLine}`;
+  }
+  return '';
+}
+
+function stripUrlReturnParams(): string {
+  const params = new URLSearchParams(globalThis.location.search);
+  params.delete('returnFrame');
+  params.delete('returnTarget');
+  params.delete('returnLine');
+  const qs = params.toString();
+  return `${globalThis.location.pathname}${qs === '' ? '' : `?${qs}`}${globalThis.location.hash}`;
+}
+
+function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
+  if (globalThis.location === undefined || globalThis.history === undefined) {
+    return current;
+  }
+  const params = new URLSearchParams(globalThis.location.search);
+  if (params.has('evidence')) {
+    return current;
+  }
+  const returnFrame = params.get('returnFrame') ?? '';
+  const returnTarget = params.get('returnTarget') ?? '';
+  const returnLine = params.get('returnLine') ?? '';
+  if (returnFrame === '' && returnTarget === '' && returnLine === '') {
+    return current;
+  }
+  const targetFrame = returnFrame === '' ? 'a-phone' : returnFrame;
+  const resolvedTarget = resolveUrlReturnTarget(targetFrame, returnTarget, returnLine);
+  const cleanUrl = stripUrlReturnParams();
+  const dirPrefix = targetFrame.split('-')[0] ?? '';
+  const needsStateDisclosure =
+    (dirPrefix === 'a' || dirPrefix === 'b' || dirPrefix === 'c') &&
+    targetFrame !== `${dirPrefix}-phone` &&
+    targetFrame !== `${dirPrefix}-desktop`;
+  const next: HistoryEnvelope = {
+    ...current,
+    ...(needsStateDisclosure ? { galleryOpen: { ...current.galleryOpen, [dirPrefix]: true } } : {}),
+    ...(resolvedTarget === ''
+      ? {}
+      : { returns: { ...current.returns, [targetFrame]: resolvedTarget } }),
+  };
+  memoryEnvelope = next;
+  const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history.state);
+  const base = Option.isSome(outer) ? outer.value : {};
+  globalThis.history.replaceState({ ...base, eggersProposalRw: next }, '', cleanUrl);
+  return next;
+}
+
 function readEnvelope(): HistoryEnvelope {
-  const merged = mergeEnvelopes(memoryEnvelope, readHistoryState());
+  const merged = consumeUrlReturnEnvelope(mergeEnvelopes(memoryEnvelope, readHistoryState()));
   memoryEnvelope = merged;
   return merged;
+}
+
+export function withCitationReturnParams(
+  studioPath: string,
+  frameKey: string,
+  returnTarget: string,
+): string {
+  if (!URL.canParse(studioPath, 'http://proposal.local')) {
+    return studioPath;
+  }
+  const url = new URL(studioPath, 'http://proposal.local');
+  if (frameKey !== '') {
+    url.searchParams.set('frame', frameKey);
+  }
+  if (returnTarget !== '') {
+    url.searchParams.set('return', returnTarget);
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export function loadGalleryOpenStates(
@@ -90,8 +170,12 @@ export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
   const rawFrame = env.frames?.[frameKey];
   if (rawFrame === undefined) {
     if (returnTarget && returnTarget !== '') {
+      const editorItemId = returnTarget.startsWith('editor-')
+        ? returnTarget.slice('editor-'.length)
+        : fallback.selectedItemId;
       return {
         ...fallback,
+        selectedItemId: editorItemId,
         focusTarget: returnTarget,
         focusSeq: Math.max(1, fallback.focusSeq + 1),
       };

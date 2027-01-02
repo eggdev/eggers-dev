@@ -1,4 +1,5 @@
 import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
+import * as PrepGrounding from '@/src/proposals/resume-workbench-prep-grounding';
 import * as VerbGrounding from '@/src/proposals/resume-workbench-verb-grounding';
 
 const comparatorNumberPattern =
@@ -278,10 +279,12 @@ export function validateDraftAgainstSource(
   }
   const allowedWords = new Set(tokenizeAlphaWords(allowedCorpus));
   const allowedRoots = VerbGrounding.buildAllowedRoots(allowedWords);
+  const validDateSpans = DateGrounding.validatedDateSpans(trimmed, allowedCorpus);
   const rawViolations = [
     ...collectNegationViolations(trimmed, allowedCorpus.toLowerCase()),
     ...collectNumericAndVocabViolations(trimmed, allowedCorpus, allowedWords, allowedRoots),
     ...VerbGrounding.collectVerbObjectViolations(trimmed, allowedCorpus),
+    ...PrepGrounding.collectRelationalViolations(trimmed, allowedCorpus, validDateSpans),
   ];
   const unsupportedClaims: string[] = [];
   for (const item of rawViolations) {

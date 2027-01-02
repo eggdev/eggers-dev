@@ -23,12 +23,21 @@ const secondaryFormats = [
   'Copy plain text',
 ] as const;
 
-export function screenTitle<Msg>(h: Html.H<Msg>, titleText: string) {
-  return Typography.large(h).children(titleText);
+/** Semantic medium-weight (`500`) headings preserve heading navigation under the two-weight limit. */
+export function screenTitle<Msg>(h: Html.H<Msg>, titleText: string, level: '1' | '2' | '3' = '3') {
+  return Typography.large(h).attrs({ role: 'heading', 'aria-level': level }).children(titleText);
 }
 
-export function sectionTitle<Msg>(h: Html.H<Msg>, titleText: string) {
-  return Typography.large(h).children(titleText);
+export function sectionTitle<Msg>(h: Html.H<Msg>, titleText: string, level: '3' | '4' = '4') {
+  return Typography.large(h).attrs({ role: 'heading', 'aria-level': level }).children(titleText);
+}
+
+export function parentProfileLink<Msg>(h: Html.H<Msg>) {
+  return button(h, {
+    variant: 'ghost',
+    size: 'sm',
+    element: h.a.attrs({ href: '/studio/profile' }),
+  }).children(h.span.class('underline underline-offset-4').children('Profile'));
 }
 
 export function metaPills<Msg>(h: Html.H<Msg>, keyPrefix: string, parts: ReadonlyArray<string>) {
@@ -37,12 +46,7 @@ export function metaPills<Msg>(h: Html.H<Msg>, keyPrefix: string, parts: Readonl
     .children(...parts.map((part, idx) => h.span.key(`${keyPrefix}-${idx}`).children(part)));
 }
 
-/**
- * Anchored source-verification popover with `aria-labelledby` tied to the title:
- * pressing any claim citation opens the verified bank fact or profile entry in
- * place, and following its deep link records the return focus target in session
- * storage so Browser Back restores the open editor, draft, and focus.
- */
+/** Anchored source-verification popover recording the return focus target for Browser Back. */
 export function sourceCitation<Msg>(
   h: Html.H<Msg>,
   citationKey: string,
@@ -68,10 +72,20 @@ export function sourceCitation<Msg>(
             seq: navReturn.model.focusSeq,
           }),
         );
+  const rawReturn = navReturn?.returnTarget ?? '';
+  const resolvedReturnTarget = navReturn === undefined ? '' : rawReturn || triggerTarget;
+  const citationHref =
+    navReturn === undefined
+      ? source.studioPath
+      : Storage.withCitationReturnParams(
+          source.studioPath,
+          navReturn.model.frameKey,
+          resolvedReturnTarget,
+        );
   const linkBtn = button(h, {
     variant: 'outline',
     size: 'sm',
-    element: h.a.attr('href', source.studioPath),
+    element: h.a.attr('href', citationHref),
     label: source.openLabel,
   });
   const mountedLink =
@@ -80,7 +94,7 @@ export function sourceCitation<Msg>(
       : linkBtn.onMount(
           Storage.citationReturnMount({
             frameKey: navReturn.model.frameKey,
-            returnTarget: navReturn.returnTarget === '' ? triggerTarget : navReturn.returnTarget,
+            returnTarget: resolvedReturnTarget,
           }),
         );
   return popover(h, {
@@ -256,15 +270,19 @@ export function workbenchTopBar(
     .attrs({ 'data-workbench-toolbar': frameKey })
     .class('grid gap-1.5 border-b border-line pb-2')
     .children(
-      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+      h.div.class('flex flex-wrap items-center justify-between gap-1.5').children(
         h.div
-          .class('flex items-baseline gap-2')
-          .children(screenTitle(h, 'General resume'), Typography.muted(h).children(statusLead)),
+          .class('flex flex-wrap items-center gap-1.5')
+          .children(
+            parentProfileLink(h),
+            screenTitle(h, 'General resume'),
+            Typography.muted(h).children(statusLead),
+          ),
         button(h, {
           variant: 'ghost',
           size: 'sm',
           element: h.a.attrs({ href: '/resume.pdf' }),
-        }).children(h.span.class('underline underline-offset-4').children('View public resume')),
+        }).children(h.span.class('underline underline-offset-4').children('Public PDF')),
       ),
       h.div.class('flex flex-wrap items-center gap-2').children(
         button(h, {

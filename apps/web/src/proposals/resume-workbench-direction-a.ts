@@ -190,6 +190,7 @@ export function renderDirectionA(
                       .class('grid gap-0.5')
                       .children(
                         h.div
+                          .attrs({ role: 'heading', 'aria-level': '5' })
                           .class('font-medium text-fg')
                           .children(`${role.title}, ${role.employer}`),
                         Shared.metaPills(h, `${frameKey}-rm-${role.id}`, [

@@ -73,7 +73,7 @@ function animatePanelTo(
   easing: string,
   keepPinnedAtTarget: boolean,
   onSettled: () => void,
-): ActiveAnimationHandle {
+): ActiveAnimationHandle | undefined {
   const targetTransform = `translateY(${toPx}px)`;
   let cancelled = false;
   let applying = false;
@@ -124,21 +124,21 @@ function animatePanelTo(
 
   if (anim) {
     anim.addEventListener('finish', finish, { once: true });
-  } else {
-    finish();
+    return {
+      kind: keepPinnedAtTarget ? 'exit' : 'return',
+      cancel: () => {
+        if (cancelled) {
+          return;
+        }
+        cancelled = true;
+        guard.disconnect();
+        anim.cancel();
+      },
+    };
   }
 
-  return {
-    kind: keepPinnedAtTarget ? 'exit' : 'return',
-    cancel: () => {
-      if (cancelled) {
-        return;
-      }
-      cancelled = true;
-      guard.disconnect();
-      anim?.cancel();
-    },
-  };
+  finish();
+  return undefined;
 }
 
 /**

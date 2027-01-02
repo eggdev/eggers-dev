@@ -40,9 +40,11 @@ function stateHeader<Msg>(h: Html.H<Msg>, directionId: 'a' | 'b' | 'c') {
     c: 'Section outline',
   }[directionId];
   return h.div
-    .class('flex items-center justify-between gap-2 border-b border-line pb-3')
+    .class('flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3')
     .children(
-      Shared.screenTitle(h, 'General resume'),
+      h.div
+        .class('flex flex-wrap items-center gap-1.5')
+        .children(Shared.parentProfileLink(h), Shared.screenTitle(h, 'General resume')),
       badge(h, { variant: 'secondary', label: modeLabel }),
     );
 }
@@ -72,39 +74,42 @@ const StandaloneStateFrame = Html.component({
   },
   view: (h, model) => {
     const { directionId, kind } = h.props;
-    return h.div.class('grid gap-4 p-4').children(
-      stateHeader(h, directionId),
-      h.div
-        .attrs({ role: 'status', 'aria-live': 'polite' })
-        .class(model.receipt === '' ? 'sr-only' : 'text-caption text-success-fg')
-        .children(model.receipt),
-      kind === 'empty'
-        ? emptyState(h, {
-            title: 'No resume drafted yet',
-            description:
-              'Your knowledge bank holds 3 roles and 9 verified facts ready to assemble into a grounded resume.',
-            action: button(h, {
-              variant: 'primary',
-              icon: FileText,
-              label: 'Write general resume',
-              onPress: StandaloneStateMessage.TriggerAction({
-                note: 'Demo preview: queued first general resume draft from 3 roles and 9 verified facts.',
+    return h.div
+      .class('grid gap-4 p-4')
+      .style({ '--font-weight-semibold': 'var(--font-weight-medium)' })
+      .children(
+        stateHeader(h, directionId),
+        h.div
+          .attrs({ role: 'status', 'aria-live': 'polite' })
+          .class(model.receipt === '' ? 'sr-only' : 'text-caption text-success-fg')
+          .children(model.receipt),
+        kind === 'empty'
+          ? emptyState(h, {
+              title: 'No resume drafted yet',
+              description:
+                'Your knowledge bank holds 3 roles and 9 verified facts ready to assemble into a grounded resume.',
+              action: button(h, {
+                variant: 'primary',
+                icon: FileText,
+                label: 'Write general resume',
+                onPress: StandaloneStateMessage.TriggerAction({
+                  note: 'Demo preview: queued first general resume draft from 3 roles and 9 verified facts.',
+                }),
+              }),
+            })
+          : emptyState(h, {
+              tone: 'error',
+              title: 'Could not load your resume',
+              description: 'Check your connection and try loading your resume again.',
+              action: button(h, {
+                variant: 'outline',
+                label: 'Try loading again',
+                onPress: StandaloneStateMessage.TriggerAction({
+                  note: 'Demo preview: retrying initial resume query…',
+                }),
               }),
             }),
-          })
-        : emptyState(h, {
-            tone: 'error',
-            title: 'Could not load your resume',
-            description: 'Check your connection and try loading your resume again.',
-            action: button(h, {
-              variant: 'outline',
-              label: 'Try loading again',
-              onPress: StandaloneStateMessage.TriggerAction({
-                note: 'Demo preview: retrying initial resume query…',
-              }),
-            }),
-          }),
-    );
+      );
   },
 });
 
@@ -227,6 +232,7 @@ export function renderStateFrame<Msg>(
   return h.div
     .key(frameKey)
     .class('grid gap-4 p-4')
+    .style({ '--font-weight-semibold': 'var(--font-weight-medium)' })
     .children(
       stateHeader(h, directionId),
       emptyState(h, {
