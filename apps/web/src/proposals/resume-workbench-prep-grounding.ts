@@ -16,7 +16,7 @@ const actionVerbGlobalPattern = new RegExp(
   'giu',
 );
 const clauseSplitPattern = new RegExp(
-  `(?<!\\bNBA|\\bBros)[.!?;()–—]+|\\b(?:but|so|while|because)\\b|\\b(?=instead\\s+of\\b|rather\\s+than\\b|without\\b)|,\\s*(?=(?:${VerbGrounding.actionVerbSource})\\b)|\\b(?:and|or)\\s+(?=(?:${VerbGrounding.actionVerbSource})\\b)`,
+  `(?<!\\bKFM|\\bBros)[.!?;()–—]+|\\b(?:but|so|while|because)\\b|\\b(?=instead\\s+of\\b|rather\\s+than\\b|without\\b)|,\\s*(?=(?:${VerbGrounding.actionVerbSource})\\b)|\\b(?:and|or)\\s+(?=(?:${VerbGrounding.actionVerbSource})\\b)`,
   'giu',
 );
 const phraseBreakPattern = new RegExp(

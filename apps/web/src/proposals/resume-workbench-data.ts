@@ -65,22 +65,22 @@ export const priorityBadgeLabel: Readonly<globalThis.Record<RolePriority, string
 
 export const summaryItemId = 'summary-main';
 export const refusedSampleDraft =
-  'Built the Texas TABC mixed-beverage intelligence platform indexing 41,000 permits on Kubernetes with sub-80ms SQLite FTS5 search.';
+  'Built the Oregon marina permit search platform indexing 41,000 permits on Kubernetes with sub-90ms SQLite FTS5 search.';
 
 export const sampleHeader = {
-  name: 'Brendan Eggers',
-  contact: ['Austin, TX', 'brendan@eggers.dev', 'eggers.dev', 'github.com/eggdev'],
+  name: 'Mina Reed',
+  contact: ['Salem, OR', 'mina@example.org', 'mina.example.org', 'code.example.org/mina'],
   summary:
-    'Lead Software Engineer and technical co-founder at Bar Savvy, and former Director of Software Engineering at LV Collective. Previously Senior Software Engineer on NBA.com and League Pass, with software engineering roles since Mar 2017.',
+    'Lead Software Engineer and technical co-founder at Birch Signal, and former Director of Software Engineering at Lumen Vale. Previously Senior Software Engineer on KFM.example and Circuit Pass, with software engineering roles since Jun 2018.',
   summaryRewrite:
-    'Technical co-founder and Lead Software Engineer at Bar Savvy, previously Director of Software Engineering at LV Collective and Senior Software Engineer on NBA.com and League Pass, shipping production software since Mar 2017.',
-  summarySourceLabel: 'Profile headline, pitch, and role timeline (Mar 2017)',
+    'Technical co-founder and Lead Software Engineer at Birch Signal, previously Director of Software Engineering at Lumen Vale and Senior Software Engineer on KFM.example and Circuit Pass, shipping production software since Jun 2018.',
+  summarySourceLabel: 'Profile headline, pitch, and role timeline (Jun 2018)',
   summarySource: {
     id: 'profile-identity',
     title: 'Profile identity & role timeline',
-    metaParts: ['Owner profile', 'Earliest engineering role: Mar 2017'],
+    metaParts: ['Owner profile', 'Earliest engineering role: Jun 2018'],
     excerpt:
-      'Co-Founder & Lead Software Engineer at Bar Savvy (Aug 2023 – Present); former Director of Software Engineering at LV Collective (Oct 2024 – Dec 2026); Senior Software Engineer on NBA.com & League Pass (Mar 2022 – Oct 2024); software engineering roles since Mar 2017.',
+      'Co-Founder & Lead Software Engineer at Birch Signal (May 2023 – Present); former Director of Software Engineering at Lumen Vale (Jul 2024 – Sep 2026); Senior Software Engineer on KFM.example & Circuit Pass (Jan 2021 – Jul 2024); software engineering roles since Jun 2018.',
     studioPath:
       '/gallery/proposal-resume-workbench?evidence=profile&from=%2Fstudio%2Fprofile%2Fresume&line=summary-main#profile-identity',
     openLabel: 'Open profile timeline in Studio',
@@ -89,32 +89,32 @@ export const sampleHeader = {
 
 export const initialRoles: ReadonlyArray<SampleRole> = [
   {
-    id: 'bar-savvy',
+    id: 'birch-signal',
     title: 'Co-Founder & Lead Software Engineer',
-    employer: 'Bar Savvy',
-    dates: 'Aug 2023 – Present',
-    startKey: '2023-08',
+    employer: 'Birch Signal',
+    dates: 'May 2023 – Present',
+    startKey: '2023-05',
     endKey: '9999-99',
     active: true,
     priority: 'primary',
     bullets: [
       {
         id: 'bs-1',
-        roleId: 'bar-savvy',
+        roleId: 'birch-signal',
         legacyLabel: 'Result 1',
-        text: 'Built the Texas TABC mixed-beverage intelligence platform indexing 26,400+ permits and monthly gross-receipts filings with sub-80ms SQLite FTS5 search.',
+        text: 'Built the Oregon marina permit search platform indexing 18,600+ permits and monthly mooring fees with sub-90ms SQLite FTS5 search.',
         rewriteText:
-          'Architected a Texas TABC mixed-beverage analytics platform covering 26,400+ permits and monthly tax filings, keeping full-text venue search under 80ms.',
+          'Architected an Oregon marina analytics platform covering 18,600+ permits and monthly fee statements, keeping full-text vessel search under 90ms.',
         factId: 'fact-14',
         factNumber: 14,
         factText:
-          'Bar Savvy indexes 26,400+ Texas TABC permits and monthly mixed-beverage receipts with SQLite FTS5 search under 80ms.',
-        projectId: 'tabc-market-intelligence',
-        projectTitle: 'TABC market intelligence engine',
+          'Birch Signal indexes 18,600+ Oregon marina permits and monthly mooring fees with SQLite FTS5 search under 90ms.',
+        projectId: 'port-permit-search',
+        projectTitle: 'Marina permit search',
       },
       {
         id: 'bs-2',
-        roleId: 'bar-savvy',
+        roleId: 'birch-signal',
         legacyLabel: 'Action 2',
         text: 'Shipped shared web and Expo iOS builds from one monorepo with strict Stripe subscription webhooks, read-only ops guards, and automated Playwright + simulator verification.',
         rewriteText:
@@ -122,7 +122,7 @@ export const initialRoles: ReadonlyArray<SampleRole> = [
         factId: 'fact-19',
         factNumber: 19,
         factText:
-          'Bar Savvy ships web and Expo iOS from one monorepo with idempotent Stripe webhooks and automated verification.',
+          'Birch Signal ships web and Expo iOS from one monorepo with idempotent Stripe webhooks and automated verification.',
         projectId: 'multi-platform-stripe-billing',
         projectTitle: 'Multi-platform app & Stripe billing',
       },
@@ -130,53 +130,53 @@ export const initialRoles: ReadonlyArray<SampleRole> = [
     unusedFacts: [
       {
         id: 'fact-22',
-        roleId: 'bar-savvy',
+        roleId: 'birch-signal',
         factNumber: 22,
         projectId: 'entity-resolution-pipeline',
         projectTitle: 'Entity resolution pipeline',
-        text: 'Reconciled DBA name drift across 1.8M historical monthly TABC tax rows so multi-location hospitality groups roll up accurately.',
+        text: 'Reconciled changes to vessel names across 2.3M monthly port records so operators could track a fleet across harbors.',
         draftedBullet:
-          'Reconciled DBA name changes across 1.8M historical TABC monthly tax rows for multi-venue hospitality rollups.',
+          'Reconciled vessel name changes across 2.3M monthly port records for fleet reports.',
       },
       {
         id: 'fact-25',
-        roleId: 'bar-savvy',
+        roleId: 'birch-signal',
         factNumber: 25,
-        projectId: 'territory-watchlists',
-        projectTitle: 'Territory watchlists',
-        text: 'Added saved territory alerts notifying beverage reps within 15 minutes of new permit filings or 20% month-over-month sales swings.',
+        projectId: 'harbor-watchlists',
+        projectTitle: 'Harbor watchlists',
+        text: 'Added harbor alerts notifying operators within 15 minutes of new permit filings or 20% month-over-month fee increases.',
         draftedBullet:
-          'Built territory watchlist alerts notifying reps within 15 minutes of new TABC filings or 20% monthly revenue swings.',
+          'Built harbor watchlist alerts notifying operators within 15 minutes of new marina filings or 20% monthly fee increases.',
       },
     ],
   },
   {
-    id: 'lv-collective',
+    id: 'lumen-vale',
     title: 'Director of Software Engineering',
-    employer: 'LV Collective',
-    dates: 'Oct 2024 – Dec 2026',
-    startKey: '2024-10',
-    endKey: '2026-12',
+    employer: 'Lumen Vale',
+    dates: 'Jul 2024 – Sep 2026',
+    startKey: '2024-07',
+    endKey: '2026-09',
     active: false,
     priority: 'primary',
     bullets: [
       {
         id: 'lv-1',
-        roleId: 'lv-collective',
+        roleId: 'lumen-vale',
         legacyLabel: 'Result 3',
-        text: 'Led internal software engineering across student-housing and multifamily development operations, replacing manual spreadsheet handoffs with audited TypeScript and Postgres services.',
+        text: 'Led internal software engineering for waterfront warehouses and distribution centers, replacing manual spreadsheet handoffs with audited TypeScript and Postgres services.',
         rewriteText:
-          'Directed internal engineering for multifamily and student-housing operations, replacing spreadsheet handoffs with audited TypeScript and Postgres workflows.',
+          'Directed internal engineering for warehouses and distribution centers, replacing spreadsheet handoffs with audited TypeScript and Postgres workflows.',
         factId: 'fact-31',
         factNumber: 31,
         factText:
-          'Served as Director of Software Engineering at LV Collective (Oct 2024 – Dec 2026), replacing spreadsheet handoffs with internal TypeScript/Postgres tools.',
+          'Served as Director of Software Engineering at Lumen Vale (Jul 2024 – Sep 2026), replacing spreadsheet handoffs with internal TypeScript/Postgres tools.',
         projectId: 'portfolio-operations-platform',
         projectTitle: 'Portfolio operations platform',
       },
       {
         id: 'lv-2',
-        roleId: 'lv-collective',
+        roleId: 'lumen-vale',
         legacyLabel: 'Result 4',
         text: 'Automated lease-up, construction draw, and vendor budget reporting across 12 active properties so asset managers reviewed weekly variances from one live ledger instead of reconciling 4 separate exports.',
         rewriteText:
@@ -192,7 +192,7 @@ export const initialRoles: ReadonlyArray<SampleRole> = [
     unusedFacts: [
       {
         id: 'fact-37',
-        roleId: 'lv-collective',
+        roleId: 'lumen-vale',
         factNumber: 37,
         projectId: 'sso-role-permissions',
         projectTitle: 'SSO & role permissions',
@@ -203,40 +203,40 @@ export const initialRoles: ReadonlyArray<SampleRole> = [
     ],
   },
   {
-    id: 'wbd-nba',
+    id: 'kitefern',
     title: 'Senior Software Engineer',
-    employer: 'Warner Bros. Discovery (NBA Digital)',
-    dates: 'Mar 2022 – Oct 2024',
-    startKey: '2022-03',
-    endKey: '2024-10',
+    employer: 'Kitefern Bros. Media (KFM Digital)',
+    dates: 'Jan 2021 – Jul 2024',
+    startKey: '2021-01',
+    endKey: '2024-07',
     active: false,
     priority: 'early',
     bullets: [
       {
-        id: 'nba-1',
-        roleId: 'wbd-nba',
+        id: 'kfm-1',
+        roleId: 'kitefern',
         legacyLabel: 'Action 5',
-        text: 'Engineered live game-night web experiences and League Pass subscription flows on NBA.com serving peak playoff traffic with low-latency scoreboards and entitlement checks.',
+        text: 'Engineered live game-night web experiences and Circuit Pass subscription flows on KFM.example serving peak playoff traffic with low-latency scoreboards and entitlement checks.',
         rewriteText:
-          'Built live game-night web surfaces and League Pass checkout flows on NBA.com for peak playoff traffic.',
+          'Built live game-night web surfaces and Circuit Pass checkout flows on KFM.example for peak playoff traffic.',
         factId: 'fact-8',
         factNumber: 8,
         factText:
-          'Built NBA.com live game-night web surfaces and League Pass subscription flows at Warner Bros. Discovery (Mar 2022 – Oct 2024).',
-        projectId: 'nba-league-pass-web',
-        projectTitle: 'NBA.com & League Pass web',
+          'Built KFM.example live game-night web surfaces and Circuit Pass subscription flows at Kitefern Bros. Media (Jan 2021 – Jul 2024).',
+        projectId: 'kfm-circuit-pass-web',
+        projectTitle: 'KFM.example & Circuit Pass web',
       },
     ],
     unusedFacts: [
       {
         id: 'fact-11',
-        roleId: 'wbd-nba',
+        roleId: 'kitefern',
         factNumber: 11,
         projectId: 'playoff-cls-core-web-vitals',
         projectTitle: 'Playoff CLS & Core Web Vitals',
-        text: 'Eliminated scoreboard and ad-slot layout shift on live box-score pages during the 2024 NBA Playoffs.',
+        text: 'Eliminated scoreboard and ad-slot layout shift on live box-score pages during the 2023 KFM Playoffs.',
         draftedBullet:
-          'Eliminated live box-score and ad-slot layout shift on NBA.com during the 2024 NBA Playoffs.',
+          'Eliminated live box-score and ad-slot layout shift on KFM.example during the 2023 KFM Playoffs.',
       },
     ],
   },

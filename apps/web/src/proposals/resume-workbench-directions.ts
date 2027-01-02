@@ -68,6 +68,21 @@ export const DirectionFrame = Html.component({
           focusSeq: fromOutline === true && roleId !== '' ? $.model.focusSeq + 1 : $.model.focusSeq,
         }),
       ),
+    FocusShelfEvidence: ($, { roleId, bulletId }) =>
+      $.evolve(
+        savePatch($.props.frameKey, $.model, {
+          activeRoleId: roleId,
+          focusTarget: `shelf-comparison-${bulletId}`,
+          focusSeq: $.model.focusSeq + 1,
+        }),
+      ),
+    ReturnToDraftEditor: ($, { itemId }) =>
+      $.evolve(
+        savePatch($.props.frameKey, $.model, {
+          focusTarget: `editor-${itemId}`,
+          focusSeq: $.model.focusSeq + 1,
+        }),
+      ),
     ToggleBankPicker: ($, { roleId }) =>
       $.evolve(
         savePatch($.props.frameKey, $.model, {

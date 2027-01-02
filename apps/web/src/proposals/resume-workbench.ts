@@ -237,7 +237,7 @@ export const ResumeWorkbenchProposal = Html.component({
         h.header.class('grid max-w-4xl gap-3 px-4 @md:px-0').children(
           Typography.h1(h).children('Studio resume workbench'),
           Typography.p(h).children(
-            'Control role priority, bank bullet selection, and grounded per-line rewrites on your general and job-tailored resumes without fighting permanent form boxes.',
+            'Compare ways to edit a resume and check each line against its source. This demo uses fictional data. Edits stay in this tab and Pangram checks are simulated.',
           ),
           h.nav
             .attrs({ 'aria-label': 'Proposal directions' })

@@ -22,29 +22,51 @@ export function focusedShelfRole(
   return roles.find((r) => r.id === model.activeRoleId) ?? roles[0];
 }
 
-export function renderSelectedComparisonBlock(h: H, model: Model, focused: Data.SampleRole) {
+export function renderSelectedComparisonBlock(
+  h: H,
+  model: Model,
+  focused: Data.SampleRole,
+  fromDesktopShelf = false,
+) {
   const selectedInRole = focused.bullets.find((b) => b.id === model.selectedItemId);
   if (!selectedInRole) {
     return null;
   }
   const staged = M.stagedCandidateOf(model, focused.id, selectedInRole.id);
   const projectTitle = staged ? staged.projectTitle : selectedInRole.projectTitle;
-  return h.div
+  const block = h.div
     .attrs({
       role: 'region',
       'aria-label': `Current bullet for comparison (${projectTitle})`,
+      ...(fromDesktopShelf ? { tabindex: '-1' } : {}),
     })
     .class(
-      'grid min-w-0 max-w-full gap-1 rounded-surface border border-line bg-bg p-2.5 wrap-anywhere',
+      'grid min-w-0 max-w-full gap-1.5 rounded-surface border border-line bg-bg p-2.5 wrap-anywhere',
     )
     .children(
-      Typography.muted(h).children(
-        S.hasDirtyDraft(model, selectedInRole.id, selectedInRole.text)
-          ? `Comparing unsaved draft (${projectTitle})`
-          : `Comparing open bullet (${projectTitle})`,
+      h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+        Typography.muted(h).children(
+          S.hasDirtyDraft(model, selectedInRole.id, selectedInRole.text)
+            ? `Comparing unsaved draft (${projectTitle})`
+            : `Comparing open bullet (${projectTitle})`,
+        ),
+        fromDesktopShelf &&
+          button(h, {
+            variant: 'ghost',
+            label: 'Return to draft',
+            onPress: FrameMessage.ReturnToDraftEditor({ itemId: selectedInRole.id }),
+          }),
       ),
       text(h).children(S.draftTextOf(model, selectedInRole.id, selectedInRole.text)),
     );
+  return fromDesktopShelf
+    ? block.onMount(
+        Focus.focusTargetMount({
+          active: model.focusTarget === `shelf-comparison-${selectedInRole.id}`,
+          seq: model.focusSeq,
+        }),
+      )
+    : block;
 }
 
 function renderShelfStatusNote(
@@ -182,7 +204,7 @@ export function renderBankShelfBody(
             'Role priority',
           ),
         ),
-    showInlineComparison && renderSelectedComparisonBlock(h, model, focused),
+    showInlineComparison && renderSelectedComparisonBlock(h, model, focused, fromDesktopShelf),
     renderShelfStatusNote(h, focused, model, omitted, fromDesktopShelf, syncOffline),
     ...focused.unusedFacts.map((fact) => {
       const confirmingFactReplace =

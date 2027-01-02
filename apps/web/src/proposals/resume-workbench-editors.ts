@@ -194,6 +194,15 @@ export function inlineBulletEditor(
                 seq: model.focusSeq,
               }),
             ),
+            frameKey === 'b-desktop' &&
+              button(h, {
+                variant: 'outline',
+                label: 'Review bank evidence',
+                onPress: FrameMessage.FocusShelfEvidence({
+                  roleId: role.id,
+                  bulletId: bullet.id,
+                }),
+              }),
             refusal !== undefined &&
               button(h, {
                 variant: 'outline',

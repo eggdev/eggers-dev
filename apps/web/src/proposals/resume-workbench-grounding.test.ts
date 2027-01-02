@@ -23,7 +23,7 @@ const expectRefusal = (result: string | null) =>
 const bs1 = Data.initialRoles[0]?.bullets[0] as Data.SampleBullet;
 const lv1 = Data.initialRoles[1]?.bullets[0] as Data.SampleBullet;
 const lv2 = Data.initialRoles[1]?.bullets[1] as Data.SampleBullet;
-const nba1 = Data.initialRoles[2]?.bullets[0] as Data.SampleBullet;
+const kfm1 = Data.initialRoles[2]?.bullets[0] as Data.SampleBullet;
 
 test('unattested action verbs fail closed', () => {
   for (const corpus of [factOnly(bs1), full(bs1)]) {
@@ -53,13 +53,15 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
     initialRefusedDraft: undefined,
   });
   const bs1Unsupported = [
+    'Former Lead Software Engineer at Birch Signal.',
+    'Previously served as Lead Software Engineer at Birch Signal.',
     'Builds SQLite FTS5 search',
     'SQLite FTS5 search was built',
-    'TABC permits and the Texas platform were built',
+    'Marina permits and the Oregon platform were built',
     'Builds with SQLite FTS5 search',
     'Indexed monthly-permits',
     'Monthly permits were indexed',
-    'Built the Texas platform across 26,400+ permits',
+    'Built the Oregon platform across 18,600+ permits',
   ];
   const lv2Unsupported = [
     'Reconciled 4 separate exports',
@@ -92,8 +94,13 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
     'Construction draw reporting across 12 properties was automated by asset managers.',
     'Construction draw reporting was automated across 12 properties by asset managers.',
     'Asset managers reviewed weekly variances and automated construction draw reporting across 12 properties.',
-    'Brendan and asset managers automated construction draw reporting across 12 properties.',
+    'Mina and asset managers automated construction draw reporting across 12 properties.',
     '4 separate manual exports were replaced by asset managers.',
+    'Asset managers (Lumen Vale) automated construction draw reporting across 12 properties.',
+    'Asset managers — Lumen Vale — automated construction draw reporting across 12 properties.',
+    'Construction draw reporting was automated by Lumen Vale and asset managers.',
+    'Construction draw reporting was automated by asset managers and Lumen Vale.',
+    'Construction draw reporting was automated by Lumen Vale and by asset managers.',
     'Across 4 separate exports, automated construction draw reporting.',
     'Across 12 properties, replaced 4 separate manual exports.',
     'Reviewed weekly variances from one live ledger.',
@@ -101,13 +108,15 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
     'Reconciled across 12 properties',
   ];
   const lv1Unsupported = [
-    'Serves as Director of Software Engineering at LV Collective.',
-    'Currently served as Director of Software Engineering at LV Collective.',
+    'Current Director of Software Engineering at Lumen Vale.',
+    'Currently serving as Director of Software Engineering at Lumen Vale.',
+    'Serves as Director of Software Engineering at Lumen Vale.',
+    'Currently served as Director of Software Engineering at Lumen Vale.',
   ];
   const summaryUnsupported = [
-    'Lead Software Engineer at Bar Savvy and LV Collective',
-    'Former Lead Software Engineer, Bar Savvy',
-    'Current Director of Software Engineering, LV Collective',
+    'Lead Software Engineer at Birch Signal and Lumen Vale',
+    'Former Lead Software Engineer, Birch Signal',
+    'Current Director of Software Engineering, Lumen Vale',
   ];
   const probes = [
     ...bs1Unsupported.map((draft) => ({ itemId: bs1.id, fallback: bs1.text, draft })),
@@ -131,6 +140,8 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
   }
 
   for (const supported of [
+    'Lumen Vale automated construction draw reporting across 12 properties.',
+    'Construction draw reporting was automated by Lumen Vale.',
     'Reporting across 12 properties was automated.',
     '4 separate manual exports were replaced.',
     'Automated reporting for 12 properties.',
@@ -149,15 +160,43 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
     expect(patch.committedById?.[lv2.id]).toBe(supported);
   }
 
-  const servedAsDraft = 'Served as Director of Software Engineering at LV Collective.';
-  const servedAsPatch = M.commitDraftModel(
-    { ...base, selectedItemId: lv1.id, draftById: { [lv1.id]: servedAsDraft } },
-    lv1.id,
-    lv1.text,
-    'Fact 31 bullet',
-  );
-  expect(servedAsPatch.refusalById?.[lv1.id]).toBeUndefined();
-  expect(servedAsPatch.committedById?.[lv1.id]).toBe(servedAsDraft);
+  for (const draft of [
+    'Served as Director of Software Engineering at Lumen Vale.',
+    'Previously served as Director of Software Engineering at Lumen Vale.',
+    'Former Director of Software Engineering at Lumen Vale.',
+    'Former Director of Software Engineering, Lumen Vale.',
+    'Director of Software Engineering at Lumen Vale (Jul 2024 – Sep 2026).',
+  ]) {
+    const patch = M.commitDraftModel(
+      { ...base, selectedItemId: lv1.id, draftById: { [lv1.id]: draft } },
+      lv1.id,
+      lv1.text,
+      'Fact 31 bullet',
+    );
+    expect(patch.refusalById?.[lv1.id]).toBeUndefined();
+    expect(patch.committedById?.[lv1.id]).toBe(draft);
+  }
+});
+
+test('saving every sample fact and rewrite uses the same role timeline as the editor', () => {
+  const model = S.initFrameModel({
+    direction: 'b',
+    initialSelectedId: undefined,
+    initialRefusedDraft: undefined,
+  });
+  for (const role of Data.initialRoles) {
+    for (const bullet of role.bullets) {
+      for (const draft of [bullet.factText, bullet.text, bullet.rewriteText]) {
+        const patch = M.commitDraftModel(
+          { ...model, selectedItemId: bullet.id, draftById: { [bullet.id]: draft } },
+          bullet.id,
+          bullet.text,
+          'Original or suggested line',
+        );
+        expect(patch.committedById?.[bullet.id]).toBe(draft);
+      }
+    }
+  }
 });
 
 test('removing a bullet keeps focus in the edited role even when its last bullet is removed', () => {
@@ -173,20 +212,20 @@ test('removing a bullet keeps focus in the edited role even when its last bullet
   expect(siblingPatch.focusTarget).toBe(`trigger-${lv2.id}`);
 
   const expectedByFrame: ReadonlyArray<readonly [string, 'a' | 'b' | 'c', string]> = [
-    ['a-phone', 'a', 'add-bank-wbd-nba'],
-    ['b-phone', 'b', 'sheet-trigger-wbd-nba'],
-    ['b-desktop', 'b', 'role-heading-wbd-nba'],
-    ['c-phone', 'c', 'prio-picker-wbd-nba'],
+    ['a-phone', 'a', 'add-bank-kitefern'],
+    ['b-phone', 'b', 'sheet-trigger-kitefern'],
+    ['b-desktop', 'b', 'role-heading-kitefern'],
+    ['c-phone', 'c', 'prio-picker-kitefern'],
   ];
   for (const [frameKey, direction, expectedTarget] of expectedByFrame) {
     const patch = BankOps.confirmRemoveBulletModel(
       S.initFrameModel({
         frameKey,
         direction,
-        initialSelectedId: nba1.id,
+        initialSelectedId: kfm1.id,
         initialRefusedDraft: undefined,
       }),
-      nba1.id,
+      kfm1.id,
     );
     expect(patch.focusTarget).toBe(expectedTarget);
   }
@@ -209,7 +248,7 @@ test('hyphenated cadence binds to the number unit', () => {
 test('title evidence is required for every employer in a conjunction', () => {
   expectRefusal(
     validateDraftAgainstSource(
-      'Lead Software Engineer at Bar Savvy and LV Collective',
+      'Lead Software Engineer at Birch Signal and Lumen Vale',
       summaryCorpus(),
       'Summary',
       Data.sampleHeader.summary,
@@ -221,7 +260,7 @@ test('title evidence is required for every employer in a conjunction', () => {
 test('status markers bind across comma clauses', () => {
   expectRefusal(
     validateDraftAgainstSource(
-      'Former Lead Software Engineer, Bar Savvy',
+      'Former Lead Software Engineer, Birch Signal',
       summaryCorpus(),
       'Summary',
       Data.sampleHeader.summary,
@@ -233,7 +272,7 @@ test('status markers bind across comma clauses', () => {
 test('attested claims and every sample line validate against their own corpora', () => {
   expect(
     validateDraftAgainstSource(
-      'Indexes 26,400+ Texas TABC permits and monthly mixed-beverage receipts with SQLite FTS5 search under 80ms.',
+      'Indexes 18,600+ Oregon marina permits and monthly mooring fees with SQLite FTS5 search under 90ms.',
       factOnly(bs1),
       'Fact 14',
       bs1.factText,

@@ -1,6 +1,6 @@
 const knownEmployerPattern =
-  /\b(?:bar\s+savvy|lv\s+collective|warner\s+bros(?:\.\s*discovery)?|nba\.com|league\s+pass)\b/giu;
-export const sentenceBreakPattern = /(?<!\bNBA|\bBros)[.!?]+(?=\s|$)|;/giu;
+  /\b(?:birch\s+signal|lumen\s+vale|kitefern\s+bros(?:\.\s*media)?|kfm\.example|kfm\s+digital|circuit\s+pass)\b/giu;
+export const sentenceBreakPattern = /(?<!\bKFM|\bBros)[.!?]+(?=\s|$)|;/giu;
 
 const monthTokenSource = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*';
 const datePointSource = `(?:${monthTokenSource}\\s+)?\\d{4}`;
@@ -22,7 +22,7 @@ const pointDateGlobalPattern = new RegExp(
   'giu',
 );
 const immediateDateBridgePattern =
-  /^(?:\s*(?:&|and)\s*(?:league\s+pass|nba\.com))?\s*(?:,\s*)?\(?$/iu;
+  /^(?:\s*(?:&|and)\s*(?:circuit\s+pass|kfm\.example))?\s*\)?\s*(?:,\s*)?\(?$/iu;
 const careerWideBridgePattern = /\b(?:roles|software|experience|systems|applications)\b/iu;
 
 const monthIndexByPrefix: Readonly<globalThis.Record<string, number>> = {
@@ -72,14 +72,8 @@ type AttestedTimeline = {
 
 function canonicalEmployerKey(raw: string): string {
   const low = raw.toLowerCase();
-  if (low.startsWith('bar')) {
-    return 'bar';
-  }
-  if (low.startsWith('lv')) {
-    return 'lv';
-  }
-  if (low.startsWith('warner') || low.startsWith('nba') || low.startsWith('league')) {
-    return 'nba';
+  if (low.startsWith('kfm') || low.startsWith('circuit')) {
+    return 'kitefern';
   }
   return low.split(/\s+/u)[0] ?? low;
 }
@@ -252,7 +246,7 @@ function extractSentenceDateClaims(
 export function extractAllDateClaims(input: string): ReadonlyArray<EntityDateClaim> {
   const out: EntityDateClaim[] = [];
   let cursor = 0;
-  for (const m of input.matchAll(/(?<!\bNBA|\bBros)[.!?]+(?=\s|$)|;/giu)) {
+  for (const m of input.matchAll(/(?<!\bKFM|\bBros)[.!?]+(?=\s|$)|;/giu)) {
     const end = m.index ?? cursor;
     const sentence = input.slice(cursor, end);
     const entities = extractEntities(sentence);

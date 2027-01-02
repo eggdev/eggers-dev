@@ -160,26 +160,26 @@ type ProjectFactRow = {
   readonly text: string;
 };
 
-const tabcEarlierProjectFacts: ReadonlyArray<ProjectFactRow> = [
+const earlierPermitFacts: ReadonlyArray<ProjectFactRow> = [
   {
     factId: 'fact-1',
     factNumber: 1,
-    text: 'Ingested daily Texas Comptroller mixed-beverage gross-receipts CSV dumps with deterministic schema checks.',
+    text: 'Ingested daily Oregon port authority fee CSV dumps with deterministic schema checks.',
   },
   {
     factId: 'fact-2',
     factNumber: 2,
-    text: 'Normalized TABC active, pending, and suspended liquor license statuses into one SQLite schema.',
+    text: 'Normalized active, pending, and suspended marina permit statuses into one SQLite schema.',
   },
   {
     factId: 'fact-3',
     factNumber: 3,
-    text: 'Built prefix and trigram FTS5 tokenizers over trade names, taxpayer names, and street addresses.',
+    text: 'Built prefix and trigram FTS5 tokenizers over vessel names, registration numbers, and owner names.',
   },
   {
     factId: 'fact-4',
     factNumber: 4,
-    text: 'Partitioned liquor, wine, and beer tax receipts per venue obligation month for 24-month trend sparklines.',
+    text: 'Partitioned slip, storage, and mooring fees by harbor and month for 24-month trend sparklines.',
   },
   {
     factId: 'fact-5',
@@ -189,17 +189,17 @@ const tabcEarlierProjectFacts: ReadonlyArray<ProjectFactRow> = [
   {
     factId: 'fact-6',
     factNumber: 6,
-    text: 'Linked TABC permit holders to Comptroller taxpayer numbers across county boundary and suite-number variations.',
+    text: 'Linked marina permit holders to vessel registrations across county boundary and suite-number variations.',
   },
   {
     factId: 'fact-7',
     factNumber: 7,
-    text: 'Recorded per-release ingestion checksums so monthly Comptroller restatements diff cleanly before promotion.',
+    text: 'Recorded per-release ingestion checksums so monthly port authority restatements diff cleanly before promotion.',
   },
   {
     factId: 'fact-9',
     factNumber: 9,
-    text: 'Exposed read-only venue detail endpoints returning 24 months of itemized beverage receipts in one round trip.',
+    text: 'Exposed read-only vessel detail endpoints returning 24 months of itemized dock fees in one round trip.',
   },
   {
     factId: 'fact-10',
@@ -209,12 +209,12 @@ const tabcEarlierProjectFacts: ReadonlyArray<ProjectFactRow> = [
   {
     factId: 'fact-12',
     factNumber: 12,
-    text: 'Verified sub-80ms p95 FTS5 query latency across cold and warm venue searches in automated benchmarks.',
+    text: 'Verified sub-90ms p95 FTS5 query latency across cold and warm vessel searches in automated benchmarks.',
   },
   {
     factId: 'fact-13',
     factNumber: 13,
-    text: 'Surfaced new-permit issue dates and obligation start dates on venue cards for beverage rep territory planning.',
+    text: 'Surfaced new-permit issue dates and expiration dates on vessel cards for harbor patrols.',
   },
 ];
 
@@ -229,9 +229,7 @@ function singleProjectFixture(req: { readonly projectId: string; readonly factId
       if (b.projectId === req.projectId || b.factId === req.factId) {
         const primary = { factId: b.factId, factNumber: b.factNumber, text: b.factText };
         const facts =
-          b.projectId === 'tabc-market-intelligence'
-            ? [...tabcEarlierProjectFacts, primary]
-            : [primary];
+          b.projectId === 'port-permit-search' ? [...earlierPermitFacts, primary] : [primary];
         return { employer: role.employer, dates: role.dates, projectTitle: b.projectTitle, facts };
       }
     }
@@ -248,17 +246,17 @@ function singleProjectFixture(req: { readonly projectId: string; readonly factId
   }
   const fallbackRole = Data.initialRoles[0];
   return {
-    employer: fallbackRole?.employer ?? 'Bar Savvy',
-    dates: fallbackRole?.dates ?? 'Aug 2023 – Present',
-    projectTitle: 'TABC market intelligence engine',
+    employer: fallbackRole?.employer ?? 'Birch Signal',
+    dates: fallbackRole?.dates ?? 'May 2023 – Present',
+    projectTitle: 'Marina permit search',
     facts: [
-      ...tabcEarlierProjectFacts,
+      ...earlierPermitFacts,
       {
         factId: 'fact-14',
         factNumber: 14,
         text:
           fallbackRole?.bullets[0]?.factText ??
-          'Bar Savvy indexes 26,400+ Texas TABC permits and monthly mixed-beverage receipts with SQLite FTS5 search under 80ms.',
+          'Birch Signal indexes 18,600+ Oregon marina permits and monthly mooring fees with SQLite FTS5 search under 90ms.',
       },
     ],
   };

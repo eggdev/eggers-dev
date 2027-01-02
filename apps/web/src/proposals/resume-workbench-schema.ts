@@ -65,6 +65,8 @@ export const FrameMessage = UiSchema.TaggedEnum({
   OpenEditor: { itemId: Schema.String, roleId: Schema.String },
   CloseEditor: {},
   FocusRole: { roleId: Schema.String, fromOutline: Schema.optionalKey(Schema.Boolean) },
+  FocusShelfEvidence: { roleId: Schema.String, bulletId: Schema.String },
+  ReturnToDraftEditor: { itemId: Schema.String },
   ToggleBankPicker: { roleId: Schema.String },
   OpenPhoneSheet: { roleId: Schema.String },
   ClosePhoneSheet: {},
@@ -137,7 +139,7 @@ export function initFrameModel(options: {
   readonly initialRefusedDraft: string | undefined;
 }): Model {
   const selectedItemId = options.initialSelectedId ?? '';
-  const activeRoleId = options.direction === 'c' && selectedItemId === '' ? '' : 'bar-savvy';
+  const activeRoleId = options.direction === 'c' && selectedItemId === '' ? '' : 'birch-signal';
   const refusedDraft = options.initialRefusedDraft;
   const draftById: globalThis.Record<string, string> =
     selectedItemId !== '' && refusedDraft !== undefined ? { [selectedItemId]: refusedDraft } : {};

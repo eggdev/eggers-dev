@@ -207,7 +207,7 @@ function sourceCheckForItem(model: Model, itemId: string) {
   if (staged !== undefined) {
     return {
       corpus: [
-        role.employer,
+        `${role.employer} (${role.dates})`,
         role.title,
         staged.projectTitle,
         staged.text,
@@ -220,7 +220,7 @@ function sourceCheckForItem(model: Model, itemId: string) {
   }
   return {
     corpus: [
-      role.employer,
+      `${role.employer} (${role.dates})`,
       role.title,
       bullet.projectTitle,
       bullet.factText,

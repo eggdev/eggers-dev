@@ -1,5 +1,6 @@
 import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
 import * as PrepGrounding from '@/src/proposals/resume-workbench-prep-grounding';
+import * as RoleGrounding from '@/src/proposals/resume-workbench-role-grounding';
 import * as VerbGrounding from '@/src/proposals/resume-workbench-verb-grounding';
 
 const comparatorNumberPattern =
@@ -15,7 +16,7 @@ const cadenceWordPattern =
 const npClauseSplit =
   /[.,;()–—]|(?<!-)\b(?:and|or|so|that|which|where|when|while|because|instead|with|across|into|from|for|by|on|in|at|to|of|after|before|during|replacing|eliminating|reviewed|notifying|keeping|covering|indexing|serving)\b(?!-)/iu;
 const adverbialNextWords = new Set(
-  'a across an and are as at bar brendan built by covering delivered directed eliminated eliminating enabled enforced engineered for from in indexes indexing into is keeping led lv of on or over per replaced replacing rolled runs serving shipped shipping so the through to unified under using warner while with within'.split(
+  'a across an and are as at birch mina built by covering delivered directed eliminated eliminating enabled enforced engineered for from in indexes indexing into is keeping led lumen of on or over per replaced replacing rolled runs serving shipped shipping so the through to unified under using kitefern while with within'.split(
     ' ',
   ),
 );
@@ -213,6 +214,10 @@ function collectNegationViolations(trimmed: string, lowerCorpus: string): Readon
   return out;
 }
 
+function mask(match: string): string {
+  return ' '.repeat(match.length);
+}
+
 function collectNumericAndVocabViolations(
   trimmed: string,
   allowedCorpus: string,
@@ -220,9 +225,11 @@ function collectNumericAndVocabViolations(
   allowedRoots: ReadonlySet<string>,
 ): ReadonlyArray<string> {
   const out: string[] = [];
+  const corpusDateSpans = DateGrounding.validatedDateSpans(allowedCorpus, allowedCorpus);
   const validDateSpans = DateGrounding.validatedDateSpans(trimmed, allowedCorpus);
+  const validStatusSpans = RoleGrounding.checkRoleAndStatusViolations(trimmed, allowedCorpus, out);
   const attestedByNum = new Map<string, UnitSig[]>();
-  for (const entry of unitSignaturesAroundNumbers(allowedCorpus)) {
+  for (const entry of unitSignaturesAroundNumbers(allowedCorpus, corpusDateSpans)) {
     const existing = attestedByNum.get(entry.canonical) ?? [];
     existing.push(entry);
     attestedByNum.set(entry.canonical, existing);
@@ -241,15 +248,17 @@ function collectNumericAndVocabViolations(
     }
   }
   const strippedDraftNums = trimmed
-    .replaceAll(comparatorNumberPattern, ' ')
-    .replaceAll(negationPattern, ' ');
+    .replaceAll(comparatorNumberPattern, mask)
+    .replaceAll(negationPattern, mask);
   for (const tokenMatch of strippedDraftNums.matchAll(/[A-Za-z]{2,}/gu)) {
     const rawWord = tokenMatch[0];
     const wStart = tokenMatch.index ?? 0;
     const wEnd = wStart + rawWord.length;
     const inValidDate = validDateSpans.some((sp) => wStart >= sp.start && wEnd <= sp.end);
+    const inValidStatus = validStatusSpans.some((sp) => wStart >= sp.start && wEnd <= sp.end);
     if (
       !inValidDate &&
+      !inValidStatus &&
       !VerbGrounding.matchesCorpusWord(rawWord.toLowerCase(), allowedWords, allowedRoots) &&
       !out.includes(rawWord)
     ) {

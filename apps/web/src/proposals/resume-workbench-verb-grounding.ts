@@ -16,9 +16,6 @@ export const glueWords = new Set(
 
 const articleWords = new Set(['a', 'an', 'the']);
 const verbParticles = new Set(['out', 'up']);
-const softClauseSplit = /,\s*(?:and|or)\b|,|\b(?:and|or)\b/giu;
-const frontedPrepPattern =
-  /^\s*(?:without|with|in|on|at|for|from|by|after|before|during|under|over|across|through|despite|instead\s+of|rather\s+than)\b/iu;
 const negatedVerbClausePattern =
   /\b(?:instead\s+of|rather\s+than|without|no\s+longer|no|none|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
 const passiveAuxTailPattern =
@@ -41,7 +38,7 @@ const actionVerbGlobalPattern = new RegExp(`(?<!-)\\b(${actionVerbSource})\\b(?!
 const objectStopPrepSource =
   'with|without|across|into|from|for|by|on|in|at|to|as|of|under|below|within|over|above|during|instead|via|while|so|that|which|where|when|because|after|before';
 const objectBoundaryPattern = new RegExp(
-  `(?<!\\bNBA|\\bBros)[.!?]+(?=\\s|$)|[;()–—]|(?<!-)\\b(?:${objectStopPrepSource})\\b(?!-)|,\\s*(?:and|or|but)\\b(?=(?:\\s+(?!(?:${objectStopPrepSource})\\b)[A-Za-z0-9'-]+)+\\s+(?:${clauseVerbSource})\\b)|,\\s*(?=(?:${clauseVerbSource})\\b)|\\b(?:and|or|but)\\s+(?=(?:${clauseVerbSource})\\b)|\\b(?=(?:indexing|covering|keeping|replacing|eliminating|notifying|serving|reconciling|shipping|using)\\b)`,
+  `(?<!\\bKFM|\\bBros)[.!?]+(?=\\s|$)|[;()–—]|(?<!-)\\b(?:${objectStopPrepSource})\\b(?!-)|,\\s*(?:and|or|but)\\b(?=(?:\\s+(?!(?:${objectStopPrepSource})\\b)[A-Za-z0-9'-]+)+\\s+(?:${clauseVerbSource})\\b)|,\\s*(?=(?:${clauseVerbSource})\\b)|\\b(?:and|or|but)\\s+(?=(?:${clauseVerbSource})\\b)|\\b(?=(?:indexing|covering|keeping|replacing|eliminating|notifying|serving|reconciling|shipping|using)\\b)`,
   'iu',
 );
 
@@ -76,8 +73,7 @@ type ExtractedVerbObject = {
   readonly verbRaw: string;
   readonly verbRoot: string;
   readonly polarity: 'pos' | 'neg';
-  readonly actorKey: string;
-  readonly actorRaw: string;
+  readonly actors: ReadonlyArray<ActorGrounding.ResolvedActor>;
   readonly npRaw: string;
   readonly headRoot: string;
   readonly modifierRoots: ReadonlyArray<string>;
@@ -144,28 +140,13 @@ function canShareTrailingHead(seg: string, finalSeg: string): boolean {
   return contentTokensOfSegment(finalSeg).length >= 2;
 }
 
-function clausePrefixBeforeVerb(input: string, vStart: number): string {
-  const clauseVerbTest = new RegExp(`\\b(?:${clauseVerbSource})\\b`, 'iu');
-  const sentSeg = input.slice(0, vStart).split(ActorGrounding.clauseBreakSplitPattern).at(-1) ?? '';
-  let start = 0;
-  for (const m of sentSeg.matchAll(softClauseSplit)) {
-    const idx = m.index ?? 0;
-    const left = sentSeg.slice(start, idx);
-    if (clauseVerbTest.test(left) || (m[0].startsWith(',') && frontedPrepPattern.test(left))) {
-      start = idx + m[0].length;
-    }
-  }
-  return sentSeg.slice(start);
-}
-
 function pushCoordinatedSegments(
   segments: ReadonlyArray<string>,
   verbMeta: {
     readonly verbRaw: string;
     readonly verbRoot: string;
     readonly polarity: 'pos' | 'neg';
-    readonly actorKey: string;
-    readonly actorRaw: string;
+    readonly actors: ReadonlyArray<ActorGrounding.ResolvedActor>;
   },
   npLabelForSeg: (seg: string) => string,
   emptyFallbackHead: string,
@@ -218,10 +199,10 @@ function stripVerbParticle(afterRaw: string): string {
 type PrevSegVerb = {
   readonly segStart: number;
   readonly verbEnd: number;
-  readonly actor: ActorGrounding.ResolvedActor;
+  readonly actors: ReadonlyArray<ActorGrounding.ResolvedActor>;
 };
 
-function actorForVerbMatch(
+function actorsForVerbMatch(
   input: string,
   vStart: number,
   vEnd: number,
@@ -230,16 +211,23 @@ function actorForVerbMatch(
   isPassive: boolean,
   prevVerbInSeg: PrevSegVerb | undefined,
   ownerEntityKey: string,
-): ActorGrounding.ResolvedActor {
+): ReadonlyArray<ActorGrounding.ResolvedActor> {
   if (isPassive) {
-    const clauseTail = input.slice(vEnd).split(ActorGrounding.clauseBreakSplitPattern)[0] ?? '';
-    return ActorGrounding.resolvePassiveActor(clauseTail, ownerEntityKey, headRootOfSegment);
+    const maskedTail = ActorGrounding.maskInlineQualifiers(input.slice(vEnd));
+    const tailLen = (maskedTail.split(ActorGrounding.clauseBreakSplitPattern)[0] ?? '').length;
+    const clauseTail = input.slice(vEnd, vEnd + tailLen);
+    return ActorGrounding.resolvePassiveActors(
+      clauseTail,
+      clauseVerbSource,
+      ownerEntityKey,
+      headRootOfSegment,
+    );
   }
   const sameSegPrev = prevVerbInSeg?.segStart === segStart ? prevVerbInSeg : undefined;
-  return ActorGrounding.resolveActiveActor(
+  return ActorGrounding.resolveActiveActors(
     input.slice(segStart, vStart),
     sameSegPrev === undefined ? undefined : input.slice(sameSegPrev.verbEnd, vStart),
-    sameSegPrev?.actor,
+    sameSegPrev?.actors,
     isParticipleIng,
     ownerEntityKey,
     headRootOfSegment,
@@ -261,12 +249,12 @@ function extractVerbObjectPairs(
       continue;
     }
     const segStart = ActorGrounding.segmentStartBefore(input, vStart);
-    const clausePrefix = clausePrefixBeforeVerb(input, vStart);
+    const clausePrefix = ActorGrounding.clausePrefixBeforeVerb(input, vStart, clauseVerbSource);
     const polarity: 'pos' | 'neg' = negatedVerbClausePattern.test(clausePrefix) ? 'neg' : 'pos';
     const verbRoot = RoleGrounding.wordRoot(verbRaw.toLowerCase());
     const isParticipleIng = verbRaw.toLowerCase().endsWith('ing');
     const passiveMatch = isParticipleIng ? null : passiveAuxTailPattern.exec(clausePrefix);
-    const actor = actorForVerbMatch(
+    const actors = actorsForVerbMatch(
       input,
       vStart,
       vEnd,
@@ -276,11 +264,15 @@ function extractVerbObjectPairs(
       prevVerbInSeg,
       ownerEntityKey,
     );
-    prevVerbInSeg = { segStart, verbEnd: vEnd, actor };
-    const verbMeta = { verbRaw, verbRoot, polarity, ...actor };
+    prevVerbInSeg = { segStart, verbEnd: vEnd, actors };
+    const verbMeta = { verbRaw, verbRoot, polarity, actors };
     if (passiveMatch !== null) {
       const subjectZone = (passiveMatch.groups?.['subject'] ?? '').trim();
-      const bySuffix = actor.actorRaw === '' ? '' : ` by ${actor.actorRaw}`;
+      const nonSelfRaw = actors
+        .map((a) => a.actorRaw)
+        .filter((r) => r !== '')
+        .join(' and ');
+      const bySuffix = nonSelfRaw === '' ? '' : ` by ${nonSelfRaw}`;
       const fullPhrase = `${clausePrefix.trim()} ${verbRaw}${bySuffix}`.trim();
       pushCoordinatedSegments(
         subjectZone.split(segmentCoordSplit),
@@ -326,7 +318,9 @@ function buildAttestedVerbIndex(pairs: ReadonlyArray<ExtractedVerbObject>): Atte
     phraseList.push(new Set(pair.modifierRoots));
     phraseMods.set(modKey, phraseList);
     const actorSet = actors.get(modKey) ?? new Set<string>();
-    actorSet.add(pair.actorKey);
+    for (const a of pair.actors) {
+      actorSet.add(a.actorKey);
+    }
     actors.set(modKey, actorSet);
     if (pair.sharedHeadRoot !== undefined) {
       const sharedSet = sharedHeads.get(modKey) ?? new Set<string>();
@@ -356,13 +350,15 @@ function violationPhraseForPair(
   const modifiersValid =
     allowedPhraseSets !== undefined &&
     allowedPhraseSets.some((pset) => pair.modifierRoots.every((mr) => pset.has(mr)));
-  const actorValid = attested.actors.get(modKey)?.has(pair.actorKey) ?? false;
-  if (allowedHeads?.has(effectiveHead) && modifiersValid && actorValid) {
+  const allowedActors = attested.actors.get(modKey);
+  const unattestedActor = pair.actors.find((a) => !(allowedActors?.has(a.actorKey) ?? false));
+  if (allowedHeads?.has(effectiveHead) && modifiersValid && unattestedActor === undefined) {
     return null;
   }
   const basePhrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
-  return pair.actorRaw !== '' && !basePhrase.toLowerCase().includes(pair.actorRaw.toLowerCase())
-    ? `${pair.actorRaw} ${basePhrase}`.trim()
+  const badRaw = unattestedActor?.actorRaw ?? '';
+  return badRaw !== '' && !basePhrase.toLowerCase().includes(badRaw.toLowerCase())
+    ? `${badRaw} ${basePhrase}`.trim()
     : basePhrase;
 }
 
@@ -379,7 +375,6 @@ export function collectVerbObjectViolations(
       out.push(violation);
     }
   }
-  RoleGrounding.checkRoleAndStatusViolations(trimmed, allowedCorpus, out);
   if (out.length === 0) {
     CadenceGrounding.checkCadenceTargetMismatch(
       trimmed,
