@@ -69,7 +69,7 @@ function draftFieldSlot(
 function rewriteConfirmRow(h: H, model: Model, itemId: string, rewriteText: string) {
   return Shared.confirmActionRow(h, model, {
     className:
-      'flex flex-wrap items-center justify-between gap-2 rounded-surface border border-line bg-bg p-3',
+      'flex flex-wrap items-center justify-between gap-3 rounded-surface border border-line bg-bg p-3',
     prompt: 'Replace your unsaved draft with a fresh rewrite from the cited source?',
     confirmVariant: 'secondary',
     confirmLabel: 'Replace draft with rewrite',
@@ -97,7 +97,6 @@ export function draftEditorCard(
     readonly rewriteText: string;
     readonly restoreLabel: string;
     readonly citedText: string;
-    readonly extraBeforeRestore?: FrameView;
     readonly extraAfterRestore?: FrameView;
     readonly footerRow?: FrameView;
   },
@@ -116,7 +115,6 @@ export function draftEditorCard(
     rewriteText,
     restoreLabel,
     citedText,
-    extraBeforeRestore,
     extraAfterRestore,
     footerRow,
   } = opts;
@@ -131,7 +129,7 @@ export function draftEditorCard(
   return h.div
     .key(editorKey)
     .class(
-      'grid min-w-0 max-w-full gap-3 rounded-surface border border-line-strong bg-surface p-3 wrap-anywhere',
+      'grid min-w-0 max-w-full gap-4 rounded-surface border border-line-strong bg-surface p-3 wrap-anywhere',
     )
     .children(
       refusalAlertRow(h, fieldId, refusal),
@@ -147,9 +145,9 @@ export function draftEditorCard(
           .children(rewriteConfirmRow(h, model, itemId, rewriteText)),
       h.div
         .key(`${fieldId}-actions`)
-        .class('flex flex-wrap items-center justify-between gap-2')
+        .class('flex flex-wrap items-center justify-between gap-x-3 gap-y-4 pt-1')
         .children(
-          h.div.class('flex flex-wrap items-center gap-2').children(
+          h.div.class('flex flex-wrap items-center gap-x-3 gap-y-4').children(
             button(h, {
               variant: 'secondary',
               label: saveLabel,
@@ -166,7 +164,6 @@ export function draftEditorCard(
                 rewriteText,
               }),
             }).onMount(Focus.target(model, `rewrite-${itemId}`)),
-            extraBeforeRestore,
             refusal !== undefined &&
               button(h, {
                 variant: 'outline',
@@ -227,7 +224,7 @@ export function inlineBulletEditor(
     aiOffline,
     citationRow: h.div
       .key(`${fieldId}-cite`)
-      .class('flex flex-wrap items-center gap-x-3 gap-y-1')
+      .class('flex flex-wrap items-center gap-x-3 gap-y-2 pb-1')
       .children(
         Typography.muted(h).class('tabular-nums').children(activeFactText),
         Shared.sourceCitation(
@@ -243,21 +240,14 @@ export function inlineBulletEditor(
     rewriteText: activeRewriteText,
     restoreLabel: `Use Fact ${activeFactNumber} wording`,
     citedText: activeFactText,
-    extraBeforeRestore:
-      frameKey === 'b-desktop' &&
-      button(h, {
-        variant: 'outline',
-        label: 'Review bank evidence',
-        onPress: FrameMessage.FocusShelfEvidence({ roleId: role.id, bulletId: bullet.id }),
-      }),
     extraAfterRestore: [moveButton(-1), moveButton(1)],
     footerRow: h.div
       .key(`${fieldId}-remove-row`)
-      .class('grid gap-2 border-t border-line pt-2')
+      .class('grid gap-3 border-t border-line pt-3')
       .children(
         model.confirmRemoveId === bullet.id
           ? Shared.confirmActionRow(h, model, {
-              className: 'flex flex-wrap items-center justify-between gap-2',
+              className: 'flex flex-wrap items-center justify-between gap-3',
               prompt: `Remove from resume? Fact ${bullet.factNumber} stays intact in your bank and returns to unused facts.`,
               tabularPrompt: true,
               confirmVariant: 'destructive',
@@ -267,7 +257,7 @@ export function inlineBulletEditor(
               onCancel: FrameMessage.CancelRemoveBullet({ bulletId: bullet.id }),
               cancelFocusTarget: `keep-remove-${bullet.id}`,
             })
-          : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+          : h.div.class('flex flex-wrap items-center justify-between gap-x-3 gap-y-4').children(
               dirty
                 ? button(h, {
                     variant: 'ghost',

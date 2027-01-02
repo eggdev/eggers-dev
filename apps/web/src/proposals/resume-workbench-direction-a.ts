@@ -18,7 +18,7 @@ const { FrameMessage } = S;
 type H = S.H;
 type Model = S.Model;
 
-export function splitVisibleRoles(model: Model) {
+function splitVisibleRoles(model: Model) {
   const roles = M.visibleRolesOf(model);
   return {
     roles,
@@ -39,10 +39,10 @@ function restingBulletRow(
   const actionLabel = dirty ? 'Resume draft' : 'Edit bullet';
   return h.div
     .key(`${frameKey}-row-${bullet.id}`)
-    .class('grid min-w-0 gap-2 border-b border-line py-3 wrap-anywhere last:border-b-0')
+    .class('grid min-w-0 gap-3 border-b border-line py-3 wrap-anywhere last:border-b-0')
     .children(
       text(h).children(confirmed),
-      h.div.class('flex flex-wrap items-center justify-between gap-x-3 gap-y-3').children(
+      h.div.class('flex flex-wrap items-center justify-between gap-x-3 gap-y-5').children(
         h.div
           .class('flex flex-wrap items-center gap-x-3 gap-y-1')
           .children(
@@ -66,7 +66,7 @@ function restingBulletRow(
     );
 }
 
-export function roleBulletNodes(
+function roleBulletNodes(
   h: H,
   frameKey: string,
   rowKeyPrefix: string,
@@ -94,7 +94,7 @@ export function roleBulletNodes(
   );
 }
 
-export function omittedRolesFooter(
+function omittedRolesFooter(
   h: H,
   frameKey: string,
   model: Model,
@@ -104,7 +104,7 @@ export function omittedRolesFooter(
   if (omitted.length === 0) {
     return null;
   }
-  return h.div.class('grid justify-items-start gap-2 border-t border-line pt-3').children(
+  return h.div.class('grid justify-items-start gap-3 border-t border-line pt-3').children(
     button(h, {
       variant: 'ghost',
       className: 'tabular-nums',
@@ -116,12 +116,12 @@ export function omittedRolesFooter(
       .attr('aria-expanded', model.omittedOpen ? 'true' : 'false')
       .onMount(Focus.target(model, 'omitted-toggle')),
     model.omittedOpen &&
-      h.div.class('grid w-full gap-2 rounded-surface border border-line bg-surface p-3').children(
+      h.div.class('grid w-full gap-3 rounded-surface border border-line bg-surface p-3').children(
         ...omitted.map((role) => {
           const restoreTo = S.restorePriorityFor(model, role.id);
           return h.div
             .key(`${frameKey}-omit-${role.id}`)
-            .class('flex flex-wrap items-center justify-between gap-2')
+            .class('flex flex-wrap items-center justify-between gap-3')
             .children(
               h.div
                 .class('grid gap-0.5')
@@ -151,7 +151,7 @@ export function renderOperationalBanner(
       icon: Lock,
       title: 'AI rewrite is offline',
       description:
-        'The Studio model is disconnected. Manual edits, role priority, bank insertion, and PDF downloads remain live; AI rewrite buttons are disabled until the model reconnects.',
+        'The Studio model is disconnected. Manual edits, tie-break priority, bank insertion, and PDF downloads remain live; AI rewrite buttons are disabled until the model reconnects.',
     });
   }
   if (bannerKind === 'retry' && !model.retryReconnected) {
@@ -206,8 +206,16 @@ export function renderDirectionA(
           ),
         summaryBlock(h, frameKey, model, desktop, aiOffline),
         h.div.class('grid min-w-0 gap-5').children(
-          Shared.sectionTitle(h, 'Experience'),
+          h.div
+            .class('grid gap-1')
+            .children(
+              Shared.sectionTitle(h, 'Experience'),
+              Typography.muted(h).children(
+                'Sorted automatically: Present first, then latest end date, latest start date, and priority for ties.',
+              ),
+            ),
           ...included.map((role) => {
+            const selected = role.bullets.find((b) => b.id === model.selectedItemId);
             const bankOpen = model.openBankRoleId === role.id;
             const bankLabel = bankOpen
               ? `Hide unused bank facts (${role.unusedFacts.length})`
@@ -243,9 +251,8 @@ export function renderDirectionA(
                       true,
                       true,
                       model,
-                      false,
                       syncOffline,
-                      'Role priority',
+                      'Tie-break priority',
                       true,
                     ),
                   ),
@@ -266,7 +273,7 @@ export function renderDirectionA(
                       )
                   : Typography.muted(h).children('No bullets selected for this role.'),
                 role.unusedFacts.length > 0 &&
-                  h.div.class('grid justify-items-start gap-2').children(
+                  h.div.class('grid justify-items-start gap-3').children(
                     button(h, {
                       variant: 'outline',
                       icon: Plus,
@@ -289,20 +296,37 @@ export function renderDirectionA(
                               key: `${frameKey}-fact-${fact.id}`,
                               citationKey: `${frameKey}-a-cite-${fact.id}`,
                               className:
-                                'grid justify-items-start gap-2 border-b border-line pb-2 last:border-b-0 last:pb-0',
+                                'grid justify-items-start gap-3 border-b border-line pb-3 last:border-b-0 last:pb-0',
                               model,
                               role,
                               fact,
-                              actions: button(h, {
-                                variant: 'secondary',
-                                icon: Plus,
-                                disabled: syncOffline,
-                                label: `Insert Fact ${fact.factNumber} bullet`,
-                                onPress: FrameMessage.AddFactBullet({
-                                  roleId: role.id,
-                                  factId: fact.id,
-                                }),
-                              }),
+                              actions: h.div
+                                .class('flex flex-wrap items-center gap-x-3 gap-y-4')
+                                .children(
+                                  button(h, {
+                                    variant: 'secondary',
+                                    icon: Plus,
+                                    disabled: syncOffline,
+                                    label: `Insert Fact ${fact.factNumber} bullet`,
+                                    onPress: FrameMessage.AddFactBullet({
+                                      roleId: role.id,
+                                      factId: fact.id,
+                                    }),
+                                  }),
+                                  selected &&
+                                    button(h, {
+                                      variant: 'outline',
+                                      disabled:
+                                        syncOffline ||
+                                        S.hasDirtyDraft(model, selected.id, selected.text),
+                                      label: `Use Fact ${fact.factNumber} in draft`,
+                                      onPress: FrameMessage.ReplaceWithFact({
+                                        roleId: role.id,
+                                        bulletId: selected.id,
+                                        factId: fact.id,
+                                      }),
+                                    }),
+                                ),
                             }),
                           ),
                         ),

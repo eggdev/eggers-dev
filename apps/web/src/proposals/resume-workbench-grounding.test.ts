@@ -185,7 +185,7 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
 
 test('timeline markers describe roles in the summary and in each job', () => {
   const model = S.initFrameModel({
-    direction: 'b',
+    direction: 'a',
     initialSelectedId: undefined,
     initialRefusedDraft: undefined,
   });
@@ -218,7 +218,7 @@ test('an unsupported action without an object is quoted only once', () => {
 
 test('saving every sample fact and rewrite uses the same role timeline as the editor', () => {
   const model = S.initFrameModel({
-    direction: 'b',
+    direction: 'a',
     initialSelectedId: undefined,
     initialRefusedDraft: undefined,
   });
@@ -249,11 +249,9 @@ test('removing a bullet keeps focus in the edited role even when its last bullet
   );
   expect(siblingPatch.focusTarget).toBe(`trigger-${lv2.id}`);
 
-  const expectedByFrame: ReadonlyArray<readonly [string, 'a' | 'b' | 'c', string]> = [
+  const expectedByFrame: ReadonlyArray<readonly [string, 'a', string]> = [
     ['a-phone', 'a', 'add-bank-kitefern'],
-    ['b-phone', 'b', 'sheet-trigger-kitefern'],
-    ['b-desktop', 'b', 'role-heading-kitefern'],
-    ['c-phone', 'c', 'prio-picker-kitefern'],
+    ['a-desktop', 'a', 'add-bank-kitefern'],
   ];
   for (const [frameKey, direction, expectedTarget] of expectedByFrame) {
     const patch = BankOps.confirmRemoveBulletModel(

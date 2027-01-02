@@ -31,21 +31,16 @@ export const stateCaptions: Readonly<globalThis.Record<ProposalStateKind, string
   'no-access': 'Access expired (content cleared)',
 };
 
-const DirectionIdSchema = Schema.Literals(['a', 'b', 'c']);
+const DirectionIdSchema = Schema.Literals(['a']);
 
-function stateHeader<Msg>(h: Html.H<Msg>, directionId: 'a' | 'b' | 'c') {
-  const modeLabel = {
-    a: 'Inline dossier',
-    b: 'Bank split desk',
-    c: 'Section outline',
-  }[directionId];
+function stateHeader<Msg>(h: Html.H<Msg>) {
   return h.div
     .class('flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3')
     .children(
       h.div
         .class('flex flex-wrap items-center gap-1.5')
         .children(Shared.parentProfileLink(h), Shared.screenTitle(h, 'General resume')),
-      badge(h, { variant: 'secondary', label: modeLabel }),
+      badge(h, { variant: 'secondary', label: 'Inline dossier' }),
     );
 }
 
@@ -73,12 +68,12 @@ const StandaloneStateFrame = Html.component({
     TriggerAction: ($, { note }) => $.evolve({ receipt: note }),
   },
   view: (h, model) => {
-    const { directionId, kind } = h.props;
+    const { kind } = h.props;
     return h.div
       .class('grid gap-4 p-4')
       .style({ '--font-weight-semibold': 'var(--font-weight-medium)' })
       .children(
-        stateHeader(h, directionId),
+        stateHeader(h),
         h.div
           .attrs({ role: 'status', 'aria-live': 'polite' })
           .class(model.receipt === '' ? 'sr-only' : 'text-caption text-success-fg')
@@ -113,38 +108,7 @@ const StandaloneStateFrame = Html.component({
   },
 });
 
-function renderLoadingByDirection<Msg>(h: Html.H<Msg>, directionId: 'a' | 'b' | 'c') {
-  if (directionId === 'c') {
-    return h.div
-      .class('grid gap-3')
-      .children(
-        skeleton(h, { height: 5, width: '48%' }),
-        skeleton(h, { height: 12 }),
-        h.div
-          .class('grid gap-2 rounded-surface border border-line bg-surface p-3')
-          .children(
-            skeleton(h, { height: 11 }),
-            skeleton(h, { height: 11 }),
-            skeleton(h, { height: 11 }),
-          ),
-      );
-  }
-  if (directionId === 'b') {
-    return h.div
-      .class('grid gap-3')
-      .children(
-        skeleton(h, { height: 5, width: '36%' }),
-        skeleton(h, { height: 12 }),
-        h.div
-          .class('flex items-center justify-between gap-2 pt-2')
-          .children(
-            skeleton(h, { height: 6, width: '52%' }),
-            skeleton(h, { height: 9, width: '34%' }),
-          ),
-        skeleton(h, { height: 14 }),
-        skeleton(h, { height: 14 }),
-      );
-  }
+function renderLoadingBody<Msg>(h: Html.H<Msg>) {
   return h.div
     .class('grid gap-3')
     .children(
@@ -164,7 +128,7 @@ function renderLoadingByDirection<Msg>(h: Html.H<Msg>, directionId: 'a' | 'b' | 
 
 export function renderStateFrame<Msg>(
   h: Html.H<Msg>,
-  directionId: 'a' | 'b' | 'c',
+  directionId: 'a',
   state: ProposalStateKind,
   frameKey: string,
 ) {
@@ -181,14 +145,14 @@ export function renderStateFrame<Msg>(
       .attrs({ role: 'status', 'aria-label': 'Loading general resume' })
       .class('grid gap-4 p-4')
       .children(
-        stateHeader(h, directionId),
+        stateHeader(h),
         h.div
           .class('flex items-center justify-between gap-2')
           .children(
             skeleton(h, { height: 9, width: '38%' }),
             skeleton(h, { height: 9, width: '36%' }),
           ),
-        renderLoadingByDirection(h, directionId),
+        renderLoadingBody(h),
       );
   }
 
@@ -234,7 +198,7 @@ export function renderStateFrame<Msg>(
     .class('grid gap-4 p-4')
     .style({ '--font-weight-semibold': 'var(--font-weight-medium)' })
     .children(
-      stateHeader(h, directionId),
+      stateHeader(h),
       emptyState(h, {
         tone: 'error',
         icon: icon(h, { icon: ShieldAlert, size: 24 }),

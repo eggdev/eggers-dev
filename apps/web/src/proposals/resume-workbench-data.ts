@@ -286,9 +286,10 @@ const prioritySortRank: Readonly<globalThis.Record<RolePriority, number>> = {
 export function orderRolesForResume(roles: ReadonlyArray<SampleRole>): ReadonlyArray<SampleRole> {
   return roles.toSorted(
     (a, b) =>
-      prioritySortRank[a.priority] - prioritySortRank[b.priority] ||
+      Number(a.priority === 'omit') - Number(b.priority === 'omit') ||
       Number(b.active) - Number(a.active) ||
       b.endKey.localeCompare(a.endKey) ||
-      b.startKey.localeCompare(a.startKey),
+      b.startKey.localeCompare(a.startKey) ||
+      prioritySortRank[a.priority] - prioritySortRank[b.priority],
   );
 }

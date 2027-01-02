@@ -42,26 +42,12 @@ export function addFactBulletModel(model: Model, roleId: string, factId: string)
   const nextRemoved = model.removedBulletIds.filter((id) => id !== addedId);
   const nextOrder = [...existingOrder.filter((id) => id !== addedId), addedId];
   const bulletOrderByRole = { ...model.bulletOrderByRole, [roleId]: nextOrder };
-  let nextFocus = `trigger-${addedId}`;
-  if (model.phoneSheetRoleId !== '') {
-    const projected = M.visibleRolesOf({
-      ...model,
-      addedFactIds: nextAddedFactIds,
-      removedBulletIds: nextRemoved,
-      bulletOrderByRole,
-    });
-    const firstRemaining = projected.find((r) => r.id === roleId)?.unusedFacts[0];
-    nextFocus =
-      firstRemaining === undefined
-        ? `shelf-role-switcher-${roleId}`
-        : `insert-fact-${firstRemaining.id}`;
-  }
   return {
     addedFactIds: nextAddedFactIds,
     removedBulletIds: nextRemoved,
     bulletOrderByRole,
     ...M.dropItemRecords(model, new Set([addedId])),
-    ...M.focusPatch(model, nextFocus),
+    ...M.focusPatch(model, `trigger-${addedId}`),
     ...M.invalidateRegenIfActive(
       model,
       'Demo preview: inserted grounded bullet from your knowledge bank.',
@@ -82,24 +68,14 @@ export function replaceWithFactModel(
   return {
     ...M.stageDraftFields(model, bulletId, candidate.draftedBullet),
     stagedSwapByBulletId: { ...model.stagedSwapByBulletId, [bulletId]: factId },
-    phoneSheetRoleId: '',
     selectedItemId: bulletId,
     ...M.focusPatch(model, `editor-${bulletId}`),
     statusReceipt: `Demo preview: staged Fact ${candidate.factNumber} in draft editor. Choose Save bullet to confirm replacement.`,
   };
 }
 
-function emptyRoleFocusTarget(frameKey: string, roleId: string): string {
-  if (frameKey.startsWith('a-')) {
-    return `add-bank-${roleId}`;
-  }
-  if (frameKey === 'b-desktop') {
-    return `role-heading-${roleId}`;
-  }
-  if (frameKey.startsWith('b-')) {
-    return `sheet-trigger-${roleId}`;
-  }
-  return `prio-picker-${roleId}`;
+function emptyRoleFocusTarget(roleId: string): string {
+  return `add-bank-${roleId}`;
 }
 
 export function confirmRemoveBulletModel(model: Model, bulletId: string): Partial<Model> {
@@ -115,7 +91,7 @@ export function confirmRemoveBulletModel(model: Model, bulletId: string): Partia
   if (neighborBullet !== undefined) {
     nextFocus = `trigger-${neighborBullet.id}`;
   } else if (ownerRole !== undefined) {
-    nextFocus = emptyRoleFocusTarget(model.frameKey, ownerRole.id);
+    nextFocus = emptyRoleFocusTarget(ownerRole.id);
   }
   const addedAlias = removedBullet === undefined ? '' : `added-${removedBullet.factId}`;
   const drop = new Set([bulletId, addedAlias].filter((k) => k !== ''));

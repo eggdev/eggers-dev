@@ -43,7 +43,7 @@ test('a refused draft survives restoration without changing the confirmed wordin
 
 const sequence = (model: S.Model) => M.buildRegenSnapshot(model).map((role) => role.roleId);
 
-test('active roles lead within a priority and restore returns to the chosen priority', () => {
+test('present roles lead regardless of priority and restore returns to the chosen priority', () => {
   expect(sequence(base)).toEqual([roleId, 'lumen-vale', 'kitefern']);
   for (const { value: priority } of Data.priorityOptions) {
     const change = S.FrameMessage.SetPriority({ roleId, priority });
@@ -53,12 +53,65 @@ test('active roles lead within a priority and restore returns to the chosen prio
       expect(sequence(changed)).toEqual(['lumen-vale', 'kitefern']);
       continue;
     }
-    expect(sequence(changed)[0]).toBe(priority === 'primary' ? roleId : 'lumen-vale');
+    expect(sequence(changed)).toEqual([roleId, 'lumen-vale', 'kitefern']);
     const omitted = { ...changed, ...M.setPriorityModel(changed, roleId, 'omit') };
     const restored = { ...omitted, ...M.restoreRoleModel(omitted, roleId) };
     expect(restored.priorities[roleId]).toBe(priority);
     expect(sequence(restored)).toEqual(sequence(changed));
   }
+});
+
+test('equal dates and priority preserve the supplied role order in both directions', () => {
+  const seed = Data.initialRoles[0] as Data.SampleRole;
+  const roles = ['z', 'a'].map((id) => ({
+    ...seed,
+    id,
+    active: false,
+    startKey: '2023-01',
+    endKey: '2025-09',
+  }));
+  expect(Data.orderRolesForResume(roles).map((role) => role.id)).toEqual(['z', 'a']);
+  expect(Data.orderRolesForResume(roles.toReversed()).map((role) => role.id)).toEqual(['a', 'z']);
+});
+
+test('orderRolesForResume sorts present first, descending end date, descending start date, then priority tie-breaker', () => {
+  const seed = Data.initialRoles[0] as Data.SampleRole;
+  const role = (
+    id: string,
+    active: boolean,
+    startKey: string,
+    endKey: string,
+    priority: Data.RolePriority,
+  ): Data.SampleRole => ({
+    ...seed,
+    id,
+    active,
+    startKey,
+    endKey,
+    priority,
+  });
+
+  const ordered = Data.orderRolesForResume([
+    role('omitted-present', true, '2026-01', '9999-99', 'omit'),
+    role('ended-older-primary', false, '2024-01', '2025-12', 'primary'),
+    role('ended-tie-early', false, '2024-07', '2026-09', 'early'),
+    role('ended-tie-primary', false, '2024-07', '2026-09', 'primary'),
+    role('ended-overlap-earlier-start', false, '2023-01', '2026-09', 'primary'),
+    role('present-earlier-start-primary', true, '2023-05', '9999-99', 'primary'),
+    role('present-later-start-early', true, '2024-07', '9999-99', 'early'),
+    role('present-later-start-concurrent', true, '2024-07', '9999-99', 'concurrent'),
+  ]);
+
+  expect(ordered.map((r) => r.id)).toEqual([
+    'present-later-start-concurrent',
+    'present-later-start-early',
+    'present-earlier-start-primary',
+    'ended-tie-primary',
+    'ended-tie-early',
+    'ended-overlap-earlier-start',
+    'ended-older-primary',
+    'omitted-present',
+  ]);
 });
 
 test('adding and moving a bank fact invalidates stale previews and keeps its citation', () => {

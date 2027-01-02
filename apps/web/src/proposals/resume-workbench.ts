@@ -14,38 +14,16 @@ import * as States from '@/src/proposals/resume-workbench-states';
 import * as Storage from '@/src/proposals/resume-workbench-storage';
 import { renderTodayBaseline } from '@/src/proposals/resume-workbench-today';
 
-const directions = [
-  {
-    id: 'a',
-    name: 'Inline dossier',
-    thesis:
-      'Read the resume as one 65ch document where roles carry inline priority pickers and selecting a bullet opens its draft editor, fact citation, and per-line rewrite.',
-    optimizes:
-      'Scanning the real resume rhythm while reordering roles, curating bank bullets, or rewriting one line in place.',
-    givesUp:
-      'Unused bank facts stay tucked inside each role’s Add bullet from bank disclosure until opened.',
-  },
-  {
-    id: 'b',
-    name: 'Bank split desk',
-    thesis:
-      'Pair the editable resume column beside a live bank evidence shelf that lists role priority and unused facts ready to insert or swap.',
-    optimizes:
-      'Comparing written bullets against unused bank facts and inserting or replacing evidence in one click on desktop.',
-    givesUp:
-      'Splits desktop horizontal space into two columns and opens the bank shelf as a modal bottom sheet on phone.',
-  },
-  {
-    id: 'c',
-    name: 'Section outline',
-    thesis:
-      'Lead with a collapsed, numbered role-sequence and bullet-count ledger above the fold, expanding any role row in place to reorder, add, or rewrite its bullets.',
-    optimizes:
-      'Auditing included role order, dates, and bullet counts across employers in one glance before editing prose.',
-    givesUp:
-      'Reading the full resume top to bottom requires expanding collapsed roles or opening the PDF.',
-  },
-] as const;
+const adoptedDirection = {
+  id: 'a',
+  name: 'Inline dossier',
+  thesis:
+    'Read the resume as one 65ch document where roles auto-sort chronologically (Present first, then latest end date, latest start date, and priority as tie-breaker) and selecting a bullet opens its draft editor, fact citation, and per-line rewrite.',
+  optimizes:
+    'Scanning the real resume rhythm while keeping active roles first automatically, curating bank bullets, or rewriting one line in place.',
+  givesUp:
+    'Unused bank facts stay tucked inside each role’s Add bullet from bank disclosure until opened.',
+} as const;
 
 const stateKinds: ReadonlyArray<States.ProposalStateKind> = [
   'empty',
@@ -59,10 +37,7 @@ const stateKinds: ReadonlyArray<States.ProposalStateKind> = [
 
 const navItems = [
   ['Today', '#today'],
-  ['A. Inline dossier', '#a'],
-  ['B. Bank split desk', '#b'],
-  ['C. Section outline', '#c'],
-  ['Question', '#choose-question'],
+  ['A. Inline dossier (Adopted)', '#a'],
 ] as const;
 
 const GalleryModel = Schema.Struct({
@@ -120,7 +95,7 @@ function frame(
   );
 }
 
-function directionSection(h: H, option: (typeof directions)[number], statesOpen: boolean) {
+function directionSection(h: H, option: typeof adoptedDirection, statesOpen: boolean) {
   const { id, name, thesis, optimizes, givesUp } = option;
   return h.section
     .key(id)
@@ -134,15 +109,14 @@ function directionSection(h: H, option: (typeof directions)[number], statesOpen:
             .class('flex flex-wrap items-center gap-2')
             .children(
               Typography.h2(h).children(`${id.toUpperCase()}. ${name}`),
-              id === 'a' && badge(h, { variant: 'secondary', label: 'Recommended' }),
+              badge(h, { variant: 'secondary', label: 'Adopted' }),
             ),
           Typography.p(h).children(thesis),
           Typography.muted(h).children(`Optimizes: ${optimizes}`),
           Typography.muted(h).children(`Gives up: ${givesUp}`),
-          id === 'a' &&
-            Typography.p(h).children(
-              'Recommended because reading the resume at its real 65ch measure lets you spot weak lines first and adjust role priority, bank bullets, or one line in place.',
-            ),
+          Typography.p(h).children(
+            'Adopted on 2027-01-02 with automatic chronological sorting (Present first, descending end date, descending start date for ties, then priority tie-breaker).',
+          ),
         ),
       h.div.class('flex min-w-0 max-w-full flex-wrap items-start gap-5').children(
         frame(
@@ -214,7 +188,7 @@ export const ResumeWorkbenchProposal = Html.component({
   init: () => {
     const open = defaultStatesOpen();
     return {
-      openStatesByDirection: Storage.loadGalleryOpenStates({ a: open, b: open, c: open }),
+      openStatesByDirection: Storage.loadGalleryOpenStates({ a: open }),
     };
   },
   update: {
@@ -272,13 +246,11 @@ export const ResumeWorkbenchProposal = Html.component({
                 frame(h, 'today-desktop', true, renderTodayBaseline(h, 'today-desktop')),
               ),
           ),
-        ...directions.map((option) =>
-          directionSection(h, option, Boolean(model.openStatesByDirection[option.id])),
+        directionSection(
+          h,
+          adoptedDirection,
+          Boolean(model.openStatesByDirection[adoptedDirection.id]),
         ),
-        h.div
-          .attr('id', 'choose-question')
-          .class('px-4 @md:px-0')
-          .children(Typography.h2(h).children('Which direction: A, B or C?')),
       );
   },
 });
