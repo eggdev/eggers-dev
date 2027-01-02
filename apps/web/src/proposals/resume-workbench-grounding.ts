@@ -1,18 +1,11 @@
-import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
-import * as PrepGrounding from '@/src/proposals/resume-workbench-prep-grounding';
-import * as RoleGrounding from '@/src/proposals/resume-workbench-role-grounding';
-import * as VerbGrounding from '@/src/proposals/resume-workbench-verb-grounding';
-
-const comparatorNumberPattern =
-  /(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
+import * as Relations from '@/src/proposals/resume-workbench-prep-grounding';
+import * as Roles from '@/src/proposals/resume-workbench-role-grounding';
+import * as Verbs from '@/src/proposals/resume-workbench-verb-grounding';
 
 const negationPattern =
   /\b(?:instead\s+of|rather\s+than|no\s+longer|no|not|never|none|neither|nor|without|zero|lacks|lacking|omits|omitting)\b|\b[a-z]+n['’]t\b/giu;
-const articleWords = new Set(['a', 'an', 'the']);
-// No hyphen guards: cadence words bind inside compounds too ("monthly-permits"),
-// so a hyphenated cadence cannot smuggle an unbound number unit.
-const cadenceWordPattern =
-  /\b(?:hourly|hour|daily|day|weekly|biweekly|week|monthly|month|quarterly|quarter|yearly|annual|annually|year)\b/giu;
 const npClauseSplit =
   /[.,;()–—]|(?<!-)\b(?:and|or|so|that|which|where|when|while|because|instead|with|across|into|from|for|by|on|in|at|to|of|after|before|during|replacing|eliminating|reviewed|notifying|keeping|covering|indexing|serving)\b(?!-)/iu;
 const adverbialNextWords = new Set(
@@ -21,40 +14,6 @@ const adverbialNextWords = new Set(
   ),
 );
 const adverbialPrevWords = new Set(['a', 'an', 'each', 'every', 'per']);
-const clauseVerbPattern = new RegExp(`\\b(?:${VerbGrounding.clauseVerbSource})\\b`, 'iu');
-const vpCoordSplitPattern = new RegExp(
-  `\\b(?:and|or|but|so|while)\\s+(?=(?:${VerbGrounding.clauseVerbSource})\\b)|,\\s*(?=(?:${VerbGrounding.clauseVerbSource})\\b)`,
-  'giu',
-);
-
-const phraseBreakPattern = new RegExp(
-  `[.,;()–—]|(?<!-)\\b(?:and|or|instead|so|of|for|from|into|with|across|by|on|in|at|to|that|which|where|while|during|under|below|within|over|above|was|were|be|been|being|has|have|had|backed|${VerbGrounding.clauseVerbSource})\\b(?!-)`,
-  'iu',
-);
-
-function canonicalizeNumericClaim(raw: string): string {
-  const compact = raw.trim().toLowerCase().replaceAll(',', '').replaceAll(/\s+/gu, ' ');
-  if (
-    compact.startsWith('sub-') ||
-    compact.startsWith('under ') ||
-    compact.startsWith('below ') ||
-    compact.startsWith('< ') ||
-    (compact.startsWith('<') && !compact.startsWith('<='))
-  ) {
-    const rest = compact.replace(/^(?:sub-|under |below |<\s*)/u, '');
-    return `<${rest}`;
-  }
-  if (compact.startsWith('within ') || compact.startsWith('<=')) {
-    const rest = compact.replace(/^(?:within |<=\s*)/u, '');
-    return `<=${rest}`;
-  }
-  if (compact.startsWith('over ') || compact.startsWith('above ') || compact.startsWith('>')) {
-    const rest = compact.replace(/^(?:over |above |>=\s*|>\s*)/u, '').replace(/\+$/u, '');
-    return `${rest}+`;
-  }
-  return compact;
-}
-
 type UnitSig = {
   readonly raw: string;
   readonly canonical: string;
@@ -87,24 +46,24 @@ function enclosingSpan(
 function cadenceStemsAt(input: string, index: number): ReadonlyArray<string> {
   const collected = new Set<string>();
   const localSeg = enclosingSpan(input, index, new RegExp(npClauseSplit.source, 'giu')).text;
-  for (const m of localSeg.matchAll(cadenceWordPattern)) {
+  for (const m of localSeg.matchAll(Words.cadenceWordPattern)) {
     collected.add(`cad:${m[0].toLowerCase().slice(0, 4)}`);
   }
 
   const sentSpan = enclosingSpan(input, index, /[.!?]+/gu);
   const sentence = sentSpan.text;
   const relIndex = Math.max(0, index - sentSpan.start);
-  const vpClause = enclosingSpan(sentence, relIndex, vpCoordSplitPattern).text;
+  const vpClause = enclosingSpan(sentence, relIndex, Words.vpCoordSplitPattern).text;
 
-  for (const m of sentence.matchAll(cadenceWordPattern)) {
+  for (const m of sentence.matchAll(Words.cadenceWordPattern)) {
     const cStart = m.index ?? 0;
     const beforeCadence = sentence.slice(0, cStart);
-    if (!clauseVerbPattern.test(beforeCadence)) {
+    if (!Words.clauseVerbPattern.test(beforeCadence)) {
       collected.add(`cad:${m[0].toLowerCase().slice(0, 4)}`);
     }
   }
 
-  for (const m of vpClause.matchAll(cadenceWordPattern)) {
+  for (const m of vpClause.matchAll(Words.cadenceWordPattern)) {
     const cStart = m.index ?? 0;
     const cEnd = cStart + m[0].length;
     const beforeCadence = vpClause.slice(0, cStart);
@@ -128,9 +87,9 @@ function unitSignaturesAroundNumbers(
   skipSpans: ReadonlyArray<{ readonly start: number; readonly end: number }> = [],
 ): ReadonlyArray<UnitSig> {
   const results: UnitSig[] = [];
-  for (const match of input.matchAll(comparatorNumberPattern)) {
+  for (const match of input.matchAll(Words.comparatorNumberPattern)) {
     const raw = match[0].trim();
-    const canonical = canonicalizeNumericClaim(raw);
+    const canonical = Words.canonicalizeNumber(raw);
     const start = match.index ?? 0;
     const end = start + match[0].length;
     if (skipSpans.some((sp) => start >= sp.start && end <= sp.end)) {
@@ -151,10 +110,10 @@ function unitSignaturesAroundNumbers(
       });
       continue;
     }
-    const afterClause = input.slice(end).split(phraseBreakPattern)[0]?.split(/\d/u)[0] ?? '';
+    const afterClause = input.slice(end).split(Words.phraseBreakPattern)[0]?.split(/\d/u)[0] ?? '';
     const nounWords = (afterClause.match(/[A-Za-z]{2,}/gu) ?? [])
       .map((w) => w.toLowerCase())
-      .filter((w) => !articleWords.has(w));
+      .filter((w) => !Words.articleWords.has(w));
     const lastWord = nounWords.at(-1);
     if (lastWord !== undefined) {
       const stems = [...nounWords.map((w) => w.slice(0, 4)), ...cadenceStems];
@@ -170,7 +129,7 @@ function unitSignaturesAroundNumbers(
     }
     const beforeWords = (input.slice(Math.max(0, start - 28), start).match(/[A-Za-z]{3,}/gu) ?? [])
       .map((w) => w.toLowerCase())
-      .filter((w) => !articleWords.has(w));
+      .filter((w) => !Words.articleWords.has(w));
     const prev = beforeWords.at(-1) ?? 'end';
     const stem = prev.slice(0, 4);
     results.push({
@@ -196,7 +155,7 @@ function matchesAttestedUnit(draftSig: UnitSig, attestedList: ReadonlyArray<Unit
 }
 
 function tokenizeAlphaWords(input: string): ReadonlyArray<string> {
-  const strippedNums = input.replaceAll(comparatorNumberPattern, ' ');
+  const strippedNums = input.replaceAll(Words.comparatorNumberPattern, ' ');
   return (strippedNums.match(/[A-Za-z]{2,}/gu) ?? []).map((w) => w.toLowerCase());
 }
 
@@ -226,8 +185,8 @@ function collectNumericAndVocabViolations(
   validStatusSpans: ReadonlyArray<{ readonly start: number; readonly end: number }>,
 ): ReadonlyArray<string> {
   const out: string[] = [];
-  const corpusDateSpans = DateGrounding.validatedDateSpans(allowedCorpus, allowedCorpus);
-  const validDateSpans = DateGrounding.validatedDateSpans(trimmed, allowedCorpus);
+  const corpusDateSpans = Dates.validatedDateSpans(allowedCorpus, allowedCorpus);
+  const validDateSpans = Dates.validatedDateSpans(trimmed, allowedCorpus);
   const attestedByNum = new Map<string, UnitSig[]>();
   for (const entry of unitSignaturesAroundNumbers(allowedCorpus, corpusDateSpans)) {
     const existing = attestedByNum.get(entry.canonical) ?? [];
@@ -248,7 +207,7 @@ function collectNumericAndVocabViolations(
     }
   }
   const strippedDraftNums = trimmed
-    .replaceAll(comparatorNumberPattern, mask)
+    .replaceAll(Words.comparatorNumberPattern, mask)
     .replaceAll(negationPattern, mask);
   for (const tokenMatch of strippedDraftNums.matchAll(/[A-Za-z]{2,}/gu)) {
     const rawWord = tokenMatch[0];
@@ -259,7 +218,7 @@ function collectNumericAndVocabViolations(
     if (
       !inValidDate &&
       !inValidStatus &&
-      !VerbGrounding.matchesCorpusWord(rawWord.toLowerCase(), allowedWords, allowedRoots) &&
+      !Verbs.matchesCorpusWord(rawWord.toLowerCase(), allowedWords, allowedRoots) &&
       !out.includes(rawWord)
     ) {
       out.push(rawWord);
@@ -287,10 +246,10 @@ export function validateDraftAgainstSource(
       : `Blank draft cannot replace a live resume bullet. Use ${sourceName} wording or choose Remove from resume.`;
   }
   const allowedWords = new Set(tokenizeAlphaWords(allowedCorpus));
-  const allowedRoots = VerbGrounding.buildAllowedRoots(allowedWords);
-  const validDateSpans = DateGrounding.validatedDateSpans(trimmed, allowedCorpus);
+  const allowedRoots = Verbs.buildAllowedRoots(allowedWords);
+  const validDateSpans = Dates.validatedDateSpans(trimmed, allowedCorpus);
   const roleViolations: string[] = [];
-  const validStatusSpans = RoleGrounding.checkRoleAndStatusViolations(
+  const validStatusSpans = Roles.checkRoleAndStatusViolations(
     trimmed,
     allowedCorpus,
     roleViolations,
@@ -312,8 +271,8 @@ export function validateDraftAgainstSource(
       allowedRoots,
       validStatusSpans,
     ),
-    ...VerbGrounding.collectVerbObjectViolations(actions, allowedCorpus),
-    ...PrepGrounding.collectRelationalViolations(trimmed, allowedCorpus, validDateSpans),
+    ...Verbs.collectVerbObjectViolations(actions, allowedCorpus),
+    ...Relations.collectRelationalViolations(trimmed, allowedCorpus, validDateSpans),
   ];
   const unsupportedClaims: string[] = [];
   for (const item of rawViolations) {
@@ -333,9 +292,7 @@ export function validateDraftAgainstSource(
   }
   const contentWords = tokenizeAlphaWords(trimmed).filter((w) => w.length >= 4);
   const directSourceHits = contentWords.filter(
-    (w) =>
-      !VerbGrounding.glueWords.has(w) &&
-      VerbGrounding.matchesCorpusWord(w, allowedWords, allowedRoots),
+    (w) => !Verbs.glueWords.has(w) && Verbs.matchesCorpusWord(w, allowedWords, allowedRoots),
   );
   if (directSourceHits.length < 2) {
     return `Draft claims are not backed by ${sourceName} (“${sourceExcerpt}”). Keep edits grounded in ${sourceName}.`;

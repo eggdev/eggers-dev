@@ -35,20 +35,16 @@ function readWindowNameEnvelope(): HistoryEnvelope {
   return Option.isSome(decoded) ? decoded.value : {};
 }
 
-function writeWindowNameEnvelope(next: HistoryEnvelope): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  window.name = `${windowNamePrefix}${JSON.stringify(next)}`;
+function outerState() {
+  const state = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history?.state);
+  return Option.isSome(state) ? state.value : {};
 }
 
 function readHistoryState(): HistoryEnvelope {
-  const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history?.state);
-  if (Option.isNone(outer)) {
-    return {};
-  }
-  const inner = Schema.decodeUnknownOption(HistoryEnvelopeSchema)(outer.value['eggersProposalRw']);
-  return Option.isSome(inner) ? inner.value : {};
+  const decoded = Schema.decodeUnknownOption(HistoryEnvelopeSchema)(
+    outerState()['eggersProposalRw'],
+  );
+  return Option.isSome(decoded) ? decoded.value : {};
 }
 
 function mergeEnvelopes(a: HistoryEnvelope, b: HistoryEnvelope): HistoryEnvelope {
@@ -68,9 +64,11 @@ function mergeEnvelopes(a: HistoryEnvelope, b: HistoryEnvelope): HistoryEnvelope
 let memoryEnvelope: HistoryEnvelope = mergeEnvelopes(readWindowNameEnvelope(), readHistoryState());
 let hashListenerInstalled = false;
 
-function writeEnvelope(next: HistoryEnvelope): void {
+function writeEnvelope(next: HistoryEnvelope, url?: URL): void {
   memoryEnvelope = next;
-  writeWindowNameEnvelope(next);
+  if (typeof window !== 'undefined') {
+    window.name = `${windowNamePrefix}${JSON.stringify(next)}`;
+  }
   if (globalThis.history === undefined) {
     return;
   }
@@ -80,9 +78,7 @@ function writeEnvelope(next: HistoryEnvelope): void {
       writeEnvelope(memoryEnvelope);
     });
   }
-  const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history.state);
-  const base = Option.isSome(outer) ? outer.value : {};
-  globalThis.history.replaceState({ ...base, eggersProposalRw: next }, '');
+  globalThis.history.replaceState({ ...outerState(), eggersProposalRw: next }, '', url);
 }
 
 function opaqueReturnToken(frameKey: string, returnTarget: string): string {
@@ -95,29 +91,11 @@ function opaqueReturnToken(frameKey: string, returnTarget: string): string {
   return `r-${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-function resolveUrlReturnTarget(
-  targetFrame: string,
-  returnTarget: string,
-  returnLine: string,
-): string {
-  if (returnTarget !== '') {
-    return returnTarget;
+function fallbackTarget(frame: string, line: string): string {
+  if (line.startsWith('candidate-')) {
+    return `cite-trigger-${frame}-a-cite-${line.slice('candidate-'.length)}`;
   }
-  if (returnLine.startsWith('candidate-')) {
-    return `cite-trigger-${targetFrame}-a-cite-${returnLine.slice('candidate-'.length)}`;
-  }
-  if (returnLine !== '') {
-    return `trigger-${returnLine}`;
-  }
-  return '';
-}
-
-function stripUrlReturnParams(): string {
-  const params = new URLSearchParams(globalThis.location.search);
-  params.delete('ret');
-  params.delete('returnLine');
-  const qs = params.toString();
-  return `${globalThis.location.pathname}${qs === '' ? '' : `?${qs}`}${globalThis.location.hash}`;
+  return line === '' ? '' : `trigger-${line}`;
 }
 
 function stateDisclosureDirection(targetFrame: string): string {
@@ -132,7 +110,8 @@ function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
   if (globalThis.location === undefined || globalThis.history === undefined) {
     return current;
   }
-  const params = new URLSearchParams(globalThis.location.search);
+  const url = new URL(globalThis.location.href);
+  const params = url.searchParams;
   if (params.has('evidence')) {
     return current;
   }
@@ -142,11 +121,10 @@ function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
     return current;
   }
   const binding = ret === '' ? undefined : current.tokens?.[ret];
-  const targetFrame = binding ? binding.frameKey : 'a-phone';
-  const resolvedTarget = binding
-    ? binding.returnTarget
-    : resolveUrlReturnTarget(targetFrame, '', returnLine);
-  const cleanUrl = stripUrlReturnParams();
+  const targetFrame = binding?.frameKey ?? 'a-phone';
+  const resolvedTarget = binding?.returnTarget ?? fallbackTarget(targetFrame, returnLine);
+  params.delete('ret');
+  params.delete('returnLine');
   const openDir = stateDisclosureDirection(targetFrame);
   const next: HistoryEnvelope = {
     ...current,
@@ -155,11 +133,7 @@ function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
       ? {}
       : { returns: { ...current.returns, [targetFrame]: resolvedTarget } }),
   };
-  memoryEnvelope = next;
-  writeWindowNameEnvelope(next);
-  const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history.state);
-  const base = Option.isSome(outer) ? outer.value : {};
-  globalThis.history.replaceState({ ...base, eggersProposalRw: next }, '', cleanUrl);
+  writeEnvelope(next, url);
   return next;
 }
 
@@ -191,8 +165,7 @@ export function withCitationReturnParams(
 export function loadGalleryOpenStates(
   fallback: Readonly<globalThis.Record<string, boolean>>,
 ): globalThis.Record<string, boolean> {
-  const env = readEnvelope();
-  return env.galleryOpen ? { ...fallback, ...env.galleryOpen } : { ...fallback };
+  return { ...fallback, ...readEnvelope().galleryOpen };
 }
 
 export function saveGalleryOpenStates(map: Readonly<globalThis.Record<string, boolean>>): void {
@@ -227,37 +200,19 @@ function revealTargetContainers(
   baseModel: S.Model,
   returnTarget: string,
 ): S.Model {
-  let itemId = '';
-  if (returnTarget.startsWith('editor-')) {
-    itemId = returnTarget.slice('editor-'.length);
-  } else if (returnTarget.includes('-cite-edit-')) {
-    itemId = returnTarget.split('-cite-edit-')[1] ?? '';
-  }
-  const triggerItem = returnTarget.startsWith('trigger-')
-    ? returnTarget.slice('trigger-'.length)
-    : '';
-  const citeSuffix = returnTarget.includes('-cite-')
-    ? (returnTarget.split('-cite-').at(-1) ?? '')
-    : '';
-  const roleId = findOwnerRoleId(itemId || triggerItem || citeSuffix);
+  const itemId = /(?:^editor-|-cite-edit-)(.+)$/u.exec(returnTarget)?.[1] ?? '';
+  const trigger = /^trigger-(.+)$/u.exec(returnTarget)?.[1];
+  const citation = /.*-cite-(.+)$/u.exec(returnTarget)?.[1];
+  const roleId = findOwnerRoleId(itemId || trigger || citation || '');
   const sheetOpener = /-sheet-([a-z0-9-]+)-shelf-cite-/u.exec(returnTarget)?.[1] ?? '';
-  const nextSelected = itemId === '' ? baseModel.selectedItemId : itemId;
-  const nextActiveRole =
-    roleId !== '' && (frameKey.startsWith('c-') || frameKey.startsWith('b-'))
-      ? roleId
-      : baseModel.activeRoleId;
-  const nextBankRole =
-    roleId !== '' && returnTarget.includes('-a-cite-fact-') ? roleId : baseModel.openBankRoleId;
-  let nextPhoneSheet = baseModel.phoneSheetRoleId;
-  if (nextPhoneSheet === '' && returnTarget.includes('-sheet-')) {
-    nextPhoneSheet = sheetOpener === '' ? roleId : sheetOpener;
-  }
   return {
     ...baseModel,
-    selectedItemId: nextSelected,
-    activeRoleId: nextActiveRole,
-    openBankRoleId: nextBankRole,
-    phoneSheetRoleId: nextPhoneSheet,
+    selectedItemId: itemId || baseModel.selectedItemId,
+    activeRoleId: roleId && /^[bc]-/u.test(frameKey) ? roleId : baseModel.activeRoleId,
+    openBankRoleId:
+      roleId && returnTarget.includes('-a-cite-fact-') ? roleId : baseModel.openBankRoleId,
+    phoneSheetRoleId:
+      baseModel.phoneSheetRoleId || (returnTarget.includes('-sheet-') ? sheetOpener || roleId : ''),
     focusTarget: returnTarget,
     focusSeq: Math.max(1, baseModel.focusSeq + 1),
   };
@@ -270,26 +225,15 @@ export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
     const { [frameKey]: _consumed, ...restReturns } = env.returns ?? {};
     writeEnvelope({ ...env, returns: restReturns });
   }
-  const rawFrame = env.frames?.[frameKey];
-  if (rawFrame === undefined) {
-    if (returnTarget && returnTarget !== '') {
-      return revealTargetContainers(frameKey, fallback, returnTarget);
-    }
+  const raw = env.frames?.[frameKey];
+  const decoded = Schema.decodeUnknownOption(S.FrameModel)(raw);
+  if (raw !== undefined && Option.isNone(decoded)) {
     return fallback;
   }
-  const decoded = Schema.decodeUnknownOption(S.FrameModel)(rawFrame);
-  if (Option.isNone(decoded)) {
-    return fallback;
-  }
-  const saved = decoded.value;
-  if (returnTarget && returnTarget !== '') {
-    return revealTargetContainers(frameKey, saved, returnTarget);
-  }
-  return {
-    ...saved,
-    focusTarget: '',
-    focusSeq: 0,
-  };
+  const saved = Option.isSome(decoded)
+    ? { ...decoded.value, focusTarget: '', focusSeq: 0 }
+    : fallback;
+  return returnTarget ? revealTargetContainers(frameKey, saved, returnTarget) : saved;
 }
 
 /**
@@ -316,7 +260,7 @@ export const citationReturnMount = Mount.make(
           returns: { ...env.returns, [current.frameKey]: current.returnTarget },
           tokens: {
             ...env.tokens,
-            [token]: { frameKey: current.frameKey, returnTarget: current.returnTarget },
+            [token]: current,
           },
         });
       };

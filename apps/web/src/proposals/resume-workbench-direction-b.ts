@@ -7,9 +7,7 @@ import { X } from 'lucide';
 import * as Data from '@/src/proposals/resume-workbench-data';
 import * as DirA from '@/src/proposals/resume-workbench-direction-a';
 import * as DrawerGesture from '@/src/proposals/resume-workbench-drawer-gesture';
-import * as Editors from '@/src/proposals/resume-workbench-editors';
 import * as Focus from '@/src/proposals/resume-workbench-focus';
-import * as M from '@/src/proposals/resume-workbench-model';
 import * as S from '@/src/proposals/resume-workbench-schema';
 import * as Shared from '@/src/proposals/resume-workbench-shared';
 import * as Shelf from '@/src/proposals/resume-workbench-shelf';
@@ -28,9 +26,6 @@ function renderPhoneRoleSheet(
   syncOffline: boolean,
 ) {
   const focused = Shelf.focusedShelfRole(model, roles) ?? role;
-  const focusTrigger =
-    model.focusTarget === `sheet-trigger-${role.id}` ||
-    (model.phoneSheetRoleId === '' && model.focusTarget === `restored-role-${role.id}`);
   return WebDrawer.drawer(h, {
     key: `${frameKey}-b-sheet-${role.id}`,
     open: model.phoneSheetRoleId === role.id,
@@ -50,10 +45,11 @@ function renderPhoneRoleSheet(
             label: `Bank & priority (${role.unusedFacts.length})`,
             accessibleName: `Bank & priority (${role.unusedFacts.length}) for ${role.employer}`,
           }).onMount(
-            Focus.focusTargetMount({
-              active: focusTrigger,
-              seq: model.focusSeq,
-            }),
+            Focus.target(
+              model,
+              `sheet-trigger-${role.id}`,
+              model.phoneSheetRoleId === '' && `restored-role-${role.id}`,
+            ),
           ),
         ),
         s
@@ -112,12 +108,15 @@ export function renderDirectionB(
   syncOffline: boolean,
   bannerNode: View.Input<typeof FrameMessage.Type>,
 ) {
-  const roles = M.visibleRolesOf(model);
-  const included = roles.filter((role) => role.priority !== 'omit');
-  const omitted = roles.filter((role) => role.priority === 'omit');
+  const { roles, included, omitted } = DirA.splitVisibleRoles(model);
 
-  return h.div.class(desktop ? 'grid min-w-0 gap-4 p-4' : 'grid min-w-0 gap-3 p-3').children(
-    Shared.workbenchTopBar(h, frameKey, model, aiOffline, syncOffline),
+  return Shared.workbenchFrame(
+    h,
+    frameKey,
+    model,
+    desktop,
+    aiOffline,
+    syncOffline,
     bannerNode,
     h.div
       .attrs({ 'data-primary-content': frameKey })
@@ -140,12 +139,7 @@ export function renderDirectionB(
                       h.div
                         .attrs({ role: 'heading', 'aria-level': '5', tabindex: '-1' })
                         .class('rounded-control font-medium text-fg')
-                        .onMount(
-                          Focus.focusTargetMount({
-                            active: model.focusTarget === `role-heading-${role.id}`,
-                            seq: model.focusSeq,
-                          }),
-                        )
+                        .onMount(Focus.target(model, `role-heading-${role.id}`))
                         .children(`${role.title}, ${role.employer}`),
                       Typography.muted(h).class('tabular-nums').children(role.dates),
                     ),
@@ -161,21 +155,15 @@ export function renderDirectionB(
                         ? 'No bullets selected for this role. Insert one from the bank evidence shelf.'
                         : 'No bullets selected for this role. Open Bank & priority to insert one.',
                     ),
-                  ...role.bullets.map((bullet, idx) =>
-                    model.selectedItemId === bullet.id
-                      ? Editors.inlineBulletEditor(
-                          h,
-                          frameKey,
-                          model,
-                          role,
-                          bullet,
-                          idx,
-                          role.bullets.length,
-                          desktop,
-                          aiOffline,
-                          syncOffline,
-                        )
-                      : DirA.restingBulletRow(h, `${frameKey}-b`, model, role, bullet),
+                  ...DirA.roleBulletNodes(
+                    h,
+                    frameKey,
+                    `${frameKey}-b`,
+                    model,
+                    role,
+                    desktop,
+                    aiOffline,
+                    syncOffline,
                   ),
                 ),
             ),

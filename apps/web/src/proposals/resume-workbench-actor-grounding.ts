@@ -1,4 +1,5 @@
-import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
 
 export type ResolvedActor = {
   readonly actorKey: string;
@@ -24,9 +25,6 @@ const actorLeadStripPattern =
   /\b(?:and|or|but|so|while|because|with|by|previously|formerly|currently|presently|now|also|then|always|often|still|just|both|either|never|not|has|have|had|did|do|does)\b/giu;
 const firstPersonActorPattern = /^(?:i|we|me|us|my|our|mina(?:\s+reed)?)$/iu;
 const negatedContrastSegmentPattern = /^\s*(?:not|never|instead\s+of|rather\s+than|without)\b/iu;
-const segmentCoordSplit = /,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu;
-const subjectModifierBoundary =
-  /(?<!-)\b(?:with|without|across|into|from|for|by|on|in|at|to|as|of|under|below|within|over|above|during|instead|via|through|between|among)\b(?!-)/iu;
 const clauseConnectorGlobalPattern =
   /,\s*(?:and|or)\b|\b(?:and|or|that|which|who|where|when|after|before|until|since|if|unless|once)\b|(?<!\d),(?!\d)/giu;
 const nominativeWithTailPattern = /,\s*with\s+([^,.;]+)\s*$/iu;
@@ -36,7 +34,7 @@ export function maskInlineQualifiers(input: string): string {
 }
 
 export function singleCorpusEntityKey(corpus: string): string {
-  const keys = new Set(DateGrounding.extractEntities(corpus).map((e) => e.key));
+  const keys = new Set(Dates.extractEntities(corpus).map((e) => e.key));
   return keys.size === 1 ? ([...keys][0] ?? '') : '';
 }
 
@@ -49,19 +47,17 @@ export function segmentStartBefore(input: string, index: number): number {
   return start;
 }
 
-export function clausePrefixBeforeVerb(
-  input: string,
-  vStart: number,
-  clauseVerbSource: string,
-): string {
-  const clauseVerbTest = new RegExp(`\\b(?:${clauseVerbSource})\\b`, 'iu');
+export function clausePrefixBeforeVerb(input: string, vStart: number): string {
   const segStart = segmentStartBefore(input, vStart);
   const sentSeg = maskInlineQualifiers(input.slice(segStart, vStart));
   let start = 0;
   for (const m of sentSeg.matchAll(softClauseSplit)) {
     const idx = m.index ?? 0;
     const left = sentSeg.slice(start, idx);
-    if (clauseVerbTest.test(left) || (m[0].startsWith(',') && frontedPrepPattern.test(left))) {
+    if (
+      Words.clauseVerbPattern.test(left) ||
+      (m[0].startsWith(',') && frontedPrepPattern.test(left))
+    ) {
       start = idx + m[0].length;
     }
   }
@@ -82,11 +78,11 @@ function classifySingleSubjectSegment(
   if (cleaned === '') {
     return null;
   }
-  const headChunk = (cleaned.split(subjectModifierBoundary)[0] ?? '').trim();
+  const headChunk = (cleaned.split(Words.subjectModifierBoundary)[0] ?? '').trim();
   if (headChunk === '' || firstPersonActorPattern.test(headChunk)) {
     return selfActor;
   }
-  const ents = DateGrounding.extractEntities(headChunk);
+  const ents = Dates.extractEntities(headChunk);
   if (ownerEntityKey !== '' && ents.length === 1 && ents[0]?.key === ownerEntityKey) {
     const rest = headChunk.replace(ents[0].raw, ' ');
     if (headRootOfSegment(rest) === undefined) {
@@ -108,7 +104,7 @@ function collectQualifierActors(
     if (inner === '' || dateOnlyParenPattern.test(inner)) {
       continue;
     }
-    for (const seg of inner.split(segmentCoordSplit)) {
+    for (const seg of inner.split(Words.segmentCoordSplit)) {
       const actor = classifySingleSubjectSegment(seg, ownerEntityKey, headRootOfSegment, true);
       if (actor !== null && actor.actorKey !== 'self') {
         extras.push(actor);
@@ -135,7 +131,7 @@ function classifySubjectZone(
     zone = zone.slice(zone.lastIndexOf(',') + 1).trim();
   }
   const rawSegments = zone
-    .split(segmentCoordSplit)
+    .split(Words.segmentCoordSplit)
     .map((s) => s.trim())
     .filter((s) => s !== '');
   const positiveSegments = rawSegments.filter((s) => !negatedContrastSegmentPattern.test(s));
@@ -153,12 +149,11 @@ function classifySubjectZone(
 
 export function resolvePassiveActors(
   clauseTail: string,
-  clauseVerbSource: string,
   ownerEntityKey: string,
   headRootOfSegment: (seg: string) => string | undefined,
 ): ReadonlyArray<ResolvedActor> {
   const passiveAgentByPattern = new RegExp(
-    `\\bby\\b\\s*(?!\\d)(?!(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\s+\\d{4}\\b)([^.;–—!?]+?)(?=$|[.;–—!?]|\\b(?:across|for|in|on|at|with|without|from|into|to|under|below|within|over|above|through|during|after|before|while|so|because|but)\\b|(?:,\\s*)?\\b(?:and|or)\\s+(?=(?:was|were|is|are|be|been|being|has|have|had|${clauseVerbSource})\\b))`,
+    `\\bby\\b\\s*(?!\\d)(?!(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\s+\\d{4}\\b)([^.;–—!?]+?)(?=$|[.;–—!?]|\\b(?:across|for|in|on|at|with|without|from|into|to|under|below|within|over|above|through|during|after|before|while|so|because|but)\\b|(?:,\\s*)?\\b(?:and|or)\\s+(?=(?:was|were|is|are|be|been|being|has|have|had|${Words.clauseVerbSource})\\b))`,
     'iu',
   );
   // Find the clause boundary without splitting a qualifier. Resolve the original

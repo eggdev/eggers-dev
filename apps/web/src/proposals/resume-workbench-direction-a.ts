@@ -18,7 +18,16 @@ const { FrameMessage } = S;
 type H = S.H;
 type Model = S.Model;
 
-export function restingBulletRow(
+export function splitVisibleRoles(model: Model) {
+  const roles = M.visibleRolesOf(model);
+  return {
+    roles,
+    included: roles.filter((role) => role.priority !== 'omit'),
+    omitted: roles.filter((role) => role.priority === 'omit'),
+  };
+}
+
+function restingBulletRow(
   h: H,
   frameKey: string,
   model: Model,
@@ -27,6 +36,7 @@ export function restingBulletRow(
 ) {
   const confirmed = S.confirmedTextOf(model, bullet.id, bullet.text);
   const dirty = S.hasDirtyDraft(model, bullet.id, bullet.text);
+  const actionLabel = dirty ? 'Resume draft' : 'Edit bullet';
   return h.div
     .key(`${frameKey}-row-${bullet.id}`)
     .class('grid min-w-0 gap-2 border-b border-line py-3 wrap-anywhere last:border-b-0')
@@ -48,19 +58,40 @@ export function restingBulletRow(
           ),
         button(h, {
           variant: 'outline',
-          label: dirty ? 'Resume draft' : 'Edit bullet',
-          accessibleName: dirty
-            ? `Resume draft for Fact ${bullet.factNumber} (${bullet.projectTitle})`
-            : `Edit bullet for Fact ${bullet.factNumber} (${bullet.projectTitle})`,
+          label: actionLabel,
+          accessibleName: `${actionLabel} for Fact ${bullet.factNumber} (${bullet.projectTitle})`,
           onPress: FrameMessage.OpenEditor({ itemId: bullet.id, roleId: bullet.roleId }),
-        }).onMount(
-          Focus.focusTargetMount({
-            active: model.focusTarget === `trigger-${bullet.id}`,
-            seq: model.focusSeq,
-          }),
-        ),
+        }).onMount(Focus.target(model, `trigger-${bullet.id}`)),
       ),
     );
+}
+
+export function roleBulletNodes(
+  h: H,
+  frameKey: string,
+  rowKeyPrefix: string,
+  model: Model,
+  role: Data.SampleRole,
+  desktop: boolean,
+  aiOffline: boolean,
+  syncOffline: boolean,
+) {
+  return role.bullets.map((bullet, idx) =>
+    model.selectedItemId === bullet.id
+      ? Editors.inlineBulletEditor(
+          h,
+          frameKey,
+          model,
+          role,
+          bullet,
+          idx,
+          role.bullets.length,
+          desktop,
+          aiOffline,
+          syncOffline,
+        )
+      : restingBulletRow(h, rowKeyPrefix, model, role, bullet),
+  );
 }
 
 export function omittedRolesFooter(
@@ -83,12 +114,7 @@ export function omittedRolesFooter(
       onPress: FrameMessage.ToggleOmitted(),
     })
       .attr('aria-expanded', model.omittedOpen ? 'true' : 'false')
-      .onMount(
-        Focus.focusTargetMount({
-          active: model.focusTarget === 'omitted-toggle',
-          seq: model.focusSeq,
-        }),
-      ),
+      .onMount(Focus.target(model, 'omitted-toggle')),
     model.omittedOpen &&
       h.div.class('grid w-full gap-2 rounded-surface border border-line bg-surface p-3').children(
         ...omitted.map((role) => {
@@ -158,12 +184,15 @@ export function renderDirectionA(
   syncOffline: boolean,
   bannerNode: View.Input<typeof FrameMessage.Type>,
 ) {
-  const allRoles = M.visibleRolesOf(model);
-  const included = allRoles.filter((role) => role.priority !== 'omit');
-  const omitted = allRoles.filter((role) => role.priority === 'omit');
+  const { included, omitted } = splitVisibleRoles(model);
 
-  return h.div.class(desktop ? 'grid min-w-0 gap-4 p-4' : 'grid min-w-0 gap-3 p-3').children(
-    Shared.workbenchTopBar(h, frameKey, model, aiOffline, syncOffline),
+  return Shared.workbenchFrame(
+    h,
+    frameKey,
+    model,
+    desktop,
+    aiOffline,
+    syncOffline,
     bannerNode,
     h.div
       .attrs({ 'data-primary-content': frameKey })
@@ -180,6 +209,9 @@ export function renderDirectionA(
           Shared.sectionTitle(h, 'Experience'),
           ...included.map((role) => {
             const bankOpen = model.openBankRoleId === role.id;
+            const bankLabel = bankOpen
+              ? `Hide unused bank facts (${role.unusedFacts.length})`
+              : `Add bullet from bank (${role.unusedFacts.length})`;
             return h.div
               .key(`${frameKey}-a-${role.id}`)
               .class('grid min-w-0 gap-3 border-t border-line pt-4')
@@ -221,21 +253,15 @@ export function renderDirectionA(
                   ? h.div
                       .class('grid min-w-0 gap-1')
                       .children(
-                        ...role.bullets.map((bullet, idx) =>
-                          model.selectedItemId === bullet.id
-                            ? Editors.inlineBulletEditor(
-                                h,
-                                frameKey,
-                                model,
-                                role,
-                                bullet,
-                                idx,
-                                role.bullets.length,
-                                desktop,
-                                aiOffline,
-                                syncOffline,
-                              )
-                            : restingBulletRow(h, frameKey, model, role, bullet),
+                        ...roleBulletNodes(
+                          h,
+                          frameKey,
+                          frameKey,
+                          model,
+                          role,
+                          desktop,
+                          aiOffline,
+                          syncOffline,
                         ),
                       )
                   : Typography.muted(h).children('No bullets selected for this role.'),
@@ -246,21 +272,12 @@ export function renderDirectionA(
                       icon: Plus,
                       disabled: syncOffline,
                       className: 'tabular-nums',
-                      label: bankOpen
-                        ? `Hide unused bank facts (${role.unusedFacts.length})`
-                        : `Add bullet from bank (${role.unusedFacts.length})`,
-                      accessibleName: bankOpen
-                        ? `Hide unused bank facts (${role.unusedFacts.length}) for ${role.employer}`
-                        : `Add bullet from bank (${role.unusedFacts.length}) for ${role.employer}`,
+                      label: bankLabel,
+                      accessibleName: `${bankLabel} for ${role.employer}`,
                       onPress: FrameMessage.ToggleBankPicker({ roleId: role.id }),
                     })
                       .attr('aria-expanded', bankOpen ? 'true' : 'false')
-                      .onMount(
-                        Focus.focusTargetMount({
-                          active: model.focusTarget === `add-bank-${role.id}`,
-                          seq: model.focusSeq,
-                        }),
-                      ),
+                      .onMount(Focus.target(model, `add-bank-${role.id}`)),
                     bankOpen &&
                       h.div
                         .class(
@@ -268,36 +285,25 @@ export function renderDirectionA(
                         )
                         .children(
                           ...role.unusedFacts.map((fact) =>
-                            h.div
-                              .key(`${frameKey}-fact-${fact.id}`)
-                              .class(
+                            Shared.unusedFactCard(h, {
+                              key: `${frameKey}-fact-${fact.id}`,
+                              citationKey: `${frameKey}-a-cite-${fact.id}`,
+                              className:
                                 'grid justify-items-start gap-2 border-b border-line pb-2 last:border-b-0 last:pb-0',
-                              )
-                              .children(
-                                h.div
-                                  .class('flex w-full flex-wrap items-center justify-between gap-2')
-                                  .children(
-                                    Typography.muted(h).children(fact.projectTitle),
-                                    Shared.sourceCitation(
-                                      h,
-                                      `${frameKey}-a-cite-${fact.id}`,
-                                      Data.citationForCandidate(role, fact),
-                                      `Fact ${fact.factNumber} source`,
-                                      { returnTarget: '', model },
-                                    ),
-                                  ),
-                                text(h).children(fact.draftedBullet),
-                                button(h, {
-                                  variant: 'secondary',
-                                  icon: Plus,
-                                  disabled: syncOffline,
-                                  label: `Insert Fact ${fact.factNumber} bullet`,
-                                  onPress: FrameMessage.AddFactBullet({
-                                    roleId: role.id,
-                                    factId: fact.id,
-                                  }),
+                              model,
+                              role,
+                              fact,
+                              actions: button(h, {
+                                variant: 'secondary',
+                                icon: Plus,
+                                disabled: syncOffline,
+                                label: `Insert Fact ${fact.factNumber} bullet`,
+                                onPress: FrameMessage.AddFactBullet({
+                                  roleId: role.id,
+                                  factId: fact.id,
                                 }),
-                              ),
+                              }),
+                            }),
                           ),
                         ),
                   ),

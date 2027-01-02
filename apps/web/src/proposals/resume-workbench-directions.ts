@@ -10,13 +10,54 @@ import * as Storage from '@/src/proposals/resume-workbench-storage';
 
 const { FrameMessage, FrameModel, FrameProps } = S;
 type Model = S.Model;
+type Patch = Partial<Model>;
+type Props = typeof FrameProps.Type;
+type UpdateCtx<R> = {
+  readonly props: Props;
+  readonly model: Model;
+  readonly evolve: (patch: Patch) => R;
+};
 
 const offlineWriteBlockedReceipt =
   'Refresh failed: choose Retry refresh above before changing confirmed resume lines.';
 
-function savePatch(frameKey: string, prev: Model, patch: Partial<Model>): Partial<Model> {
-  Storage.saveFrameModel(frameKey, { ...prev, ...patch });
-  return patch;
+const directionRenderers = {
+  a: DirA.renderDirectionA,
+  b: renderDirectionB,
+  c: renderDirectionC,
+};
+
+const isSyncOffline = (props: Props, model: Model): boolean =>
+  props.bannerKind === 'retry' && !model.retryReconnected;
+
+function commit<R>(ctx: UpdateCtx<R>, patch: Patch, focusTarget?: string | undefined): R {
+  const next =
+    focusTarget === undefined ? patch : { ...patch, ...M.focusPatch(ctx.model, focusTarget) };
+  Storage.saveFrameModel(ctx.props.frameKey, { ...ctx.model, ...next });
+  return ctx.evolve(next);
+}
+
+function commitOnline<R>(
+  ctx: UpdateCtx<R>,
+  makePatch: () => Patch,
+  focusTarget?: string | undefined,
+): R {
+  return isSyncOffline(ctx.props, ctx.model)
+    ? ctx.evolve({ statusReceipt: offlineWriteBlockedReceipt })
+    : commit(ctx, makePatch(), focusTarget);
+}
+
+function commitOverwriteOr<R>(
+  ctx: UpdateCtx<R>,
+  itemId: string,
+  initialText: string,
+  factId: string,
+  keepTarget: string,
+  stage: () => Patch,
+): R {
+  return S.hasDirtyDraft(ctx.model, itemId, initialText)
+    ? commit(ctx, { confirmOverwriteItemId: itemId, confirmOverwriteFactId: factId }, keepTarget)
+    : commit(ctx, stage());
 }
 
 export const DirectionFrame = Html.component({
@@ -37,315 +78,148 @@ export const DirectionFrame = Html.component({
     ),
   update: {
     OpenEditor: ($, { itemId, roleId }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
+      commit(
+        $,
+        {
           selectedItemId: itemId,
           activeRoleId: roleId === '' ? $.model.activeRoleId : roleId,
-          confirmRemoveId: '',
-          confirmOverwriteItemId: '',
-          confirmOverwriteFactId: '',
-          focusTarget: `editor-${itemId}`,
-          focusSeq: $.model.focusSeq + 1,
-        }),
+          ...M.clearAllConfirms,
+        },
+        `editor-${itemId}`,
       ),
     CloseEditor: ($) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          selectedItemId: '',
-          confirmRemoveId: '',
-          confirmOverwriteItemId: '',
-          confirmOverwriteFactId: '',
-          focusTarget: $.model.selectedItemId === '' ? '' : `trigger-${$.model.selectedItemId}`,
-          focusSeq: $.model.focusSeq + 1,
-        }),
+      commit(
+        $,
+        { selectedItemId: '', ...M.clearAllConfirms },
+        $.model.selectedItemId === '' ? '' : `trigger-${$.model.selectedItemId}`,
       ),
     FocusRole: ($, { roleId, fromOutline }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          activeRoleId: roleId,
-          focusTarget:
-            fromOutline === true && roleId !== '' ? `c-role-${roleId}` : $.model.focusTarget,
-          focusSeq: fromOutline === true && roleId !== '' ? $.model.focusSeq + 1 : $.model.focusSeq,
-        }),
+      commit(
+        $,
+        { activeRoleId: roleId },
+        fromOutline === true && roleId !== '' ? `c-role-${roleId}` : undefined,
       ),
     FocusShelfEvidence: ($, { roleId, bulletId }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          activeRoleId: roleId,
-          focusTarget: `shelf-comparison-${bulletId}`,
-          focusSeq: $.model.focusSeq + 1,
-        }),
-      ),
-    ReturnToDraftEditor: ($, { itemId }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          focusTarget: `editor-${itemId}`,
-          focusSeq: $.model.focusSeq + 1,
-        }),
-      ),
+      commit($, { activeRoleId: roleId }, `shelf-comparison-${bulletId}`),
+    ReturnToDraftEditor: ($, { itemId }) => commit($, {}, `editor-${itemId}`),
     ToggleBankPicker: ($, { roleId }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          openBankRoleId: $.model.openBankRoleId === roleId ? '' : roleId,
-        }),
-      ),
+      commit($, { openBankRoleId: $.model.openBankRoleId === roleId ? '' : roleId }),
     OpenPhoneSheet: ($, { roleId }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, { phoneSheetRoleId: roleId, activeRoleId: roleId }),
-      ),
+      commit($, { phoneSheetRoleId: roleId, activeRoleId: roleId }),
     ClosePhoneSheet: ($) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          phoneSheetRoleId: '',
-          focusTarget:
-            $.model.phoneSheetRoleId === '' ? '' : `sheet-trigger-${$.model.phoneSheetRoleId}`,
-          focusSeq: $.model.focusSeq + 1,
-        }),
+      commit(
+        $,
+        { phoneSheetRoleId: '' },
+        $.model.phoneSheetRoleId === '' ? '' : `sheet-trigger-${$.model.phoneSheetRoleId}`,
       ),
     ToggleMoreActions: ($) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          moreActionsOpen: !$.model.moreActionsOpen,
-          confirmRegenerate: false,
-        }),
-      ),
-    ToggleOmitted: ($) =>
-      $.evolve(savePatch($.props.frameKey, $.model, { omittedOpen: !$.model.omittedOpen })),
+      commit($, { moreActionsOpen: !$.model.moreActionsOpen, confirmRegenerate: false }),
+    ToggleOmitted: ($) => commit($, { omittedOpen: !$.model.omittedOpen }),
     SetPriority: ($, { roleId, priority, fromDesktopShelf }) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch(
-              $.props.frameKey,
-              $.model,
-              M.setPriorityModel($.model, roleId, priority, fromDesktopShelf ?? false),
-            ),
-          ),
-    RestoreRole: ($, { roleId }) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(savePatch($.props.frameKey, $.model, M.restoreRoleModel($.model, roleId))),
-    UpdateDraft: ($, { itemId, value }) => {
-      const { [itemId]: _cleared, ...restRefusals } = $.model.refusalById;
-      return $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          draftById: { ...$.model.draftById, [itemId]: value },
-          refusalById: restRefusals,
-          confirmOverwriteItemId: '',
-          confirmOverwriteFactId: '',
-        }),
-      );
-    },
+      commitOnline($, () =>
+        M.setPriorityModel($.model, roleId, priority, fromDesktopShelf ?? false),
+      ),
+    RestoreRole: ($, { roleId }) => commitOnline($, () => M.restoreRoleModel($.model, roleId)),
+    UpdateDraft: ($, { itemId, value }) => commit($, M.stageDraftFields($.model, itemId, value)),
     RequestRewrite: ($, { itemId, initialText, rewriteText }) =>
-      $.evolve(
-        savePatch(
-          $.props.frameKey,
-          $.model,
-          S.hasDirtyDraft($.model, itemId, initialText)
-            ? {
-                confirmOverwriteItemId: itemId,
-                confirmOverwriteFactId: '',
-                focusTarget: `keep-draft-${itemId}`,
-                focusSeq: $.model.focusSeq + 1,
-              }
-            : M.stageRewriteModel($.model, itemId, rewriteText),
-        ),
+      commitOverwriteOr($, itemId, initialText, '', `keep-draft-${itemId}`, () =>
+        M.stageRewriteModel($.model, itemId, rewriteText),
       ),
     ConfirmRewriteOverwrite: ($, { itemId, rewriteText }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, M.stageRewriteModel($.model, itemId, rewriteText)),
-      ),
-    CancelOverwrite: ($, { returnTarget }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          confirmOverwriteItemId: '',
-          confirmOverwriteFactId: '',
-          focusTarget: returnTarget,
-          focusSeq: $.model.focusSeq + 1,
-        }),
-      ),
-    RestoreCitedDraft: ($, { itemId, citedText }) => {
-      const { [itemId]: _cleared, ...restRefusals } = $.model.refusalById;
-      return $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          draftById: { ...$.model.draftById, [itemId]: citedText },
-          refusalById: restRefusals,
-          confirmOverwriteItemId: '',
-          confirmOverwriteFactId: '',
-          focusTarget: `editor-${itemId}`,
-          focusSeq: $.model.focusSeq + 1,
+      commit($, M.stageRewriteModel($.model, itemId, rewriteText)),
+    CancelOverwrite: ($, { returnTarget }) => commit($, M.clearOverwriteConfirm, returnTarget),
+    RestoreCitedDraft: ($, { itemId, citedText }) =>
+      commit(
+        $,
+        {
+          ...M.stageDraftFields($.model, itemId, citedText),
           statusReceipt: 'Restored cited wording into draft. Choose Save to confirm.',
-        }),
-      );
-    },
-    CommitDraft: ($, { itemId, fallbackText, label }) => {
-      const syncOffline = $.props.bannerKind === 'retry' && !$.model.retryReconnected;
-      return $.evolve(
-        savePatch(
-          $.props.frameKey,
-          $.model,
-          M.commitDraftModel($.model, itemId, fallbackText, label, syncOffline),
-        ),
-      );
-    },
-    DiscardDraft: ($, { itemId }) =>
-      $.evolve(savePatch($.props.frameKey, $.model, M.discardDraftModel($.model, itemId))),
+        },
+        `editor-${itemId}`,
+      ),
+    CommitDraft: ($, { itemId, fallbackText, label }) =>
+      commit(
+        $,
+        M.commitDraftModel($.model, itemId, fallbackText, label, isSyncOffline($.props, $.model)),
+      ),
+    DiscardDraft: ($, { itemId }) => commit($, M.discardDraftModel($.model, itemId)),
     MoveBullet: ($, { roleId, bulletId, delta }) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch(
-              $.props.frameKey,
-              $.model,
-              BankOps.moveBulletModel($.model, roleId, bulletId, delta),
-            ),
-          ),
+      commitOnline($, () => BankOps.moveBulletModel($.model, roleId, bulletId, delta)),
     AddFactBullet: ($, { roleId, factId }) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch(
-              $.props.frameKey,
-              $.model,
-              BankOps.addFactBulletModel($.model, roleId, factId),
-            ),
-          ),
+      commitOnline($, () => BankOps.addFactBulletModel($.model, roleId, factId)),
     RequestReplaceWithFact: ($, { roleId, bulletId, initialText, factId }) =>
-      $.evolve(
-        savePatch(
-          $.props.frameKey,
-          $.model,
-          S.hasDirtyDraft($.model, bulletId, initialText)
-            ? {
-                confirmOverwriteItemId: bulletId,
-                confirmOverwriteFactId: factId,
-                focusTarget: `keep-replace-${factId}`,
-                focusSeq: $.model.focusSeq + 1,
-              }
-            : BankOps.replaceWithFactModel($.model, roleId, bulletId, factId),
-        ),
+      commitOverwriteOr($, bulletId, initialText, factId, `keep-replace-${factId}`, () =>
+        BankOps.replaceWithFactModel($.model, roleId, bulletId, factId),
       ),
     ConfirmReplaceWithFact: ($, { roleId, bulletId, factId }) =>
-      $.evolve(
-        savePatch(
-          $.props.frameKey,
-          $.model,
-          BankOps.replaceWithFactModel($.model, roleId, bulletId, factId),
-        ),
-      ),
+      commit($, BankOps.replaceWithFactModel($.model, roleId, bulletId, factId)),
     AskRemoveBullet: ($, { bulletId }) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch($.props.frameKey, $.model, {
-              confirmRemoveId: bulletId,
-              focusTarget: `keep-remove-${bulletId}`,
-              focusSeq: $.model.focusSeq + 1,
-            }),
-          ),
+      commitOnline($, () => ({ confirmRemoveId: bulletId }), `keep-remove-${bulletId}`),
     CancelRemoveBullet: ($, { bulletId }) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          confirmRemoveId: '',
-          focusTarget: `ask-remove-${bulletId}`,
-          focusSeq: $.model.focusSeq + 1,
-        }),
-      ),
+      commit($, { confirmRemoveId: '' }, `ask-remove-${bulletId}`),
     ConfirmRemoveBullet: ($, { bulletId }) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch(
-              $.props.frameKey,
-              $.model,
-              BankOps.confirmRemoveBulletModel($.model, bulletId),
-            ),
-          ),
-    AskRegenerate: ($) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch($.props.frameKey, $.model, {
-              confirmRegenerate: true,
-              focusTarget: 'keep-regenerate',
-              focusSeq: $.model.focusSeq + 1,
-            }),
-          ),
-    CancelRegenerate: ($) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
-          confirmRegenerate: false,
-          focusTarget: 'ask-regenerate',
-          focusSeq: $.model.focusSeq + 1,
-        }),
-      ),
+      commitOnline($, () => BankOps.confirmRemoveBulletModel($.model, bulletId)),
+    AskRegenerate: ($) => commitOnline($, () => ({ confirmRegenerate: true }), 'keep-regenerate'),
+    CancelRegenerate: ($) => commit($, { confirmRegenerate: false }, 'ask-regenerate'),
     ConfirmRegenerate: ($) =>
-      $.props.bannerKind === 'retry' && !$.model.retryReconnected
-        ? $.evolve({ statusReceipt: offlineWriteBlockedReceipt })
-        : $.evolve(
-            savePatch($.props.frameKey, $.model, {
-              confirmRegenerate: false,
-              moreActionsOpen: false,
-              regenPhase: 'verifying',
-              regenSnapshot: M.buildRegenSnapshot($.model),
-              confirmOverwriteItemId: '',
-              confirmOverwriteFactId: '',
-              focusTarget: 'cancel-regeneration',
-              focusSeq: $.model.focusSeq + 1,
-              statusReceipt:
-                'Demo preview: verifying fresh draft — confirmed lines stay live until you review and apply.',
-            }),
-          ),
+      commitOnline(
+        $,
+        () => ({
+          confirmRegenerate: false,
+          moreActionsOpen: false,
+          regenPhase: 'verifying',
+          regenSnapshot: M.buildRegenSnapshot($.model),
+          ...M.clearOverwriteConfirm,
+          statusReceipt:
+            'Demo preview: verifying fresh draft — confirmed lines stay live until you review and apply.',
+        }),
+        'cancel-regeneration',
+      ),
     CompleteRegenVerification: ($) =>
       $.model.regenPhase === 'verifying'
-        ? $.evolve(
-            savePatch($.props.frameKey, $.model, {
-              regenPhase: 'ready',
-              statusReceipt:
-                'Demo preview (simulated): fresh draft previewed against bank facts. No Pangram call was made. Review proposed lines below before applying.',
-            }),
-          )
+        ? commit($, {
+            regenPhase: 'ready',
+            statusReceipt:
+              'Demo preview (simulated): fresh draft previewed against bank facts. No Pangram call was made. Review proposed lines below before applying.',
+          })
         : $.model,
     ApplyVerifiedRegeneration: ($) =>
-      $.model.regenPhase !== 'ready' ||
-      ($.props.bannerKind === 'retry' && !$.model.retryReconnected)
+      $.model.regenPhase !== 'ready' || isSyncOffline($.props, $.model)
         ? $.model
-        : $.evolve(savePatch($.props.frameKey, $.model, M.applyVerifiedRegenModel($.model))),
+        : commit($, M.applyVerifiedRegenModel($.model)),
     CancelQueuedRegeneration: ($) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
+      commit(
+        $,
+        {
           regenPhase: 'idle',
           regenSnapshot: [],
-          focusTarget: 'more-actions-toggle',
-          focusSeq: $.model.focusSeq + 1,
           statusReceipt: 'Canceled regeneration. Confirmed resume lines stayed live.',
-        }),
+        },
+        'more-actions-toggle',
       ),
     SetDrawerThreshold: ($, { threshold }) => $.evolve({ drawerCloseThreshold: threshold }),
     RetrySync: ($) =>
-      $.evolve(
-        savePatch($.props.frameKey, $.model, {
+      commit(
+        $,
+        {
           retryReconnected: true,
-          focusTarget: 'status-receipt',
-          focusSeq: $.model.focusSeq + 1,
           statusReceipt:
             'Demo preview: refreshed your resume — confirmed lines are up to date. Save any open draft when ready.',
-        }),
+        },
+        'status-receipt',
       ),
-    DemoReceipt: ($, { note }) =>
-      $.evolve(savePatch($.props.frameKey, $.model, { statusReceipt: note })),
+    DemoReceipt: ($, { note }) => commit($, { statusReceipt: note }),
   },
   view: (h, model) => {
     const { frameKey, direction, desktop, bannerKind = 'none' } = h.props;
-    const aiOffline = bannerKind === 'offline';
-    const syncOffline = bannerKind === 'retry' && !model.retryReconnected;
-    const bannerNode = DirA.renderOperationalBanner(h, model, bannerKind);
-    if (direction === 'a') {
-      return DirA.renderDirectionA(h, frameKey, model, desktop, aiOffline, syncOffline, bannerNode);
-    }
-    if (direction === 'b') {
-      return renderDirectionB(h, frameKey, model, desktop, aiOffline, syncOffline, bannerNode);
-    }
-    return renderDirectionC(h, frameKey, model, desktop, aiOffline, syncOffline, bannerNode);
+    return directionRenderers[direction](
+      h,
+      frameKey,
+      model,
+      desktop,
+      bannerKind === 'offline',
+      isSyncOffline(h.props, model),
+      DirA.renderOperationalBanner(h, model, bannerKind),
+    );
   },
 });

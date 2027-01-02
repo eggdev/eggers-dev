@@ -1,4 +1,4 @@
-import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
 
 type Span = { readonly start: number; readonly end: number };
 type EntityStatus = {
@@ -20,7 +20,7 @@ const statusSwitchBreakPattern =
 function collectMarkerStatuses(
   clause: string,
   offset: number,
-  entities: ReadonlyArray<DateGrounding.EntitySpan>,
+  entities: ReadonlyArray<Dates.EntitySpan>,
   out: EntityStatus[],
 ): void {
   const markers = [
@@ -70,7 +70,7 @@ function collectMarkerStatuses(
 
 function extractEntityStatuses(input: string): ReadonlyArray<EntityStatus> {
   const out: EntityStatus[] = [];
-  for (const claim of DateGrounding.extractAllDateClaims(input)) {
+  for (const claim of Dates.extractAllDateClaims(input)) {
     if (claim.kind === 'range' && claim.endSpec) {
       out.push({
         raw: claim.raw,
@@ -90,17 +90,17 @@ function extractEntityStatuses(input: string): ReadonlyArray<EntityStatus> {
   // Retain offsets into the original draft so the vocabulary check can skip
   // exactly the marker justified by this timeline, even after a date or number.
   let start = 0;
-  for (const boundary of [...input.matchAll(DateGrounding.sentenceBreakPattern), null]) {
+  for (const boundary of [...input.matchAll(Dates.sentenceBreakPattern), null]) {
     const end = boundary?.index ?? input.length;
     const clauses = input.slice(start, end).split(',');
     let offset = start;
     for (const [i, clause] of clauses.entries()) {
       const next = clauses[i + 1];
       const text =
-        next !== undefined && DateGrounding.extractEntities(clause).length === 0
+        next !== undefined && Dates.extractEntities(clause).length === 0
           ? `${clause},${next}`
           : clause;
-      collectMarkerStatuses(text, offset, DateGrounding.extractEntities(text), out);
+      collectMarkerStatuses(text, offset, Dates.extractEntities(text), out);
       offset += clause.length + 1;
     }
     start = end + (boundary?.[0].length ?? 0);
@@ -132,7 +132,7 @@ function collectSoleRoleImplicitStatuses(
   soleEmpKey: string,
   out: EntityStatus[],
 ): void {
-  if (DateGrounding.extractEntities(trimmed).length > 0) {
+  if (Dates.extractEntities(trimmed).length > 0) {
     return;
   }
   for (const [pattern, status] of [
@@ -187,7 +187,7 @@ export function checkEmploymentStatus(
     }
   }
   const entitiesWithPointDate = new Set(
-    DateGrounding.extractAllDateClaims(trimmed)
+    Dates.extractAllDateClaims(trimmed)
       .filter((c) => c.kind === 'point')
       .map((c) => c.empKey),
   );

@@ -269,6 +269,18 @@ test('removing a bullet keeps focus in the edited role even when its last bullet
   }
 });
 
+test('a strict latency bound accepts equivalent wording and rejects a changed limit', () => {
+  const source = factOnly(bs1);
+  const check = (bound: string) =>
+    validateDraftAgainstSource(source.replace('under 90ms', bound), source, 'Fact 14', source);
+  for (const bound of ['sub-90ms', '<90ms', 'below 90ms']) {
+    expect(check(bound)).toBeNull();
+  }
+  for (const bound of ['<=90ms', 'within 90ms', '90ms', 'above 90ms', 'under 9ms']) {
+    expect(check(bound)).toContain(`“${bound}” is not in Fact 14`);
+  }
+});
+
 test('hyphenated cadence binds to the number unit', () => {
   for (const corpus of [factOnly(bs1), full(bs1)]) {
     expectRefusal(

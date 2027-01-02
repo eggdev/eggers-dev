@@ -192,6 +192,42 @@ function publicAssetsPlugin(): Plugin {
   };
 }
 
+async function serveDevPublic(
+  server: ViteDevServer,
+  devApiUrl: string,
+  rawUrl: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<boolean> {
+  const mod = Schema.decodeUnknownSync(PublicHandlerModule)(
+    await server.ssrLoadModule('/lib/public-page/routes.ts'),
+  );
+  const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+  const host = req.headers.host ?? '127.0.0.1:5173';
+  const body = await readNodeBody(req);
+  const method = req.method ?? 'GET';
+  const request = new Request(new URL(rawUrl, `${proto}://${host}`), {
+    method,
+    headers: nodeHeaders(req),
+    body: body ?? null,
+  });
+  const response = await mod.handlePublicRequest(
+    request,
+    { DEV_API_URL: devApiUrl, DEV: true },
+    {
+      scripts: ['/src/public-main.ts'],
+      styles: ['/global.css', '/virtual:stylex.css'],
+      preloads: [],
+      revision: resolveBuildRevision(),
+    },
+  );
+  if (!response) {
+    return false;
+  }
+  await writeWebResponse(method, response, res);
+  return true;
+}
+
 async function runDevPublic(
   server: ViteDevServer,
   devApiUrl: string,
@@ -201,32 +237,9 @@ async function runDevPublic(
   next: (error?: unknown) => void,
 ) {
   try {
-    const mod = Schema.decodeUnknownSync(PublicHandlerModule)(
-      await server.ssrLoadModule('/lib/public-page/routes.ts'),
-    );
-    const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-    const host = req.headers.host ?? '127.0.0.1:5173';
-    const body = await readNodeBody(req);
-    const method = req.method ?? 'GET';
-    const request = new Request(new URL(rawUrl, `${proto}://${host}`), {
-      method,
-      headers: nodeHeaders(req),
-      body: body ?? null,
-    });
-    const response = await mod.handlePublicRequest(
-      request,
-      { DEV_API_URL: devApiUrl, DEV: true },
-      {
-        scripts: ['/src/public-main.ts'],
-        styles: ['/global.css', '/virtual:stylex.css'],
-        preloads: [],
-        revision: resolveBuildRevision(),
-      },
-    );
-    if (!response) {
+    if (!(await serveDevPublic(server, devApiUrl, rawUrl, req, res))) {
       return next();
     }
-    await writeWebResponse(method, response, res);
   } catch (error) {
     return next(error);
   }
@@ -247,8 +260,7 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
         const pathname = rawUrl.split('?')[0] ?? '/';
         if (pathname === '/gallery/proposal-resume-workbench') {
           req.url = '/src/proposals/resume-workbench.html';
-          next();
-          return;
+          return next();
         }
         if (pathname.endsWith('.woff2') || pathname.endsWith('.ttf')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -272,8 +284,7 @@ function devPublicMiddleware(devApiUrl: string, options: DevRouteOptions): Plugi
             isKnownStudioPath: () => false,
           });
           if (fast === 'passthrough') {
-            next();
-            return;
+            return next();
           }
           void handleDevNonPublicRoute(server, options, pathname, method, res, next);
           return;

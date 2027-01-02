@@ -3,6 +3,62 @@ import { validateDraftAgainstSource } from '@/src/proposals/resume-workbench-gro
 import * as S from '@/src/proposals/resume-workbench-schema';
 
 type Model = S.Model;
+type StringMap = Readonly<globalThis.Record<string, string>>;
+
+export const clearOverwriteConfirm = {
+  confirmOverwriteItemId: '',
+  confirmOverwriteFactId: '',
+};
+
+export const clearAllConfirms = {
+  confirmRemoveId: '',
+  ...clearOverwriteConfirm,
+};
+
+export function focusPatch(model: Model, focusTarget: string) {
+  return { focusTarget, focusSeq: model.focusSeq + 1 };
+}
+
+function cleanKeys(rec: StringMap, drop: ReadonlySet<string>): globalThis.Record<string, string> {
+  return Object.fromEntries(Object.entries(rec).filter(([k]) => !drop.has(k)));
+}
+
+function omitKey(rec: StringMap, key: string): globalThis.Record<string, string> {
+  return cleanKeys(rec, new Set([key]));
+}
+
+function dropDraftRecords(model: Model, drop: ReadonlySet<string>) {
+  return {
+    draftById: cleanKeys(model.draftById, drop),
+    stagedSwapByBulletId: cleanKeys(model.stagedSwapByBulletId, drop),
+    refusalById: cleanKeys(model.refusalById, drop),
+  };
+}
+
+export function dropItemRecords(model: Model, drop: ReadonlySet<string>) {
+  return {
+    committedById: cleanKeys(model.committedById, drop),
+    ...dropDraftRecords(model, drop),
+  };
+}
+
+export function dropBulletFromLists(model: Model, bulletId: string) {
+  const addedFactId = bulletId.startsWith('added-') ? bulletId.slice('added-'.length) : '';
+  return {
+    addedFactIds: addedFactId
+      ? model.addedFactIds.filter((id) => id !== addedFactId)
+      : model.addedFactIds,
+    removedBulletIds: addedFactId ? model.removedBulletIds : [...model.removedBulletIds, bulletId],
+  };
+}
+
+export function stageDraftFields(model: Model, itemId: string, text: string): Partial<Model> {
+  return {
+    draftById: { ...model.draftById, [itemId]: text },
+    refusalById: omitKey(model.refusalById, itemId),
+    ...clearOverwriteConfirm,
+  };
+}
 
 function candidateFromBullet(bullet: Data.SampleBullet): Data.BankFactCandidate {
   return {
@@ -31,10 +87,13 @@ function bulletFromCandidate(fact: Data.BankFactCandidate): Data.SampleBullet {
   };
 }
 
-export function allCandidatesOfRawRole(
-  role: Data.SampleRole,
-): ReadonlyArray<Data.BankFactCandidate> {
+function allCandidatesOfRawRole(role: Data.SampleRole): ReadonlyArray<Data.BankFactCandidate> {
   return [...role.unusedFacts, ...role.bullets.map(candidateFromBullet)];
+}
+
+export function findCandidate(roleId: string, factId: string): Data.BankFactCandidate | undefined {
+  const rawRole = Data.initialRoles.find((r) => r.id === roleId);
+  return rawRole ? allCandidatesOfRawRole(rawRole).find((f) => f.id === factId) : undefined;
 }
 
 export function stagedCandidateOf(
@@ -43,61 +102,57 @@ export function stagedCandidateOf(
   bulletId: string,
 ): Data.BankFactCandidate | undefined {
   const stagedFactId = model.stagedSwapByBulletId[bulletId];
-  if (stagedFactId === undefined) {
-    return undefined;
-  }
-  const rawRole = Data.initialRoles.find((r) => r.id === roleId);
-  return rawRole ? allCandidatesOfRawRole(rawRole).find((f) => f.id === stagedFactId) : undefined;
+  return stagedFactId === undefined ? undefined : findCandidate(roleId, stagedFactId);
 }
 
 export function visibleRolesOf(model: Model): ReadonlyArray<Data.SampleRole> {
-  const hydrated = Data.initialRoles.map((role) => {
-    const priority = model.priorities[role.id] ?? role.priority;
-    const allPossibleCandidates = allCandidatesOfRawRole(role);
-    const addedBullets = allPossibleCandidates
-      .filter((fact) => model.addedFactIds.includes(fact.id))
-      .map(bulletFromCandidate);
-    const pool = new Map<string, Data.SampleBullet>();
-    for (const bullet of [...role.bullets, ...addedBullets]) {
-      if (!model.removedBulletIds.includes(bullet.id)) {
-        pool.set(bullet.id, bullet);
+  const added = new Set(model.addedFactIds);
+  const removed = new Set(model.removedBulletIds);
+  return Data.orderRolesForResume(
+    Data.initialRoles.map((role) => {
+      const allCandidates = allCandidatesOfRawRole(role);
+      const pool = new Map<string, Data.SampleBullet>();
+      for (const bullet of [
+        ...role.bullets,
+        ...allCandidates.filter((fact) => added.has(fact.id)).map(bulletFromCandidate),
+      ]) {
+        if (!removed.has(bullet.id)) {
+          pool.set(bullet.id, bullet);
+        }
       }
-    }
-    const order = model.bulletOrderByRole[role.id] ?? [];
-    const ordered: Data.SampleBullet[] = [];
-    for (const id of order) {
-      const found = pool.get(id);
-      if (found) {
-        ordered.push(found);
-        pool.delete(id);
+      const ordered: Data.SampleBullet[] = [];
+      for (const id of model.bulletOrderByRole[role.id] ?? []) {
+        const found = pool.get(id);
+        if (found) {
+          ordered.push(found);
+          pool.delete(id);
+        }
       }
-    }
-    for (const extra of pool.values()) {
-      ordered.push(extra);
-    }
-    const activeFactIds = new Set(ordered.map((b) => b.factId));
-    const unusedFacts = allPossibleCandidates.filter((f) => !activeFactIds.has(f.id));
-    return { ...role, priority, bullets: ordered, unusedFacts };
-  });
-  return Data.orderRolesForResume(hydrated);
+      ordered.push(...pool.values());
+      const activeFactIds = new Set(ordered.map((b) => b.factId));
+      return {
+        ...role,
+        priority: model.priorities[role.id] ?? role.priority,
+        bullets: ordered,
+        unusedFacts: allCandidates.filter((f) => !activeFactIds.has(f.id)),
+      };
+    }),
+  );
+}
+
+export function ownerRoleOf(model: Model, bulletId: string): Data.SampleRole | undefined {
+  return visibleRolesOf(model).find((r) => r.bullets.some((b) => b.id === bulletId));
 }
 
 export function invalidateRegenIfActive(
   model: Model,
   baseReceipt: string,
-): {
-  readonly regenPhase: 'idle';
-  readonly regenSnapshot: ReadonlyArray<never>;
-  readonly statusReceipt: string;
-} {
-  if (model.regenPhase === 'idle') {
-    return { regenPhase: 'idle', regenSnapshot: [], statusReceipt: baseReceipt };
-  }
-  return {
-    regenPhase: 'idle',
-    regenSnapshot: [],
-    statusReceipt: `${baseReceipt} Cleared the previous regeneration preview because resume lines changed.`,
-  };
+): Pick<Model, 'regenPhase' | 'regenSnapshot' | 'statusReceipt'> {
+  const suffix =
+    model.regenPhase === 'idle'
+      ? ''
+      : ' Cleared the previous regeneration preview because resume lines changed.';
+  return { regenPhase: 'idle', regenSnapshot: [], statusReceipt: `${baseReceipt}${suffix}` };
 }
 
 export function buildRegenSnapshot(model: Model): Model['regenSnapshot'] {
@@ -119,35 +174,23 @@ export function setPriorityModel(
 ): Partial<Model> {
   const initial = Data.initialRoles.find((r) => r.id === roleId)?.priority ?? 'primary';
   const current = model.priorities[roleId] ?? initial;
-  let nextLastNonOmit = model.lastNonOmitPriorities;
-  if (priority === 'omit') {
-    if (current !== 'omit') {
-      nextLastNonOmit = { ...model.lastNonOmitPriorities, [roleId]: current };
-    }
-  } else {
-    nextLastNonOmit = { ...model.lastNonOmitPriorities, [roleId]: priority };
-  }
+  const remembered = priority === 'omit' ? current : priority;
+  const lastNonOmitPriorities =
+    remembered === 'omit'
+      ? model.lastNonOmitPriorities
+      : { ...model.lastNonOmitPriorities, [roleId]: remembered };
   const closingPhoneSheet = priority === 'omit' && model.phoneSheetRoleId === roleId;
   const roleDisappears =
     priority === 'omit' &&
     !fromDesktopShelf &&
     (model.phoneSheetRoleId === '' || closingPhoneSheet);
-  let nextFocusTarget = model.focusTarget;
-  let nextFocusSeq = model.focusSeq;
-  if (roleDisappears) {
-    nextFocusTarget = 'omitted-toggle';
-    nextFocusSeq = model.focusSeq + 1;
-  } else if (!fromDesktopShelf) {
-    nextFocusTarget = `prio-picker-${roleId}`;
-    nextFocusSeq = model.focusSeq + 1;
-  }
+  const focusTarget = roleDisappears ? 'omitted-toggle' : `prio-picker-${roleId}`;
   return {
     priorities: { ...model.priorities, [roleId]: priority },
-    lastNonOmitPriorities: nextLastNonOmit,
+    lastNonOmitPriorities,
     omittedOpen: priority === 'omit' ? true : model.omittedOpen,
     phoneSheetRoleId: closingPhoneSheet ? '' : model.phoneSheetRoleId,
-    focusTarget: nextFocusTarget,
-    focusSeq: nextFocusSeq,
+    ...(fromDesktopShelf ? {} : focusPatch(model, focusTarget)),
     ...invalidateRegenIfActive(
       model,
       `Updated role priority to ${Data.priorityBadgeLabel[priority]}.`,
@@ -160,8 +203,7 @@ export function restoreRoleModel(model: Model, roleId: string): Partial<Model> {
   return {
     priorities: { ...model.priorities, [roleId]: restored },
     activeRoleId: model.activeRoleId === '' ? '' : roleId,
-    focusTarget: `restored-role-${roleId}`,
-    focusSeq: model.focusSeq + 1,
+    ...focusPatch(model, `restored-role-${roleId}`),
     ...invalidateRegenIfActive(model, `Restored role to ${Data.priorityBadgeLabel[restored]}.`),
   };
 }
@@ -171,14 +213,9 @@ export function stageRewriteModel(
   itemId: string,
   rewriteText: string,
 ): Partial<Model> {
-  const { [itemId]: _cleared, ...restRefusals } = model.refusalById;
   return {
-    draftById: { ...model.draftById, [itemId]: rewriteText },
-    refusalById: restRefusals,
-    confirmOverwriteItemId: '',
-    confirmOverwriteFactId: '',
-    focusTarget: `editor-${itemId}`,
-    focusSeq: model.focusSeq + 1,
+    ...stageDraftFields(model, itemId, rewriteText),
+    ...focusPatch(model, `editor-${itemId}`),
     statusReceipt:
       'Demo preview: drafted rewrite from cited source. Review and choose Save to confirm.',
   };
@@ -197,47 +234,51 @@ function sourceCheckForItem(model: Model, itemId: string) {
       itemKind: 'summary' as const,
     };
   }
-  const roles = visibleRolesOf(model);
-  const role = roles.find((r) => r.bullets.some((b) => b.id === itemId));
+  const role = ownerRoleOf(model, itemId);
   const bullet = role?.bullets.find((b) => b.id === itemId);
   if (!bullet || !role) {
     return null;
   }
   const staged = stagedCandidateOf(model, role.id, itemId);
-  if (staged !== undefined) {
-    return {
-      corpus: [
-        `${role.employer} (${role.dates})`,
-        role.title,
-        staged.projectTitle,
-        staged.text,
-        staged.draftedBullet,
-      ].join('. '),
-      sourceName: `Fact ${staged.factNumber}`,
-      sourceExcerpt: staged.text,
-      itemKind: 'bullet' as const,
-    };
-  }
+  const factNumber = staged ? staged.factNumber : bullet.factNumber;
+  const sourceExcerpt = staged ? staged.text : bullet.factText;
+  const parts = staged
+    ? [staged.projectTitle, staged.text, staged.draftedBullet]
+    : [bullet.projectTitle, bullet.factText, bullet.text, bullet.rewriteText];
   return {
-    corpus: [
-      `${role.employer} (${role.dates})`,
-      role.title,
-      bullet.projectTitle,
-      bullet.factText,
-      bullet.text,
-      bullet.rewriteText,
-    ].join('. '),
-    sourceName: `Fact ${bullet.factNumber}`,
-    sourceExcerpt: bullet.factText,
+    corpus: [`${role.employer} (${role.dates})`, role.title, ...parts].join('. '),
+    sourceName: `Fact ${factNumber}`,
+    sourceExcerpt,
     itemKind: 'bullet' as const,
   };
 }
 
-export function cleanKeys(
-  rec: Readonly<globalThis.Record<string, string>>,
-  drop: ReadonlySet<string>,
-): globalThis.Record<string, string> {
-  return Object.fromEntries(Object.entries(rec).filter(([k]) => !drop.has(k)));
+function refusalPatch(
+  model: Model,
+  itemId: string,
+  nextText: string,
+  message: string,
+): Partial<Model> {
+  return {
+    draftById: { ...model.draftById, [itemId]: nextText },
+    refusalById: { ...model.refusalById, [itemId]: message },
+    selectedItemId: itemId,
+    ...clearOverwriteConfirm,
+    ...focusPatch(model, `editor-${itemId}`),
+    statusReceipt: '',
+  };
+}
+
+function commitSavedPatch(model: Model, targetId: string, subject: string): Partial<Model> {
+  return {
+    selectedItemId: '',
+    ...clearOverwriteConfirm,
+    ...focusPatch(model, `trigger-${targetId}`),
+    ...invalidateRegenIfActive(
+      model,
+      `Demo preview: saved ${subject} (simulated local source check; live Studio runs grounding and Pangram 4.2 gates).`,
+    ),
+  };
 }
 
 export function commitDraftModel(
@@ -258,111 +299,61 @@ export function commitDraftModel(
       sourceCheck.itemKind,
     );
     if (refusal !== null) {
-      return {
-        draftById: { ...model.draftById, [itemId]: nextText },
-        refusalById: { ...model.refusalById, [itemId]: refusal },
-        selectedItemId: itemId,
-        confirmOverwriteItemId: '',
-        confirmOverwriteFactId: '',
-        focusTarget: `editor-${itemId}`,
-        focusSeq: model.focusSeq + 1,
-        statusReceipt: '',
-      };
+      return refusalPatch(model, itemId, nextText, refusal);
     }
   }
   if (syncOffline) {
-    const { [itemId]: _clearedRefusal, ...restRefusals } = model.refusalById;
     return {
-      draftById: { ...model.draftById, [itemId]: nextText },
-      refusalById: restRefusals,
+      ...stageDraftFields(model, itemId, nextText),
       selectedItemId: '',
-      confirmOverwriteItemId: '',
-      confirmOverwriteFactId: '',
-      focusTarget: `trigger-${itemId}`,
-      focusSeq: model.focusSeq + 1,
+      ...focusPatch(model, `trigger-${itemId}`),
       statusReceipt: `Saved ${label} in draft. Last confirmed wording stays public until you reconnect and save.`,
     };
   }
   const stagedFactId = model.stagedSwapByBulletId[itemId];
   if (stagedFactId !== undefined) {
-    const ownerRole = visibleRolesOf(model).find((r) => r.bullets.some((b) => b.id === itemId));
+    const ownerRole = ownerRoleOf(model, itemId);
     const staged = ownerRole ? stagedCandidateOf(model, ownerRole.id, itemId) : undefined;
     const usedElsewhere =
       ownerRole?.bullets.some((b) => b.id !== itemId && b.factId === stagedFactId) ?? false;
     if (usedElsewhere) {
-      return {
-        draftById: { ...model.draftById, [itemId]: nextText },
-        refusalById: {
-          ...model.refusalById,
-          [itemId]: `Fact ${staged?.factNumber ?? ''} is already confirmed on another bullet in this role. Discard this staged swap or choose a different unused bank fact so neither confirmed bullet is overwritten.`,
-        },
-        selectedItemId: itemId,
-        confirmOverwriteItemId: '',
-        confirmOverwriteFactId: '',
-        focusTarget: `editor-${itemId}`,
-        focusSeq: model.focusSeq + 1,
-        statusReceipt: '',
-      };
+      return refusalPatch(
+        model,
+        itemId,
+        nextText,
+        `Fact ${staged?.factNumber ?? ''} is already confirmed on another bullet in this role. Discard this staged swap or choose a different unused bank fact so neither confirmed bullet is overwritten.`,
+      );
     }
     const addedId = `added-${stagedFactId}`;
-    const nextOrder = (ownerRole ? ownerRole.bullets.map((b) => b.id) : []).map((id) =>
-      id === itemId ? addedId : id,
-    );
-    const strippedOld = itemId.startsWith('added-') ? itemId.slice('added-'.length) : '';
-    const drop = new Set([itemId, addedId]);
+    const lists = dropBulletFromLists(model, itemId);
+    const cleared = dropItemRecords(model, new Set([itemId, addedId]));
+    const nextOrder = ownerRole
+      ? ownerRole.bullets.map((b) => (b.id === itemId ? addedId : b.id))
+      : [];
     return {
-      addedFactIds: [
-        ...model.addedFactIds.filter((id) => id !== strippedOld && id !== stagedFactId),
-        stagedFactId,
-      ],
-      removedBulletIds: itemId.startsWith('added-')
-        ? model.removedBulletIds
-        : [...model.removedBulletIds, itemId],
+      ...lists,
+      addedFactIds: [...lists.addedFactIds.filter((id) => id !== stagedFactId), stagedFactId],
       bulletOrderByRole: ownerRole
         ? { ...model.bulletOrderByRole, [ownerRole.id]: nextOrder }
         : model.bulletOrderByRole,
-      committedById: { ...cleanKeys(model.committedById, drop), [addedId]: nextText },
-      draftById: cleanKeys(model.draftById, drop),
-      stagedSwapByBulletId: cleanKeys(model.stagedSwapByBulletId, drop),
-      refusalById: cleanKeys(model.refusalById, drop),
-      selectedItemId: '',
-      confirmOverwriteItemId: '',
-      confirmOverwriteFactId: '',
-      focusTarget: `trigger-${addedId}`,
-      focusSeq: model.focusSeq + 1,
-      ...invalidateRegenIfActive(
-        model,
-        `Demo preview: saved Fact ${staged?.factNumber ?? ''} bullet (simulated local source check; live Studio runs grounding and Pangram 4.2 gates).`,
-      ),
+      ...cleared,
+      committedById: { ...cleared.committedById, [addedId]: nextText },
+      ...commitSavedPatch(model, addedId, `Fact ${staged?.factNumber ?? ''} bullet`),
     };
   }
-  const drop = new Set([itemId]);
   return {
     committedById: { ...model.committedById, [itemId]: nextText },
-    draftById: cleanKeys(model.draftById, drop),
-    refusalById: cleanKeys(model.refusalById, drop),
-    selectedItemId: '',
-    confirmOverwriteItemId: '',
-    confirmOverwriteFactId: '',
-    focusTarget: `trigger-${itemId}`,
-    focusSeq: model.focusSeq + 1,
-    ...invalidateRegenIfActive(
-      model,
-      `Demo preview: saved ${label} (simulated local source check; live Studio runs grounding and Pangram 4.2 gates).`,
-    ),
+    draftById: omitKey(model.draftById, itemId),
+    refusalById: omitKey(model.refusalById, itemId),
+    ...commitSavedPatch(model, itemId, label),
   };
 }
 
 export function discardDraftModel(model: Model, itemId: string): Partial<Model> {
-  const drop = new Set([itemId]);
   return {
-    draftById: cleanKeys(model.draftById, drop),
-    stagedSwapByBulletId: cleanKeys(model.stagedSwapByBulletId, drop),
-    refusalById: cleanKeys(model.refusalById, drop),
-    confirmOverwriteItemId: '',
-    confirmOverwriteFactId: '',
-    focusTarget: `editor-${itemId}`,
-    focusSeq: model.focusSeq + 1,
+    ...dropDraftRecords(model, new Set([itemId])),
+    ...clearOverwriteConfirm,
+    ...focusPatch(model, `editor-${itemId}`),
     statusReceipt: 'Discarded unsaved draft and kept confirmed wording.',
   };
 }
@@ -377,15 +368,13 @@ export function applyVerifiedRegenModel(model: Model): Partial<Model> {
       nextCommitted[bullet.id] = bullet.text;
     }
   }
-  const hasDrafts = S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model);
+  const draftNote =
+    S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model) ? 'unsaved drafts preserved; ' : '';
   return {
     regenPhase: 'idle',
     regenSnapshot: [],
     committedById: nextCommitted,
-    focusTarget: 'status-receipt',
-    focusSeq: model.focusSeq + 1,
-    statusReceipt: hasDrafts
-      ? 'Demo preview (simulated): applied regeneration preview after a simulated grounding and Pangram 4.2 check (unsaved drafts preserved; no Pangram call was made).'
-      : 'Demo preview (simulated): applied regeneration preview after a simulated grounding and Pangram 4.2 check (no Pangram call was made).',
+    ...focusPatch(model, 'status-receipt'),
+    statusReceipt: `Demo preview (simulated): applied regeneration preview after a simulated grounding and Pangram 4.2 check (${draftNote}no Pangram call was made).`,
   };
 }

@@ -36,46 +36,41 @@ export const focusTargetMount = Mount.make(
   { args: { active: Schema.Boolean, seq: Schema.Number } },
   (node: unknown, initial, changes) =>
     Effect.gen(function* () {
+      if (!(node instanceof HTMLElement)) {
+        yield* Stream.runDrain(changes);
+        return Component.noop;
+      }
       let frame = 0;
       const timers: ReturnType<typeof setTimeout>[] = [];
       const clearPending = () => {
         cancelAnimationFrame(frame);
-        while (timers.length > 0) {
-          const t = timers.pop();
-          if (t !== undefined) {
-            clearTimeout(t);
-          }
+        for (const timer of timers.splice(0)) {
+          clearTimeout(timer);
         }
       };
       const needsExplicitRing =
-        node instanceof HTMLElement &&
-        (node instanceof HTMLTextAreaElement ||
-          node.getAttribute('role') === 'combobox' ||
-          node.hasAttribute('aria-haspopup') ||
-          node.getAttribute('tabindex') === '-1');
+        node instanceof HTMLTextAreaElement ||
+        node.getAttribute('role') === 'combobox' ||
+        node.hasAttribute('aria-haspopup') ||
+        node.getAttribute('tabindex') === '-1';
       const syncFieldRing = () => {
-        if (!(node instanceof HTMLElement) || !needsExplicitRing) {
-          return;
-        }
-        if (node.ownerDocument.activeElement === node) {
-          node.style.outline = '2px solid var(--focus)';
-          node.style.outlineOffset = '2px';
-        } else {
-          node.style.outline = '';
-          node.style.outlineOffset = '';
-        }
+        const focused = node.ownerDocument.activeElement === node;
+        node.style.outline = focused ? '2px solid var(--focus)' : '';
+        node.style.outlineOffset = focused ? '2px' : '';
       };
-      if (node instanceof HTMLElement && needsExplicitRing) {
+      if (needsExplicitRing) {
         node.addEventListener('focus', syncFieldRing);
         node.addEventListener('blur', syncFieldRing);
         syncFieldRing();
       }
       const run = (active: boolean, seq: number) => {
-        if (!active || seq <= 0 || !(node instanceof HTMLElement)) {
+        clearPending();
+        if (!active || seq <= 0) {
           return;
         }
-        clearPending();
         const doc = node.ownerDocument;
+        const focusAtRequest = doc.activeElement;
+        const lostToBody = (cur: Element | null) => cur === null || cur === doc.body;
         const focusAndReveal = () => {
           if (!node.isConnected) {
             return;
@@ -86,7 +81,21 @@ export const focusTargetMount = Mount.make(
         const enclosingDrawer = node.closest('[data-vaul-drawer]');
         const hadClosingDrawer =
           enclosingDrawer === null && doc.querySelector('[data-vaul-drawer]') !== null;
-        frame = requestAnimationFrame(focusAndReveal);
+        frame = requestAnimationFrame(() => {
+          // Closing an editor can queue a return just as the user moves to another line.
+          const current = doc.activeElement;
+          if (
+            !enclosingDrawer &&
+            !hadClosingDrawer &&
+            current !== focusAtRequest &&
+            current !== node &&
+            !lostToBody(current)
+          ) {
+            clearPending();
+            return;
+          }
+          focusAndReveal();
+        });
         const recheckAfterSettle = () => {
           if (!node.isConnected) {
             return;
@@ -96,11 +105,11 @@ export const focusTargetMount = Mount.make(
             revealElementInViewport(node);
             return;
           }
-          const droppedToBody =
+          if (
             enclosingDrawer === null &&
-            (cur === null || cur === doc.body) &&
-            doc.querySelector('[data-state="open"] [role="listbox"]') === null;
-          if (droppedToBody) {
+            lostToBody(cur) &&
+            doc.querySelector('[data-state="open"] [role="listbox"]') === null
+          ) {
             focusAndReveal();
           }
         };
@@ -111,15 +120,11 @@ export const focusTargetMount = Mount.make(
               return;
             }
             const cur = doc.activeElement;
-            const stolenByDrawerOpen =
-              cur === null ||
-              cur === doc.body ||
-              cur === enclosingDrawer ||
-              (cur instanceof HTMLElement &&
-                enclosingDrawer.contains(cur) &&
-                (cur.textContent?.trim() === 'Close' ||
-                  cur.getAttribute('aria-label') === 'Close'));
-            if (stolenByDrawerOpen) {
+            const isDrawerClose =
+              cur instanceof HTMLElement &&
+              enclosingDrawer.contains(cur) &&
+              (cur.textContent?.trim() === 'Close' || cur.getAttribute('aria-label') === 'Close');
+            if (lostToBody(cur) || cur === enclosingDrawer || isDrawerClose) {
               node.scrollIntoView({ block: 'nearest' });
               focusAndReveal();
             }
@@ -133,8 +138,7 @@ export const focusTargetMount = Mount.make(
             setTimeout(() => {
               const cur = doc.activeElement;
               const lostToDrawerClose =
-                cur === null ||
-                cur === doc.body ||
+                lostToBody(cur) ||
                 (cur instanceof HTMLElement &&
                   (cur.textContent?.includes('Bank & priority') ?? false));
               if (node.isConnected && lostToDrawerClose) {
@@ -148,7 +152,7 @@ export const focusTargetMount = Mount.make(
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           clearPending();
-          if (node instanceof HTMLElement && needsExplicitRing) {
+          if (needsExplicitRing) {
             node.removeEventListener('focus', syncFieldRing);
             node.removeEventListener('blur', syncFieldRing);
           }
@@ -158,6 +162,24 @@ export const focusTargetMount = Mount.make(
       return Component.noop;
     }).pipe(Effect.scoped),
 );
+
+export type FocusModel = Pick<S.Model, 'focusTarget' | 'focusSeq'>;
+
+/**
+ * Builds a `focusTargetMount` that activates when `model.focusTarget` matches
+ * any string in `targets`, ignoring `false` / `undefined` entries.
+ */
+export function target(
+  model: FocusModel | undefined,
+  ...targets: ReadonlyArray<string | false | undefined>
+) {
+  return focusTargetMount({
+    active:
+      model !== undefined &&
+      targets.some((id) => typeof id === 'string' && model.focusTarget === id),
+    seq: model?.focusSeq ?? 0,
+  });
+}
 
 /**
  * Keeps horizontal overflow contained inside a 1024px desktop frame wrapper
@@ -175,16 +197,11 @@ export const responsiveDesktopScroller = Mount.make(
       const docEl = node.ownerDocument.documentElement;
       const win = node.ownerDocument.defaultView;
       const sync = () => {
-        const docWidth = docEl.clientWidth;
-        const parentWidth = node.parentElement?.clientWidth ?? docWidth;
-        const availableWidth = Math.min(parentWidth, docWidth);
-        if (availableWidth < initial.minWidthPx) {
-          node.style.overflowX = 'auto';
-          node.style.overflowY = 'hidden';
-        } else {
-          node.style.overflowX = 'visible';
-          node.style.overflowY = 'visible';
-        }
+        const narrow =
+          Math.min(node.parentElement?.clientWidth ?? docEl.clientWidth, docEl.clientWidth) <
+          initial.minWidthPx;
+        node.style.overflowX = narrow ? 'auto' : 'visible';
+        node.style.overflowY = narrow ? 'hidden' : 'visible';
       };
       sync();
       const frame = requestAnimationFrame(sync);

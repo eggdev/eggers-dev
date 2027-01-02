@@ -1,34 +1,19 @@
-import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
-import * as RoleGrounding from '@/src/proposals/resume-workbench-role-grounding';
-import * as VerbGrounding from '@/src/proposals/resume-workbench-verb-grounding';
-
-const comparatorNumberPattern =
-  /(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
-const articleWords = new Set(['a', 'an', 'the']);
-const negatedClausePattern =
-  /\b(?:instead\s+of|rather\s+than|without|no\s+longer|no|none|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
+import * as Roles from '@/src/proposals/resume-workbench-role-grounding';
+import * as Verbs from '@/src/proposals/resume-workbench-verb-grounding';
 
 const relationalPrepSource =
   'across|into|from|for|with|by|on|in|at|to|of|during|after|before|through|via|between|among';
 const relationalPrepGlobalPattern = new RegExp(`(?<!-)\\b(${relationalPrepSource})\\b(?!-)`, 'giu');
-const actionVerbGlobalPattern = new RegExp(
-  `(?<!-)\\b(${VerbGrounding.actionVerbSource})\\b(?!-)`,
-  'giu',
-);
 const clauseSplitPattern = new RegExp(
-  `(?<!\\bKFM|\\bBros)[.!?;()–—]+|\\b(?:but|so|while|because)\\b|\\b(?=instead\\s+of\\b|rather\\s+than\\b|without\\b)|,\\s*(?=(?:${VerbGrounding.actionVerbSource})\\b)|\\b(?:and|or)\\s+(?=(?:${VerbGrounding.actionVerbSource})\\b)`,
+  `(?<!\\bKFM|\\bBros)[.!?;()–—]+|\\b(?:but|so|while|because)\\b|\\b(?=instead\\s+of\\b|rather\\s+than\\b|without\\b)|,\\s*(?=(?:${Words.actionVerbSource})\\b)|\\b(?:and|or)\\s+(?=(?:${Words.actionVerbSource})\\b)`,
   'giu',
-);
-const phraseBreakPattern = new RegExp(
-  `[.,;()–—]|(?<!-)\\b(?:and|or|instead|so|of|for|from|into|with|across|by|on|in|at|to|that|which|where|while|during|under|below|within|over|above|was|were|be|been|being|has|have|had|backed|${VerbGrounding.clauseVerbSource})\\b(?!-)`,
-  'iu',
 );
 const prepObjectStopPattern = new RegExp(
-  `[.!?;()–—]|(?<!-)\\b(?:${relationalPrepSource}|without|under|below|within|over|above|instead|rather|while|so|that|which|where|when|because|was|were|is|are|be|been|being|has|have|had|${VerbGrounding.clauseVerbSource})\\b(?!-)`,
+  `[.!?;()–—]|(?<!-)\\b(?:${relationalPrepSource}|without|under|below|within|over|above|instead|rather|while|so|that|which|where|when|because|was|were|is|are|be|been|being|has|have|had|${Words.clauseVerbSource})\\b(?!-)`,
   'iu',
 );
-const segmentCoordSplit = /,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu;
-
 function canonicalPrepRole(prep: string): string {
   return prep === 'across' || prep === 'for' ? 'scope' : prep;
 }
@@ -57,14 +42,13 @@ function splitActionClauses(input: string): ReadonlyArray<ActionClause> {
   const clauses = rawSpans.map((sp) => {
     const text = input.slice(sp.start, sp.end);
     const verbs = new Set<string>();
-    for (const vm of text.matchAll(actionVerbGlobalPattern)) {
+    for (const vm of text.matchAll(Words.actionVerbGlobalPattern)) {
       const vPos = vm.index ?? 0;
-      const prev = (text.slice(0, vPos).match(/[A-Za-z]+(?=\s*$)/u)?.[0] ?? '').toLowerCase();
-      if (articleWords.has(prev) || prev === 'in' || prev === 'monthly') {
+      if (!Words.isActionAt(text, vPos)) {
         continue;
       }
-      const pol = negatedClausePattern.test(text.slice(0, vPos)) ? 'neg' : 'pos';
-      verbs.add(`${pol}:${RoleGrounding.wordRoot(vm[0].toLowerCase())}`);
+      const pol = Words.negatedVerbClausePattern.test(text.slice(0, vPos)) ? 'neg' : 'pos';
+      verbs.add(`${pol}:${Roles.wordRoot(vm[0].toLowerCase())}`);
     }
     return { text, start: sp.start, end: sp.end, verbs };
   });
@@ -84,30 +68,17 @@ function splitActionClauses(input: string): ReadonlyArray<ActionClause> {
   });
 }
 
-function canonicalizeNumber(raw: string): string {
-  const compact = raw.trim().toLowerCase().replaceAll(',', '').replaceAll(/\s+/gu, ' ');
-  if (/^(?:sub-|under |below |<(?!=\s*)\s*)/u.test(compact)) {
-    return `<${compact.replace(/^(?:sub-|under |below |<\s*)/u, '')}`;
-  }
-  if (/^(?:within |<=\s*)/u.test(compact)) {
-    return `<=${compact.replace(/^(?:within |<=\s*)/u, '')}`;
-  }
-  if (/^(?:over |above |>)/u.test(compact)) {
-    return `${compact.replace(/^(?:over |above |>=\s*|>\s*)/u, '').replace(/\+$/u, '')}+`;
-  }
-  return compact;
-}
-
 function headStemAroundNumber(clauseText: string, start: number, end: number): string {
   const beforeChar = start > 0 ? (clauseText[start - 1] ?? '') : '';
   if (/[A-Za-z]/u.test(beforeChar)) {
     const attached = (clauseText.slice(0, start).match(/[A-Za-z]+$/u)?.[0] ?? '').toLowerCase();
     return attached.slice(0, 4);
   }
-  const afterClause = clauseText.slice(end).split(phraseBreakPattern)[0]?.split(/\d/u)[0] ?? '';
+  const afterClause =
+    clauseText.slice(end).split(Words.phraseBreakPattern)[0]?.split(/\d/u)[0] ?? '';
   const nounWords = (afterClause.match(/[A-Za-z]{2,}/gu) ?? [])
     .map((w) => w.toLowerCase())
-    .filter((w) => !articleWords.has(w));
+    .filter((w) => !Words.articleWords.has(w));
   const lastWord = nounWords.at(-1);
   if (lastWord !== undefined) {
     return lastWord.slice(0, 4);
@@ -116,36 +87,8 @@ function headStemAroundNumber(clauseText: string, start: number, end: number): s
     clauseText.slice(Math.max(0, start - 28), start).match(/[A-Za-z]{3,}/gu) ?? []
   )
     .map((w) => w.toLowerCase())
-    .filter((w) => !articleWords.has(w));
+    .filter((w) => !Words.articleWords.has(w));
   return (beforeWords.at(-1) ?? 'end').slice(0, 4);
-}
-
-function modifierRootsOfChunk(seg: string): ReadonlyArray<string> {
-  const standaloneNums =
-    /(?<![A-Za-z])(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
-  const rawTokens = (
-    seg.replaceAll(standaloneNums, ' ').match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/gu) ?? []
-  )
-    .map((t) => t.toLowerCase())
-    .filter((t) => t.length >= 2 && !articleWords.has(t) && !VerbGrounding.glueWords.has(t));
-  return rawTokens.slice(0, -1).flatMap((tok) =>
-    tok
-      .split('-')
-      .filter((p) => p.length >= 2 && !VerbGrounding.glueWords.has(p))
-      .map((p) => RoleGrounding.wordRoot(p)),
-  );
-}
-function headRootOfChunk(seg: string): string | undefined {
-  const cleaned = seg.replaceAll(comparatorNumberPattern, ' ');
-  const tokens = (cleaned.match(/[A-Za-z]+(?:-[A-Za-z]+)*/gu) ?? [])
-    .map((t) => t.toLowerCase())
-    .filter((t) => t.length >= 2 && !VerbGrounding.glueWords.has(t) && !t.endsWith('ly'));
-  const last = tokens.at(-1);
-  if (last === undefined) {
-    return undefined;
-  }
-  const part = last.includes('-') ? (last.split('-').at(-1) ?? last) : last;
-  return RoleGrounding.wordRoot(part);
 }
 
 function governingPrepBefore(
@@ -154,10 +97,9 @@ function governingPrepBefore(
 ): { readonly prep: string; readonly prepStart: number } | null {
   const prefix = clauseText.slice(0, index);
   let lastVerbEnd = -1;
-  for (const vm of prefix.matchAll(actionVerbGlobalPattern)) {
+  for (const vm of prefix.matchAll(Words.actionVerbGlobalPattern)) {
     const vPos = vm.index ?? 0;
-    const prev = (prefix.slice(0, vPos).match(/[A-Za-z]+(?=\s*$)/u)?.[0] ?? '').toLowerCase();
-    if (!articleWords.has(prev) && prev !== 'in' && prev !== 'monthly') {
+    if (Words.isActionAt(prefix, vPos)) {
       lastVerbEnd = vPos + vm[0].length;
     }
   }
@@ -191,7 +133,7 @@ function extractQuantRelations(
 ): ReadonlyArray<QuantRelation> {
   const out: QuantRelation[] = [];
   for (const clause of splitActionClauses(input)) {
-    for (const m of clause.text.matchAll(comparatorNumberPattern)) {
+    for (const m of clause.text.matchAll(Words.comparatorNumberPattern)) {
       const localStart = m.index ?? 0;
       const localEnd = localStart + m[0].length;
       const beforeChar = localStart > 0 ? (clause.text[localStart - 1] ?? '') : '';
@@ -203,14 +145,15 @@ function extractQuantRelations(
       ) {
         continue;
       }
-      const canonical = canonicalizeNumber(m[0]);
+      const canonical = Words.canonicalizeNumber(m[0]);
       const headStem = headStemAroundNumber(clause.text, localStart, localEnd);
       const govPrep = governingPrepBefore(clause.text, localStart);
       const role = govPrep ? `prep:${canonicalPrepRole(govPrep.prep)}` : 'arg';
       const leftHead = govPrep
-        ? headRootOfChunk(clause.text.slice(0, govPrep.prepStart))
+        ? Verbs.headRootOfSegment(clause.text.slice(0, govPrep.prepStart), false)
         : undefined;
-      const tail = clause.text.slice(localEnd).split(phraseBreakPattern)[0]?.split(/\d/u)[0] ?? '';
+      const tail =
+        clause.text.slice(localEnd).split(Words.phraseBreakPattern)[0]?.split(/\d/u)[0] ?? '';
       const raw = govPrep
         ? `${govPrep.prep} ${m[0].trim()} ${tail.trim()}`.trim()
         : clause.text.trim();
@@ -234,7 +177,7 @@ function extractPrepRelations(
 ): ReadonlyArray<PrepRelation> {
   const out: PrepRelation[] = [];
   for (const clause of splitActionClauses(input)) {
-    const entities = DateGrounding.extractEntities(clause.text);
+    const entities = Dates.extractEntities(clause.text);
     for (const pm of clause.text.matchAll(relationalPrepGlobalPattern)) {
       const pStart = pm.index ?? 0;
       const pEnd = pStart + pm[0].length;
@@ -258,16 +201,16 @@ function extractPrepRelations(
       if (entities.some((e) => e.start < objEnd && e.end > objStart)) {
         continue;
       }
-      const leftHead = headRootOfChunk(clause.text.slice(0, pStart));
+      const leftHead = Verbs.headRootOfSegment(clause.text.slice(0, pStart), false);
       const prepKey = canonicalPrepRole(pLow);
-      for (const seg of objSlice.split(segmentCoordSplit)) {
-        const npHead = headRootOfChunk(seg);
+      for (const seg of objSlice.split(Words.segmentCoordSplit)) {
+        const npHead = Verbs.headRootOfSegment(seg, false);
         if (npHead !== undefined) {
           out.push({
             key: `${prepKey}|${npHead}`,
             verbs: clause.verbs,
             leftHead,
-            modRoots: modifierRootsOfChunk(seg),
+            modRoots: Verbs.expandedModifierRoots(seg, true),
             raw: `${pm[0]} ${seg.trim()}`.trim(),
           });
         }
@@ -292,7 +235,7 @@ export function collectRelationalViolations(
   validDateSpans: ReadonlyArray<Span>,
 ): ReadonlyArray<string> {
   const out: string[] = [];
-  const corpusDateSpans = DateGrounding.validatedDateSpans(allowedCorpus, allowedCorpus);
+  const corpusDateSpans = Dates.validatedDateSpans(allowedCorpus, allowedCorpus);
 
   const attestedQuant = new Map<string, QuantRelation[]>();
   for (const qr of extractQuantRelations(allowedCorpus, corpusDateSpans)) {

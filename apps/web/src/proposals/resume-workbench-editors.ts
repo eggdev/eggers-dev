@@ -5,6 +5,7 @@ import { field } from '@repo/design-system/ui/web/field';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import * as Resume from '@repo/jobs/contract/resume';
+import type { View } from 'effect/ui';
 import { ArrowDown, ArrowUp, CircleAlert, PenLine, Trash2, X } from 'lucide';
 
 import * as Data from '@/src/proposals/resume-workbench-data';
@@ -16,8 +17,9 @@ import * as Shared from '@/src/proposals/resume-workbench-shared';
 const { FrameMessage } = S;
 type H = S.H;
 type Model = S.Model;
+type FrameView = View.Input<typeof FrameMessage.Type>;
 
-export function refusalAlertRow(h: H, fieldId: string, refusal: string | undefined) {
+function refusalAlertRow(h: H, fieldId: string, refusal: string | undefined) {
   return (
     refusal !== undefined &&
     h.div.key(`${fieldId}-alert`).children(
@@ -32,7 +34,7 @@ export function refusalAlertRow(h: H, fieldId: string, refusal: string | undefin
   );
 }
 
-export function draftFieldSlot(
+function draftFieldSlot(
   h: H,
   model: Model,
   opts: {
@@ -59,42 +61,128 @@ export function draftFieldSlot(
           .attrs({ id: fieldId, rows: String(rows), maxlength: String(Resume.resumeLimits.line) })
           .value(draft)
           .on('input', ({ value }) => FrameMessage.UpdateDraft({ itemId, value }))
-          .onMount(
-            Focus.focusTargetMount({
-              active: model.focusTarget === `editor-${itemId}`,
-              seq: model.focusSeq,
-            }),
-          ),
+          .onMount(Focus.target(model, `editor-${itemId}`)),
       }),
     );
 }
 
-export function rewriteConfirmRow(h: H, model: Model, itemId: string, rewriteText: string) {
-  return h.div
-    .class(
+function rewriteConfirmRow(h: H, model: Model, itemId: string, rewriteText: string) {
+  return Shared.confirmActionRow(h, model, {
+    className:
       'flex flex-wrap items-center justify-between gap-2 rounded-surface border border-line bg-bg p-3',
+    prompt: 'Replace your unsaved draft with a fresh rewrite from the cited source?',
+    confirmVariant: 'secondary',
+    confirmLabel: 'Replace draft with rewrite',
+    onConfirm: FrameMessage.ConfirmRewriteOverwrite({ itemId, rewriteText }),
+    cancelLabel: 'Keep my draft',
+    onCancel: FrameMessage.CancelOverwrite({ returnTarget: `rewrite-${itemId}` }),
+    cancelFocusTarget: `keep-draft-${itemId}`,
+  });
+}
+
+export function draftEditorCard(
+  h: H,
+  model: Model,
+  opts: {
+    readonly editorKey: string;
+    readonly fieldId: string;
+    readonly itemId: string;
+    readonly fieldLabel: string;
+    readonly fallbackText: string;
+    readonly desktop: boolean;
+    readonly aiOffline: boolean;
+    readonly citationRow: FrameView;
+    readonly saveLabel: string;
+    readonly commitLabel: string;
+    readonly rewriteText: string;
+    readonly restoreLabel: string;
+    readonly citedText: string;
+    readonly extraBeforeRestore?: FrameView;
+    readonly extraAfterRestore?: FrameView;
+    readonly footerRow?: FrameView;
+  },
+) {
+  const {
+    editorKey,
+    fieldId,
+    itemId,
+    fieldLabel,
+    fallbackText,
+    desktop,
+    aiOffline,
+    citationRow,
+    saveLabel,
+    commitLabel,
+    rewriteText,
+    restoreLabel,
+    citedText,
+    extraBeforeRestore,
+    extraAfterRestore,
+    footerRow,
+  } = opts;
+  const confirmed = S.confirmedTextOf(model, itemId, fallbackText);
+  const draft = S.draftTextOf(model, itemId, fallbackText);
+  const dirty = S.hasDirtyDraft(model, itemId, fallbackText);
+  const refusal = model.refusalById[itemId];
+  const rows = Math.max(3, Math.ceil(draft.length / (desktop ? 52 : 27)) + 1);
+  const askingRewriteOverwrite =
+    model.confirmOverwriteItemId === itemId && model.confirmOverwriteFactId === '';
+
+  return h.div
+    .key(editorKey)
+    .class(
+      'grid min-w-0 max-w-full gap-3 rounded-surface border border-line-strong bg-surface p-3 wrap-anywhere',
     )
     .children(
-      Typography.muted(h).children(
-        'Replace your unsaved draft with a fresh rewrite from the cited source?',
-      ),
-      h.div.class('flex flex-wrap items-center gap-2').children(
-        button(h, {
-          variant: 'secondary',
-          label: 'Replace draft with rewrite',
-          onPress: FrameMessage.ConfirmRewriteOverwrite({ itemId, rewriteText }),
-        }),
-        button(h, {
-          variant: 'outline',
-          label: 'Keep my draft',
-          onPress: FrameMessage.CancelOverwrite({ returnTarget: `rewrite-${itemId}` }),
-        }).onMount(
-          Focus.focusTargetMount({
-            active: model.focusTarget === `keep-draft-${itemId}`,
-            seq: model.focusSeq,
+      refusalAlertRow(h, fieldId, refusal),
+      draftFieldSlot(h, model, { fieldId, itemId, label: fieldLabel, draft, rows, refusal }),
+      dirty &&
+        Typography.muted(h)
+          .key(`${fieldId}-live`)
+          .children(`Still live on public resume: “${confirmed}”`),
+      citationRow,
+      askingRewriteOverwrite &&
+        h.div
+          .key(`${fieldId}-confirm-rewrite`)
+          .children(rewriteConfirmRow(h, model, itemId, rewriteText)),
+      h.div
+        .key(`${fieldId}-actions`)
+        .class('flex flex-wrap items-center justify-between gap-2')
+        .children(
+          h.div.class('flex flex-wrap items-center gap-2').children(
+            button(h, {
+              variant: 'secondary',
+              label: saveLabel,
+              onPress: FrameMessage.CommitDraft({ itemId, fallbackText, label: commitLabel }),
+            }),
+            button(h, {
+              variant: 'outline',
+              icon: PenLine,
+              disabled: aiOffline,
+              label: 'Rewrite into draft',
+              onPress: FrameMessage.RequestRewrite({
+                itemId,
+                initialText: fallbackText,
+                rewriteText,
+              }),
+            }).onMount(Focus.target(model, `rewrite-${itemId}`)),
+            extraBeforeRestore,
+            refusal !== undefined &&
+              button(h, {
+                variant: 'outline',
+                label: restoreLabel,
+                onPress: FrameMessage.RestoreCitedDraft({ itemId, citedText }),
+              }),
+            extraAfterRestore,
+          ),
+          button(h, {
+            variant: 'ghost',
+            icon: X,
+            label: 'Close editor',
+            onPress: FrameMessage.CloseEditor(),
           }),
         ),
-      ),
+      footerRow,
     );
 }
 
@@ -110,8 +198,6 @@ export function inlineBulletEditor(
   aiOffline = false,
   syncOffline = false,
 ) {
-  const confirmed = S.confirmedTextOf(model, bullet.id, bullet.text);
-  const draft = S.draftTextOf(model, bullet.id, bullet.text);
   const dirty = S.hasDirtyDraft(model, bullet.id, bullet.text);
   const staged = M.stagedCandidateOf(model, role.id, bullet.id);
   const activeProjectTitle = staged ? staged.projectTitle : bullet.projectTitle;
@@ -121,187 +207,82 @@ export function inlineBulletEditor(
   const activeCitation = staged
     ? Data.citationForCandidate(role, staged, bullet.id)
     : Data.citationForBullet(role, bullet, bullet.id);
-  const refusal = model.refusalById[bullet.id];
-  const rows = Math.max(3, Math.ceil(draft.length / (desktop ? 52 : 27)) + 1);
   const fieldId = `${frameKey}-ta-${bullet.id}`;
-  const confirmingRemove = model.confirmRemoveId === bullet.id;
-  const askingRewriteOverwrite =
-    model.confirmOverwriteItemId === bullet.id && model.confirmOverwriteFactId === '';
+  const moveButton = (delta: -1 | 1) =>
+    button(h, {
+      variant: 'ghost',
+      icon: delta < 0 ? ArrowUp : ArrowDown,
+      disabled: syncOffline || (delta < 0 ? index === 0 : index >= totalInRole - 1),
+      label: delta < 0 ? 'Move up' : 'Move down',
+      onPress: FrameMessage.MoveBullet({ roleId: bullet.roleId, bulletId: bullet.id, delta }),
+    }).onMount(Focus.target(model, `${delta < 0 ? 'move-up' : 'move-down'}-${bullet.id}`));
 
-  return h.div
-    .key(`${frameKey}-edit-${bullet.id}`)
-    .class(
-      'grid min-w-0 max-w-full gap-3 rounded-surface border border-line-strong bg-surface p-3 wrap-anywhere',
-    )
-    .children(
-      refusalAlertRow(h, fieldId, refusal),
-      draftFieldSlot(h, model, {
-        fieldId,
-        itemId: bullet.id,
-        label: `Edit bullet draft (${activeProjectTitle})`,
-        draft,
-        rows,
-        refusal,
+  return draftEditorCard(h, model, {
+    editorKey: `${frameKey}-edit-${bullet.id}`,
+    fieldId,
+    itemId: bullet.id,
+    fieldLabel: `Edit bullet draft (${activeProjectTitle})`,
+    fallbackText: bullet.text,
+    desktop,
+    aiOffline,
+    citationRow: h.div
+      .key(`${fieldId}-cite`)
+      .class('flex flex-wrap items-center gap-x-3 gap-y-1')
+      .children(
+        Typography.muted(h).class('tabular-nums').children(activeFactText),
+        Shared.sourceCitation(
+          h,
+          `${frameKey}-cite-edit-${bullet.id}`,
+          activeCitation,
+          `Inspect Fact ${activeFactNumber} source`,
+          { returnTarget: `editor-${bullet.id}`, model },
+        ),
+      ),
+    saveLabel: 'Save bullet',
+    commitLabel: `Fact ${activeFactNumber} bullet`,
+    rewriteText: activeRewriteText,
+    restoreLabel: `Use Fact ${activeFactNumber} wording`,
+    citedText: activeFactText,
+    extraBeforeRestore:
+      frameKey === 'b-desktop' &&
+      button(h, {
+        variant: 'outline',
+        label: 'Review bank evidence',
+        onPress: FrameMessage.FocusShelfEvidence({ roleId: role.id, bulletId: bullet.id }),
       }),
-      dirty &&
-        Typography.muted(h)
-          .key(`${fieldId}-live`)
-          .children(`Still live on public resume: “${confirmed}”`),
-      h.div
-        .key(`${fieldId}-cite`)
-        .class('flex flex-wrap items-center gap-x-3 gap-y-1')
-        .children(
-          Typography.muted(h).class('tabular-nums').children(activeFactText),
-          Shared.sourceCitation(
-            h,
-            `${frameKey}-cite-edit-${bullet.id}`,
-            activeCitation,
-            `Inspect Fact ${activeFactNumber} source`,
-            { returnTarget: `editor-${bullet.id}`, model },
-          ),
-        ),
-      askingRewriteOverwrite &&
-        h.div
-          .key(`${fieldId}-confirm-rewrite`)
-          .children(rewriteConfirmRow(h, model, bullet.id, activeRewriteText)),
-      h.div
-        .key(`${fieldId}-actions`)
-        .class('flex flex-wrap items-center justify-between gap-2')
-        .children(
-          h.div.class('flex flex-wrap items-center gap-2').children(
-            button(h, {
-              variant: 'secondary',
-              label: 'Save bullet',
-              onPress: FrameMessage.CommitDraft({
-                itemId: bullet.id,
-                fallbackText: bullet.text,
-                label: `Fact ${activeFactNumber} bullet`,
-              }),
-            }),
-            button(h, {
-              variant: 'outline',
-              icon: PenLine,
-              disabled: aiOffline,
-              label: 'Rewrite into draft',
-              onPress: FrameMessage.RequestRewrite({
-                itemId: bullet.id,
-                initialText: bullet.text,
-                rewriteText: activeRewriteText,
-              }),
-            }).onMount(
-              Focus.focusTargetMount({
-                active: model.focusTarget === `rewrite-${bullet.id}`,
-                seq: model.focusSeq,
-              }),
-            ),
-            frameKey === 'b-desktop' &&
+    extraAfterRestore: [moveButton(-1), moveButton(1)],
+    footerRow: h.div
+      .key(`${fieldId}-remove-row`)
+      .class('grid gap-2 border-t border-line pt-2')
+      .children(
+        model.confirmRemoveId === bullet.id
+          ? Shared.confirmActionRow(h, model, {
+              className: 'flex flex-wrap items-center justify-between gap-2',
+              prompt: `Remove from resume? Fact ${bullet.factNumber} stays intact in your bank and returns to unused facts.`,
+              tabularPrompt: true,
+              confirmVariant: 'destructive',
+              confirmLabel: 'Confirm remove',
+              onConfirm: FrameMessage.ConfirmRemoveBullet({ bulletId: bullet.id }),
+              cancelLabel: 'Keep bullet',
+              onCancel: FrameMessage.CancelRemoveBullet({ bulletId: bullet.id }),
+              cancelFocusTarget: `keep-remove-${bullet.id}`,
+            })
+          : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+              dirty
+                ? button(h, {
+                    variant: 'ghost',
+                    label: 'Discard unsaved draft',
+                    onPress: FrameMessage.DiscardDraft({ itemId: bullet.id }),
+                  })
+                : h.span,
               button(h, {
-                variant: 'outline',
-                label: 'Review bank evidence',
-                onPress: FrameMessage.FocusShelfEvidence({
-                  roleId: role.id,
-                  bulletId: bullet.id,
-                }),
-              }),
-            refusal !== undefined &&
-              button(h, {
-                variant: 'outline',
-                label: `Use Fact ${activeFactNumber} wording`,
-                onPress: FrameMessage.RestoreCitedDraft({
-                  itemId: bullet.id,
-                  citedText: activeFactText,
-                }),
-              }),
-            button(h, {
-              variant: 'ghost',
-              icon: ArrowUp,
-              disabled: syncOffline || index === 0,
-              label: 'Move up',
-              onPress: FrameMessage.MoveBullet({
-                roleId: bullet.roleId,
-                bulletId: bullet.id,
-                delta: -1,
-              }),
-            }).onMount(
-              Focus.focusTargetMount({
-                active: model.focusTarget === `move-up-${bullet.id}`,
-                seq: model.focusSeq,
-              }),
+                variant: 'ghost',
+                icon: Trash2,
+                disabled: syncOffline,
+                label: 'Remove from resume',
+                onPress: FrameMessage.AskRemoveBullet({ bulletId: bullet.id }),
+              }).onMount(Focus.target(model, `ask-remove-${bullet.id}`)),
             ),
-            button(h, {
-              variant: 'ghost',
-              icon: ArrowDown,
-              disabled: syncOffline || index >= totalInRole - 1,
-              label: 'Move down',
-              onPress: FrameMessage.MoveBullet({
-                roleId: bullet.roleId,
-                bulletId: bullet.id,
-                delta: 1,
-              }),
-            }).onMount(
-              Focus.focusTargetMount({
-                active: model.focusTarget === `move-down-${bullet.id}`,
-                seq: model.focusSeq,
-              }),
-            ),
-          ),
-          button(h, {
-            variant: 'ghost',
-            icon: X,
-            label: 'Close editor',
-            onPress: FrameMessage.CloseEditor(),
-          }),
-        ),
-      h.div
-        .key(`${fieldId}-remove-row`)
-        .class('grid gap-2 border-t border-line pt-2')
-        .children(
-          confirmingRemove
-            ? h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-                Typography.muted(h)
-                  .class('tabular-nums')
-                  .children(
-                    `Remove from resume? Fact ${bullet.factNumber} stays intact in your bank and returns to unused facts.`,
-                  ),
-                h.div.class('flex flex-wrap items-center gap-2').children(
-                  button(h, {
-                    variant: 'destructive',
-                    label: 'Confirm remove',
-                    onPress: FrameMessage.ConfirmRemoveBullet({ bulletId: bullet.id }),
-                  }),
-                  button(h, {
-                    variant: 'outline',
-                    label: 'Keep bullet',
-                    onPress: FrameMessage.CancelRemoveBullet({ bulletId: bullet.id }),
-                  }).onMount(
-                    Focus.focusTargetMount({
-                      active: model.focusTarget === `keep-remove-${bullet.id}`,
-                      seq: model.focusSeq,
-                    }),
-                  ),
-                ),
-              )
-            : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-                dirty
-                  ? button(h, {
-                      variant: 'ghost',
-                      label: 'Discard unsaved draft',
-                      onPress: FrameMessage.DiscardDraft({ itemId: bullet.id }),
-                    })
-                  : h.span,
-                button(h, {
-                  variant: 'ghost',
-                  icon: Trash2,
-                  disabled: syncOffline,
-                  label: 'Remove from resume',
-                  onPress: FrameMessage.AskRemoveBullet({ bulletId: bullet.id }),
-                }).onMount(
-                  Focus.focusTargetMount({
-                    active: model.focusTarget === `ask-remove-${bullet.id}`,
-                    seq: model.focusSeq,
-                  }),
-                ),
-              ),
-        ),
-    );
+      ),
+  });
 }

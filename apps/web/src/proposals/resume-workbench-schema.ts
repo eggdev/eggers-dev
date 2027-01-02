@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Record, Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
@@ -19,6 +19,7 @@ export const FrameProps = Schema.Struct({
   bannerKind: Schema.optionalKey(BannerKindSchema),
 });
 
+const TextById = Schema.Record(Schema.String, Schema.String);
 const RegenSnapshotRoleSchema = Schema.Struct({
   roleId: Schema.String,
   employer: Schema.String,
@@ -54,10 +55,10 @@ export const FrameModel = Schema.Struct({
   bulletOrderByRole: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   priorities: Schema.Record(Schema.String, RolePrioritySchema),
   lastNonOmitPriorities: Schema.Record(Schema.String, NonOmitPrioritySchema),
-  committedById: Schema.Record(Schema.String, Schema.String),
-  draftById: Schema.Record(Schema.String, Schema.String),
-  stagedSwapByBulletId: Schema.Record(Schema.String, Schema.String),
-  refusalById: Schema.Record(Schema.String, Schema.String),
+  committedById: TextById,
+  draftById: TextById,
+  stagedSwapByBulletId: TextById,
+  refusalById: TextById,
   statusReceipt: Schema.String,
 });
 
@@ -209,21 +210,11 @@ export function hasDirtyDraft(model: Model, itemId: string, initialText: string)
 }
 
 export function hasAnyStoredDraft(model: Model): boolean {
-  for (const key in model.draftById) {
-    if (Object.hasOwn(model.draftById, key)) {
-      return true;
-    }
-  }
-  return false;
+  return !Record.isEmptyReadonlyRecord(model.draftById);
 }
 
 export function hasAnyStagedSwap(model: Model): boolean {
-  for (const key in model.stagedSwapByBulletId) {
-    if (Object.hasOwn(model.stagedSwapByBulletId, key)) {
-      return true;
-    }
-  }
-  return false;
+  return !Record.isEmptyReadonlyRecord(model.stagedSwapByBulletId);
 }
 
 export function restorePriorityFor(model: Model, roleId: string): Data.NonOmitPriority {

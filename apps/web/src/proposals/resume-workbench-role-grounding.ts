@@ -1,5 +1,5 @@
-import * as DateGrounding from '@/src/proposals/resume-workbench-date-grounding';
-import * as StatusGrounding from '@/src/proposals/resume-workbench-status-grounding';
+import * as Dates from '@/src/proposals/resume-workbench-date-grounding';
+import * as Status from '@/src/proposals/resume-workbench-status-grounding';
 
 const irregularWordRoots: Readonly<globalThis.Record<string, string>> = {
   built: 'build',
@@ -69,8 +69,8 @@ type RoleEmployerPair = {
 
 function appendConjoinedRoleEmployers(
   sentence: string,
-  entities: ReadonlyArray<DateGrounding.EntitySpan>,
-  chosen: DateGrounding.EntitySpan,
+  entities: ReadonlyArray<Dates.EntitySpan>,
+  chosen: Dates.EntitySpan,
   rightBound: boolean,
   spanStart: number,
   spanEnd: number,
@@ -116,8 +116,8 @@ function appendConjoinedRoleEmployers(
 
 function extractRoleEmployerPairs(input: string): ReadonlyArray<RoleEmployerPair> {
   const out: RoleEmployerPair[] = [];
-  for (const sentence of input.split(DateGrounding.sentenceBreakPattern)) {
-    const entities = DateGrounding.extractEntities(sentence);
+  for (const sentence of input.split(Dates.sentenceBreakPattern)) {
+    const entities = Dates.extractEntities(sentence);
     if (entities.length === 0) {
       continue;
     }
@@ -192,6 +192,6 @@ export function checkRoleAndStatusViolations(
 ) {
   const draftPairs = extractRoleEmployerPairs(trimmed);
   checkRoleEmployerMismatch(draftPairs, allowedCorpus, out);
-  DateGrounding.checkEntityDateMismatch(trimmed, allowedCorpus, out);
-  return StatusGrounding.checkEmploymentStatus(trimmed, allowedCorpus, draftPairs, out);
+  Dates.checkEntityDateMismatch(trimmed, allowedCorpus, out);
+  return Status.checkEmploymentStatus(trimmed, allowedCorpus, draftPairs, out);
 }

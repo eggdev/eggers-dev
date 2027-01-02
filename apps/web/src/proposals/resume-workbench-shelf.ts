@@ -15,6 +15,8 @@ const { FrameMessage } = S;
 type H = S.H;
 type Model = S.Model;
 
+const roleCountLabel = (role: Data.SampleRole) => `${role.employer} (${role.unusedFacts.length})`;
+
 export function focusedShelfRole(
   model: Model,
   roles: ReadonlyArray<Data.SampleRole>,
@@ -60,12 +62,7 @@ export function renderSelectedComparisonBlock(
       text(h).children(S.draftTextOf(model, selectedInRole.id, selectedInRole.text)),
     );
   return fromDesktopShelf
-    ? block.onMount(
-        Focus.focusTargetMount({
-          active: model.focusTarget === `shelf-comparison-${selectedInRole.id}`,
-          seq: model.focusSeq,
-        }),
-      )
+    ? block.onMount(Focus.target(model, `shelf-comparison-${selectedInRole.id}`))
     : block;
 }
 
@@ -127,6 +124,7 @@ export function renderBankShelfBody(
   const omitted = focused.priority === 'omit';
   const selectedInRole = focused.bullets.find((b) => b.id === model.selectedItemId);
   const stagedFactId = selectedInRole ? model.stagedSwapByBulletId[selectedInRole.id] : undefined;
+  const roleSelectId = `${frameKey}-role-sel`;
 
   return h.div.class('grid min-w-0 max-w-full content-start gap-2.5 wrap-anywhere').children(
     fromDesktopShelf
@@ -138,19 +136,18 @@ export function renderBankShelfBody(
                 variant: selected ? 'outline' : 'secondary',
                 icon: selected ? CircleCheck : Circle,
                 className: 'tabular-nums',
-                label: `${role.employer} (${role.unusedFacts.length})`,
+                label: roleCountLabel(role),
                 onPress: FrameMessage.FocusRole({ roleId: role.id }),
               })
                 .key(`${frameKey}-tab-${role.id}`)
                 .attr('aria-pressed', selected ? 'true' : 'false');
               return focusTabOnRestore
                 ? tabBtn.onMount(
-                    Focus.focusTargetMount({
-                      active:
-                        model.focusTarget === `restored-role-${role.id}` ||
-                        model.focusTarget === `shelf-role-switcher-${role.id}`,
-                      seq: model.focusSeq,
-                    }),
+                    Focus.target(
+                      model,
+                      `restored-role-${role.id}`,
+                      `shelf-role-switcher-${role.id}`,
+                    ),
                   )
                 : tabBtn;
             }),
@@ -169,33 +166,26 @@ export function renderBankShelfBody(
         )
       : h.div.class('grid grid-cols-2 items-start gap-2').children(
           select(h, {
-            key: `${frameKey}-role-sel`,
-            id: `${frameKey}-role-sel`,
-            items: roles.map((r) => ({
-              value: r.id,
-              label: `${r.employer} (${r.unusedFacts.length})`,
-            })),
+            key: roleSelectId,
+            id: roleSelectId,
+            items: roles.map((r) => ({ value: r.id, label: roleCountLabel(r) })),
             value: focused.id,
             onValueChange: (roleId) => FrameMessage.FocusRole({ roleId }),
             view: (p) =>
-              h.div.class('grid gap-1').children(
-                uiLabel(h, { htmlFor: `${frameKey}-role-sel` }).children('Role'),
-                p.trigger({ className: 'min-h-control w-full tabular-nums' }, p.value()).onMount(
-                  Focus.focusTargetMount({
-                    active: model.focusTarget === `shelf-role-switcher-${focused.id}`,
-                    seq: model.focusSeq,
-                  }),
-                ),
-                p.content(
-                  {},
-                  ...roles.map((r) =>
-                    p.item(
-                      { value: r.id, className: 'tabular-nums' },
-                      `${r.employer} (${r.unusedFacts.length})`,
+              h.div
+                .class('grid gap-1')
+                .children(
+                  uiLabel(h, { htmlFor: roleSelectId }).children('Role'),
+                  p
+                    .trigger({ className: 'min-h-control w-full tabular-nums' }, p.value())
+                    .onMount(Focus.target(model, `shelf-role-switcher-${focused.id}`)),
+                  p.content(
+                    {},
+                    ...roles.map((r) =>
+                      p.item({ value: r.id, className: 'tabular-nums' }, roleCountLabel(r)),
                     ),
                   ),
                 ),
-              ),
           }),
           Shared.directPriorityPicker(
             h,
@@ -217,70 +207,38 @@ export function renderBankShelfBody(
         selectedInRole !== undefined &&
         model.confirmOverwriteItemId === selectedInRole.id &&
         model.confirmOverwriteFactId === fact.id;
-      return h.div
-        .key(`${frameKey}-shelf-${fact.id}`)
-        .class('grid justify-items-start gap-2 border-t border-line pt-3')
-        .children(
-          h.div
-            .class('flex w-full flex-wrap items-center justify-between gap-2')
-            .children(
-              Typography.muted(h).children(fact.projectTitle),
-              Shared.sourceCitation(
-                h,
-                `${frameKey}-shelf-cite-${fact.id}`,
-                Data.citationForCandidate(focused, fact),
-                `Fact ${fact.factNumber} source`,
-                { returnTarget: '', model },
-              ),
-            ),
-          text(h).children(fact.draftedBullet),
+      return Shared.unusedFactCard(h, {
+        key: `${frameKey}-shelf-${fact.id}`,
+        citationKey: `${frameKey}-shelf-cite-${fact.id}`,
+        className: 'grid justify-items-start gap-2 border-t border-line pt-3',
+        model,
+        role: focused,
+        fact,
+        actions:
           confirmingFactReplace && selectedInRole !== undefined
-            ? h.div
-                .class('grid w-full gap-2 rounded-surface border border-line bg-bg p-3')
-                .children(
-                  Typography.muted(h)
-                    .class('tabular-nums')
-                    .children(`Replace your unsaved draft with Fact ${fact.factNumber}?`),
-                  h.div.class('flex flex-wrap items-center gap-2').children(
-                    button(h, {
-                      variant: 'secondary',
-                      label: `Confirm Fact ${fact.factNumber} replacement`,
-                      onPress: FrameMessage.ConfirmReplaceWithFact({
-                        roleId: focused.id,
-                        bulletId: selectedInRole.id,
-                        factId: fact.id,
-                      }),
-                    }),
-                    button(h, {
-                      variant: 'outline',
-                      label: 'Keep my draft',
-                      onPress: FrameMessage.CancelOverwrite({
-                        returnTarget: `replace-btn-${fact.id}`,
-                      }),
-                    }).onMount(
-                      Focus.focusTargetMount({
-                        active: model.focusTarget === `keep-replace-${fact.id}`,
-                        seq: model.focusSeq,
-                      }),
-                    ),
-                  ),
-                )
+            ? Shared.confirmActionRow(h, model, {
+                className: 'grid w-full gap-2 rounded-surface border border-line bg-bg p-3',
+                prompt: `Replace your unsaved draft with Fact ${fact.factNumber}?`,
+                tabularPrompt: true,
+                confirmVariant: 'secondary',
+                confirmLabel: `Confirm Fact ${fact.factNumber} replacement`,
+                onConfirm: FrameMessage.ConfirmReplaceWithFact({
+                  roleId: focused.id,
+                  bulletId: selectedInRole.id,
+                  factId: fact.id,
+                }),
+                cancelLabel: 'Keep my draft',
+                onCancel: FrameMessage.CancelOverwrite({ returnTarget: `replace-btn-${fact.id}` }),
+                cancelFocusTarget: `keep-replace-${fact.id}`,
+              })
             : h.div.class('flex flex-wrap items-center gap-2').children(
                 button(h, {
                   variant: 'outline',
                   icon: Plus,
                   disabled: omitted || syncOffline,
                   label: `Insert Fact ${fact.factNumber}`,
-                  onPress: FrameMessage.AddFactBullet({
-                    roleId: focused.id,
-                    factId: fact.id,
-                  }),
-                }).onMount(
-                  Focus.focusTargetMount({
-                    active: model.focusTarget === `insert-fact-${fact.id}`,
-                    seq: model.focusSeq,
-                  }),
-                ),
+                  onPress: FrameMessage.AddFactBullet({ roleId: focused.id, factId: fact.id }),
+                }).onMount(Focus.target(model, `insert-fact-${fact.id}`)),
                 selectedInRole &&
                   button(h, {
                     variant: 'secondary',
@@ -295,14 +253,9 @@ export function renderBankShelfBody(
                       initialText: selectedInRole.text,
                       factId: fact.id,
                     }),
-                  }).onMount(
-                    Focus.focusTargetMount({
-                      active: model.focusTarget === `replace-btn-${fact.id}`,
-                      seq: model.focusSeq,
-                    }),
-                  ),
+                  }).onMount(Focus.target(model, `replace-btn-${fact.id}`)),
               ),
-        );
+      });
     }),
   );
 }

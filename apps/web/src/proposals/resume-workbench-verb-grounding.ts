@@ -1,6 +1,6 @@
-import * as ActorGrounding from '@/src/proposals/resume-workbench-actor-grounding';
-import * as CadenceGrounding from '@/src/proposals/resume-workbench-cadence-grounding';
-import * as RoleGrounding from '@/src/proposals/resume-workbench-role-grounding';
+import * as Actors from '@/src/proposals/resume-workbench-actor-grounding';
+import * as Words from '@/src/proposals/resume-workbench-language';
+import * as Roles from '@/src/proposals/resume-workbench-role-grounding';
 
 /**
  * Pure English function/stop words ONLY — zero action verbs, domain nouns, or
@@ -14,38 +14,20 @@ export const glueWords = new Set(
   ),
 );
 
-const articleWords = new Set(['a', 'an', 'the']);
 const verbParticles = new Set(['out', 'up']);
-const negatedVerbClausePattern =
-  /\b(?:instead\s+of|rather\s+than|without|no\s+longer|no|none|not|never|neither|nor|stop|stopped|stopping|avoid|avoided|avoiding|prevent|prevented|preventing|[a-z]+n['’]t)\b/iu;
 const passiveAuxTailPattern =
   /^(?<subject>[\s\S]*?)\b(?:(?:has|have|had|will|would|can|could|may|might|must|should)\s+(?:not\s+|never\s+)?)?(?:(?:is|are|was|were|be|been|being|get|gets|got|gotten)(?:\s+(?:not|never|no\s+longer|also|already|still|fully|automatically|manually|directly|strictly|being))*)\s*$/iu;
-const segmentCoordSplit = /,\s*(?:and|or)\b|(?<!\d),(?!\d)|\b(?:and|or)\b/iu;
-const subjectModifierBoundary =
-  /(?<!-)\b(?:with|without|across|into|from|for|by|on|in|at|to|as|of|under|below|within|over|above|during|instead|via|through|between|among)\b(?!-)/iu;
-
-export const actionVerbSource =
-  'added|architected|architecting|architects|automate|automated|automates|automating|built|builds|building|cover|covering|covers|cut|deliver|delivered|delivering|delivers|designed|developed|directed|drove|eliminate|eliminated|eliminates|eliminating|enabled|enforced|engineered|improved|include|includes|including|index|indexed|indexes|indexing|keep|keeping|keeps|led|made|maintained|managed|notified|notify|notifying|owned|ran|reconcile|reconciled|reconciles|reconciling|reduced|replace|replaced|replaces|replacing|reviewed|rolled|run|running|runs|served|serving|shipped|ships|shipping|supported|unified|unifies|unify|unifying|used|uses|using|writes|writing|wrote';
-export const clauseVerbSource = `are|is|${actionVerbSource}`;
-
-const comparatorNumberPattern =
-  /(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
-// No hyphen guards: cadence words bind inside compounds too ("monthly-permits",
-// "month-over-month"), so a hyphenated cadence cannot smuggle an unbound target.
-const cadenceWordPattern =
-  /\b(?:hourly|hour|daily|day|weekly|biweekly|week|monthly|month|quarterly|quarter|yearly|annual|annually|year)\b/giu;
-const actionVerbGlobalPattern = new RegExp(`(?<!-)\\b(${actionVerbSource})\\b(?!-)`, 'giu');
 const objectStopPrepSource =
   'with|without|across|into|from|for|by|on|in|at|to|as|of|under|below|within|over|above|during|instead|via|while|so|that|which|where|when|because|after|before';
 const objectBoundaryPattern = new RegExp(
-  `(?<!\\bKFM|\\bBros)[.!?]+(?=\\s|$)|[;()–—]|(?<!-)\\b(?:${objectStopPrepSource})\\b(?!-)|,\\s*(?:and|or|but)\\b(?=(?:\\s+(?!(?:${objectStopPrepSource})\\b)[A-Za-z0-9'-]+)+\\s+(?:${clauseVerbSource})\\b)|,\\s*(?=(?:${clauseVerbSource})\\b)|\\b(?:and|or|but)\\s+(?=(?:${clauseVerbSource})\\b)|\\b(?=(?:indexing|covering|keeping|replacing|eliminating|notifying|serving|reconciling|shipping|using)\\b)`,
+  `(?<!\\bKFM|\\bBros)[.!?]+(?=\\s|$)|[;()–—]|(?<!-)\\b(?:${objectStopPrepSource})\\b(?!-)|,\\s*(?:and|or|but)\\b(?=(?:\\s+(?!(?:${objectStopPrepSource})\\b)[A-Za-z0-9'-]+)+\\s+(?:${Words.clauseVerbSource})\\b)|,\\s*(?=(?:${Words.clauseVerbSource})\\b)|\\b(?:and|or|but)\\s+(?=(?:${Words.clauseVerbSource})\\b)|\\b(?=(?:indexing|covering|keeping|replacing|eliminating|notifying|serving|reconciling|shipping|using)\\b)`,
   'iu',
 );
 
 export function buildAllowedRoots(allowedWords: ReadonlySet<string>): ReadonlySet<string> {
   const roots = new Set<string>();
   for (const word of allowedWords) {
-    const r = RoleGrounding.wordRoot(word);
+    const r = Roles.wordRoot(word);
     roots.add(r);
     if (r.endsWith('e') && r.length >= 5) {
       roots.add(r.slice(0, -1));
@@ -62,7 +44,7 @@ export function matchesCorpusWord(
   if (allowedWords.has(word) || glueWords.has(word)) {
     return true;
   }
-  const r = RoleGrounding.wordRoot(word);
+  const r = Roles.wordRoot(word);
   if (allowedRoots.has(r)) {
     return true;
   }
@@ -73,7 +55,7 @@ type ExtractedVerbObject = {
   readonly verbRaw: string;
   readonly verbRoot: string;
   readonly polarity: 'pos' | 'neg';
-  readonly actors: ReadonlyArray<ActorGrounding.ResolvedActor>;
+  readonly actors: ReadonlyArray<Actors.ResolvedActor>;
   readonly npRaw: string;
   readonly headRoot: string;
   readonly modifierRoots: ReadonlyArray<string>;
@@ -88,25 +70,29 @@ const nonPluralSEndingPattern = /(?:ss|us|is|os|as|ios|postgres)$/iu;
 const standaloneNumberPattern =
   /(?<![A-Za-z])(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
 
-function contentTokensOfSegment(seg: string): ReadonlyArray<string> {
-  const cleaned = seg.replaceAll(comparatorNumberPattern, ' ').replaceAll(cadenceWordPattern, ' ');
+function contentTokensOfSegment(seg: string, stripCadence = true): ReadonlyArray<string> {
+  const words = seg.replaceAll(Words.comparatorNumberPattern, ' ');
+  const cleaned = stripCadence ? words.replaceAll(Words.cadenceWordPattern, ' ') : words;
   return (cleaned.match(/[A-Za-z]+(?:-[A-Za-z]+)*/gu) ?? [])
     .map((t) => t.toLowerCase())
     .filter((t) => t.length >= 2 && !glueWords.has(t) && !t.endsWith('ly'));
 }
 
-function expandedModifierRoots(seg: string, dropTrailingHead: boolean): ReadonlyArray<string> {
+export function expandedModifierRoots(
+  seg: string,
+  dropTrailingHead: boolean,
+): ReadonlyArray<string> {
   const rawTokens = (
     seg.replaceAll(standaloneNumberPattern, ' ').match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/gu) ?? []
   )
     .map((t) => t.toLowerCase())
-    .filter((t) => t.length >= 2 && !articleWords.has(t) && !glueWords.has(t));
+    .filter((t) => t.length >= 2 && !Words.articleWords.has(t) && !glueWords.has(t));
   const slice = dropTrailingHead ? rawTokens.slice(0, -1) : rawTokens;
   return slice.flatMap((tok) =>
     tok
       .split('-')
       .filter((p) => p.length >= 2 && !glueWords.has(p))
-      .map((p) => RoleGrounding.wordRoot(p)),
+      .map((p) => Roles.wordRoot(p)),
   );
 }
 
@@ -116,11 +102,11 @@ function headRootOfTokens(tokens: ReadonlyArray<string>): string | undefined {
     return undefined;
   }
   const lastPart = last.includes('-') ? (last.split('-').at(-1) ?? last) : last;
-  return RoleGrounding.wordRoot(lastPart);
+  return Roles.wordRoot(lastPart);
 }
 
-function headRootOfSegment(seg: string): string | undefined {
-  return headRootOfTokens(contentTokensOfSegment(seg));
+export function headRootOfSegment(seg: string, stripCadence = true): string | undefined {
+  return headRootOfTokens(contentTokensOfSegment(seg, stripCadence));
 }
 
 function isPluralCountWord(word: string): boolean {
@@ -146,7 +132,7 @@ function pushCoordinatedSegments(
     readonly verbRaw: string;
     readonly verbRoot: string;
     readonly polarity: 'pos' | 'neg';
-    readonly actors: ReadonlyArray<ActorGrounding.ResolvedActor>;
+    readonly actors: ReadonlyArray<Actors.ResolvedActor>;
   },
   npLabelForSeg: (seg: string) => string,
   emptyFallbackHead: string,
@@ -155,14 +141,16 @@ function pushCoordinatedSegments(
 ): void {
   const trimmedSegs = segments.map((s) => s.trim()).filter((s) => s !== '');
   const finalSeg = trimmedSegs.at(-1);
-  const finalHeadChunk = finalSeg ? (finalSeg.split(subjectModifierBoundary)[0] ?? '').trim() : '';
+  const finalHeadChunk = finalSeg
+    ? (finalSeg.split(Words.subjectModifierBoundary)[0] ?? '').trim()
+    : '';
   const finalTokens = contentTokensOfSegment(finalHeadChunk);
   const finalHead = headRootOfTokens(finalTokens);
 
   let pushed = 0;
   for (const [idx, seg] of trimmedSegs.entries()) {
     const isLast = idx === trimmedSegs.length - 1;
-    const headChunk = (seg.split(subjectModifierBoundary)[0] ?? '').trim();
+    const headChunk = (seg.split(Words.subjectModifierBoundary)[0] ?? '').trim();
     const headRoot = headRootOfSegment(headChunk);
     if (headRoot === undefined) {
       continue;
@@ -199,7 +187,7 @@ function stripVerbParticle(afterRaw: string): string {
 type PrevSegVerb = {
   readonly segStart: number;
   readonly verbEnd: number;
-  readonly actors: ReadonlyArray<ActorGrounding.ResolvedActor>;
+  readonly actors: ReadonlyArray<Actors.ResolvedActor>;
 };
 
 function actorsForVerbMatch(
@@ -211,20 +199,15 @@ function actorsForVerbMatch(
   isPassive: boolean,
   prevVerbInSeg: PrevSegVerb | undefined,
   ownerEntityKey: string,
-): ReadonlyArray<ActorGrounding.ResolvedActor> {
+): ReadonlyArray<Actors.ResolvedActor> {
   if (isPassive) {
-    const maskedTail = ActorGrounding.maskInlineQualifiers(input.slice(vEnd));
-    const tailLen = (maskedTail.split(ActorGrounding.clauseBreakSplitPattern)[0] ?? '').length;
+    const maskedTail = Actors.maskInlineQualifiers(input.slice(vEnd));
+    const tailLen = (maskedTail.split(Actors.clauseBreakSplitPattern)[0] ?? '').length;
     const clauseTail = input.slice(vEnd, vEnd + tailLen);
-    return ActorGrounding.resolvePassiveActors(
-      clauseTail,
-      clauseVerbSource,
-      ownerEntityKey,
-      headRootOfSegment,
-    );
+    return Actors.resolvePassiveActors(clauseTail, ownerEntityKey, headRootOfSegment);
   }
   const sameSegPrev = prevVerbInSeg?.segStart === segStart ? prevVerbInSeg : undefined;
-  return ActorGrounding.resolveActiveActors(
+  return Actors.resolveActiveActors(
     input.slice(segStart, vStart),
     sameSegPrev === undefined ? undefined : input.slice(sameSegPrev.verbEnd, vStart),
     sameSegPrev?.actors,
@@ -240,18 +223,19 @@ function extractVerbObjectPairs(
 ): ReadonlyArray<ExtractedVerbObject> {
   const pairs: ExtractedVerbObject[] = [];
   let prevVerbInSeg: PrevSegVerb | undefined;
-  for (const m of input.matchAll(actionVerbGlobalPattern)) {
+  for (const m of input.matchAll(Words.actionVerbGlobalPattern)) {
     const verbRaw = m[0];
     const vStart = m.index ?? 0;
     const vEnd = vStart + verbRaw.length;
-    const prevWord = (input.slice(0, vStart).match(/[A-Za-z]+(?=\s*$)/u)?.[0] ?? '').toLowerCase();
-    if (articleWords.has(prevWord) || prevWord === 'in' || prevWord === 'monthly') {
+    if (!Words.isActionAt(input, vStart)) {
       continue;
     }
-    const segStart = ActorGrounding.segmentStartBefore(input, vStart);
-    const clausePrefix = ActorGrounding.clausePrefixBeforeVerb(input, vStart, clauseVerbSource);
-    const polarity: 'pos' | 'neg' = negatedVerbClausePattern.test(clausePrefix) ? 'neg' : 'pos';
-    const verbRoot = RoleGrounding.wordRoot(verbRaw.toLowerCase());
+    const segStart = Actors.segmentStartBefore(input, vStart);
+    const clausePrefix = Actors.clausePrefixBeforeVerb(input, vStart);
+    const polarity: 'pos' | 'neg' = Words.negatedVerbClausePattern.test(clausePrefix)
+      ? 'neg'
+      : 'pos';
+    const verbRoot = Roles.wordRoot(verbRaw.toLowerCase());
     const isParticipleIng = verbRaw.toLowerCase().endsWith('ing');
     const passiveMatch = isParticipleIng ? null : passiveAuxTailPattern.exec(clausePrefix);
     const actors = actorsForVerbMatch(
@@ -275,7 +259,7 @@ function extractVerbObjectPairs(
       const bySuffix = nonSelfRaw === '' ? '' : ` by ${nonSelfRaw}`;
       const fullPhrase = `${clausePrefix.trim()} ${verbRaw}${bySuffix}`.trim();
       pushCoordinatedSegments(
-        subjectZone.split(segmentCoordSplit),
+        subjectZone.split(Words.segmentCoordSplit),
         verbMeta,
         () => fullPhrase,
         '__ungrounded_passive__',
@@ -287,7 +271,7 @@ function extractVerbObjectPairs(
     const after = stripVerbParticle(input.slice(vEnd).trimStart());
     const objectZone = (after.split(objectBoundaryPattern)[0] ?? '').trim();
     pushCoordinatedSegments(
-      objectZone === '' ? [] : objectZone.split(segmentCoordSplit),
+      objectZone === '' ? [] : objectZone.split(Words.segmentCoordSplit),
       verbMeta,
       (seg) => seg,
       '__intransitive__',
@@ -365,12 +349,71 @@ function violationPhraseForPair(
     : basePhrase;
 }
 
+type CadenceNounPair = {
+  readonly raw: string;
+  readonly cadStem: string;
+  readonly headRoot: string;
+};
+
+const npTailBreak =
+  /[.,;()–—!?]|(?<!-)\b(?:and|or|so|that|which|where|when|while|because|instead|with|without|across|into|from|for|by|on|in|at|to|of|after|before|during)\b(?!-)/iu;
+
+function checkCadenceTargetMismatch(
+  trimmed: string,
+  allowedCorpus: string,
+  ownerEntityKey: string,
+  out: string[],
+): void {
+  const extract = (input: string): ReadonlyArray<CadenceNounPair> => {
+    const pairs: CadenceNounPair[] = [];
+    for (const sentence of input.split(/[.!?]+/u)) {
+      for (const m of sentence.matchAll(Words.cadenceWordPattern)) {
+        const cadRaw = m[0];
+        const cadStem = cadRaw.toLowerCase().slice(0, 4);
+        const cStart = m.index ?? 0;
+        const after = sentence.slice(cStart + cadRaw.length);
+        const localTail =
+          (after.split(npTailBreak)[0] ?? '').split(Words.actionVerbGlobalPattern)[0] ?? '';
+        const localHead = headRootOfSegment(localTail);
+        const before = sentence.slice(0, cStart);
+        const hasPriorVerb = Words.clauseVerbPattern.test(before);
+        const startsWithPunct = after.trimStart() === '' || /^[,;:()–—]/u.test(after.trimStart());
+        if (localHead !== undefined && hasPriorVerb && !startsWithPunct) {
+          pairs.push({ raw: `${cadRaw} ${localTail.trim()}`.trim(), cadStem, headRoot: localHead });
+        } else {
+          const scopeText = hasPriorVerb
+            ? (sentence.split(Words.vpCoordSplitPattern).find((vp) => vp.includes(cadRaw)) ??
+              sentence)
+            : sentence;
+          for (const vo of extractVerbObjectPairs(scopeText, ownerEntityKey)) {
+            pairs.push({ raw: `${cadRaw} ${vo.npRaw}`.trim(), cadStem, headRoot: vo.headRoot });
+          }
+        }
+      }
+    }
+    return pairs;
+  };
+
+  const attestedCadenceHeads = new Map<string, Set<string>>();
+  for (const cn of extract(allowedCorpus)) {
+    const set = attestedCadenceHeads.get(cn.cadStem) ?? new Set<string>();
+    set.add(cn.headRoot);
+    attestedCadenceHeads.set(cn.cadStem, set);
+  }
+  for (const cn of extract(trimmed)) {
+    const allowedHeads = attestedCadenceHeads.get(cn.cadStem);
+    if ((!allowedHeads || !allowedHeads.has(cn.headRoot)) && !out.includes(cn.raw)) {
+      out.push(cn.raw);
+    }
+  }
+}
+
 export function collectVerbObjectViolations(
   trimmed: string,
   allowedCorpus: string,
 ): ReadonlyArray<string> {
   const out: string[] = [];
-  const ownerEntityKey = ActorGrounding.singleCorpusEntityKey(allowedCorpus);
+  const ownerEntityKey = Actors.singleCorpusEntityKey(allowedCorpus);
   const attested = buildAttestedVerbIndex(extractVerbObjectPairs(allowedCorpus, ownerEntityKey));
   for (const pair of extractVerbObjectPairs(trimmed, ownerEntityKey)) {
     const violation = violationPhraseForPair(pair, attested);
@@ -379,15 +422,7 @@ export function collectVerbObjectViolations(
     }
   }
   if (out.length === 0) {
-    CadenceGrounding.checkCadenceTargetMismatch(
-      trimmed,
-      allowedCorpus,
-      clauseVerbSource,
-      actionVerbGlobalPattern,
-      headRootOfSegment,
-      (scopeText) => extractVerbObjectPairs(scopeText, ownerEntityKey),
-      out,
-    );
+    checkCadenceTargetMismatch(trimmed, allowedCorpus, ownerEntityKey, out);
   }
   return out;
 }

@@ -4,6 +4,7 @@ import { popover } from '@repo/design-system/ui/web/popover';
 import { select } from '@repo/design-system/ui/web/select';
 import { text } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Download } from 'lucide';
 
@@ -15,6 +16,7 @@ import * as Storage from '@/src/proposals/resume-workbench-storage';
 const { FrameMessage } = S;
 type H = S.H;
 type Model = S.Model;
+type FrameView = View.Input<typeof FrameMessage.Type>;
 
 const secondaryFormats = [
   'Download plain text',
@@ -22,6 +24,14 @@ const secondaryFormats = [
   'Download Markdown',
   'Copy plain text',
 ] as const;
+
+function ghostUnderlinedLink<Msg>(h: Html.H<Msg>, label: string, link: { readonly href: string }) {
+  return button(h, {
+    variant: 'ghost',
+    size: 'sm',
+    element: h.a.attrs(link),
+  }).children(h.span.class('underline underline-offset-4').children(label));
+}
 
 /** Semantic medium-weight (`500`) headings preserve heading navigation under the two-weight limit. */
 export function screenTitle<Msg>(h: Html.H<Msg>, titleText: string, level: '1' | '2' | '3' = '3') {
@@ -33,11 +43,7 @@ export function sectionTitle<Msg>(h: Html.H<Msg>, titleText: string, level: '3' 
 }
 
 export function parentProfileLink<Msg>(h: Html.H<Msg>) {
-  return button(h, {
-    variant: 'ghost',
-    size: 'sm',
-    element: h.a.attrs({ href: '/studio/profile' }),
-  }).children(h.span.class('underline underline-offset-4').children('Profile'));
+  return ghostUnderlinedLink(h, 'Profile', { href: '/studio/profile' });
 }
 
 export function metaPills<Msg>(h: Html.H<Msg>, keyPrefix: string, parts: ReadonlyArray<string>) {
@@ -66,26 +72,22 @@ export function sourceCitation<Msg>(
   const mountedTrigger =
     navReturn === undefined
       ? triggerBtn
-      : triggerBtn.onMount(
-          Focus.focusTargetMount({
-            active: navReturn.model.focusTarget === triggerTarget,
-            seq: navReturn.model.focusSeq,
-          }),
-        );
-  const rawReturn = navReturn?.returnTarget ?? '';
-  const resolvedReturnTarget = navReturn === undefined ? '' : rawReturn || triggerTarget;
-  const citationHref =
-    navReturn === undefined
-      ? source.studioPath
-      : Storage.withCitationReturnParams(
-          source.studioPath,
-          navReturn.model.frameKey,
-          resolvedReturnTarget,
-        );
+      : triggerBtn.onMount(Focus.target(navReturn.model, triggerTarget));
+  const resolvedReturnTarget =
+    navReturn === undefined ? '' : navReturn.returnTarget || triggerTarget;
   const linkBtn = button(h, {
     variant: 'outline',
     size: 'sm',
-    element: h.a.attr('href', citationHref),
+    element: h.a.attr(
+      'href',
+      navReturn === undefined
+        ? source.studioPath
+        : Storage.withCitationReturnParams(
+            source.studioPath,
+            navReturn.model.frameKey,
+            resolvedReturnTarget,
+          ),
+    ),
     label: source.openLabel,
   });
   const mountedLink =
@@ -125,6 +127,74 @@ export function sourceCitation<Msg>(
   });
 }
 
+export function confirmActionRow(
+  h: H,
+  model: Model,
+  opts: {
+    readonly className: string;
+    readonly prompt: string;
+    readonly tabularPrompt?: boolean;
+    readonly confirmVariant: 'secondary' | 'destructive';
+    readonly confirmLabel: string;
+    readonly onConfirm: typeof FrameMessage.Type;
+    readonly cancelLabel: string;
+    readonly onCancel: typeof FrameMessage.Type;
+    readonly cancelFocusTarget: string;
+  },
+) {
+  return h.div.class(opts.className).children(
+    opts.tabularPrompt
+      ? Typography.muted(h).class('tabular-nums').children(opts.prompt)
+      : Typography.muted(h).children(opts.prompt),
+    h.div.class('flex flex-wrap items-center gap-2').children(
+      button(h, {
+        variant: opts.confirmVariant,
+        label: opts.confirmLabel,
+        onPress: opts.onConfirm,
+      }),
+      button(h, {
+        variant: 'outline',
+        label: opts.cancelLabel,
+        onPress: opts.onCancel,
+      }).onMount(Focus.target(model, opts.cancelFocusTarget)),
+    ),
+  );
+}
+
+export function unusedFactCard(
+  h: H,
+  opts: {
+    readonly key: string;
+    readonly citationKey: string;
+    readonly className: string;
+    readonly model: Model;
+    readonly role: Data.SampleRole;
+    readonly fact: Data.BankFactCandidate;
+    readonly actions: FrameView;
+  },
+) {
+  const { key, citationKey, className, model, role, fact, actions } = opts;
+  return h.div
+    .key(key)
+    .class(className)
+    .children(
+      h.div
+        .class('flex w-full flex-wrap items-center justify-between gap-2')
+        .children(
+          Typography.muted(h).children(fact.projectTitle),
+          sourceCitation(
+            h,
+            citationKey,
+            Data.citationForCandidate(role, fact),
+            `Fact ${fact.factNumber} source`,
+            { returnTarget: '', model },
+          ),
+        ),
+      text(h).children(fact.draftedBullet),
+      actions,
+    );
+}
+
 export function directPriorityPicker(
   h: H,
   frameKey: string,
@@ -140,7 +210,6 @@ export function directPriorityPicker(
 ) {
   const selectId = `${frameKey}-prio-${role.id}`;
   const accessible = `Role priority for ${role.employer}`;
-  const labelText = visibleLabelText ?? accessible;
   return select(h, {
     key: selectId,
     id: selectId,
@@ -153,35 +222,30 @@ export function directPriorityPicker(
         ? FrameMessage.SetPriority({ roleId: role.id, priority: match.value, fromDesktopShelf })
         : undefined;
     },
-    view: (p) => {
-      const triggerNode = p.trigger(
-        {
-          className: 'min-h-control min-w-control',
-          attrs: { 'aria-label': accessible },
-        },
-        p.value(),
-      );
-      return h.div.class(inlineLabel ? 'flex shrink-0 items-center gap-2' : 'grid gap-1').children(
+    view: (p) =>
+      h.div.class(inlineLabel ? 'flex shrink-0 items-center gap-2' : 'grid gap-1').children(
         showVisibleLabel &&
           uiLabel(h, {
             htmlFor: selectId,
             ...(inlineLabel ? { className: 'shrink-0 text-fg-muted' } : {}),
-          }).children(labelText),
-        triggerNode.onMount(
-          Focus.focusTargetMount({
-            active:
-              model !== undefined &&
-              (model.focusTarget === `prio-picker-${role.id}` ||
-                (focusOnRestore && model.focusTarget === `restored-role-${role.id}`)),
-            seq: model?.focusSeq ?? 0,
-          }),
-        ),
+          }).children(visibleLabelText ?? accessible),
+        p
+          .trigger(
+            { className: 'min-h-control min-w-control', attrs: { 'aria-label': accessible } },
+            p.value(),
+          )
+          .onMount(
+            Focus.target(
+              model,
+              `prio-picker-${role.id}`,
+              focusOnRestore && `restored-role-${role.id}`,
+            ),
+          ),
         p.content(
           {},
           ...Data.priorityOptions.map((opt) => p.item({ value: opt.value }, opt.label)),
         ),
-      );
-    },
+      ),
   });
 }
 
@@ -226,23 +290,13 @@ function renderRegenReviewCard(h: H, frameKey: string, model: Model, syncOffline
           variant: 'outline',
           label: 'Keep current lines',
           onPress: FrameMessage.CancelQueuedRegeneration(),
-        }).onMount(
-          Focus.focusTargetMount({
-            active: verifying && model.focusTarget === 'cancel-regeneration',
-            seq: model.focusSeq,
-          }),
-        ),
+        }).onMount(Focus.target(model, verifying && 'cancel-regeneration')),
         button(h, {
           variant: 'destructive',
           disabled: verifying || syncOffline,
           label: 'Replace current lines',
           onPress: FrameMessage.ApplyVerifiedRegeneration(),
-        }).onMount(
-          Focus.focusTargetMount({
-            active: !verifying && model.focusTarget === 'apply-regeneration',
-            seq: model.focusSeq,
-          }),
-        ),
+        }).onMount(Focus.target(model, !verifying && 'apply-regeneration')),
       ),
     );
 }
@@ -257,33 +311,30 @@ function regenHelperText(aiOffline: boolean, syncOffline: boolean): string {
   return 'Full regeneration previews a fresh simulated draft before replacing lines.';
 }
 
-export function workbenchTopBar(
+function workbenchTopBar(
   h: H,
   frameKey: string,
   model: Model,
   aiOffline = false,
   syncOffline = false,
 ) {
-  const statusLead = syncOffline ? 'Last confirmed' : 'Live';
   const hasDrafts = S.hasAnyStoredDraft(model) || S.hasAnyStagedSwap(model);
   return h.div
     .attrs({ 'data-workbench-toolbar': frameKey })
     .class('grid gap-3 border-b border-line pb-2')
     .children(
-      h.div.class('flex flex-wrap items-center justify-between gap-1.5').children(
-        h.div
-          .class('flex flex-wrap items-center gap-1.5')
-          .children(
-            parentProfileLink(h),
-            screenTitle(h, 'General resume'),
-            Typography.muted(h).children(statusLead),
-          ),
-        button(h, {
-          variant: 'ghost',
-          size: 'sm',
-          element: h.a.attrs({ href: '/resume.pdf' }),
-        }).children(h.span.class('underline underline-offset-4').children('Public PDF')),
-      ),
+      h.div
+        .class('flex flex-wrap items-center justify-between gap-1.5')
+        .children(
+          h.div
+            .class('flex flex-wrap items-center gap-1.5')
+            .children(
+              parentProfileLink(h),
+              screenTitle(h, 'General resume'),
+              Typography.muted(h).children(syncOffline ? 'Last confirmed' : 'Live'),
+            ),
+          ghostUnderlinedLink(h, 'Public PDF', { href: '/resume.pdf' }),
+        ),
       h.div.class('flex flex-wrap items-center gap-2').children(
         button(h, {
           variant: 'primary',
@@ -299,12 +350,7 @@ export function workbenchTopBar(
           onPress: FrameMessage.ToggleMoreActions(),
         })
           .attr('aria-expanded', model.moreActionsOpen ? 'true' : 'false')
-          .onMount(
-            Focus.focusTargetMount({
-              active: model.focusTarget === 'more-actions-toggle',
-              seq: model.focusSeq,
-            }),
-          ),
+          .onMount(Focus.target(model, 'more-actions-toggle')),
       ),
       h.div
         .attrs({ role: 'status', 'aria-live': 'polite', tabindex: '-1' })
@@ -313,12 +359,7 @@ export function workbenchTopBar(
             ? 'sr-only'
             : 'rounded-control text-caption text-success-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
         )
-        .onMount(
-          Focus.focusTargetMount({
-            active: model.focusTarget === 'status-receipt',
-            seq: model.focusSeq,
-          }),
-        )
+        .onMount(Focus.target(model, 'status-receipt'))
         .children(model.statusReceipt),
       model.regenPhase !== 'idle' && renderRegenReviewCard(h, frameKey, model, syncOffline),
       model.moreActionsOpen &&
@@ -350,30 +391,18 @@ export function workbenchTopBar(
           ),
           h.div.class('grid gap-2 border-t border-line pt-3').children(
             model.confirmRegenerate && !aiOffline && !syncOffline
-              ? h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-                  Typography.muted(h).children(
-                    hasDrafts
-                      ? 'Queue a fresh draft from your current bank? Confirmed lines stay live during verification, and unsaved local drafts stay intact.'
-                      : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the previewed draft.',
-                  ),
-                  h.div.class('flex flex-wrap items-center gap-2').children(
-                    button(h, {
-                      variant: 'secondary',
-                      label: 'Preview new draft',
-                      onPress: FrameMessage.ConfirmRegenerate(),
-                    }),
-                    button(h, {
-                      variant: 'outline',
-                      label: 'Keep current resume',
-                      onPress: FrameMessage.CancelRegenerate(),
-                    }).onMount(
-                      Focus.focusTargetMount({
-                        active: model.focusTarget === 'keep-regenerate',
-                        seq: model.focusSeq,
-                      }),
-                    ),
-                  ),
-                )
+              ? confirmActionRow(h, model, {
+                  className: 'flex flex-wrap items-center justify-between gap-2',
+                  prompt: hasDrafts
+                    ? 'Queue a fresh draft from your current bank? Confirmed lines stay live during verification, and unsaved local drafts stay intact.'
+                    : 'Queue a fresh draft from your current bank? Confirmed lines stay live until you review and apply the previewed draft.',
+                  confirmVariant: 'secondary',
+                  confirmLabel: 'Preview new draft',
+                  onConfirm: FrameMessage.ConfirmRegenerate(),
+                  cancelLabel: 'Keep current resume',
+                  onCancel: FrameMessage.CancelRegenerate(),
+                  cancelFocusTarget: 'keep-regenerate',
+                })
               : h.div.class('flex flex-wrap items-center justify-between gap-2').children(
                   Typography.muted(h).children(regenHelperText(aiOffline, syncOffline)),
                   button(h, {
@@ -381,14 +410,24 @@ export function workbenchTopBar(
                     disabled: aiOffline || syncOffline,
                     label: 'Write entire resume again',
                     onPress: FrameMessage.AskRegenerate(),
-                  }).onMount(
-                    Focus.focusTargetMount({
-                      active: model.focusTarget === 'ask-regenerate',
-                      seq: model.focusSeq,
-                    }),
-                  ),
+                  }).onMount(Focus.target(model, 'ask-regenerate')),
                 ),
           ),
         ),
     );
+}
+
+export function workbenchFrame(
+  h: H,
+  frameKey: string,
+  model: Model,
+  desktop: boolean,
+  aiOffline: boolean,
+  syncOffline: boolean,
+  bannerNode: FrameView,
+  ...body: ReadonlyArray<FrameView>
+) {
+  return h.div
+    .class(desktop ? 'grid min-w-0 gap-4 p-4' : 'grid min-w-0 gap-3 p-3')
+    .children(workbenchTopBar(h, frameKey, model, aiOffline, syncOffline), bannerNode, ...body);
 }

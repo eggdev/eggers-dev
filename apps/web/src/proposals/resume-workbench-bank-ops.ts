@@ -24,16 +24,11 @@ export function moveBulletModel(
   }
   const nextIndex = list.indexOf(bulletId);
   const atBoundary = (delta < 0 && nextIndex <= 0) || (delta > 0 && nextIndex >= list.length - 1);
-  let nextFocus = `move-down-${bulletId}`;
-  if (atBoundary) {
-    nextFocus = `editor-${bulletId}`;
-  } else if (delta < 0) {
-    nextFocus = `move-up-${bulletId}`;
-  }
+  const dirPrefix = delta < 0 ? 'move-up' : 'move-down';
+  const nextFocus = atBoundary ? `editor-${bulletId}` : `${dirPrefix}-${bulletId}`;
   return {
     bulletOrderByRole: { ...model.bulletOrderByRole, [roleId]: list },
-    focusTarget: nextFocus,
-    focusSeq: model.focusSeq + 1,
+    ...M.focusPatch(model, nextFocus),
     ...M.invalidateRegenIfActive(model, delta < 0 ? 'Moved bullet up.' : 'Moved bullet down.'),
   };
 }
@@ -46,13 +41,14 @@ export function addFactBulletModel(model: Model, roleId: string, factId: string)
     : [...model.addedFactIds, factId];
   const nextRemoved = model.removedBulletIds.filter((id) => id !== addedId);
   const nextOrder = [...existingOrder.filter((id) => id !== addedId), addedId];
+  const bulletOrderByRole = { ...model.bulletOrderByRole, [roleId]: nextOrder };
   let nextFocus = `trigger-${addedId}`;
   if (model.phoneSheetRoleId !== '') {
     const projected = M.visibleRolesOf({
       ...model,
       addedFactIds: nextAddedFactIds,
       removedBulletIds: nextRemoved,
-      bulletOrderByRole: { ...model.bulletOrderByRole, [roleId]: nextOrder },
+      bulletOrderByRole,
     });
     const firstRemaining = projected.find((r) => r.id === roleId)?.unusedFacts[0];
     nextFocus =
@@ -60,17 +56,12 @@ export function addFactBulletModel(model: Model, roleId: string, factId: string)
         ? `shelf-role-switcher-${roleId}`
         : `insert-fact-${firstRemaining.id}`;
   }
-  const drop = new Set([addedId]);
   return {
     addedFactIds: nextAddedFactIds,
     removedBulletIds: nextRemoved,
-    bulletOrderByRole: { ...model.bulletOrderByRole, [roleId]: nextOrder },
-    committedById: M.cleanKeys(model.committedById, drop),
-    draftById: M.cleanKeys(model.draftById, drop),
-    stagedSwapByBulletId: M.cleanKeys(model.stagedSwapByBulletId, drop),
-    refusalById: M.cleanKeys(model.refusalById, drop),
-    focusTarget: nextFocus,
-    focusSeq: model.focusSeq + 1,
+    bulletOrderByRole,
+    ...M.dropItemRecords(model, new Set([addedId])),
+    ...M.focusPatch(model, nextFocus),
     ...M.invalidateRegenIfActive(
       model,
       'Demo preview: inserted grounded bullet from your knowledge bank.',
@@ -84,24 +75,16 @@ export function replaceWithFactModel(
   bulletId: string,
   factId: string,
 ): Partial<Model> {
-  const rawRole = Data.initialRoles.find((r) => r.id === roleId);
-  const candidate = rawRole
-    ? M.allCandidatesOfRawRole(rawRole).find((f) => f.id === factId)
-    : undefined;
+  const candidate = M.findCandidate(roleId, factId);
   if (!candidate) {
     return {};
   }
-  const drop = new Set([bulletId]);
   return {
-    draftById: { ...model.draftById, [bulletId]: candidate.draftedBullet },
+    ...M.stageDraftFields(model, bulletId, candidate.draftedBullet),
     stagedSwapByBulletId: { ...model.stagedSwapByBulletId, [bulletId]: factId },
-    refusalById: M.cleanKeys(model.refusalById, drop),
-    confirmOverwriteItemId: '',
-    confirmOverwriteFactId: '',
     phoneSheetRoleId: '',
     selectedItemId: bulletId,
-    focusTarget: `editor-${bulletId}`,
-    focusSeq: model.focusSeq + 1,
+    ...M.focusPatch(model, `editor-${bulletId}`),
     statusReceipt: `Demo preview: staged Fact ${candidate.factNumber} in draft editor. Choose Save bullet to confirm replacement.`,
   };
 }
@@ -120,8 +103,7 @@ function emptyRoleFocusTarget(frameKey: string, roleId: string): string {
 }
 
 export function confirmRemoveBulletModel(model: Model, bulletId: string): Partial<Model> {
-  const roles = M.visibleRolesOf(model);
-  const ownerRole = roles.find((r) => r.bullets.some((b) => b.id === bulletId));
+  const ownerRole = M.ownerRoleOf(model, bulletId);
   const removedIndex = ownerRole ? ownerRole.bullets.findIndex((b) => b.id === bulletId) : -1;
   const removedBullet = removedIndex >= 0 ? ownerRole?.bullets[removedIndex] : undefined;
   const remaining = ownerRole ? ownerRole.bullets.filter((b) => b.id !== bulletId) : [];
@@ -135,26 +117,14 @@ export function confirmRemoveBulletModel(model: Model, bulletId: string): Partia
   } else if (ownerRole !== undefined) {
     nextFocus = emptyRoleFocusTarget(model.frameKey, ownerRole.id);
   }
-  const strippedFactId = bulletId.startsWith('added-') ? bulletId.slice('added-'.length) : '';
   const addedAlias = removedBullet === undefined ? '' : `added-${removedBullet.factId}`;
   const drop = new Set([bulletId, addedAlias].filter((k) => k !== ''));
   return {
-    addedFactIds: strippedFactId
-      ? model.addedFactIds.filter((id) => id !== strippedFactId)
-      : model.addedFactIds,
-    removedBulletIds: strippedFactId
-      ? model.removedBulletIds
-      : [...model.removedBulletIds, bulletId],
-    committedById: M.cleanKeys(model.committedById, drop),
-    draftById: M.cleanKeys(model.draftById, drop),
-    stagedSwapByBulletId: M.cleanKeys(model.stagedSwapByBulletId, drop),
-    refusalById: M.cleanKeys(model.refusalById, drop),
+    ...M.dropBulletFromLists(model, bulletId),
+    ...M.dropItemRecords(model, drop),
     selectedItemId: '',
-    confirmRemoveId: '',
-    confirmOverwriteItemId: '',
-    confirmOverwriteFactId: '',
-    focusTarget: nextFocus,
-    focusSeq: model.focusSeq + 1,
+    ...M.clearAllConfirms,
+    ...M.focusPatch(model, nextFocus),
     ...M.invalidateRegenIfActive(
       model,
       'Removed bullet from resume. Its fact returned to unused bank facts.',
