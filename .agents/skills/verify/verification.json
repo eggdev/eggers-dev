@@ -27,6 +27,33 @@
     ]
   ],
   "flows": {
+    "ci-workflow": {
+      "platform": "cli",
+      "role": "maintainer checking CI workflow rules and journey artifact selection",
+      "paths": [
+        ".github/workflows/ci.yml",
+        "tools/check-workflows.ts",
+        "tools/check-workflows.test.ts"
+      ],
+      "ownsStack": true,
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "actionlint",
+          ".github/workflows/ci.yml"
+        ],
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "test",
+          "tools/check-workflows.test.ts"
+        ]
+      ]
+    },
     "review-tools": {
       "platform": "cli",
       "role": "agent using disposable verification and issue fixtures",
