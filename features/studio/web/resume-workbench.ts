@@ -216,8 +216,7 @@ export const ResumeWorkbench = Html.component(Screen.definition)
         ? `grid ${heightClass} content-start gap-4`
         : `grid ${heightClass} content-start gap-4 border-t border-line pt-5`;
       return h.section.class(sectionClass).children(
-        !general &&
-          heading(h, 2).children(company ? `Resume for ${company}` : (h.props.heading ?? 'Resume')),
+        !general && heading(h, 2).children(h.props.heading ?? 'Resume'),
         model.readError &&
           h.div.class('grid justify-items-start gap-2').children(
             Alert.alert(h, {

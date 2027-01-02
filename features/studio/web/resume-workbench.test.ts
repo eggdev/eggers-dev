@@ -184,6 +184,7 @@ test('reserves viewport height and shows a writing skeleton immediately on Write
         const { ChangeResume, Message, Operation } = Screen;
         const props = {
           resumeId: seededDetail.job.id,
+          heading: 'Tailored resume',
           pulseVersion: 1,
           initialJob: seededDetail,
           modelConnected: true,
@@ -196,6 +197,7 @@ test('reserves viewport height and shows a writing skeleton immediately on Write
         const writingScene = HtmlScene.start(Web.ResumeWorkbench, props)
           .given(story.model)
           .loaded('profile', Profile.emptyProfile(''));
+        expect(Locator.text(props.heading).all(writingScene.root)).toHaveLength(1);
         expect(Locator.attr('aria-label', 'Writing resume').all(writingScene.root)).toHaveLength(1);
         expect(writingScene.root.attrs?.['class']).toContain('min-h-dvh');
 
