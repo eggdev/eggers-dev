@@ -83,7 +83,7 @@ export function preferenceText(name: TextField, state: typeof full.Type) {
   return typeof value === 'string' ? value : value.join(', ');
 }
 
-const actions = UiSchema.TaggedEnum({
+export const actions = UiSchema.TaggedEnum({
   Add: { name: Schema.String, boardUrl: Schema.String },
   Remove: { id: Schema.String },
   Source: { id: sourceId, enabled: Schema.Boolean },
@@ -95,7 +95,7 @@ const preferenceEdit = Schema.Struct({
   raw: Schema.optionalKey(Schema.String),
   value: Schema.optionalKey(options),
 });
-class SaveWatching extends Command.Service<SaveWatching>()('StudioJobs/SaveWatching', {
+export class SaveWatching extends Command.Service<SaveWatching>()('StudioJobs/SaveWatching', {
   args: { request: actions, edit: Schema.optionalKey(preferenceEdit) },
   success: Schema.String,
   mode: 'queue',
@@ -134,6 +134,14 @@ const statusSection = Schema.Literals([
   'career',
   'stops',
 ]);
+const noStatus: globalThis.Record<typeof statusSection.Type, string> = {
+  watch: '',
+  pull: '',
+  sources: '',
+  preferences: '',
+  career: '',
+  stops: '',
+};
 
 function preferenceSection(
   edit: typeof preferenceEdit.Type | undefined,
@@ -216,7 +224,7 @@ function save(
     Preferences: () => preferenceSection(edit),
     Pull: (): typeof statusSection.Type => 'pull',
   });
-  return $.evolve({ ...changes, status: { ...$.model.status, [section]: 'Saving…' } }).run(
+  return $.evolve({ ...changes, status: { ...noStatus, [section]: 'Saving…' } }).run(
     SaveWatching.make({ request, ...(edit && { edit }) }).pipe(
       Command.map((problem) =>
         Message.Saved({ problem, operation: request._tag, section, ...(edit && { edit }) }),
@@ -255,7 +263,7 @@ export const logic = {
     },
     name: '',
     link: '',
-    status: { watch: '', pull: '', sources: '', preferences: '', career: '', stops: '' },
+    status: noStatus,
     adding: false,
     pulling: false,
   })),
@@ -294,14 +302,14 @@ export const logic = {
       const board = Boards.boardOf($.model.link);
       if (problem || !board) {
         return $.evolve({
-          status: { ...$.model.status, watch: problem || 'Paste the link to the job board.' },
+          status: { ...noStatus, watch: problem || 'Paste the link to the job board.' },
         });
       }
       const boardUrl = Boards.boardUrlOf(board);
       const duplicate = $.model.companies.some((item) => item.boardUrl === boardUrl);
       if (duplicate) {
         return $.evolve({
-          status: { ...$.model.status, watch: 'You already watch this company.' },
+          status: { ...noStatus, watch: 'You already watch this company.' },
         });
       }
       const name = $.model.name.trim() || board.name;
@@ -353,7 +361,7 @@ export const logic = {
       }
       return $.evolve({
         status: {
-          ...$.model.status,
+          ...noStatus,
           [section]: problem || (operation === 'Pull' ? 'Job pull requested' : 'All changes saved'),
         },
         drafts,

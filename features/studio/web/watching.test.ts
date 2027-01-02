@@ -85,3 +85,44 @@ test('shows 24h external search links only when title words are set', () =>
       }),
     ),
   ));
+
+test('clears previous section save status so only one All changes saved line renders', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const props = { pulseVersion: 0 };
+        const story = yield* Story.make(Web.WatchingScreen, props);
+        story.send(Screen.Message.CompaniesRead({ companies: [], hydrated: true }));
+
+        story.send(Screen.Message.PreferenceCommitted({ field: 'places', raw: 'Oslo' }));
+        expect(story.model.status.preferences).toBe('Saving…');
+        story
+          .expectExact(
+            Screen.SaveWatching.make({
+              request: Screen.actions.Preferences(),
+              edit: { field: 'places', raw: 'Oslo' },
+            }),
+          )
+          .resolve(Screen.SaveWatching, '');
+        expect(story.model.status.preferences).toBe('All changes saved');
+        expect(story.model.status.stops).toBe('');
+
+        story.send(Screen.Message.OptionsChanged({ value: { needsSponsorship: true } }));
+        expect(story.model.status.preferences).toBe('');
+        expect(story.model.status.stops).toBe('Saving…');
+        story
+          .expectExact(
+            Screen.SaveWatching.make({
+              request: Screen.actions.Preferences(),
+              edit: { value: { needsSponsorship: true } },
+            }),
+          )
+          .resolve(Screen.SaveWatching, '');
+        expect(story.model.status.preferences).toBe('');
+        expect(story.model.status.stops).toBe('All changes saved');
+
+        const scene = HtmlScene.start(Web.WatchingScreen, props).given(story.model);
+        expect(Locator.text('All changes saved').all(scene.root)).toHaveLength(1);
+      }),
+    ),
+  ));
