@@ -161,13 +161,9 @@ export function publicBankRecordsOf(bank: BankRecords): BankRecords {
   };
 }
 
-const byCreation = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) =>
-  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
-
 /** The schools that a visitor may see: none marked private, the latest end first, each field trimmed. */
 function publicEducationOf(education: ReadonlyArray<Education>) {
-  return education
-    .toSorted(byCreation)
+  return Tree.sortByCreation(education)
     .toSorted((a, b) => (b.end || '9999-12').localeCompare(a.end || '9999-12'))
     .map((school) => ({
       school: school.school.trim(),
@@ -182,8 +178,7 @@ function publicEducationOf(education: ReadonlyArray<Education>) {
 
 /** The certifications that a visitor may see: none marked private, the latest year first. */
 function publicCertificationsOf(certifications: ReadonlyArray<Certification>) {
-  return certifications
-    .toSorted(byCreation)
+  return Tree.sortByCreation(certifications)
     .toSorted((a, b) => b.year.localeCompare(a.year))
     .map((certification) => ({
       name: certification.name.trim(),

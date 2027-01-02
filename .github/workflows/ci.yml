@@ -265,7 +265,11 @@ jobs:
           printf './%s\0' "${browser_tests[@]}" | xargs -0 -P 4 -n 1 bun test
       - name: Run web journeys shard
         env:
-          PORTLESS_STATE_DIR: ${{ runner.temp }}/clutch-portless
+          # Shards run concurrently on one self-hosted runner; a shared
+          # portless state dir and proxy port let shards hit each other's
+          # dev servers. Namespace both by shard.
+          PORTLESS_STATE_DIR: ${{ runner.temp }}/clutch-portless-${{ matrix.shard }}
+          PORTLESS_PORT: '135${{ matrix.shard }}'
           JOURNEY_ALL_DEVICES: '1'
           JOURNEY_REQUIRE_NONEMPTY: '1'
           JOURNEY_SHARD: ${{ matrix.shard }}/3

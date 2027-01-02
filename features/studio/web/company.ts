@@ -48,11 +48,16 @@ function companyMetadata(h: Html.H<Msg>, company: Query.CompanySummary) {
         Typography.muted(h).children(
           `${employeeCount.toLocaleString('en-US')} employees${metadata?.year ? ` in ${metadata.year}` : ''}`,
         ),
-      company.summary &&
-        Typography.muted(h).children(
-          h.span.children(`${company.summary.totalOpenings} openings`),
-          h.span.class('ms-3').children(`${company.summary.sweOpenings} software roles`),
-        ),
+      (company.board || company.summary) &&
+        h.div
+          .class('min-h-6')
+          .children(
+            company.summary &&
+              Typography.muted(h).children(
+                h.span.children(`${company.summary.totalOpenings} openings`),
+                h.span.class('ms-3').children(`${company.summary.sweOpenings} software roles`),
+              ),
+          ),
     );
 }
 

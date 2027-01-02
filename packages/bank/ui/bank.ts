@@ -38,12 +38,9 @@ export const bank = snapshot((pool) => {
 
 export const technologies = snapshot((pool) => records(pool, Bank.technologyRecord));
 
-const byCreation = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) =>
-  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
-
 export const credentials = snapshot((pool) => ({
-  education: records(pool, Credentials.educationRecord).toSorted(byCreation),
-  certifications: records(pool, Credentials.certificationRecord).toSorted(byCreation),
+  education: Tree.sortByCreation(records(pool, Credentials.educationRecord)),
+  certifications: Tree.sortByCreation(records(pool, Credentials.certificationRecord)),
 }));
 
 export const suggestions = snapshot(
