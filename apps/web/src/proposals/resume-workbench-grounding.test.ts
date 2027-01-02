@@ -171,6 +171,26 @@ test('commitDraftModel blocks every Round-23 unsupported claim against full live
       draft: 'Reporting for 4 separate exports was automated.',
     },
     {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated export reporting across 12 properties.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Export reporting across 12 properties was automated.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated manual reporting across 12 properties.',
+    },
+    {
+      itemId: lv2.id,
+      fallback: lv2.text,
+      draft: 'Automated reporting across 12 export properties.',
+    },
+    {
       itemId: bs1.id,
       fallback: bs1.text,
       draft: 'Built the Texas platform across 26,400+ permits',

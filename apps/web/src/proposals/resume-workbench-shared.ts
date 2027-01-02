@@ -81,7 +81,6 @@ export function sourceCitation<Msg>(
           source.studioPath,
           navReturn.model.frameKey,
           resolvedReturnTarget,
-          navReturn.model,
         );
   const linkBtn = button(h, {
     variant: 'outline',

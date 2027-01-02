@@ -105,22 +105,27 @@ export const focusTargetMount = Mount.make(
         };
         timers.push(setTimeout(recheckAfterSettle, 80), setTimeout(recheckAfterSettle, 200));
         if (enclosingDrawer !== null) {
-          timers.push(
-            setTimeout(() => {
-              const cur = doc.activeElement;
-              const stolenByDrawerOpen =
-                cur === null ||
-                cur === doc.body ||
-                cur === enclosingDrawer ||
-                (cur instanceof HTMLElement &&
-                  enclosingDrawer.contains(cur) &&
-                  (cur.textContent?.trim() === 'Close' ||
-                    cur.getAttribute('aria-label') === 'Close'));
-              if (node.isConnected && stolenByDrawerOpen) {
-                focusAndReveal();
-              }
-            }, 140),
-          );
+          const reclaimInsideDrawer = () => {
+            if (!node.isConnected) {
+              return;
+            }
+            const cur = doc.activeElement;
+            const stolenByDrawerOpen =
+              cur === null ||
+              cur === doc.body ||
+              cur === enclosingDrawer ||
+              (cur instanceof HTMLElement &&
+                enclosingDrawer.contains(cur) &&
+                (cur.textContent?.trim() === 'Close' ||
+                  cur.getAttribute('aria-label') === 'Close'));
+            if (stolenByDrawerOpen) {
+              node.scrollIntoView({ block: 'nearest' });
+              focusAndReveal();
+            }
+          };
+          for (const delay of [40, 140, 280] as const) {
+            timers.push(setTimeout(reclaimInsideDrawer, delay));
+          }
         }
         if (hadClosingDrawer) {
           timers.push(

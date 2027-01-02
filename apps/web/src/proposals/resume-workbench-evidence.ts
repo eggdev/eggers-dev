@@ -17,18 +17,14 @@ export type EvidenceRequest =
   | {
       readonly kind: 'profile';
       readonly lineId: string;
-      readonly frameKey: string;
-      readonly returnTarget: string;
-      readonly frameState: string;
+      readonly returnToken: string;
     }
   | {
       readonly kind: 'bank';
       readonly projectId: string;
       readonly factId: string;
       readonly lineId: string;
-      readonly frameKey: string;
-      readonly returnTarget: string;
-      readonly frameState: string;
+      readonly returnToken: string;
     };
 
 export function activeEvidenceRequest(): EvidenceRequest | null {
@@ -38,11 +34,9 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
   const params = new URLSearchParams(globalThis.location.search);
   const evidence = params.get('evidence');
   const lineId = params.get('line') ?? '';
-  const frameKey = params.get('frame') ?? '';
-  const returnTarget = params.get('return') ?? '';
-  const frameState = params.get('state') ?? '';
+  const returnToken = params.get('ret') ?? '';
   if (evidence === 'profile') {
-    return { kind: 'profile', lineId, frameKey, returnTarget, frameState };
+    return { kind: 'profile', lineId, returnToken };
   }
   if (evidence === 'bank') {
     return {
@@ -50,9 +44,7 @@ export function activeEvidenceRequest(): EvidenceRequest | null {
       projectId: params.get('project') ?? '',
       factId: params.get('fact') ?? '',
       lineId,
-      frameKey,
-      returnTarget,
-      frameState,
+      returnToken,
     };
   }
   return null;
@@ -121,17 +113,11 @@ function adjacentEntryIsWorkbenchGallery(adjacentHashClean: boolean): boolean {
 
 function buildGalleryReturnHref(req: EvidenceRequest): string {
   const params = new URLSearchParams();
-  if (req.frameKey !== '') {
-    params.set('returnFrame', req.frameKey);
-  }
-  if (req.returnTarget !== '') {
-    params.set('returnTarget', req.returnTarget);
+  if (req.returnToken !== '') {
+    params.set('ret', req.returnToken);
   }
   if (req.lineId !== '') {
     params.set('returnLine', req.lineId);
-  }
-  if (req.frameState !== '') {
-    params.set('returnState', req.frameState);
   }
   const qs = params.toString();
   return qs === '' ? galleryPath : `${galleryPath}?${qs}`;

@@ -4,17 +4,43 @@ import { Component, Mount } from 'effect/ui';
 import * as Data from '@/src/proposals/resume-workbench-data';
 import * as S from '@/src/proposals/resume-workbench-schema';
 
-const FrameModelFromJson = Schema.fromJsonString(S.FrameModel);
-
 const UnknownRecordSchema = Schema.Record(Schema.String, Schema.Unknown);
+const windowNamePrefix = 'eggersProposalRw:';
+
+const ReturnBindingSchema = Schema.Struct({
+  frameKey: Schema.String,
+  returnTarget: Schema.String,
+});
 
 const HistoryEnvelopeSchema = Schema.Struct({
   galleryOpen: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   frames: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   returns: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  tokens: Schema.optionalKey(Schema.Record(Schema.String, ReturnBindingSchema)),
 });
 
+const HistoryEnvelopeFromJson = Schema.fromJsonString(HistoryEnvelopeSchema);
+
 type HistoryEnvelope = typeof HistoryEnvelopeSchema.Type;
+
+function readWindowNameEnvelope(): HistoryEnvelope {
+  if (typeof window === 'undefined' || typeof window.name !== 'string') {
+    return {};
+  }
+  if (!window.name.startsWith(windowNamePrefix)) {
+    return {};
+  }
+  const raw = window.name.slice(windowNamePrefix.length);
+  const decoded = Schema.decodeUnknownOption(HistoryEnvelopeFromJson)(raw);
+  return Option.isSome(decoded) ? decoded.value : {};
+}
+
+function writeWindowNameEnvelope(next: HistoryEnvelope): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  window.name = `${windowNamePrefix}${JSON.stringify(next)}`;
+}
 
 function readHistoryState(): HistoryEnvelope {
   const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history?.state);
@@ -25,24 +51,26 @@ function readHistoryState(): HistoryEnvelope {
   return Option.isSome(inner) ? inner.value : {};
 }
 
-/**
- * In-memory mirror merged with `history.state` and stamped on `hashchange`, so
- * clicking in-page section anchors (`#a`, `#b`, `#c`, `#today`) before following
- * a citation link preserves drafts and open state frames across ALL sections.
- */
-let memoryEnvelope: HistoryEnvelope = readHistoryState();
-let hashListenerInstalled = false;
-
 function mergeEnvelopes(a: HistoryEnvelope, b: HistoryEnvelope): HistoryEnvelope {
   return {
     galleryOpen: { ...a.galleryOpen, ...b.galleryOpen },
     frames: { ...a.frames, ...b.frames },
     returns: { ...a.returns, ...b.returns },
+    tokens: { ...a.tokens, ...b.tokens },
   };
 }
 
+/**
+ * Tab-local envelope persisted in `window.name` and mirrored into `history.state`,
+ * so unsaved drafts never appear in citation or fallback URLs while surviving
+ * in-page anchors, evidence fragment changes, and Browser Back within the tab.
+ */
+let memoryEnvelope: HistoryEnvelope = mergeEnvelopes(readWindowNameEnvelope(), readHistoryState());
+let hashListenerInstalled = false;
+
 function writeEnvelope(next: HistoryEnvelope): void {
   memoryEnvelope = next;
+  writeWindowNameEnvelope(next);
   if (globalThis.history === undefined) {
     return;
   }
@@ -55,6 +83,16 @@ function writeEnvelope(next: HistoryEnvelope): void {
   const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history.state);
   const base = Option.isSome(outer) ? outer.value : {};
   globalThis.history.replaceState({ ...base, eggersProposalRw: next }, '');
+}
+
+function opaqueReturnToken(frameKey: string, returnTarget: string): string {
+  let hash = 2_166_136_261;
+  const input = `${frameKey}|${returnTarget}`;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.codePointAt(i) ?? 0;
+    hash = Math.imul(hash, 16_777_619);
+  }
+  return `r-${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 function resolveUrlReturnTarget(
@@ -76,20 +114,10 @@ function resolveUrlReturnTarget(
 
 function stripUrlReturnParams(): string {
   const params = new URLSearchParams(globalThis.location.search);
-  params.delete('returnFrame');
-  params.delete('returnTarget');
+  params.delete('ret');
   params.delete('returnLine');
-  params.delete('returnState');
   const qs = params.toString();
   return `${globalThis.location.pathname}${qs === '' ? '' : `?${qs}`}${globalThis.location.hash}`;
-}
-
-function decodeReturnStateParam(rawState: string): S.Model | undefined {
-  if (rawState === '') {
-    return undefined;
-  }
-  const decoded = Schema.decodeUnknownOption(FrameModelFromJson)(rawState);
-  return Option.isSome(decoded) ? decoded.value : undefined;
 }
 
 function stateDisclosureDirection(targetFrame: string): string {
@@ -108,29 +136,27 @@ function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
   if (params.has('evidence')) {
     return current;
   }
-  const returnFrame = params.get('returnFrame') ?? '';
-  const returnTarget = params.get('returnTarget') ?? '';
+  const ret = params.get('ret') ?? '';
   const returnLine = params.get('returnLine') ?? '';
-  const returnState = params.get('returnState') ?? '';
-  if ([returnFrame, returnTarget, returnLine, returnState].every((v) => v === '')) {
+  if (ret === '' && returnLine === '') {
     return current;
   }
-  const targetFrame = returnFrame === '' ? 'a-phone' : returnFrame;
-  const resolvedTarget = resolveUrlReturnTarget(targetFrame, returnTarget, returnLine);
-  const decodedModel = decodeReturnStateParam(returnState);
+  const binding = ret === '' ? undefined : current.tokens?.[ret];
+  const targetFrame = binding ? binding.frameKey : 'a-phone';
+  const resolvedTarget = binding
+    ? binding.returnTarget
+    : resolveUrlReturnTarget(targetFrame, '', returnLine);
   const cleanUrl = stripUrlReturnParams();
   const openDir = stateDisclosureDirection(targetFrame);
   const next: HistoryEnvelope = {
     ...current,
     ...(openDir === '' ? {} : { galleryOpen: { ...current.galleryOpen, [openDir]: true } }),
-    ...(decodedModel === undefined
-      ? {}
-      : { frames: { ...current.frames, [targetFrame]: decodedModel } }),
     ...(resolvedTarget === ''
       ? {}
       : { returns: { ...current.returns, [targetFrame]: resolvedTarget } }),
   };
   memoryEnvelope = next;
+  writeWindowNameEnvelope(next);
   const outer = Schema.decodeUnknownOption(UnknownRecordSchema)(globalThis.history.state);
   const base = Option.isSome(outer) ? outer.value : {};
   globalThis.history.replaceState({ ...base, eggersProposalRw: next }, '', cleanUrl);
@@ -138,7 +164,11 @@ function consumeUrlReturnEnvelope(current: HistoryEnvelope): HistoryEnvelope {
 }
 
 function readEnvelope(): HistoryEnvelope {
-  const merged = consumeUrlReturnEnvelope(mergeEnvelopes(memoryEnvelope, readHistoryState()));
+  const combined = mergeEnvelopes(
+    mergeEnvelopes(readWindowNameEnvelope(), memoryEnvelope),
+    readHistoryState(),
+  );
+  const merged = consumeUrlReturnEnvelope(combined);
   memoryEnvelope = merged;
   return merged;
 }
@@ -147,20 +177,13 @@ export function withCitationReturnParams(
   studioPath: string,
   frameKey: string,
   returnTarget: string,
-  model?: S.Model,
 ): string {
   if (!URL.canParse(studioPath, 'http://proposal.local')) {
     return studioPath;
   }
   const url = new URL(studioPath, 'http://proposal.local');
-  if (frameKey !== '') {
-    url.searchParams.set('frame', frameKey);
-  }
-  if (returnTarget !== '') {
-    url.searchParams.set('return', returnTarget);
-  }
-  if (model !== undefined) {
-    url.searchParams.set('state', JSON.stringify(model));
+  if (frameKey !== '' && returnTarget !== '') {
+    url.searchParams.set('ret', opaqueReturnToken(frameKey, returnTarget));
   }
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -217,6 +240,7 @@ function revealTargetContainers(
     ? (returnTarget.split('-cite-').at(-1) ?? '')
     : '';
   const roleId = findOwnerRoleId(itemId || triggerItem || citeSuffix);
+  const sheetOpener = /-sheet-([a-z0-9-]+)-shelf-cite-/u.exec(returnTarget)?.[1] ?? '';
   const nextSelected = itemId === '' ? baseModel.selectedItemId : itemId;
   const nextActiveRole =
     roleId !== '' && (frameKey.startsWith('c-') || frameKey.startsWith('b-'))
@@ -224,8 +248,10 @@ function revealTargetContainers(
       : baseModel.activeRoleId;
   const nextBankRole =
     roleId !== '' && returnTarget.includes('-a-cite-fact-') ? roleId : baseModel.openBankRoleId;
-  const nextPhoneSheet =
-    roleId !== '' && returnTarget.includes('-sheet-') ? roleId : baseModel.phoneSheetRoleId;
+  let nextPhoneSheet = baseModel.phoneSheetRoleId;
+  if (nextPhoneSheet === '' && returnTarget.includes('-sheet-')) {
+    nextPhoneSheet = sheetOpener === '' ? roleId : sheetOpener;
+  }
   return {
     ...baseModel,
     selectedItemId: nextSelected,
@@ -283,10 +309,15 @@ export const citationReturnMount = Mount.make(
         if (current.frameKey === '') {
           return;
         }
+        const token = opaqueReturnToken(current.frameKey, current.returnTarget);
         const env = readEnvelope();
         writeEnvelope({
           ...env,
           returns: { ...env.returns, [current.frameKey]: current.returnTarget },
+          tokens: {
+            ...env.tokens,
+            [token]: { frameKey: current.frameKey, returnTarget: current.returnTarget },
+          },
         });
       };
       node.addEventListener('click', onClick);

@@ -77,8 +77,8 @@ type ExtractedVerbObject = {
   readonly polarity: 'pos' | 'neg';
   readonly npRaw: string;
   readonly headRoot: string;
+  readonly modifierRoots: ReadonlyArray<string>;
   readonly sharedHeadRoot?: string | undefined;
-  readonly finalModifierRoots?: ReadonlyArray<string> | undefined;
 };
 
 const leadingDeterminerOrNumberPattern =
@@ -86,11 +86,29 @@ const leadingDeterminerOrNumberPattern =
 const leadingArticlePattern = /^\s*(?:a|an|the)\b/iu;
 const nonPluralSEndingPattern = /(?:ss|us|is|os|as|ios|postgres)$/iu;
 
+const standaloneNumberPattern =
+  /(?<![A-Za-z])(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
+
 function contentTokensOfSegment(seg: string): ReadonlyArray<string> {
   const cleaned = seg.replaceAll(comparatorNumberPattern, ' ').replaceAll(cadenceWordPattern, ' ');
   return (cleaned.match(/[A-Za-z]+(?:-[A-Za-z]+)*/gu) ?? [])
     .map((t) => t.toLowerCase())
     .filter((t) => t.length >= 2 && !glueWords.has(t) && !t.endsWith('ly'));
+}
+
+function expandedModifierRoots(seg: string, dropTrailingHead: boolean): ReadonlyArray<string> {
+  const rawTokens = (
+    seg.replaceAll(standaloneNumberPattern, ' ').match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/gu) ?? []
+  )
+    .map((t) => t.toLowerCase())
+    .filter((t) => t.length >= 2 && !articleWords.has(t) && !glueWords.has(t));
+  const slice = dropTrailingHead ? rawTokens.slice(0, -1) : rawTokens;
+  return slice.flatMap((tok) =>
+    tok
+      .split('-')
+      .filter((p) => p.length >= 2 && !glueWords.has(p))
+      .map((p) => RoleGrounding.wordRoot(p)),
+  );
 }
 
 function headRootOfTokens(tokens: ReadonlyArray<string>): string | undefined {
@@ -152,9 +170,6 @@ function pushCoordinatedSegments(
   const finalHeadChunk = finalSeg ? (finalSeg.split(subjectModifierBoundary)[0] ?? '').trim() : '';
   const finalTokens = contentTokensOfSegment(finalHeadChunk);
   const finalHead = headRootOfTokens(finalTokens);
-  const finalModRoots = finalTokens
-    .slice(0, -1)
-    .map((t) => RoleGrounding.wordRoot(t.includes('-') ? (t.split('-').at(-1) ?? t) : t));
 
   let pushed = 0;
   for (const [idx, seg] of trimmedSegs.entries()) {
@@ -175,8 +190,8 @@ function pushCoordinatedSegments(
       polarity,
       npRaw: npLabelForSeg(seg),
       headRoot,
+      modifierRoots: expandedModifierRoots(headChunk, !sharesFinal),
       sharedHeadRoot: sharesFinal ? finalHead : undefined,
-      finalModifierRoots: isLast ? finalModRoots : undefined,
     });
     pushed += 1;
   }
@@ -187,6 +202,7 @@ function pushCoordinatedSegments(
       polarity,
       npRaw: emptyFallbackRaw,
       headRoot: emptyFallbackHead,
+      modifierRoots: [],
     });
   }
 }
@@ -328,40 +344,40 @@ export function collectVerbObjectViolations(
 ): ReadonlyArray<string> {
   const out: string[] = [];
   const attestedVO = new Map<string, Set<string>>();
-  const attestedSharedMods = new Map<string, Set<string>>();
+  const attestedMods = new Map<string, Set<string>>();
   for (const pair of extractVerbObjectPairs(allowedCorpus)) {
     const key = `${pair.polarity}:${pair.verbRoot}`;
+    const targetHead = pair.sharedHeadRoot ?? pair.headRoot;
+    const modKey = `${key}|${targetHead}`;
+    const modSet = attestedMods.get(modKey) ?? new Set<string>();
+    for (const mr of pair.modifierRoots) {
+      modSet.add(mr);
+    }
     if (pair.sharedHeadRoot !== undefined) {
-      const modKey = `${key}|${pair.sharedHeadRoot}`;
-      const modSet = attestedSharedMods.get(modKey) ?? new Set<string>();
       modSet.add(pair.headRoot);
-      attestedSharedMods.set(modKey, modSet);
+      attestedMods.set(modKey, modSet);
       continue;
     }
+    attestedMods.set(modKey, modSet);
     const set = attestedVO.get(key) ?? new Set<string>();
     set.add(pair.headRoot);
     attestedVO.set(key, set);
-    if (pair.finalModifierRoots && pair.finalModifierRoots.length > 0) {
-      const modKey = `${key}|${pair.headRoot}`;
-      const modSet = attestedSharedMods.get(modKey) ?? new Set<string>();
-      for (const mr of pair.finalModifierRoots) {
-        modSet.add(mr);
-      }
-      attestedSharedMods.set(modKey, modSet);
-    }
   }
   for (const pair of extractVerbObjectPairs(trimmed)) {
     const key = `${pair.polarity}:${pair.verbRoot}`;
     const allowedHeads = attestedVO.get(key);
-    const effectiveHead =
+    const canBindShared =
       pair.sharedHeadRoot !== undefined &&
-      (attestedSharedMods.get(`${key}|${pair.sharedHeadRoot}`)?.has(pair.headRoot) ?? false)
-        ? pair.sharedHeadRoot
-        : pair.headRoot;
+      (attestedMods.get(`${key}|${pair.sharedHeadRoot}`)?.has(pair.headRoot) ?? false);
+    const effectiveHead = canBindShared ? (pair.sharedHeadRoot ?? pair.headRoot) : pair.headRoot;
+    const allowedModifiers = attestedMods.get(`${key}|${effectiveHead}`);
+    const modifiersValid =
+      allowedModifiers !== undefined && pair.modifierRoots.every((mr) => allowedModifiers.has(mr));
     const phrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
-    // Fail closed: an unattested verb, flipped clause polarity, or unattested
-    // object head is rejected before replacing any confirmed line.
-    if ((allowedHeads === undefined || !allowedHeads.has(effectiveHead)) && !out.includes(phrase)) {
+    if (
+      (allowedHeads === undefined || !allowedHeads.has(effectiveHead) || !modifiersValid) &&
+      !out.includes(phrase)
+    ) {
       out.push(phrase);
     }
   }

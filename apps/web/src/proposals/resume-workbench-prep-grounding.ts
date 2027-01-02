@@ -106,6 +106,21 @@ function headStemAroundNumber(clauseText: string, start: number, end: number): s
   return (beforeWords.at(-1) ?? 'end').slice(0, 4);
 }
 
+function modifierRootsOfChunk(seg: string): ReadonlyArray<string> {
+  const standaloneNums =
+    /(?<![A-Za-z])(?:(?:sub-|under\s+|below\s+|within\s+|over\s+|above\s+|[<>]=?\s*))?\d+(?:,\d{3})*(?:\.\d+)?(?:%\+|%|\+|ms|[mMkK]\b)?/giu;
+  const rawTokens = (
+    seg.replaceAll(standaloneNums, ' ').match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/gu) ?? []
+  )
+    .map((t) => t.toLowerCase())
+    .filter((t) => t.length >= 2 && !articleWords.has(t) && !VerbGrounding.glueWords.has(t));
+  return rawTokens.slice(0, -1).flatMap((tok) =>
+    tok
+      .split('-')
+      .filter((p) => p.length >= 2 && !VerbGrounding.glueWords.has(p))
+      .map((p) => RoleGrounding.wordRoot(p)),
+  );
+}
 function headRootOfChunk(seg: string): string | undefined {
   const cleaned = seg.replaceAll(comparatorNumberPattern, ' ');
   const tokens = (cleaned.match(/[A-Za-z]+(?:-[A-Za-z]+)*/gu) ?? [])
@@ -195,6 +210,7 @@ type PrepRelation = {
   readonly key: string;
   readonly verbs: ReadonlySet<string>;
   readonly leftHead: string | undefined;
+  readonly modRoots: ReadonlyArray<string>;
   readonly raw: string;
 };
 
@@ -237,6 +253,7 @@ function extractPrepRelations(
             key: `${prepKey}|${npHead}`,
             verbs: clause.verbs,
             leftHead,
+            modRoots: modifierRootsOfChunk(seg),
             raw: `${pm[0]} ${seg.trim()}`.trim(),
           });
         }
@@ -295,14 +312,23 @@ export function collectRelationalViolations(
   }
 
   const attestedPrep = new Map<string, PrepRelation[]>();
+  const attestedPrepMods = new Map<string, Set<string>>();
   for (const pr of extractPrepRelations(allowedCorpus, corpusDateSpans)) {
     const list = attestedPrep.get(pr.key) ?? [];
     list.push(pr);
     attestedPrep.set(pr.key, list);
+    const modSet = attestedPrepMods.get(pr.key) ?? new Set<string>();
+    for (const mr of pr.modRoots) {
+      modSet.add(mr);
+    }
+    attestedPrepMods.set(pr.key, modSet);
   }
   for (const dpr of extractPrepRelations(trimmed, validDateSpans)) {
     const candidates = attestedPrep.get(dpr.key);
+    const allowedMods = attestedPrepMods.get(dpr.key);
+    const modsOk = allowedMods !== undefined && dpr.modRoots.every((mr) => allowedMods.has(mr));
     const matched =
+      modsOk &&
       candidates !== undefined &&
       candidates.some((att) => {
         if (att.verbs.size === 0) {
