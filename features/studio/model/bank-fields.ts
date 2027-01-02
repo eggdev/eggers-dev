@@ -58,12 +58,17 @@ const isFieldDirty = (draft: string | null, sent: string | null, value: string) 
 export const fieldLogic = {
   init: fieldDef.init(() => ({ draft: null, sent: null, focused: false })),
   update: {
-    Focused: ($: Update<typeof fieldDef>) =>
-      $.evolve({
+    Focused: ($: Update<typeof fieldDef>) => {
+      // WebKit can refocus a moved input without first blurring it.
+      if ($.model.focused) {
+        return $;
+      }
+      return $.evolve({
         draft: $.props.error ? $.model.draft : null,
         sent: null,
         focused: true,
-      }),
+      });
+    },
     Typed: ($: Update<typeof fieldDef>, { value }: typeof FieldMessage.cases.Typed.Type) => {
       const wasDirty = isFieldDirty($.model.draft, $.model.sent, $.props.value);
       const nowDirty = value !== ($.model.sent ?? $.props.value);

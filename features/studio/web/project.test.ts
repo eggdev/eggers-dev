@@ -1,17 +1,69 @@
 import { expect, test } from 'bun:test';
 
+import * as Fields from '@features/studio/model/bank-fields';
 import * as Shared from '@features/studio/model/bank-screen';
 import * as Screen from '@features/studio/model/project-screen';
 import { ProjectScreen } from '@features/studio/web/project';
 import * as Routes from '@repo/application/ui/routes';
 import * as Bank from '@repo/bank/contract/bank';
+import * as Tree from '@repo/bank/contract/tree';
 import * as Runtime from '@repo/bank/runtime/client';
+import * as Fixtures from '@repo/bank/testing/public';
 import * as Pool from '@repo/sync/runtime/pool';
 import * as Client from '@repo/sync/ui/client';
 import { Effect, Layer, Schema } from 'effect';
 import { Router } from 'effect/ui';
+import { Html } from 'effect/ui/html';
 import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story, TestHost } from 'effect/ui/testing';
+
+test('refocusing a moved bank field before blur keeps the unsent draft and commits it once', () => {
+  const Field = Html.component(Fields.fieldDefinition).make({
+    ...Fields.fieldLogic,
+    view: (h) => h.input,
+  });
+  Effect.gen(function* () {
+    const field = yield* Story.make(Field, { id: 'fact-b', label: 'Fact 2', value: '' });
+    const value = 'Wrote the on-call guide.';
+    field
+      .send(Fields.FieldMessage.Focused())
+      .send(Fields.FieldMessage.Typed({ value }))
+      .emitted({ _tag: 'Dirty', dirty: true })
+      .send(Fields.FieldMessage.Focused());
+    expect(field.model.draft).toBe(value);
+    field
+      .send(Fields.FieldMessage.Blurred())
+      .emitted({ _tag: 'Changed', value })
+      .send(Fields.FieldMessage.Committed({ value }))
+      .send(Fields.FieldMessage.Focused());
+    expect(field.model.draft).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test('a delayed creation time cannot swap the two fact fields during an edit', () => {
+  Effect.gen(function* () {
+    const story = yield* Story.make(ProjectScreen, { projectId: 'p', pulseVersion: 0 });
+    const project = Fixtures.project('p', '');
+    const first = Fixtures.fact('a', 'p');
+    const second = Fixtures.fact('b', 'p', { text: '' });
+    const load = (facts: Bank.Fact[], pending = false) => {
+      const tree = Tree.bankTree([], [project], facts);
+      story.send(Screen.Message.Loaded({ tree, discarded: false, pending }));
+      return story.model.tree?.outside[0]?.facts;
+    };
+    expect(load([first, second])).toEqual([first, second]);
+    const confirmed = { ...first, createdAt: '2026-11-21T12:00:01.000Z', text: 'Saved first.' };
+    expect(load([confirmed, second], true)).toEqual([confirmed, second]);
+    story.send(Screen.Message.FieldDirty({ id: 'fact-b', dirty: true }));
+    expect(load([confirmed, second])).toEqual([confirmed, second]);
+    expect(story.model.dirtyFields).toEqual(['fact-b']);
+    const third = Fixtures.fact('c', 'p');
+    expect(load([third, confirmed, second])).toEqual([confirmed, second, third]);
+    expect(load([third, second])).toEqual([second, third]);
+    story.send(Screen.Message.FieldDirty({ id: 'fact-b', dirty: false }));
+    expect(load([confirmed, second])).toEqual([second, confirmed]);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
 test('the project editor accepts every CARL part, scope field, and optional tab prop', () => {
   const isField = Schema.is(Screen.projectField);
@@ -153,7 +205,7 @@ test('ProjectScreen reports Saving while a field has unsaved edits and clears di
     };
     story
       .send(Screen.Message.Hydrated({ hydrated: true }))
-      .send(Screen.Message.Loaded({ tree, discarded: false }))
+      .send(Screen.Message.Loaded({ tree, discarded: false, pending: false }))
       .send(Screen.Message.Changed({ change: Screen.Change.AddedFact() }))
       .expectExact(
         Screen.EditProject.make({

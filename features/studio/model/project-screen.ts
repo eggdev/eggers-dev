@@ -8,6 +8,7 @@ import * as Bank from '@repo/bank/contract/bank';
 import * as Suggestions from '@repo/bank/contract/suggestions';
 import * as Technologies from '@repo/bank/contract/technologies';
 import * as TechCommands from '@repo/bank/contract/technology-commands';
+import * as Tree from '@repo/bank/contract/tree';
 import * as BankUi from '@repo/bank/ui/bank';
 import * as Client from '@repo/sync/ui/client';
 import { Effect, Layer, Schema, Stream } from 'effect';
@@ -133,7 +134,7 @@ export class EditProject extends Command.Service<EditProject>()('Studio/Bank/Edi
 
 export const Message = UiSchema.TaggedEnum({
   Hydrated: { hydrated: Schema.Boolean },
-  Loaded: { tree: Shared.bankTree, discarded: Schema.Boolean },
+  Loaded: { tree: Shared.bankTree, discarded: Schema.Boolean, pending: Schema.Boolean },
   LoadedTechnologies: { technologies },
   LoadedSuggestions: { suggestions },
   LoadedStats: { stats },
@@ -189,6 +190,25 @@ const updateDirtyFields = (fields: ReadonlyArray<string>, id: string, dirty: boo
   return fields.includes(id) ? fields : [...fields, id];
 };
 
+// A server creation time can briefly sort an earlier fact after a pending one.
+// Keep the open editor's rows in place, using only data from the new snapshot.
+function keepFactOrder(previous: Tree.BankTree, tree: Tree.BankTree, projectId: string) {
+  const prior = Tree.projectsIn(previous).find(({ project }) => project.id === projectId);
+  if (!prior?.facts.length) {
+    return tree;
+  }
+  const ranks = new Map(prior.facts.map(({ id }, index) => [id, index]));
+  const rank = (fact: Bank.Fact) => ranks.get(fact.id) ?? ranks.size;
+  const order = (node: Tree.ProjectNode) =>
+    node.project.id === projectId
+      ? { ...node, facts: node.facts.toSorted((a, b) => rank(a) - rank(b)) }
+      : node;
+  return {
+    roles: tree.roles.map((role) => ({ ...role, projects: role.projects.map(order) })),
+    outside: tree.outside.map(order),
+  };
+}
+
 export const logic = {
   init: Screen.init(() => ({
     hydrated: false,
@@ -207,8 +227,16 @@ export const logic = {
   update: {
     Hydrated: ($: Update<typeof Screen>, { hydrated }: typeof Message.cases.Hydrated.Type) =>
       $.evolve({ hydrated }),
-    Loaded: ($: Update<typeof Screen>, { tree, discarded }: typeof Message.cases.Loaded.Type) =>
-      $.evolve({ tree, discarded }),
+    Loaded: (
+      $: Update<typeof Screen>,
+      { tree, discarded, pending }: typeof Message.cases.Loaded.Type,
+    ) => {
+      const editing = pending || $.model.dirtyFields.length > 0;
+      return $.evolve({
+        tree: editing && $.model.tree ? keepFactOrder($.model.tree, tree, $.props.projectId) : tree,
+        discarded,
+      });
+    },
     LoadedTechnologies: (
       $: Update<typeof Screen>,
       { technologies: items }: typeof Message.cases.LoadedTechnologies.Type,
@@ -309,8 +337,16 @@ export const logic = {
       Stream.map(Client.isHydrated, (hydrated) => Message.Hydrated({ hydrated })),
     ),
     Subscription.make('project-bank', props.projectId, (id) =>
-      Stream.map(BankUi.bank, (tree) =>
-        Message.Loaded({ tree, discarded: Blank.wasDiscarded(id) }),
+      Stream.unwrap(
+        Effect.map(Client.ClientSync, (pool) =>
+          Stream.map(BankUi.bank, (tree) =>
+            Message.Loaded({
+              tree,
+              discarded: Blank.wasDiscarded(id),
+              pending: pool.pendingCount() > 0,
+            }),
+          ),
+        ),
       ),
     ),
     Subscription.make(
