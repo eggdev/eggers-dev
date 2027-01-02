@@ -242,3 +242,79 @@ test('an add that names no private mark, as each form sends it, writes a public 
   expect(pool.get(Bank.roleRecord, role)?.private).toBe(false);
   expect(pool.get(Bank.roleRecord, hidden)?.private).toBe(true);
 });
+
+const makeFact = (id: string, projectId: string, text: string, createdAt: string) => ({
+  id,
+  projectId,
+  text,
+  tier: '' as const,
+  private: false,
+  createdAt,
+  updatedAt: createdAt,
+});
+
+test('records from one import UUID keep block order across staggered server acks while later imports still sort by createdAt', () => {
+  // Cites packages/bank/contract/tree.ts:33 (Tree.byCreation keeps import block order by shared UUID base).
+  const firstBase = '0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10';
+  const secondBase = '1a2b3c4d-5e6f-4789-8abc-0def12345678';
+  const roleId = firstBase;
+  const role = {
+    id: roleId,
+    kind: 'job' as const,
+    employer: 'Quillby',
+    website: '',
+    title: 'Engineer',
+    standardTitle: '',
+    location: '',
+    legalName: '',
+    resumeRole: '' as const,
+    start: '2019-04',
+    end: '2022-08',
+    private: false,
+    createdAt: '2026-12-02T09:00:00.000Z',
+    updatedAt: '2026-12-02T09:00:00.000Z',
+  };
+  const project = (id: string, name: string, createdAt: string) => ({
+    id,
+    roleId,
+    name,
+    context: '',
+    action: '',
+    result: '',
+    learning: '',
+    teamSize: '',
+    partners: '',
+    reach: '',
+    active: false,
+    private: false,
+    createdAt,
+    updatedAt: createdAt,
+  });
+  // First project confirmed on server at +48ms while second project is still optimistic at +0ms;
+  // a retried fact inside the first project arrives at +5s.
+  const projects = [
+    project(`${firstBase}-001`, 'Route planner rewrite', '2026-12-02T09:00:00.048Z'),
+    project(`${firstBase}-004`, 'Courier app', '2026-12-02T09:00:00.000Z'),
+    project(`${secondBase}-001`, 'Later import project', '2026-12-02T09:00:01.000Z'),
+  ];
+  const facts = [
+    makeFact(`${firstBase}-002`, `${firstBase}-001`, 'First fact.', '2026-12-02T09:00:05.000Z'),
+    makeFact(`${firstBase}-003`, `${firstBase}-001`, 'Second fact.', '2026-12-02T09:00:00.000Z'),
+  ];
+  const tree = Tree.bankTree([role], projects, facts);
+  expect(shape(tree)).toEqual([
+    ['Route planner rewrite', ['First fact.', 'Second fact.']],
+    ['Courier app', []],
+    ['Later import project', []],
+  ]);
+  const pub = PublicBank.publicBankOf([role], projects, facts, [], {
+    education: [],
+    certifications: [],
+  });
+  expect(pub.roles[0]?.projects.map((item) => item.name)).toEqual([
+    'Route planner rewrite',
+    'Courier app',
+    'Later import project',
+  ]);
+  expect(pub.roles[0]?.projects[0]?.facts).toEqual(['First fact.', 'Second fact.']);
+});

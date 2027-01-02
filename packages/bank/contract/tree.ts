@@ -21,8 +21,23 @@ export type BankTree = {
 /** A month that sorts after every real one: a role with no end, or with no start yet. */
 const latest = '9999-12';
 
-/** The order of records inside a parent: the order the owner added them. */
-function byCreation(a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) {
+/** UUID prefix shared by every record emitted by a single bank import run. */
+const importBasePattern =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:-\d{3,})?$/iu;
+
+function importBaseOf(id: string): string | undefined {
+  return importBasePattern.exec(id)?.[1]?.toLowerCase();
+}
+
+/** The order of records inside a parent: block order within one import, else creation order. */
+export function byCreation(
+  a: { readonly createdAt: string; readonly id: string },
+  b: { readonly createdAt: string; readonly id: string },
+): number {
+  const baseA = importBaseOf(a.id);
+  if (baseA !== undefined && baseA === importBaseOf(b.id)) {
+    return a.id.localeCompare(b.id);
+  }
   return a.createdAt === b.createdAt
     ? a.id.localeCompare(b.id)
     : a.createdAt.localeCompare(b.createdAt);
