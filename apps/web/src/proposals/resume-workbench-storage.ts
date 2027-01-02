@@ -1,5 +1,4 @@
-import { Effect, Option, Schema, Stream } from 'effect';
-import { Component, Mount } from 'effect/ui';
+import { Option, Schema } from 'effect';
 
 import * as Data from '@/src/proposals/resume-workbench-data';
 import * as S from '@/src/proposals/resume-workbench-schema';
@@ -236,43 +235,16 @@ export function loadFrameModel(frameKey: string, fallback: S.Model): S.Model {
   return returnTarget ? revealTargetContainers(frameKey, saved, returnTarget) : saved;
 }
 
-/**
- * Records which frame and control initiated a citation navigation on the
- * current browser history entry so Browser Back restores focus and draft state.
- */
-export const citationReturnMount = Mount.make(
-  'ResumeWorkbenchCitationReturn',
-  { args: { frameKey: Schema.String, returnTarget: Schema.String } },
-  (node: unknown, initial, changes) =>
-    Effect.gen(function* () {
-      if (!(node instanceof HTMLElement)) {
-        return Component.noop;
-      }
-      let current = initial;
-      const onClick = () => {
-        if (current.frameKey === '') {
-          return;
-        }
-        const token = opaqueReturnToken(current.frameKey, current.returnTarget);
-        const env = readEnvelope();
-        writeEnvelope({
-          ...env,
-          returns: { ...env.returns, [current.frameKey]: current.returnTarget },
-          tokens: {
-            ...env.tokens,
-            [token]: current,
-          },
-        });
-      };
-      node.addEventListener('click', onClick);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => node.removeEventListener('click', onClick)),
-      );
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          current = next;
-        }),
-      );
-      return Component.noop;
-    }).pipe(Effect.scoped),
-);
+export function rememberCitation(binding: typeof ReturnBindingSchema.Type): void {
+  const { frameKey, returnTarget } = binding;
+  if (!frameKey || !returnTarget) {
+    return;
+  }
+  const token = opaqueReturnToken(frameKey, returnTarget);
+  const env = readEnvelope();
+  writeEnvelope({
+    ...env,
+    returns: { ...env.returns, [frameKey]: returnTarget },
+    tokens: { ...env.tokens, [token]: binding },
+  });
+}

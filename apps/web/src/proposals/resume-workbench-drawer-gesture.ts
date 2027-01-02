@@ -45,7 +45,10 @@ function computeRecentVelocityPxPerSec(
 
 function suppressSameTurnClick(panel: HTMLElement, parentSignal: AbortSignal): void {
   const clickAbort = new AbortController();
-  const stop = () => clickAbort.abort();
+  const stop = () => {
+    parentSignal.removeEventListener('abort', stop);
+    clickAbort.abort();
+  };
   parentSignal.addEventListener('abort', stop, { once: true });
   panel.addEventListener(
     'click',
@@ -60,7 +63,6 @@ function suppressSameTurnClick(panel: HTMLElement, parentSignal: AbortSignal): v
 }
 
 type ActiveAnimationHandle = {
-  readonly kind: 'exit' | 'return';
   readonly cancel: () => void;
 };
 
@@ -71,74 +73,52 @@ function animatePanelTo(
   toPx: number,
   durationMs: number,
   easing: string,
-  keepPinnedAtTarget: boolean,
+  exiting: boolean,
   onSettled: () => void,
 ): ActiveAnimationHandle | undefined {
   const targetTransform = `translateY(${toPx}px)`;
-  let cancelled = false;
-  let applying = false;
-  const enforceStyle = () => {
-    if (applying) {
-      return;
-    }
-    applying = true;
+  const pinTarget = () => {
     panel.style.transitionDuration = '0s';
     panel.style.transform = targetTransform;
-    applying = false;
   };
-  const guard = new MutationObserver(() => {
-    if (
-      !cancelled &&
-      (panel.style.transform !== targetTransform || panel.style.transitionDuration !== '0s')
-    ) {
-      enforceStyle();
-    }
-  });
-  guard.observe(panel, { attributes: true, attributeFilter: ['style'] });
-  enforceStyle();
-
-  const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const effectiveDuration = reduced ? 0 : durationMs;
-  const anim =
-    effectiveDuration > 0
-      ? panel.animate([{ transform: `translateY(${fromPx}px)` }, { transform: targetTransform }], {
-          duration: effectiveDuration,
-          easing,
-          fill: 'forwards',
-        })
-      : undefined;
-
-  const finish = () => {
-    if (cancelled) {
-      return;
-    }
-    if (!keepPinnedAtTarget) {
-      cancelled = true;
-      guard.disconnect();
-      anim?.cancel();
-      panel.style.transform = 'translateY(0px)';
+  const settle = () => {
+    pinTarget();
+    if (!exiting) {
       panel.style.transitionDuration = '';
     }
     onSettled();
   };
-
-  if (anim) {
-    anim.addEventListener('finish', finish, { once: true });
-    return {
-      kind: keepPinnedAtTarget ? 'exit' : 'return',
-      cancel: () => {
-        if (cancelled) {
-          return;
-        }
-        cancelled = true;
-        guard.disconnect();
-        anim.cancel();
-      },
-    };
+  if (durationMs <= 0 || win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    settle();
+    return undefined;
   }
 
-  finish();
-  return undefined;
+  // The drawer can write its own transform during a drag. Guard only the
+  // animation, then leave the final inline position until the drawer unmounts.
+  pinTarget();
+  const anim = panel.animate(
+    [{ transform: `translateY(${fromPx}px)` }, { transform: targetTransform }],
+    { duration: durationMs, easing, fill: 'forwards' },
+  );
+  const guard = new MutationObserver(() => {
+    if (panel.style.transform !== targetTransform || panel.style.transitionDuration !== '0s') {
+      pinTarget();
+    }
+  });
+  guard.observe(panel, { attributes: true, attributeFilter: ['style'] });
+  const listeners = new AbortController();
+  const cancel = () => {
+    listeners.abort();
+    guard.disconnect();
+    anim.cancel();
+  };
+  const finish = () => {
+    cancel();
+    settle();
+  };
+  anim.addEventListener('finish', finish, { signal: listeners.signal });
+  anim.addEventListener('cancel', finish, { signal: listeners.signal });
+  return { cancel };
 }
 
 /**

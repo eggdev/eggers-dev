@@ -9,6 +9,7 @@ import { Html } from 'effect/ui/html';
 import { DirectionFrame } from '@/src/proposals/resume-workbench-directions';
 import * as Evidence from '@/src/proposals/resume-workbench-evidence';
 import * as Focus from '@/src/proposals/resume-workbench-focus';
+import * as Sources from '@/src/proposals/resume-workbench-sources';
 import * as States from '@/src/proposals/resume-workbench-states';
 import * as Storage from '@/src/proposals/resume-workbench-storage';
 import { renderTodayBaseline } from '@/src/proposals/resume-workbench-today';
@@ -227,7 +228,7 @@ export const ResumeWorkbenchProposal = Html.component({
     },
   },
   view: (h, model) => {
-    const evidenceReq = Evidence.activeEvidenceRequest();
+    const evidenceReq = Sources.evidenceRequest(globalThis.location?.search ?? '');
     if (evidenceReq !== null) {
       return Evidence.renderFixtureEvidence(h, evidenceReq);
     }

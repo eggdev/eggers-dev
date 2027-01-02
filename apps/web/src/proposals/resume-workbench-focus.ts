@@ -2,6 +2,7 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 
 import * as S from '@/src/proposals/resume-workbench-schema';
+import * as Storage from '@/src/proposals/resume-workbench-storage';
 
 function revealElementInViewport(node: HTMLElement): void {
   if (!node.isConnected) {
@@ -240,4 +241,31 @@ export const regenVerifyTimerMount = Mount.makeStream(
         return yield* Effect.never;
       }),
     ),
+);
+
+/**
+ * Records which frame and control initiated a citation navigation on the
+ * current browser history entry so Browser Back restores focus and draft state.
+ */
+export const citationReturnMount = Mount.make(
+  'ResumeWorkbenchCitationReturn',
+  { args: { frameKey: Schema.String, returnTarget: Schema.String } },
+  (node: unknown, initial, changes) =>
+    Effect.gen(function* () {
+      if (!(node instanceof HTMLElement)) {
+        return Component.noop;
+      }
+      let current = initial;
+      const onClick = () => Storage.rememberCitation(current);
+      node.addEventListener('click', onClick);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => node.removeEventListener('click', onClick)),
+      );
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          current = next;
+        }),
+      );
+      return Component.noop;
+    }).pipe(Effect.scoped),
 );

@@ -94,7 +94,7 @@ export function sourceCitation<Msg>(
     navReturn === undefined
       ? linkBtn
       : linkBtn.onMount(
-          Storage.citationReturnMount({
+          Focus.citationReturnMount({
             frameKey: navReturn.model.frameKey,
             returnTarget: resolvedReturnTarget,
           }),
