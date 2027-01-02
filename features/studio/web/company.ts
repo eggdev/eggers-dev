@@ -459,15 +459,18 @@ export const CompanyScreen = Html.component(Screen.definition)
           })
         : Work.listSkeleton(h);
       if (detail) {
+        // The first board response determines the height of the openings table.
+        // Keep the sections below it in place through retries and refreshes.
+        const showDetails = state.boardKey !== '' || !Screen.boardUrlOf(detail.company);
         children = h.div
           .key(companyId)
           .class('flex flex-col gap-5')
           .children(
             organization(h, detail.company, state),
             liveOpenings(h, detail, state, companyId, Screen.openingFiltersOf(h.props)),
-            trackedJobs(h, detail, state, key),
-            applyGuide(h, detail, state),
-            companyContacts(h, detail),
+            showDetails && trackedJobs(h, detail, state, key),
+            showDetails && applyGuide(h, detail, state),
+            showDetails && companyContacts(h, detail),
           );
       }
       return Workspace.collection(h, {
