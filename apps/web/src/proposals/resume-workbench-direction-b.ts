@@ -135,21 +135,31 @@ export function renderDirectionB(
                 .class('grid min-w-0 gap-2 border-t border-line pt-3')
                 .children(
                   h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-                    h.div
-                      .class('grid gap-0.5')
-                      .children(
-                        h.div
-                          .attrs({ role: 'heading', 'aria-level': '5' })
-                          .class('font-medium text-fg')
-                          .children(`${role.title}, ${role.employer}`),
-                        Typography.muted(h).class('tabular-nums').children(role.dates),
-                      ),
+                    h.div.class('grid gap-0.5').children(
+                      h.div
+                        .attrs({ role: 'heading', 'aria-level': '5', tabindex: '-1' })
+                        .class('rounded-control font-medium text-fg')
+                        .onMount(
+                          Focus.focusTargetMount({
+                            active: model.focusTarget === `role-heading-${role.id}`,
+                            seq: model.focusSeq,
+                          }),
+                        )
+                        .children(`${role.title}, ${role.employer}`),
+                      Typography.muted(h).class('tabular-nums').children(role.dates),
+                    ),
                     // Routine priority is muted role metadata, not a colored
                     // pill: the shelf picker is the single control for it.
                     desktop
                       ? Typography.muted(h).children(Data.priorityBadgeLabel[role.priority])
                       : renderPhoneRoleSheet(h, frameKey, model, role, roles, syncOffline),
                   ),
+                  role.bullets.length === 0 &&
+                    Typography.muted(h).children(
+                      desktop
+                        ? 'No bullets selected for this role. Insert one from the bank evidence shelf.'
+                        : 'No bullets selected for this role. Open Bank & priority to insert one.',
+                    ),
                   ...role.bullets.map((bullet, idx) =>
                     model.selectedItemId === bullet.id
                       ? Editors.inlineBulletEditor(

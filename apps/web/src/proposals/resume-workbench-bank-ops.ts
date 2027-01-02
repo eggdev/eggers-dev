@@ -106,13 +106,35 @@ export function replaceWithFactModel(
   };
 }
 
+function emptyRoleFocusTarget(frameKey: string, roleId: string): string {
+  if (frameKey.startsWith('a-')) {
+    return `add-bank-${roleId}`;
+  }
+  if (frameKey === 'b-desktop') {
+    return `role-heading-${roleId}`;
+  }
+  if (frameKey.startsWith('b-')) {
+    return `sheet-trigger-${roleId}`;
+  }
+  return `prio-picker-${roleId}`;
+}
+
 export function confirmRemoveBulletModel(model: Model, bulletId: string): Partial<Model> {
   const roles = M.visibleRolesOf(model);
   const ownerRole = roles.find((r) => r.bullets.some((b) => b.id === bulletId));
-  const removedBullet = ownerRole?.bullets.find((b) => b.id === bulletId);
+  const removedIndex = ownerRole ? ownerRole.bullets.findIndex((b) => b.id === bulletId) : -1;
+  const removedBullet = removedIndex >= 0 ? ownerRole?.bullets[removedIndex] : undefined;
   const remaining = ownerRole ? ownerRole.bullets.filter((b) => b.id !== bulletId) : [];
-  const nextFocus =
-    remaining[0] === undefined ? `trigger-${Data.summaryItemId}` : `trigger-${remaining[0].id}`;
+  const neighborBullet =
+    remaining.length > 0
+      ? remaining[Math.min(Math.max(0, removedIndex), remaining.length - 1)]
+      : undefined;
+  let nextFocus = `trigger-${Data.summaryItemId}`;
+  if (neighborBullet !== undefined) {
+    nextFocus = `trigger-${neighborBullet.id}`;
+  } else if (ownerRole !== undefined) {
+    nextFocus = emptyRoleFocusTarget(model.frameKey, ownerRole.id);
+  }
   const strippedFactId = bulletId.startsWith('added-') ? bulletId.slice('added-'.length) : '';
   const addedAlias = removedBullet === undefined ? '' : `added-${removedBullet.factId}`;
   const drop = new Set([bulletId, addedAlias].filter((k) => k !== ''));

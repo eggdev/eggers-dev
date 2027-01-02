@@ -212,26 +212,28 @@ export function renderDirectionA(
                       true,
                     ),
                   ),
-                h.div
-                  .class('grid min-w-0 gap-1')
-                  .children(
-                    ...role.bullets.map((bullet, idx) =>
-                      model.selectedItemId === bullet.id
-                        ? Editors.inlineBulletEditor(
-                            h,
-                            frameKey,
-                            model,
-                            role,
-                            bullet,
-                            idx,
-                            role.bullets.length,
-                            desktop,
-                            aiOffline,
-                            syncOffline,
-                          )
-                        : restingBulletRow(h, frameKey, model, role, bullet),
-                    ),
-                  ),
+                role.bullets.length > 0
+                  ? h.div
+                      .class('grid min-w-0 gap-1')
+                      .children(
+                        ...role.bullets.map((bullet, idx) =>
+                          model.selectedItemId === bullet.id
+                            ? Editors.inlineBulletEditor(
+                                h,
+                                frameKey,
+                                model,
+                                role,
+                                bullet,
+                                idx,
+                                role.bullets.length,
+                                desktop,
+                                aiOffline,
+                                syncOffline,
+                              )
+                            : restingBulletRow(h, frameKey, model, role, bullet),
+                        ),
+                      )
+                  : Typography.muted(h).children('No bullets selected for this role.'),
                 role.unusedFacts.length > 0 &&
                   h.div.class('grid justify-items-start gap-2').children(
                     button(h, {
@@ -245,7 +247,14 @@ export function renderDirectionA(
                         ? `Hide unused bank facts (${role.unusedFacts.length}) for ${role.employer}`
                         : `Add bullet from bank (${role.unusedFacts.length}) for ${role.employer}`,
                       onPress: FrameMessage.ToggleBankPicker({ roleId: role.id }),
-                    }).attr('aria-expanded', bankOpen ? 'true' : 'false'),
+                    })
+                      .attr('aria-expanded', bankOpen ? 'true' : 'false')
+                      .onMount(
+                        Focus.focusTargetMount({
+                          active: model.focusTarget === `add-bank-${role.id}`,
+                          seq: model.focusSeq,
+                        }),
+                      ),
                     bankOpen &&
                       h.div
                         .class(

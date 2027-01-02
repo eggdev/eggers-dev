@@ -54,7 +54,7 @@ function splitActionClauses(input: string): ReadonlyArray<ActionClause> {
   if (cursor < input.length) {
     rawSpans.push({ start: cursor, end: input.length });
   }
-  return rawSpans.map((sp) => {
+  const clauses = rawSpans.map((sp) => {
     const text = input.slice(sp.start, sp.end);
     const verbs = new Set<string>();
     for (const vm of text.matchAll(actionVerbGlobalPattern)) {
@@ -66,7 +66,21 @@ function splitActionClauses(input: string): ReadonlyArray<ActionClause> {
       const pol = negatedClausePattern.test(text.slice(0, vPos)) ? 'neg' : 'pos';
       verbs.add(`${pol}:${RoleGrounding.wordRoot(vm[0].toLowerCase())}`);
     }
-    return { text, start: sp.start, verbs };
+    return { text, start: sp.start, end: sp.end, verbs };
+  });
+  const frontedRelPrep = new RegExp(`^\\s*(?:${relationalPrepSource})\\b`, 'iu');
+  return clauses.map((clause, idx) => {
+    const next = clauses[idx + 1];
+    if (
+      clause.verbs.size === 0 &&
+      next !== undefined &&
+      next.verbs.size > 0 &&
+      frontedRelPrep.test(clause.text) &&
+      /^,\s*$/u.test(input.slice(clause.end, next.start))
+    ) {
+      return { text: clause.text, start: clause.start, verbs: next.verbs };
+    }
+    return { text: clause.text, start: clause.start, verbs: clause.verbs };
   });
 }
 

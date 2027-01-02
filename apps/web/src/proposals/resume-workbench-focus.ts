@@ -51,7 +51,8 @@ export const focusTargetMount = Mount.make(
         node instanceof HTMLElement &&
         (node instanceof HTMLTextAreaElement ||
           node.getAttribute('role') === 'combobox' ||
-          node.hasAttribute('aria-haspopup'));
+          node.hasAttribute('aria-haspopup') ||
+          node.getAttribute('tabindex') === '-1');
       const syncFieldRing = () => {
         if (!(node instanceof HTMLElement) || !needsExplicitRing) {
           return;

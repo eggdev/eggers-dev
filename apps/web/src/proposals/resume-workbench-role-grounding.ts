@@ -40,8 +40,10 @@ const roleTitleRoots = new Set([
   'intern',
 ]);
 
-const pastStatusPattern = /\b(?:former|formerly|previously|prior|past|ex|was|were)\b/giu;
-const currentStatusPattern = /\b(?:current|currently|present|presently|active|now)\b/giu;
+const pastStatusPattern =
+  /\b(?:former|formerly|previously|prior|past|ex|was|were|served(?:\s+as)?)\b/giu;
+const currentStatusPattern =
+  /\b(?:current|currently|present|presently|active|now|serves(?:\s+as)?|serving(?:\s+as)?)\b/giu;
 
 export function wordRoot(word: string): string {
   const irregular = irregularWordRoots[word];
