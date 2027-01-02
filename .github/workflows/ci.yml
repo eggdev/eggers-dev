@@ -270,6 +270,9 @@ jobs:
           # dev servers. Namespace both by shard.
           PORTLESS_STATE_DIR: ${{ runner.temp }}/clutch-portless-${{ matrix.shard }}
           PORTLESS_PORT: '135${{ matrix.shard }}'
+          # Portless tries IPv4 first. A busy event loop can miss Node's
+          # 250 ms cutoff and fall back to ::1, where Vite isn't listening.
+          NODE_OPTIONS: --network-family-autoselection-attempt-timeout=1000
           JOURNEY_ALL_DEVICES: '1'
           JOURNEY_REQUIRE_NONEMPTY: '1'
           JOURNEY_SHARD: ${{ matrix.shard }}/3
