@@ -8,6 +8,7 @@ import type { ResumeLine } from '@repo/jobs/contract/resume';
 import type * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import * as ResumeGrounding from '@repo/jobs/contract/resume-grounding';
 import * as ResumeRoles from '@repo/jobs/contract/resume-roles';
+import * as CheckResumeEdit from '@repo/jobs/jobs/check-resume-edit';
 import * as JobAlerts from '@repo/jobs/jobs/job-alerts';
 import * as WriteResumeCommit from '@repo/jobs/jobs/write-resume-commit';
 import * as Fits from '@repo/jobs/repo/fits';
@@ -192,23 +193,28 @@ const checkEdits = (organizationId: string, jobId: string, current: ResumeRow, k
     yield* Publication.commitAsSystem(organizationId, key, (tx) =>
       Effect.gen(function* () {
         const latest = yield* Resumes.findResume(tx, organizationId, jobId);
-        if (!latest || latest.state === 'writing') {
+        if (!latest || latest.state === 'writing' || Resumes.hasPendingLineEdit(latest)) {
           return [];
         }
         const lines: (ResumeLine | null)[] = [...latest.lines];
+        let changed = false;
         for (const check of checks) {
           const now = lines[check.index];
           if (now?.checking && now.text === check.line.text) {
+            changed = true;
             lines[check.index] =
               ResumeModule.storedLines([check.judged], refusalOf, grounding, profile)[0] ?? null;
           }
+        }
+        if (!changed) {
+          return [];
         }
         return [
           Resumes.resumeChange(
             yield* Resumes.saveResume(tx, {
               ...latest,
               lines: lines.filter((line): line is ResumeLine => line !== null),
-              updatedAt: new Date(yield* Clock.currentTimeMillis),
+              updatedAt: Resumes.nextEditVersion(latest, yield* Clock.currentTimeMillis),
             }),
           ),
         ];
@@ -271,15 +277,15 @@ function draftWriteOutcome(
 }
 
 /**
- * Writes a job or general resume, or checks the owner's reworded lines when
- * the resume is not writing. The model is asked only when it is connected
+ * Writes a job or general resume, or checks the owner's queued edit.
+ * The model is asked only when it is connected
  * and the bank holds a fact. A failed run keeps the lines of the last good
  * one, so a rewrite never wipes a resume the owner edited. A bank, fit, or
  * listing guard that changed during the run fails cleanly without overwriting lines.
  */
 export const writeResumes = JobsModule.defineJob(
   Resume.writeResumeJob,
-  ({ jobId, allowFlagged }, context) =>
+  ({ jobId, allowFlagged, editVersion }, context) =>
     Effect.gen(function* () {
       const { organizationId } = context;
       if (organizationId === null) {
@@ -290,6 +296,10 @@ export const writeResumes = JobsModule.defineJob(
       const job = general ? null : yield* Jobs.findJob(db, organizationId, jobId);
       const resume = yield* Resumes.findResume(db, organizationId, jobId);
       if ((!general && !job) || !resume) {
+        return;
+      }
+      if (editVersion) {
+        yield* CheckResumeEdit.checkResumeEdit(resume, editVersion, `resume:${context.jobId}:edit`);
         return;
       }
       if (resume.state !== 'writing') {
@@ -331,6 +341,7 @@ export const writeResumes = JobsModule.defineJob(
           problem,
           lines,
           bank,
+          writeStartedAt: resume.updatedAt,
           version: WriteResumeCommit.versionOf(bank, profile, fullProfile, voice),
           startGuard,
           expectedListing,
@@ -341,7 +352,7 @@ export const writeResumes = JobsModule.defineJob(
 );
 
 /** Asks for a run of the resume after the commit: a write when it is writing, else the check of the owner's lines. */
-export function queueRun(
+function queueRun(
   db: SqlDatabase,
   organizationId: string,
   id: string,
@@ -399,7 +410,8 @@ export function queueResume(
     const running =
       current?.state === 'writing' &&
       now - current.updatedAt.getTime() < Resume.resumeLimits.stoppedAfterMs;
-    if (running || (auto && (current?.lines.length ?? 0) > 0)) {
+    const checking = current && Resumes.hasPendingLineEdit(current);
+    if (running || checking || (auto && (current?.lines.length ?? 0) > 0)) {
       return [];
     }
     yield* queueRun(db, organizationId, id, key, allowFlagged);
@@ -413,7 +425,7 @@ export function queueResume(
           lines: current?.lines ?? [],
           snapshots: current?.snapshots ?? [],
           bankVersion: current?.bankVersion ?? '',
-          updatedAt: new Date(now),
+          updatedAt: current ? Resumes.nextEditVersion(current, now) : new Date(now),
         }),
       ),
     ];

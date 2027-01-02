@@ -206,6 +206,16 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
   };
 }
 
+/** The visible groups whose lines can be edited or reordered together. */
+export function visibleLineGroups(lines: ReadonlyArray<Line>, sources: ResumeSources) {
+  const sections = resumeSections(lines, sources);
+  return [
+    sections.summary,
+    ...sections.roles.map(({ entries }) => entries),
+    ...sections.projects.map(({ entries }) => entries),
+  ];
+}
+
 /** The resume as the exports write it: plain strings in reading order. */
 export type ResumeDocument = {
   readonly name: string;

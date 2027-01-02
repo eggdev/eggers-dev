@@ -13,7 +13,7 @@ import * as LinkedIn from '@repo/jobs/contract/linkedin';
 import type { LinkedInEntry } from '@repo/jobs/contract/linkedin';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as Resume from '@repo/jobs/contract/resume';
-import type { ResumeLine, ResumeSnapshot } from '@repo/jobs/contract/resume';
+import type { ResumeLine, ResumeLineEdit, ResumeSnapshot } from '@repo/jobs/contract/resume';
 import type { FitStrength, FitTechnology } from '@repo/jobs/repo/rows-jobs';
 import type * as Query from '@repo/jobs/types/studio-query';
 import * as Fields from '@repo/sync/contract/fields';
@@ -177,6 +177,7 @@ export type ResumeRow = {
   readonly state: 'writing' | 'ready' | 'failed';
   readonly problem: FitProblem;
   readonly lines: ReadonlyArray<ResumeLine>;
+  readonly lineEdit?: ResumeLineEdit | null;
   readonly bankVersion: string;
   readonly snapshots: ReadonlyArray<ResumeSnapshot>;
   readonly updatedAt: Date;
@@ -188,6 +189,7 @@ type RawResumeRow = {
   readonly state: 'writing' | 'ready' | 'failed';
   readonly problem: FitProblem;
   readonly lines: string;
+  readonly line_edit: string | null;
   readonly bank_version: string;
   readonly snapshots: string;
   readonly updated_at: number;
@@ -200,6 +202,9 @@ export function decodeResumeRow(row: RawResumeRow): ResumeRow {
     state: row.state,
     problem: row.problem,
     lines: SyncDb.fromJson(row.lines, Resume.resumeRecord.fields.lines),
+    ...(row.line_edit === null
+      ? {}
+      : { lineEdit: SyncDb.fromJson(row.line_edit, Resume.resumeRecord.fields.lineEdit.of) }),
     bankVersion: row.bank_version,
     snapshots: SyncDb.fromJson(row.snapshots, Resume.resumeRecord.fields.snapshots.of),
     updatedAt: SyncDb.fromMs(row.updated_at),
@@ -213,6 +218,7 @@ export function encodeResumeRow(row: ResumeRow) {
     state: row.state,
     problem: row.problem,
     lines: SyncDb.toJson(row.lines),
+    line_edit: row.lineEdit ? SyncDb.toJson(row.lineEdit) : null,
     bank_version: row.bankVersion,
     snapshots: SyncDb.toJson(row.snapshots),
     updated_at: SyncDb.toMs(row.updatedAt),

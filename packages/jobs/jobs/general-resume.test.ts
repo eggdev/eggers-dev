@@ -134,6 +134,7 @@ test('writes without a job or fit and gives the writer only the public career an
 
 test('the owner can edit a general line, but checks never read a fact that is now private', async () => {
   const model = Model.fakeModel();
+  const pangram = Jobs.fakePangram(true);
   model.answer(
     { json: { slots: [{ slotId: 'S1', part: 'Action', text }] } },
     { json: { summary: [] } },
@@ -144,20 +145,31 @@ test('the owner can edit a general line, but checks never read a fact that is no
       yield* write();
       yield* runJobs;
       yield* act(editResumeServer, { id, index: 0, text: second });
+      yield* runJobs;
       const quote = yield* read;
       yield* act(editResumeServer, { id, index: 0, text: 'Created the on-call runbook.' });
       const pending = yield* read;
       yield* mark('project', 'p-open');
-      const refused = yield* act(editResumeServer, { id, index: 0, text: first }).pipe(Effect.flip);
       yield* runJobs;
-      return { quote, pending, refused, checked: yield* read };
-    }).pipe(Effect.provide(Jobs.JobsTest(Jobs.fakeBoards(), model.layer))),
+      const checked = yield* read;
+      const refused = yield* act(editResumeServer, { id, index: 0, text: first }).pipe(Effect.flip);
+      return { quote, pending, refused, checked };
+    }).pipe(
+      Effect.provide(
+        Jobs.JobsTest(Jobs.fakeBoards(), model.layer, undefined, undefined, undefined, pangram),
+      ),
+    ),
   );
   expect(result.quote?.lines[0]).toMatchObject({ text: second, factIds: ['f-open'] });
-  expect(result.pending?.lines[0]).toMatchObject({ checking: true });
-  expect(result.refused).toMatchObject({ reason: expect.stringContaining('not in the bank') });
-  expect(result.checked?.lines).toEqual([]);
+  expect(result.pending?.lineEdit).toMatchObject({
+    index: 0,
+    text: 'Created the on-call runbook.',
+  });
+  expect(result.refused).toMatchObject({ reason: expect.stringContaining('visible resume line') });
+  expect(result.checked?.lineEdit?.reason).toContain('not in the bank');
+  expect(result.checked?.lines).toEqual(result.quote?.lines);
   expect(model.requests).toHaveLength(2);
+  expect(pangram.texts).toHaveLength(2);
 });
 
 const publicRead = RoutesServer.readPublicResumeRoute

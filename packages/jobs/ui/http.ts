@@ -51,6 +51,14 @@ export function queryCompany(id: string, query: Query.PageQuery = {}) {
 
 export const queryGeneralResume = get(Routes.queryGeneralResume.path, Query.generalResume);
 
+export function rewriteResumeLine(id: string, index: number, expectedUpdatedAt: string) {
+  return Studio.StudioHttp.pipe(
+    Effect.flatMap((http) =>
+      http.postJson(Routes.rewriteResumeLine.path, { id, index, expectedUpdatedAt }, Schema.String),
+    ),
+  );
+}
+
 const boardOpenings = Schema.declare((value): value is Boards.BoardOpeningSearchResult =>
   Fields.matches(Boards.boardOpeningSearchFields, value),
 );

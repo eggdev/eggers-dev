@@ -15,6 +15,7 @@ import companyApplyGuides from '@repo/jobs/repo/migrations/0014_company_apply_gu
 import scalableIndexes from '@repo/jobs/repo/migrations/0015_scalable_indexes.sql';
 import perfIndexes from '@repo/jobs/repo/migrations/0016_perf_indexes.sql';
 import interviewPrepQuestionsToAsk from '@repo/jobs/repo/migrations/0017_interview_prep_questions_to_ask.sql';
+import resumeLineEdits from '@repo/jobs/repo/migrations/0018_resume_line_edits.sql';
 import type { BundledMigration } from '@repo/sync/service/migrations';
 
 export const migrations: ReadonlyArray<BundledMigration> = [
@@ -67,4 +68,5 @@ export const migrations: ReadonlyArray<BundledMigration> = [
   { name: '0015_scalable_indexes', sql: scalableIndexes },
   { name: '0016_perf_indexes', sql: perfIndexes },
   { name: '0017_interview_prep_questions_to_ask', sql: interviewPrepQuestionsToAsk },
+  { name: '0018_resume_line_edits', sql: resumeLineEdits },
 ];

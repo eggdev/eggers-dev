@@ -42,7 +42,7 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
       );
       const contact = yield* db.unsafe("SELECT company_id FROM jobs_contacts WHERE id = 'contact'");
       const resume = yield* db.unsafe(
-        "SELECT job_id, updated_at FROM jobs_resumes WHERE id = 'job'",
+        "SELECT job_id, updated_at, line_edit FROM jobs_resumes WHERE id = 'job'",
       );
       const prep = yield* db.unsafe(
         "SELECT questions_to_ask FROM jobs_interview_prep WHERE id = 'job'",
@@ -89,17 +89,18 @@ test('a legacy jobs database upgrades in place, backfills FTS, and retains every
     }).pipe(Effect.provide(Database3.DatabaseTest())),
   );
 
-  expect(data.applied).toHaveLength(19);
+  expect(data.applied).toHaveLength(20);
   expect(data.applied.map((row) => row.name)).toContain('20261221200155_nervous_shooting_star');
   expect(data.applied.map((row) => row.name)).toContain('0016_perf_indexes');
   expect(data.applied.map((row) => row.name)).toContain('0016_backfill_prompt_alerts');
   expect(data.applied.map((row) => row.name)).toContain('0017_interview_prep_questions_to_ask');
   expect(data.applied.map((row) => row.name)).toContain('0017_server_side_sync_groups');
+  expect(data.applied.map((row) => row.name)).toContain('0018_resume_line_edits');
   expect(data.job).toEqual([{ job_id: 'job' }]);
   expect(data.board).toEqual([{ posting_id: 'posting' }]);
   expect(data.contact).toEqual([{ company_id: 'watch' }]);
   expect(data.updatedContact).toEqual([{ company_id: 'renamed' }]);
-  expect(data.resume).toEqual([{ job_id: 'job', updated_at: 12_345 }]);
+  expect(data.resume).toEqual([{ job_id: 'job', updated_at: 12_345, line_edit: null }]);
   expect(data.prep).toEqual([{ questions_to_ask: '[]' }]);
   expect(data.summary).toEqual([{ updated_at: 12_345 }]);
   expect(data.records).toEqual([

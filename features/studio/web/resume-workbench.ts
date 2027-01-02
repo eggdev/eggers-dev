@@ -1,21 +1,19 @@
-import * as StudioGate from '@features/studio/gate';
 import * as Evidence from '@features/studio/model/job-evidence';
 import * as Screen from '@features/studio/model/resume-workbench-screen';
+import * as Workbench from '@features/studio/model/resume-workbench-update';
+import * as Inline from '@features/studio/web/resume-inline';
 import * as Parts from '@features/studio/web/resume-workbench-parts';
 import * as SlopSans from '@features/studio/web/slop-sans';
 import * as Tree from '@repo/bank/contract/tree';
 import * as Alert from '@repo/design-system/ui/web/alert';
 import { button } from '@repo/design-system/ui/web/button';
-import { field as dsField } from '@repo/design-system/ui/web/field';
 import { heading } from '@repo/design-system/ui/web/heading';
 import { skeleton } from '@repo/design-system/ui/web/skeleton';
 import { text } from '@repo/design-system/ui/web/text';
-import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import * as PromptGuard from '@repo/jobs/contract/prompt-guard';
 import * as Resume from '@repo/jobs/contract/resume';
-import * as Claims from '@repo/jobs/contract/resume-claims';
 import * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import * as Grounding from '@repo/jobs/contract/resume-grounding';
@@ -23,15 +21,29 @@ import * as Publication from '@repo/jobs/contract/resume-publication';
 import * as ResumeRoles from '@repo/jobs/contract/resume-roles';
 import * as Skills from '@repo/jobs/contract/resume-skills';
 import * as StudioQuery from '@repo/jobs/types/studio-query';
+import * as Return from '@repo/jobs/ui/resume-return';
 import { Array, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { Component } from 'effect/ui';
+import { Component, Mount } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 const { Message, Operation, ChangeResume } = Screen;
 type Message = Screen.Message;
 type Model = Screen.Model;
+
 const { jobDetail } = StudioQuery;
+
+function hiddenNotice(resume: Resume.Resume, sources: ResumeDocument.ResumeSources) {
+  const grounding = ResumeDocument.groundingFrom(sources);
+  const hidden = resume.lines.filter(
+    (line) =>
+      line.part !== 'Learning' && !line.checking && !Grounding.groundedLine(line, grounding),
+  ).length;
+  const hiddenLabel = hidden === 1 ? '1 line is' : `${hidden} lines are`;
+  return hidden > 0
+    ? `${hiddenLabel} hidden because their facts changed. Write the resume again to use the current bank.`
+    : '';
+}
 
 function resumeEditor(
   h: Html.H<Message>,
@@ -51,121 +63,56 @@ function resumeEditor(
     skills,
     sources.credentials,
   );
-  const grounding = ResumeDocument.groundingFrom(sources);
   const allEntries = [
     ...sections.summary,
     ...sections.roles.flatMap(({ entries }) => entries),
     ...sections.projects.flatMap(({ entries }) => entries),
   ];
-  const numbers = new Map(allEntries.map(({ index }, at) => [index, at + 1]));
-  const facts = new Map(state.bank.facts.map((fact) => [fact.id, fact]));
-  const canEdit = resume.state !== 'writing';
-  const lines = (entries: ReadonlyArray<ResumeDocument.ResumeEntry>, listLabel: string) =>
-    h.div
-      .attrs({ role: 'list', 'aria-label': listLabel })
-      .class('grid gap-4')
-      .children(
-        entries.map(({ index, line }) => {
-          const id = `resume-line-${index}`;
-          const draft = state.drafts[index];
-          const current = draft?.original === line.text ? draft : undefined;
-          const shown = current?.text ?? line.text;
-          const problem = current
-            ? Claims.claimProblem(shown, grounding.sourcesOf(line) ?? [])
-            : undefined;
-          const open = state.facts.includes(index);
-          return h.div
-            .key(String(index))
-            .attr('role', 'listitem')
-            .class('grid justify-items-start gap-2')
-            .children(
-              canEdit
-                ? h.div
-                    .attr('data-outward-copy', 'true')
-                    .class('w-full')
-                    .children(
-                      dsField(h, {
-                        label: `${line.part} ${numbers.get(index) ?? ''}`.trim(),
-                        htmlFor: id,
-                        ...(problem ? { error: problem } : {}),
-                        children: textarea(h)
-                          .attrs({ maxlength: String(Resume.resumeLimits.line) })
-                          .value(shown)
-                          .on('input', ({ value }) =>
-                            Message.Edited({ index, text: value, original: line.text }),
-                          )
-                          .on(
-                            'blur',
-                            () =>
-                              current &&
-                              Message.Commit({
-                                index,
-                                original: line.text,
-                                revision: current.revision,
-                              }),
-                          ),
-                      }),
-                    )
-                : h.div.attr('data-outward-copy', 'true').children(text(h).children(line.text)),
-              line.refused &&
-                Typography.muted(h).children(
-                  `The check refused “${line.refused.text}”: ${line.refused.reason} This line is your fact as you wrote it.`,
-                ),
-              button(h, { variant: 'ghost', size: 'sm', onPress: Message.ToggledFacts({ index }) })
-                .attr('aria-expanded', open ? 'true' : 'false')
-                .children(open ? 'Hide facts behind this line' : 'Facts behind this line'),
-              open &&
-                h.div
-                  .attrs({ role: 'group', 'aria-label': 'Facts behind this line' })
-                  .class('grid gap-2 pl-3')
-                  .children(
-                    line.part === 'Summary' &&
-                      Typography.muted(h).children(
-                        Array.isReadonlyArrayNonEmpty(line.factIds)
-                          ? 'Your profile headline, pitch, and Work style summary, plus cited facts.'
-                          : 'Your profile headline, pitch, and Work style summary.',
-                      ),
-                    line.factIds.flatMap((factId) => {
-                      const fact = facts.get(factId);
-                      return fact
-                        ? [
-                            h.div
-                              .key(fact.id)
-                              .class('grid justify-items-start gap-1 py-1')
-                              .children(
-                                text(h).children(fact.text),
-                                button(h, {
-                                  element: h.a.attr(
-                                    'href',
-                                    StudioGate.studioPaths.project(fact.projectId),
-                                  ),
-                                  variant: 'ghost',
-                                  size: 'sm',
-                                }).children('Open fact in bank'),
-                              ),
-                          ]
-                        : [];
-                    }),
-                  ),
-            );
-        }),
-      );
-
-  const hidden = resume.lines.filter(
-    (line) =>
-      line.part !== 'Learning' && !line.checking && !Grounding.groundedLine(line, grounding),
-  ).length;
-  const hiddenLabel = hidden === 1 ? '1 line is' : `${hidden} lines are`;
-  const hiddenNotice =
-    hidden > 0
-      ? `${hiddenLabel} hidden because their facts changed. Write the resume again to use the current bank.`
-      : '';
+  const { lines, priority, restore, add } = Inline.inlineRows(h, state, resume, sources);
+  const canEdit = !Inline.locked(h, state, resume);
+  const toolbar = () =>
+    h.div.class('grid justify-items-start gap-4 border-b border-line pb-4').children(
+      Parts.exportControls(h, doc, company, allEntries.length > 0, state.tools),
+      state.tools &&
+        h.div.class('grid w-full justify-items-start gap-4').children(
+          allEntries.length > 0 && Parts.downloads(h, doc, company, true),
+          SlopSans.SlopSansToggle(h, { props: {} }),
+          button(h, {
+            variant: 'ghost',
+            disabled: !canEdit || state.draft !== null,
+            onPress: Message.Perform({ operation: Operation.SaveVersion() }),
+          }).children('Save version'),
+          resume.snapshots &&
+            Array.isReadonlyArrayNonEmpty(resume.snapshots) &&
+            Parts.snapshots(
+              h,
+              resume.snapshots,
+              sources,
+              postingKeys,
+              company,
+              state.versions,
+              state.version,
+            ),
+          Parts.rewriteControls(h, state, job, canEdit),
+        ),
+    );
   return h.div
     .key('resume-editor')
-    .class('grid gap-5')
+    .class('grid min-w-0 max-w-xl gap-5')
     .children(
-      SlopSans.SlopSansToggle(h, { props: {} }),
-      Typography.muted(h).attr('role', 'status').children(hiddenNotice),
+      toolbar(),
+      Inline.unavailableDraft(h, state, allEntries),
+      !state.online &&
+        Alert.alert(h, { description: 'Offline. Your draft stays here until you reconnect.' }),
+      resume.lineEdit &&
+        (resume.lineEdit.reason
+          ? Alert.alert(h, { variant: 'destructive', description: resume.lineEdit.reason })
+          : Typography.muted(h)
+              .attr('role', 'status')
+              .children(
+                'Checking your edit against its sources and Pangram. The confirmed resume stays available.',
+              )),
+      Typography.muted(h).attr('role', 'status').children(hiddenNotice(resume, sources)),
       h.div
         .class('grid gap-1')
         .children(
@@ -185,20 +132,42 @@ function resumeEditor(
             lines(sections.summary, 'Lines of the summary'),
           ),
       Array.isReadonlyArrayNonEmpty(sections.roles) &&
-        h.section.class('grid gap-3').children(
+        h.section.class('grid min-w-0 gap-4').children(
           Typography.h3(h).children(ResumeFormat.resumeHeadings.experience),
+          Typography.muted(h).children(
+            'Current roles first, then latest end date. Later starts come first for ties. Priority only affects order when both dates match.',
+          ),
           sections.roles.map(({ role, entries }) => {
             const title = ResumeRoles.roleTitle(role);
             return h.section
               .key(role.id)
-              .class('grid gap-2')
+              .class('grid min-w-0 gap-3 border-t border-line pt-4')
               .children(
-                Typography.h4(h).children(title),
-                Typography.muted(h).children(ResumeRoles.roleDetail(role)),
-                Array.isReadonlyArrayNonEmpty(entries) && lines(entries, `Lines of ${title}`),
+                h.div
+                  .class('flex flex-wrap items-start justify-between gap-3')
+                  .children(
+                    h.div
+                      .class('grid min-w-0 gap-1')
+                      .children(
+                        Typography.h4(h).children(title),
+                        Typography.muted(h).children(ResumeRoles.roleDetail(role)),
+                        Typography.muted(h).children(
+                          entries.length === 1 ? '1 bullet' : `${entries.length} bullets`,
+                        ),
+                      ),
+                    h.div
+                      .class('grid gap-1')
+                      .children(Typography.muted(h).children('Tie-break priority'), priority(role)),
+                  ),
+                Array.isReadonlyArrayNonEmpty(entries) && lines(entries, `Lines of ${title}`, role),
+                add(role),
               );
           }),
         ),
+      restore.length > 0 &&
+        h.div
+          .class('flex flex-wrap items-center gap-4')
+          .children(Typography.muted(h).children('Omitted roles'), restore),
       Array.isReadonlyArrayNonEmpty(sections.projects) &&
         h.section.class('grid gap-3').children(
           Typography.h3(h).children(ResumeFormat.resumeHeadings.projects),
@@ -228,31 +197,12 @@ function resumeEditor(
               : [],
           ),
         ),
-      Array.isReadonlyArrayEmpty(allEntries)
-        ? text(h).children(
-            'No line of this resume is supported by the bank now. Add facts and write it again.',
-          )
-        : h.div.class('grid justify-items-start gap-2').children(
-            Parts.downloads(h, doc, company),
-            button(h, {
-              variant: 'ghost',
-              size: 'sm',
-              disabled: !canEdit || h.isRunning(ChangeResume),
-              onPress: Message.Perform({ operation: Operation.SaveVersion() }),
-            }).children('Save version'),
-          ),
-      resume.snapshots &&
-        Array.isReadonlyArrayNonEmpty(resume.snapshots) &&
-        Parts.snapshots(
-          h,
-          resume.snapshots,
-          sources,
-          postingKeys,
-          company,
-          state.versions,
-          state.version,
+      Array.isReadonlyArrayEmpty(allEntries) &&
+        text(h).children(
+          'No line of this resume is supported by the bank now. Add facts and write it again.',
         ),
-      canEdit &&
+      !state.draft &&
+        canEdit &&
         job?.fit?.state === 'rated' &&
         Parts.tailoredChecks(
           h,
@@ -348,6 +298,7 @@ function workbenchViewState(
     publicSources,
     rated,
     flagged,
+    writable: Boolean(read && (props.modelConnected ?? model.connected) && (general || rated)),
     sources: Screen.sourcesOf(props.resumeId, model.bank, profile),
     retained: Boolean(resume && Array.isReadonlyArrayNonEmpty(resume.lines)),
     company: props.company ?? job?.job.company ?? '',
@@ -373,7 +324,7 @@ function actionRow(
     downloadable &&
       h.a
         .attrs({ href: '/resume.pdf', target: '_blank', rel: 'noopener' })
-        .class('text-label underline underline-offset-4')
+        .class('inline-flex min-h-11 items-center text-label underline underline-offset-4')
         .children('Open public PDF'),
   );
 }
@@ -389,7 +340,7 @@ function writingControls(
   const downloadable = Boolean(
     general && Publication.publicResumeSectionsOf(resume ?? undefined, publicSources),
   );
-  const writable = Boolean(read && state.connected && (general || rated));
+
   const generalStatus =
     general && read ? Screen.generalResumeStatus(resume ?? undefined, publicSources) : '';
   const statusText = resumeStatus(
@@ -406,7 +357,14 @@ function writingControls(
     .key('resume-controls')
     .class('flex flex-col gap-2')
     .children(
-      actionRow(h, general, resume, writable, downloadable, flagged),
+      actionRow(
+        h,
+        general,
+        resume,
+        state.writable && !retained && model.online && !model.draft,
+        downloadable,
+        flagged,
+      ),
       h.div
         .attrs({ role: 'status', 'aria-live': 'polite' })
         .class(retained ? 'flex min-h-12 flex-col gap-1' : 'flex min-h-6 flex-col gap-1')
@@ -443,7 +401,7 @@ function resumeSkeleton<M>(h: Html.H<M>, key: string, label: string) {
 
 export const ResumeWorkbench = Html.component(Screen.definition)
   .make({
-    ...Screen.logic,
+    ...Workbench.logic,
     view: (h, model) => {
       const profile = Option.getOrUndefined(AsyncResult.value(h.queries.profile));
       const state = workbenchViewState(model, h.props, profile);
@@ -454,7 +412,14 @@ export const ResumeWorkbench = Html.component(Screen.definition)
       const sectionClass = general
         ? `grid ${heightClass} content-start gap-4`
         : `grid ${heightClass} content-start gap-4 border-t border-line pt-5`;
-      return h.section.class(sectionClass).children(
+      const section = h.section.onMount(
+        Return.navigation({ id: h.props.resumeId, draft: model.draft }).pipe(
+          Mount.map((event) =>
+            'online' in event ? Message.Online({ value: event.online }) : Message.Restored(event),
+          ),
+        ),
+      );
+      return section.class(sectionClass).children(
         !general && heading(h, 2).children(h.props.heading ?? 'Resume'),
         model.readError &&
           h.div.class('grid justify-items-start gap-2').children(
@@ -477,6 +442,7 @@ export const ResumeWorkbench = Html.component(Screen.definition)
           !retained &&
           isWriting &&
           resumeSkeleton(h, 'resume-writing-skeleton', 'Writing resume'),
+        !retained && Inline.unavailableDraft(h, model, []),
         resume &&
           retained &&
           resumeEditor(
@@ -494,4 +460,4 @@ export const ResumeWorkbench = Html.component(Screen.definition)
       );
     },
   })
-  .pipe(Component.provide(ChangeResume.layer));
+  .pipe(Component.provide(ChangeResume.layer), Component.provide(Screen.rewriteLineLayer));
