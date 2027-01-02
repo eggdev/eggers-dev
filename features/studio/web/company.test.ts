@@ -122,12 +122,15 @@ test('shows the skeleton before a Workday board loads and reveals its openings w
   const pendingScene = HtmlScene.start(CompanyScreen, props).given(pendingModel);
   expect(Locator.attr('aria-label', 'Company openings').all(pendingScene.root)).toHaveLength(0);
   expect(Locator.text('Search openings').all(pendingScene.root)).toHaveLength(0);
+  expect(Locator.text('Organization').all(pendingScene.root)).toHaveLength(1);
+  expect(Locator.text('How to apply').all(pendingScene.root)).toHaveLength(0);
+  expect(Locator.attr('aria-label', 'Tracked jobs').all(pendingScene.root)).toHaveLength(0);
   expect(Locator.attr('aria-hidden', 'true').all(pendingScene.root).length).toBeGreaterThan(0);
   expect(
     Locator.attr('aria-label', 'Current openings').all(pendingScene.root)[0]?.attrs?.['class'],
   ).toBe('flex min-h-96 flex-col gap-3');
 
-  const loadedScene = HtmlScene.start(CompanyScreen, props).given({
+  const loadedModel = {
     ...pendingModel,
     boardKey,
     live: {
@@ -144,7 +147,25 @@ test('shows the skeleton before a Workday board loads and reveals its openings w
         },
       ],
     },
-  });
+  };
+  const loadedScene = HtmlScene.start(CompanyScreen, props).given(loadedModel);
+  for (const model of [
+    loadedModel,
+    { ...loadedModel, boardRevision: 1 },
+    { ...loadedModel, live: { ...loadedModel.live, openings: [] } },
+    { ...pendingModel, boardKey, boardFailed: true },
+    {
+      ...pendingModel,
+      detail: {
+        ...detail,
+        company: { ...detail.company, board: null, careers: 'https://fernwick.example/jobs' },
+      },
+    },
+  ]) {
+    const { root } = HtmlScene.start(CompanyScreen, props).given(model);
+    expect(Locator.text('How to apply').all(root)).toHaveLength(1);
+    expect(Locator.attr('aria-label', 'Tracked jobs').all(root)).toHaveLength(1);
+  }
   expect(Locator.attr('aria-label', 'Company openings').all(loadedScene.root)).toHaveLength(1);
   expect(Locator.text('Staff Systems Engineer').all(loadedScene.root)).toHaveLength(1);
   for (const field of ['Search openings', 'Department', 'Workplace', 'Sort openings', 'Listed']) {
