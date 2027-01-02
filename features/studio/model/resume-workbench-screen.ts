@@ -53,16 +53,16 @@ export const bankRecordsSchema = Schema.Struct({
 });
 
 export const studioBankRecords = Stream.zipLatestAll(
-  BankUi.bank,
+  BankUi.bankRecords,
   BankUi.technologies,
   BankUi.credentials,
 ).pipe(
-  Stream.map(([tree, technologies, credentials]) => {
-    const nodes = Tree.projectsIn(tree);
+  Stream.map(([{ roles, projects, facts }, technologies, credentials]) => {
+    const nodes = Tree.projectsIn(Tree.groupByRole(roles, projects, facts));
     return {
-      roles: tree.roles.map(({ role }) => role),
+      roles,
       projects: nodes.map(({ project }) => project),
-      facts: nodes.flatMap(({ facts }) => facts),
+      facts: nodes.flatMap((node) => node.facts),
       technologies,
       ...credentials,
     };
@@ -246,7 +246,7 @@ export function sourcesOf(
     return Publication.publicResumeSourcesOf(bank, profile);
   }
   return {
-    tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
+    tree: Tree.groupByRole(bank.roles, bank.projects, bank.facts),
     technologies: bank.technologies,
     credentials: bank,
     profile,

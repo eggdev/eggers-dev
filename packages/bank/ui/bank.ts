@@ -30,11 +30,12 @@ function treeRecords(pool: ReadablePool) {
   };
 }
 
-/** The organization sync group supplies every record needed to build the tree. */
-export const bank = snapshot((pool) => {
-  const { roles, projects, facts } = treeRecords(pool);
-  return Tree.bankTree(roles, projects, facts);
-});
+/** Records in sync order, before the bank applies its own display order. */
+export const bankRecords = snapshot(treeRecords);
+
+export const bank = bankRecords.pipe(
+  Stream.map(({ roles, projects, facts }) => Tree.bankTree(roles, projects, facts)),
+);
 
 export const technologies = snapshot((pool) => records(pool, Bank.technologyRecord));
 

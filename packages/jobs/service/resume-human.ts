@@ -52,7 +52,7 @@ function renderedResumeTextOf(
   postingSkillKeys: ReadonlyArray<string> = [],
 ): string {
   const sources: ResumeDocument.ResumeSources = {
-    tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
+    tree: Tree.groupByRole(bank.roles, bank.projects, bank.facts),
     technologies: bank.technologies,
     profile,
     credentials: {

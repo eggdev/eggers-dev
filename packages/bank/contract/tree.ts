@@ -12,7 +12,7 @@ export type ProjectNode = { readonly project: Project; readonly facts: ReadonlyA
 export type RoleNode = { readonly role: Role; readonly projects: ReadonlyArray<ProjectNode> };
 
 export type BankTree = {
-  /** The roles, the newest first: a role held now, then by end, then by start. */
+  /** Roles in display order, with their projects. */
   readonly roles: ReadonlyArray<RoleNode>;
   /** The projects that belong to no employer, in the order the owner added them. */
   readonly outside: ReadonlyArray<ProjectNode>;
@@ -88,11 +88,11 @@ export function newestFirst(a: Role, b: Role): number {
 }
 
 /**
- * The tree of the records. A project whose role is gone, and a fact whose
+ * Keep the supplied role order. A project whose role is gone, and a fact whose
  * project is gone, are left out: a delete removes the parent first, and the
  * server removes the rest a moment later.
  */
-export function bankTree(
+export function groupByRole(
   roles: ReadonlyArray<Role>,
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
@@ -111,9 +111,18 @@ export function bankTree(
       facts: sortByCreation(factsByProject.get(project.id) ?? []),
     }));
   return {
-    roles: roles.toSorted(newestFirst).map((role) => ({ role, projects: projectNodes(role.id) })),
+    roles: roles.map((role) => ({ role, projects: projectNodes(role.id) })),
     outside: projectNodes(''),
   };
+}
+
+/** Apply the bank's display order before attaching projects and facts. */
+export function bankTree(
+  roles: ReadonlyArray<Role>,
+  projects: ReadonlyArray<Project>,
+  facts: ReadonlyArray<Fact>,
+): BankTree {
+  return groupByRole(roles.toSorted(newestFirst), projects, facts);
 }
 
 /** Each project of the tree, with its role, or null for a project of no employer. */
