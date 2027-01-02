@@ -3,7 +3,7 @@ import { label as uiLabel } from '@repo/design-system/ui/web/label';
 import { select } from '@repo/design-system/ui/web/select';
 import { text } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
-import { Plus } from 'lucide';
+import { Circle, CircleCheck, Plus } from 'lucide';
 
 import * as Data from '@/src/proposals/resume-workbench-data';
 import * as Focus from '@/src/proposals/resume-workbench-focus';
@@ -133,14 +133,16 @@ export function renderBankShelfBody(
       ? h.div.class('grid gap-2.5').children(
           h.div.class('flex flex-wrap gap-2').children(
             ...roles.map((role) => {
+              const selected = role.id === focused.id;
               const tabBtn = button(h, {
-                variant: role.id === focused.id ? 'secondary' : 'outline',
+                variant: selected ? 'outline' : 'secondary',
+                icon: selected ? CircleCheck : Circle,
                 className: 'tabular-nums',
                 label: `${role.employer} (${role.unusedFacts.length})`,
                 onPress: FrameMessage.FocusRole({ roleId: role.id }),
               })
                 .key(`${frameKey}-tab-${role.id}`)
-                .attr('aria-pressed', role.id === focused.id ? 'true' : 'false');
+                .attr('aria-pressed', selected ? 'true' : 'false');
               return focusTabOnRestore
                 ? tabBtn.onMount(
                     Focus.focusTargetMount({
