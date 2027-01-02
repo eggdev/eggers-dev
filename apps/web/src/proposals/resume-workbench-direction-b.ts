@@ -46,6 +46,7 @@ function renderPhoneRoleSheet(
         s.trigger(
           button(h, {
             variant: 'outline',
+            className: 'tabular-nums',
             label: `Bank & priority (${role.unusedFacts.length})`,
             accessibleName: `Bank & priority (${role.unusedFacts.length}) for ${role.employer}`,
           }).onMount(

@@ -161,7 +161,7 @@ export function directPriorityPicker(
         },
         p.value(),
       );
-      return h.div.class(inlineLabel ? 'flex items-center gap-2' : 'grid gap-1').children(
+      return h.div.class(inlineLabel ? 'flex shrink-0 items-center gap-2' : 'grid gap-1').children(
         showVisibleLabel &&
           uiLabel(h, {
             htmlFor: selectId,
@@ -341,6 +341,7 @@ export function workbenchTopBar(
             }),
             button(h, {
               variant: 'ghost',
+              className: 'tabular-nums',
               label: 'Saved versions (2)',
               onPress: FrameMessage.DemoReceipt({
                 note: 'Demo preview: Version 2 (Saved) and Version 1 (Before rewrite).',

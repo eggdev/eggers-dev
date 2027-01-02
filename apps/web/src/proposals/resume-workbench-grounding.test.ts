@@ -99,6 +99,11 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
     'Asset managers (Lumen Vale) automated construction draw reporting across 12 properties.',
     'Asset managers — Lumen Vale — automated construction draw reporting across 12 properties.',
     'Construction draw reporting was automated by Lumen Vale and asset managers.',
+    'Construction draw reporting was automated by Lumen Vale (asset managers).',
+    'Construction draw reporting was automated by Lumen Vale — asset managers —.',
+    'Construction draw reporting across 12 properties was automated by Lumen Vale – asset managers –.',
+    'Lumen Vale — asset managers — automated construction draw reporting.',
+    'Lumen Vale (asset managers) automated construction draw reporting.',
     'Construction draw reporting was automated by asset managers and Lumen Vale.',
     'Construction draw reporting was automated by Lumen Vale and by asset managers.',
     'Across 4 separate exports, automated construction draw reporting.',
@@ -176,6 +181,39 @@ test('commitDraftModel blocks unsupported claims and allows supported rewrites',
     expect(patch.refusalById?.[lv1.id]).toBeUndefined();
     expect(patch.committedById?.[lv1.id]).toBe(draft);
   }
+});
+
+test('timeline markers describe roles in the summary and in each job', () => {
+  const model = S.initFrameModel({
+    direction: 'b',
+    initialSelectedId: undefined,
+    initialRefusedDraft: undefined,
+  });
+  for (const [itemId, fallback, title] of [
+    [
+      Data.summaryItemId,
+      Data.sampleHeader.summary,
+      'Director of Software Engineering at Lumen Vale',
+    ],
+    [kfm1.id, kfm1.text, 'Senior Software Engineer at Kitefern Bros. Media'],
+  ] as const) {
+    for (const marker of ['Previously served as', 'Served as', 'Former']) {
+      const draft = `${marker} ${title}.`;
+      const patch = M.commitDraftModel(
+        { ...model, selectedItemId: itemId, draftById: { [itemId]: draft } },
+        itemId,
+        fallback,
+        'role',
+      );
+      expect(patch.refusalById?.[itemId]).toBeUndefined();
+      expect(patch.committedById?.[itemId]).toBe(draft);
+    }
+  }
+});
+
+test('an unsupported action without an object is quoted only once', () => {
+  const refusal = validateDraftAgainstSource('Automated.', full(lv2), 'Fact 34', lv2.factText);
+  expect(refusal).toContain('“Automated” is not in Fact 34');
 });
 
 test('saving every sample fact and rewrite uses the same role timeline as the editor', () => {

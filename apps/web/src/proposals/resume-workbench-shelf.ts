@@ -135,6 +135,7 @@ export function renderBankShelfBody(
             ...roles.map((role) => {
               const tabBtn = button(h, {
                 variant: role.id === focused.id ? 'secondary' : 'outline',
+                className: 'tabular-nums',
                 label: `${role.employer} (${role.unusedFacts.length})`,
                 onPress: FrameMessage.FocusRole({ roleId: role.id }),
               })
@@ -177,7 +178,7 @@ export function renderBankShelfBody(
             view: (p) =>
               h.div.class('grid gap-1').children(
                 uiLabel(h, { htmlFor: `${frameKey}-role-sel` }).children('Role'),
-                p.trigger({ className: 'min-h-control w-full' }, p.value()).onMount(
+                p.trigger({ className: 'min-h-control w-full tabular-nums' }, p.value()).onMount(
                   Focus.focusTargetMount({
                     active: model.focusTarget === `shelf-role-switcher-${focused.id}`,
                     seq: model.focusSeq,
@@ -186,7 +187,10 @@ export function renderBankShelfBody(
                 p.content(
                   {},
                   ...roles.map((r) =>
-                    p.item({ value: r.id }, `${r.employer} (${r.unusedFacts.length})`),
+                    p.item(
+                      { value: r.id, className: 'tabular-nums' },
+                      `${r.employer} (${r.unusedFacts.length})`,
+                    ),
                   ),
                 ),
               ),

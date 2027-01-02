@@ -8,8 +8,7 @@ export type ResolvedActor = {
 const selfActor: ResolvedActor = { actorKey: 'self', actorRaw: '' };
 const selfActorList: ReadonlyArray<ResolvedActor> = [selfActor];
 
-const pairedDashQualifierPattern = /\s+[–—]\s+[^–—.!?;]+?\s+[–—](?=\s)/gu;
-const inlineParenPattern = /\(([^()]*)\)/gu;
+const inlineQualifierPattern = /\(([^()]*)\)|\s+[–—]\s+([^–—.!?;]+?)\s+[–—](?=\s|[.,;!?]|$)/gu;
 const dateOnlyParenPattern =
   /^(?:from\s+|since\s+|in\s+|during\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+)?\d{4}(?:\s*(?:[–—-]|to|through|until)\s*(?:present|(?:[a-z]+\s+)?\d{4}))?$/iu;
 
@@ -33,9 +32,7 @@ const clauseConnectorGlobalPattern =
 const nominativeWithTailPattern = /,\s*with\s+([^,.;]+)\s*$/iu;
 
 export function maskInlineQualifiers(input: string): string {
-  return input
-    .replaceAll(inlineParenPattern, (m) => ' '.repeat(m.length))
-    .replaceAll(pairedDashQualifierPattern, (m) => ' '.repeat(m.length));
+  return input.replaceAll(inlineQualifierPattern, (m) => ' '.repeat(m.length));
 }
 
 export function singleCorpusEntityKey(corpus: string): string {
@@ -100,14 +97,14 @@ function classifySingleSubjectSegment(
   return head === undefined ? null : { actorKey: `actor:${head}`, actorRaw: headChunk };
 }
 
-function collectParenActors(
+function collectQualifierActors(
   zoneRaw: string,
   ownerEntityKey: string,
   headRootOfSegment: (seg: string) => string | undefined,
 ): ReadonlyArray<ResolvedActor> {
   const extras: ResolvedActor[] = [];
-  for (const m of zoneRaw.matchAll(inlineParenPattern)) {
-    const inner = (m[1] ?? '').trim();
+  for (const m of zoneRaw.matchAll(inlineQualifierPattern)) {
+    const inner = (m[1] ?? m[2] ?? '').trim();
     if (inner === '' || dateOnlyParenPattern.test(inner)) {
       continue;
     }
@@ -126,17 +123,14 @@ function classifySubjectZone(
   ownerEntityKey: string,
   headRootOfSegment: (seg: string) => string | undefined,
 ): ReadonlyArray<ResolvedActor> | null {
-  const parenActors = collectParenActors(zoneRaw, ownerEntityKey, headRootOfSegment);
-  let zone = zoneRaw
-    .replaceAll(inlineParenPattern, ' ')
-    .replaceAll(pairedDashQualifierPattern, ' ')
-    .trim();
+  const qualifierActors = collectQualifierActors(zoneRaw, ownerEntityKey, headRootOfSegment);
+  let zone = maskInlineQualifiers(zoneRaw).trim();
   if (zone === '') {
-    return parenActors.length > 0 ? parenActors : null;
+    return qualifierActors.length > 0 ? qualifierActors : null;
   }
   if (frontedPrepPattern.test(zone)) {
     if (/,\s*$/u.test(zone) || !zone.includes(',')) {
-      return parenActors.length > 0 ? parenActors : null;
+      return qualifierActors.length > 0 ? qualifierActors : null;
     }
     zone = zone.slice(zone.lastIndexOf(',') + 1).trim();
   }
@@ -153,7 +147,7 @@ function classifySubjectZone(
       resolved.push(item);
     }
   }
-  const combined = [...resolved, ...parenActors];
+  const combined = [...resolved, ...qualifierActors];
   return combined.length === 0 ? null : combined;
 }
 
@@ -167,11 +161,15 @@ export function resolvePassiveActors(
     `\\bby\\b\\s*(?!\\d)(?!(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\s+\\d{4}\\b)([^.;–—!?]+?)(?=$|[.;–—!?]|\\b(?:across|for|in|on|at|with|without|from|into|to|under|below|within|over|above|through|during|after|before|while|so|because|but)\\b|(?:,\\s*)?\\b(?:and|or)\\s+(?=(?:was|were|is|are|be|been|being|has|have|had|${clauseVerbSource})\\b))`,
     'iu',
   );
-  const byMatch = passiveAgentByPattern.exec(clauseTail);
+  // Find the clause boundary without splitting a qualifier. Resolve the original
+  // text so an actor inside the qualifier must also be supported by the fact.
+  const byMatch = passiveAgentByPattern.exec(maskInlineQualifiers(clauseTail));
   if (!byMatch?.[1]) {
     return selfActorList;
   }
-  return classifySubjectZone(byMatch[1], ownerEntityKey, headRootOfSegment) ?? selfActorList;
+  const end = byMatch.index + byMatch[0].length;
+  const agent = clauseTail.slice(end - byMatch[1].length, end);
+  return classifySubjectZone(agent, ownerEntityKey, headRootOfSegment) ?? selfActorList;
 }
 
 export function resolveActiveActors(
@@ -183,7 +181,7 @@ export function resolveActiveActors(
   headRootOfSegment: (seg: string) => string | undefined,
 ): ReadonlyArray<ResolvedActor> {
   if (betweenPrevVerb === undefined || prevActors === undefined) {
-    const stripped = sentSeg.replaceAll(inlineParenPattern, ' ');
+    const stripped = sentSeg.replaceAll(inlineQualifierPattern, ' ');
     if (isParticipleIng && /,\s*$/u.test(stripped)) {
       return selfActorList;
     }

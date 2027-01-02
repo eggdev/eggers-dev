@@ -76,6 +76,7 @@ export function omittedRolesFooter(
   return h.div.class('grid justify-items-start gap-2 border-t border-line pt-3').children(
     button(h, {
       variant: 'ghost',
+      className: 'tabular-nums',
       label: model.omittedOpen
         ? `Hide omitted roles (${omitted.length})`
         : `Omitted from resume (${omitted.length})`,
@@ -184,10 +185,14 @@ export function renderDirectionA(
               .class('grid min-w-0 gap-3 border-t border-line pt-4')
               .children(
                 h.div
-                  .class('flex flex-wrap items-center justify-between gap-2')
+                  .class(
+                    desktop
+                      ? 'flex items-start justify-between gap-3'
+                      : 'grid justify-items-start gap-2',
+                  )
                   .children(
                     h.div
-                      .class('grid gap-0.5')
+                      .class('grid min-w-0 gap-0.5')
                       .children(
                         h.div
                           .attrs({ role: 'heading', 'aria-level': '5' })
@@ -240,6 +245,7 @@ export function renderDirectionA(
                       variant: 'outline',
                       icon: Plus,
                       disabled: syncOffline,
+                      className: 'tabular-nums',
                       label: bankOpen
                         ? `Hide unused bank facts (${role.unusedFacts.length})`
                         : `Add bullet from bank (${role.unusedFacts.length})`,

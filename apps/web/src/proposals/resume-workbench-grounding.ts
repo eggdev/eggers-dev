@@ -223,11 +223,11 @@ function collectNumericAndVocabViolations(
   allowedCorpus: string,
   allowedWords: ReadonlySet<string>,
   allowedRoots: ReadonlySet<string>,
+  validStatusSpans: ReadonlyArray<{ readonly start: number; readonly end: number }>,
 ): ReadonlyArray<string> {
   const out: string[] = [];
   const corpusDateSpans = DateGrounding.validatedDateSpans(allowedCorpus, allowedCorpus);
   const validDateSpans = DateGrounding.validatedDateSpans(trimmed, allowedCorpus);
-  const validStatusSpans = RoleGrounding.checkRoleAndStatusViolations(trimmed, allowedCorpus, out);
   const attestedByNum = new Map<string, UnitSig[]>();
   for (const entry of unitSignaturesAroundNumbers(allowedCorpus, corpusDateSpans)) {
     const existing = attestedByNum.get(entry.canonical) ?? [];
@@ -289,10 +289,30 @@ export function validateDraftAgainstSource(
   const allowedWords = new Set(tokenizeAlphaWords(allowedCorpus));
   const allowedRoots = VerbGrounding.buildAllowedRoots(allowedWords);
   const validDateSpans = DateGrounding.validatedDateSpans(trimmed, allowedCorpus);
+  const roleViolations: string[] = [];
+  const validStatusSpans = RoleGrounding.checkRoleAndStatusViolations(
+    trimmed,
+    allowedCorpus,
+    roleViolations,
+  );
+  // A verified "served as" describes tenure. Keep standalone actions subject
+  // to the usual verb checks, even elsewhere in the same sentence.
+  const actions = trimmed.replaceAll(/\bserv(?:ed|ing)\s+as\b/giu, (phrase, offset: number) =>
+    validStatusSpans.some(({ start, end }) => start === offset && end === offset + phrase.length)
+      ? mask(phrase)
+      : phrase,
+  );
   const rawViolations = [
     ...collectNegationViolations(trimmed, allowedCorpus.toLowerCase()),
-    ...collectNumericAndVocabViolations(trimmed, allowedCorpus, allowedWords, allowedRoots),
-    ...VerbGrounding.collectVerbObjectViolations(trimmed, allowedCorpus),
+    ...roleViolations,
+    ...collectNumericAndVocabViolations(
+      trimmed,
+      allowedCorpus,
+      allowedWords,
+      allowedRoots,
+      validStatusSpans,
+    ),
+    ...VerbGrounding.collectVerbObjectViolations(actions, allowedCorpus),
     ...PrepGrounding.collectRelationalViolations(trimmed, allowedCorpus, validDateSpans),
   ];
   const unsupportedClaims: string[] = [];

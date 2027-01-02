@@ -355,7 +355,10 @@ function violationPhraseForPair(
   if (allowedHeads?.has(effectiveHead) && modifiersValid && unattestedActor === undefined) {
     return null;
   }
-  const basePhrase = `${pair.verbRaw} ${pair.npRaw}`.trim();
+  const basePhrase =
+    pair.npRaw === pair.verbRaw || pair.npRaw.includes(` ${pair.verbRaw}`)
+      ? pair.npRaw
+      : `${pair.verbRaw} ${pair.npRaw}`.trim();
   const badRaw = unattestedActor?.actorRaw ?? '';
   return badRaw !== '' && !basePhrase.toLowerCase().includes(badRaw.toLowerCase())
     ? `${badRaw} ${basePhrase}`.trim()
