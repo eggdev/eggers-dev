@@ -112,9 +112,12 @@ test('the general resume opens from Profile and the public PDF follows the bank'
     await expect(
       line.getByRole('group', { name: 'Facts behind this line' }).getByText(fact),
     ).toBeVisible();
+    await line.getByRole('button', { name: 'Edit bullet' }).click();
     await line.getByRole('textbox').fill(revised);
     await line.getByRole('textbox').blur();
     await expect(line.getByRole('textbox')).toHaveValue(revised);
+    await line.getByRole('button', { name: 'Save bullet' }).click();
+    await expect(line.getByText(revised, { exact: true })).toBeVisible({ timeout: 90_000 });
     await test.info().attach('general-resume-ready', {
       body: await page.screenshot(),
       contentType: 'image/png',

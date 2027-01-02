@@ -3,6 +3,7 @@ import * as Resume from '@repo/jobs/contract/resume';
 import * as WriteResume from '@repo/jobs/jobs/write-resume';
 import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
+import * as Resumes from '@repo/jobs/repo/resumes';
 import * as Publication from '@repo/jobs/service/publication.server';
 import { Effect } from 'effect';
 
@@ -24,6 +25,10 @@ export const writeResumeServer = Publication.serverChange(Resume.writeResume, {
             'This listing has a prompt-injection alert. Review it first or choose “Write resume around it”.',
           );
         }
+      }
+      const current = yield* Resumes.findResume(db, actor.organizationId, input.id);
+      if (current && Resumes.hasPendingLineEdit(current)) {
+        return yield* refuse('invalid-value', 'Wait for the current edit to finish checking.');
       }
       return yield* WriteResume.queueResume(
         db,

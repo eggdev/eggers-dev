@@ -12,6 +12,7 @@ import * as Fits from '@repo/jobs/repo/fits';
 import * as Jobs from '@repo/jobs/repo/jobs';
 import * as ResumeSnapshotDoc from '@repo/jobs/repo/resume-snapshot-doc';
 import * as Resumes from '@repo/jobs/repo/resumes';
+import type { ResumeRow } from '@repo/jobs/repo/rows-fits';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import * as PromptGuard from '@repo/jobs/service/prompt-guard';
 import * as Publication from '@repo/jobs/service/publication.server';
@@ -110,6 +111,31 @@ export function verifyGuardAndSync(
   });
 }
 
+function snapshotsBeforeRewrite(
+  db: SqlDatabase,
+  current: ResumeRow,
+  lines: ReadonlyArray<ResumeLine>,
+  now: Date,
+) {
+  return Effect.gen(function* () {
+    if (current.lines.length === 0 || JSON.stringify(current.lines) === JSON.stringify(lines)) {
+      return current.snapshots;
+    }
+    return ResumeSnapshots.appendResumeSnapshot(current.snapshots, {
+      lines: current.lines,
+      bankVersion: current.bankVersion,
+      reason: 'rewrite',
+      savedAt: now.toISOString(),
+      document: yield* ResumeSnapshotDoc.snapshotDocumentFromDb(
+        db,
+        current.organizationId,
+        current.id,
+        current.lines,
+      ),
+    });
+  });
+}
+
 /** Commits a resume run only if bank sources and job/fit alert guards still match. */
 export function commitWriteResult(
   organizationId: string,
@@ -119,6 +145,7 @@ export function commitWriteResult(
     readonly problem: FitProblem;
     readonly lines: ReadonlyArray<ResumeLine>;
     readonly bank: BankRecords;
+    readonly writeStartedAt: Date;
     readonly version: string;
     readonly startGuard: ReturnType<typeof PromptGuard.resumeGuardSnapshotOf> | null;
     readonly expectedListing?: ListingSnapshot | undefined;
@@ -131,7 +158,11 @@ export function commitWriteResult(
       const current = yield* Resumes.findResume(tx, organizationId, jobId);
       const currentJob = general ? null : yield* Jobs.findJob(tx, organizationId, jobId);
       const currentFit = general ? null : yield* Fits.findFit(tx, organizationId, jobId);
-      if (!current || (!general && !currentJob)) {
+      if (
+        current?.state !== 'writing' ||
+        current.updatedAt.getTime() !== draft.writeStartedAt.getTime() ||
+        (!general && !currentJob)
+      ) {
         return [];
       }
       const { guardFailed, changes } = yield* verifyGuardAndSync(
@@ -145,24 +176,9 @@ export function commitWriteResult(
         draft.version !== versionOf(latest.bank, latest.profile, latest.fullProfile, latest.voice);
       const failed = draft.problem !== '' || changed || guardFailed;
       const failureProblem: FitProblem = guardFailed ? 'refused' : draft.problem || 'unreadable';
-      const now = new Date(yield* Clock.currentTimeMillis);
-      const changedLines =
-        current.lines.length > 0 && JSON.stringify(current.lines) !== JSON.stringify(draft.lines);
-      const snapshots =
-        !failed && changedLines
-          ? ResumeSnapshots.appendResumeSnapshot(current.snapshots, {
-              lines: current.lines,
-              bankVersion: current.bankVersion,
-              reason: 'rewrite',
-              savedAt: now.toISOString(),
-              document: yield* ResumeSnapshotDoc.snapshotDocumentFromDb(
-                tx,
-                organizationId,
-                jobId,
-                current.lines,
-              ),
-            })
-          : current.snapshots;
+      const now = Resumes.nextEditVersion(current, yield* Clock.currentTimeMillis);
+      const lines = failed ? current.lines : draft.lines;
+      const snapshots = yield* snapshotsBeforeRewrite(tx, current, lines, now);
       return [
         ...changes,
         Resumes.resumeChange(
@@ -170,7 +186,7 @@ export function commitWriteResult(
             ...current,
             state: failed ? 'failed' : 'ready',
             problem: failed ? failureProblem : '',
-            lines: failed ? current.lines : draft.lines,
+            lines,
             snapshots,
             bankVersion: failed
               ? current.bankVersion

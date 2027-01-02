@@ -64,7 +64,7 @@ function orderedEmployers(
   return ResumeDocument.resumeSections(lines, sources).roles.map(({ role }) => role.employer);
 }
 
-test('an active concurrent venture leads ahead of an ended primary role while yielding to an active primary role', () => {
+test('current roles lead, then latest end, then latest start regardless of the role mark', () => {
   expect(
     orderedEmployers([
       {
@@ -120,7 +120,7 @@ test('an active concurrent venture leads ahead of an ended primary role while yi
         resumeRole: 'primary',
       },
     ]),
-  ).toEqual(['Northstar Health', 'Harbor Labs']);
+  ).toEqual(['Harbor Labs', 'Northstar Health']);
 
   expect(
     orderedEmployers([
@@ -170,6 +170,33 @@ test('an active concurrent venture leads ahead of an ended primary role while yi
       },
     ]),
   ).toEqual(['Summit Data', 'Redwood Cloud', 'Pinecone Studio']);
+});
+
+const job = (id: string, start: string, end: string, resumeRole: Role['resumeRole']) => ({
+  id,
+  employer: id,
+  title: 'Engineer',
+  start,
+  end,
+  resumeRole: resumeRole ?? '',
+});
+
+test('same-end roles use later starts before marks, and undated roles stay below dated work', () => {
+  const roles = [
+    job('short', '2025-01', '2025-09', 'early'),
+    job('venture', '2023-01', '2025-09', 'concurrent'),
+    job('primary', '2023-01', '2025-09', 'primary'),
+    job('ended', '', '2025-09', ''),
+    job('undated', '', '', 'primary'),
+    job('current', '2020-01', '', 'early'),
+    job('older', '2019-01', '2020-01', 'primary'),
+    job('hidden', '2025-02', '', 'omit'),
+  ];
+  const expected = ['current', 'short', 'primary', 'venture', 'ended', 'older', 'undated'];
+  expect(orderedEmployers(roles)).toEqual(expected);
+  expect(orderedEmployers([...roles.slice(0, 7).toReversed(), ...roles.slice(7)])).toEqual(
+    expected,
+  );
 });
 
 test('a near-one-page resume compacts cleanly onto one ATS-safe page', async () => {

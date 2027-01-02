@@ -44,14 +44,11 @@ const outcome = (
   lines,
 });
 
-function renderedResumeTextOf(
-  lines: ReadonlyArray<ResumeLine>,
+export function documentSourcesOf(
   bank: BankRecords,
   profile: ResumeDocument.ResumeSources['profile'],
-  general: boolean,
-  postingSkillKeys: ReadonlyArray<string> = [],
-): string {
-  const sources: ResumeDocument.ResumeSources = {
+): ResumeDocument.ResumeSources {
+  return {
     tree: Tree.bankTree(bank.roles, bank.projects, bank.facts),
     technologies: bank.technologies,
     profile,
@@ -60,6 +57,16 @@ function renderedResumeTextOf(
       certifications: bank.certifications ?? [],
     },
   };
+}
+
+export function renderedResumeTextOf(
+  lines: ReadonlyArray<ResumeLine>,
+  bank: BankRecords,
+  profile: ResumeDocument.ResumeSources['profile'],
+  general: boolean,
+  postingSkillKeys: ReadonlyArray<string> = [],
+): string {
+  const sources = documentSourcesOf(bank, profile);
   const sections = ResumeDocument.resumeSections(
     general ? lines.filter((line) => !line.refused) : lines,
     sources,

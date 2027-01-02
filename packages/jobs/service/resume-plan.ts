@@ -3,6 +3,7 @@ import * as RoleKind from '@repo/bank/contract/role-kind';
 import * as Tree from '@repo/bank/contract/tree';
 import type { FitPoint } from '@repo/jobs/contract/fit-checks';
 import * as Resume from '@repo/jobs/contract/resume';
+import * as ResumeRoles from '@repo/jobs/contract/resume-roles';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import * as ResumeAltitude from '@repo/jobs/service/resume-altitude';
 import type { Cluster } from '@repo/jobs/service/resume-altitude';
@@ -90,11 +91,12 @@ export function omittedFactIdsOf(bank: Pick<PlanBank, 'roles' | 'projects' | 'fa
   return new Set(bank.facts.filter((fact) => projects.has(fact.projectId)).map((fact) => fact.id));
 }
 
-/** The units of the plan, in the bank's order, each with its clusters and budget. */
+/** The units of the plan, in resume date order, each with its clusters and budget. */
 function unitsOf(bank: PlanBank, asOf: string): Unit[] {
   const tree = Tree.bankTree(bank.roles, bank.projects, bank.facts);
   const units = new Map<string, Unit>();
-  for (const node of Tree.projectsIn(tree)) {
+  const roles = tree.roles.toSorted((a, b) => ResumeRoles.newestFirst(a.role, b.role));
+  for (const node of Tree.projectsIn({ ...tree, roles })) {
     if (node.role?.resumeRole === 'omit') {
       continue;
     }

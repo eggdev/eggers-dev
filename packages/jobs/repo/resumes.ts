@@ -13,6 +13,7 @@ export const resumeToRecord = (row: ResumeRow) => ({
   problem: row.problem,
   bankVersion: row.bankVersion,
   lines: row.lines.map((line) => ({ ...line, factIds: [...line.factIds] })),
+  ...(row.lineEdit ? { lineEdit: row.lineEdit } : {}),
   snapshots: row.snapshots.map((snap) => ({
     ...snap,
     lines: snap.lines.map((line) => ({ ...line, factIds: [...line.factIds] })),
@@ -27,6 +28,14 @@ export const resumeRemoval = (row: ResumeRow) =>
   Change.deleteChange(Resume.resumeRecord, resumeToRecord(row), {
     organizationId: row.organizationId,
   });
+
+/** A queued inline edit whose check is still running. */
+export const hasPendingLineEdit = (row: ResumeRow) => Boolean(row.lineEdit && !row.lineEdit.reason);
+
+/** A new edit version, including when two writes share a millisecond. */
+export const nextEditVersion = (current: ResumeRow, millis: number) =>
+  new Date(Math.max(millis, current.updatedAt.getTime() + 1));
+
 export function findResume(db: SyncDb.SqlDatabase, organizationId: string, id: string) {
   return Sql.rows(
     db,

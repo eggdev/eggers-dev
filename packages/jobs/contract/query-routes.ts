@@ -49,6 +49,13 @@ export const queryGeneralResume = route('jobs/query-general-resume', {
   says: 'The owner reads the general resume and the counts of bank records.',
 });
 
+export const rewriteResumeLine = route('jobs/rewrite-resume-line', {
+  method: 'POST',
+  path: '/studio/query/resume/rewrite-line',
+  body: { id: 'string', index: 'integer', expectedUpdatedAt: 'string' },
+  says: 'The owner requests a draft rewrite of one saved resume line.',
+});
+
 export const queryRoutes = [
   queryJobs,
   queryJobFacets,
@@ -57,4 +64,5 @@ export const queryRoutes = [
   queryCompanies,
   queryCompany,
   queryGeneralResume,
+  rewriteResumeLine,
 ];

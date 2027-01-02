@@ -3,6 +3,23 @@ import type { Profile } from '@repo/profile/contract/profile';
 
 /** The dates, the title and the employer of a role as a resume prints them, from its bank record. */
 
+const emphasis = { primary: 0, '': 1, concurrent: 2, early: 3, omit: 4 } as const;
+
+// A blank end means Present only if the start is known. Undated work goes last.
+const current = (role: Role) => Number(Boolean(role.start && !role.end));
+
+/** Shared by the writer, the workbench and every export. Marks only break date ties. */
+export function newestFirst(a: Role, b: Role): number {
+  return (
+    current(b) - current(a) ||
+    b.end.localeCompare(a.end) ||
+    b.start.localeCompare(a.start) ||
+    emphasis[a.resumeRole ?? ''] - emphasis[b.resumeRole ?? ''] ||
+    b.createdAt.localeCompare(a.createdAt) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A bank month such as 2021-03 as "Mar 2021". Any other text stays as it is. */

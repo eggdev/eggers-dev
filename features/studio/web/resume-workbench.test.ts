@@ -231,3 +231,131 @@ test('reserves viewport height and shows a writing skeleton immediately on Write
       }),
     ),
   ));
+
+const inlineResume = {
+  id: 'general',
+  state: 'ready',
+  problem: '',
+  lines: [
+    { part: 'Action', text: 'Built the search index.', factIds: ['fact-1'], checking: false },
+  ],
+  bankVersion: 'v1',
+  updatedAt: '2026-12-22T00:00:00.000Z',
+} as const;
+
+test('typing stays local, a late rewrite cannot overwrite it and a refused save leaves an editable draft', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { Message, Operation, ChangeResume, RewriteLine } = Screen;
+        const { id, updatedAt } = inlineResume;
+        const story = yield* Story.make(Web.ResumeWorkbench, { resumeId: id, pulseVersion: 1 });
+        story.loaded('profile', Profile.emptyProfile(''));
+        const proposed = { index: 0, text: 'Built the new search index.', factIds: ['fact-1'] };
+        const operation = Operation.EditLine({ ...proposed, expectedUpdatedAt: updatedAt });
+        story
+          .send(Message.Loaded({ id, resume: inlineResume, job: null }))
+          .send(Message.Opened({ index: 0 }))
+          .send(Message.Rewrite())
+          .expectExact(RewriteLine.make({ id, index: 0, updatedAt, revision: 1 }))
+          .keepPending(RewriteLine)
+          .send(Message.Edited({ text: proposed.text }))
+          .resolve(
+            RewriteLine,
+            Message.Rewritten({ text: 'Late suggestion', revision: 1, error: '' }),
+          )
+          .expectNone();
+        expect(story.model.draft?.text).toBe(proposed.text);
+        expect(story.model.read?.resume?.lines).toEqual(inlineResume.lines);
+        story
+          .send(Message.Perform({ operation }))
+          .expectExact(ChangeResume.make({ id, operation, revision: 2 }))
+          .resolve(ChangeResume, Message.Completed({ id, index: 0, revision: 2, error: '' }))
+          .send(Message.Loaded({ id, resume: inlineResume, job: null }))
+          .send(
+            Message.Loaded({
+              id,
+              resume: {
+                ...inlineResume,
+                updatedAt: '2026-12-22T00:00:01.000Z',
+                lineEdit: proposed,
+              },
+              job: null,
+            }),
+          );
+        expect(story.model.draft?.submitted).toBe(true);
+        const refusedAt = '2026-12-22T00:00:02.000Z';
+        story.send(
+          Message.Loaded({
+            id,
+            resume: {
+              ...inlineResume,
+              updatedAt: refusedAt,
+              lineEdit: { ...proposed, reason: 'Check the wording.' },
+            },
+            job: null,
+          }),
+        );
+        expect(story.model.draft).toMatchObject({
+          text: proposed.text,
+          submitted: false,
+          updatedAt: refusedAt,
+        });
+        expect(story.model.read?.resume?.lines).toEqual(inlineResume.lines);
+        story.send(Message.Perform({ operation })).expectNone();
+        expect(story.model.actionError).toContain('changed');
+        const retry = Operation.EditLine({ ...proposed, expectedUpdatedAt: refusedAt });
+        story
+          .send(Message.Perform({ operation: retry }))
+          .expectExact(ChangeResume.make({ id, operation: retry, revision: 2 }))
+          .resolve(ChangeResume, Message.Completed({ id, index: 0, revision: 2, error: '' }))
+          .send(
+            Message.Loaded({
+              id,
+              job: null,
+              resume: {
+                ...inlineResume,
+                updatedAt: '2026-12-22T00:00:03.000Z',
+                lines: [{ ...inlineResume.lines[0], text: proposed.text }],
+              },
+            }),
+          );
+        expect(story.model.draft).toBeNull();
+        expect(story.model.read?.resume?.lines[0]?.text).toBe(proposed.text);
+      }),
+    ),
+  ));
+
+test('connection loss and a failed sync preserve the open draft', () =>
+  Effect.runSync(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { Message, Operation, ChangeResume } = Screen;
+        const { id, updatedAt } = inlineResume;
+        const story = yield* Story.make(Web.ResumeWorkbench, { resumeId: id, pulseVersion: 1 });
+        story.loaded('profile', Profile.emptyProfile(''));
+        const text = 'Built a search index.';
+        const operation = Operation.EditLine({ index: 0, expectedUpdatedAt: updatedAt, text });
+        story
+          .send(Message.Loaded({ id, resume: inlineResume, job: null }))
+          .send(Message.Opened({ index: 0 }))
+          .send(Message.Edited({ text }))
+          .send(Message.Online({ value: false }))
+          .send(Message.Perform({ operation }))
+          .expectNone()
+          .send(Message.Online({ value: true }))
+          .send(Message.Perform({ operation }))
+          .expectExact(ChangeResume.make({ id, operation, revision: 2 }))
+          .resolve(
+            ChangeResume,
+            Message.Completed({ id, index: 0, revision: 2, error: 'Could not sync.' }),
+          );
+        expect(story.model.draft).toMatchObject({ text, submitted: false });
+        expect(story.model.actionError).toBe('Could not sync.');
+        story
+          .send(Message.FailedRead({ id, error: 'Lost connection.' }))
+          .send(Message.Perform({ operation }))
+          .expectNone();
+      }),
+    ),
+  ));

@@ -111,14 +111,16 @@ export function judged(draft: Draft, grounding: Grounding): Judged {
 }
 
 /**
- * The owner's line as the edit saves it: a quote at once, citing the facts
- * it quotes, with the hash of their sources; a reworded line as `checking`,
- * for the model's check after the commit.
+ * The line a studio edit proposes once accepted, with the hash of its
+ * sources. Quotes cite only the facts they quote.
  */
-export function editedLine(verdict: Exclude<Judged, { kind: 'refused' }>, grounding: Grounding) {
+export function editedLine(
+  verdict: Exclude<Judged, { kind: 'refused' }>,
+  grounding: Grounding,
+): ResumeLine {
   const { draft } = verdict;
   if (verdict.kind === 'reword') {
-    return { ...draft, checking: true };
+    return { ...draft, basis: ResumeGrounding.basisOf(verdict.sources) };
   }
   const factIds = draft.factIds.filter((id) =>
     ResumeGrounding.quotesFact(draft.text, [id], grounding.factTexts),

@@ -4,7 +4,7 @@ import * as Screen from '@features/studio/model/resume-workbench-screen';
 import { button } from '@repo/design-system/ui/web/button';
 import { text } from '@repo/design-system/ui/web/text';
 import * as Typography from '@repo/design-system/ui/web/typography';
-import type * as Resume from '@repo/jobs/contract/resume';
+import * as Resume from '@repo/jobs/contract/resume';
 import * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import type * as Skills from '@repo/jobs/contract/resume-skills';
@@ -38,23 +38,27 @@ export function downloads(
   h: Html.H<Message>,
   document: ResumeDocument.ResumeDocument,
   company: string,
+  secondaryOnly = false,
 ) {
   return h.div.class('flex flex-wrap gap-2').children(
-    Screen.exportFormat.literals.map((format) =>
-      button(h, {
-        variant: 'ghost',
-        size: 'sm',
-        onPress: Message.Export({ format, document, company }),
-      })
-        .key(format)
-        .children(formatLabels[format]),
-    ),
+    Screen.exportFormat.literals
+      .filter((format) => !secondaryOnly || format !== 'pdf')
+      .map((format) =>
+        button(h, {
+          variant: 'ghost',
+          size: 'sm',
+          onPress: Message.Export({ format, document, company }),
+        })
+          .key(format)
+          .children(formatLabels[format]),
+      ),
   );
 }
 
 function addEvidence(
   h: Html.H<Message>,
   index: number,
+  expectedUpdatedAt: string,
   offer: {
     readonly factId: string;
     readonly number: number;
@@ -70,6 +74,7 @@ function addEvidence(
       onPress: Message.Perform({
         operation: Operation.EditLine({
           index,
+          expectedUpdatedAt,
           text: offer.text,
           factIds: [offer.factId],
         }),
@@ -126,7 +131,9 @@ export function tailoredChecks(
                       ),
                     ),
                   ),
-                  item.offer && addEvidence(h, resume.lines.length, item.offer),
+                  item.offer &&
+                    Resume.canAddBullet(resume.lines) &&
+                    addEvidence(h, resume.lines.length, resume.updatedAt, item.offer),
                   (item.state === 'adjacent' || item.state === 'unbacked') &&
                     h.a
                       .attr(
@@ -166,7 +173,9 @@ export function tailoredChecks(
                 .class('border-b border-line py-2 last:border-b-0')
                 .children(
                   text(h).children(`${item.label}: ${item.status}`),
-                  item.offer && addEvidence(h, resume.lines.length, item.offer),
+                  item.offer &&
+                    Resume.canAddBullet(resume.lines) &&
+                    addEvidence(h, resume.lines.length, resume.updatedAt, item.offer),
                 ),
             ),
           ),

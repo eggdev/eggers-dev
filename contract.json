@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "e77028c91d45a075",
-  "since": "46d20d02ce86a95e",
+  "digest": "145cd65f8d77eed3",
+  "since": "e77028c91d45a075",
   "breaks": [],
   "records": [
     {
@@ -1308,6 +1308,32 @@
       "fields": {
         "bankVersion": "string",
         "id": "string",
+        "lineEdit": {
+          "kind": "optional",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "factIds": {
+                "kind": "list",
+                "of": "string"
+              },
+              "index": "integer",
+              "reason": {
+                "kind": "optional",
+                "of": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 300
+                }
+              },
+              "text": {
+                "kind": "string",
+                "min": 0,
+                "max": 1000
+              }
+            }
+          }
+        },
         "lines": {
           "kind": "list",
           "of": {
@@ -3161,7 +3187,15 @@
       "name": "jobs/edit-resume",
       "contract": "jobs",
       "input": {
+        "action": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["down", "remove", "up"]
+          }
+        },
         "at": "now",
+        "expectedUpdatedAt": "string?",
         "factIds": {
           "kind": "optional",
           "of": {
@@ -3171,6 +3205,7 @@
         },
         "id": "string",
         "index": "integer",
+        "targetIndex": "integer?",
         "text": {
           "kind": "string",
           "min": 0,
@@ -3776,6 +3811,7 @@
       "contract": "jobs",
       "payload": {
         "allowFlagged": "boolean?",
+        "editVersion": "string?",
         "jobId": "string"
       }
     }
@@ -4113,6 +4149,18 @@
       "path": "/public/resume",
       "body": "none",
       "says": "A visitor reads the general resume grounded in the current public bank."
+    },
+    {
+      "name": "jobs/rewrite-resume-line",
+      "contract": "jobs",
+      "method": "POST",
+      "path": "/studio/query/resume/rewrite-line",
+      "body": {
+        "expectedUpdatedAt": "string",
+        "id": "string",
+        "index": "integer"
+      },
+      "says": "The owner requests a draft rewrite of one saved resume line."
     },
     {
       "name": "jobs/search-board-openings",

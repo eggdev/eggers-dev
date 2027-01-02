@@ -8,6 +8,7 @@ import * as Resume from '@repo/jobs/contract/resume';
 import * as JobApplications from '@repo/jobs/repo/studio-jobs-applications';
 import * as JobFacets from '@repo/jobs/repo/studio-jobs-facets';
 import * as JobQuery from '@repo/jobs/repo/studio-jobs-query';
+import { rewriteResumeLine } from '@repo/jobs/runtime/rewrite-resume-line.server';
 import * as Companies from '@repo/jobs/service/query-companies.server';
 import * as Studio from '@repo/jobs/service/studio-jobs';
 import * as Query from '@repo/jobs/types/studio-query';
@@ -17,12 +18,17 @@ import * as RoutesModule from '@repo/sync/service/routes';
 import * as SessionEndedModule from '@repo/sync/types/session-ended';
 import { Cause, Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
+import type { HttpServerRequest } from 'effect/http';
 
 const headers = { 'cache-control': 'private, no-store' };
 
-function ownerRoute<const Name extends string, A, E>(
+function ownerRoute<const Name extends string, E, R>(
   route: RouteDeclaration<Name>,
-  query: (db: SyncDb.SqlDatabase, organizationId: string, url: URL) => Effect.Effect<A | null, E>,
+  run: (
+    db: SyncDb.SqlDatabase,
+    organizationId: string,
+    request: HttpServerRequest.HttpServerRequest,
+  ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ) {
   return RoutesModule.defineRoute(route, (request) =>
     Effect.gen(function* () {
@@ -43,15 +49,21 @@ function ownerRoute<const Name extends string, A, E>(
         );
       }
       const db = yield* SyncDb.Database;
-      const body = yield* query(
-        db,
-        actor.organizationId,
-        new URL(request.url, 'http://studio.local'),
-      );
-      return body === null
-        ? HttpServerResponse.jsonUnsafe({ reason: 'Record not found.' }, { status: 404, headers })
-        : HttpServerResponse.jsonUnsafe(body, { headers });
+      return yield* run(db, actor.organizationId, request);
     }),
+  );
+}
+
+function ownerQuery<const Name extends string, A, E>(
+  route: RouteDeclaration<Name>,
+  query: (db: SyncDb.SqlDatabase, organizationId: string, url: URL) => Effect.Effect<A | null, E>,
+) {
+  return ownerRoute(route, (db, org, request) =>
+    Effect.map(query(db, org, new URL(request.url, 'http://studio.local')), (body) =>
+      body === null
+        ? HttpServerResponse.jsonUnsafe({ reason: 'Record not found.' }, { status: 404, headers })
+        : HttpServerResponse.jsonUnsafe(body, { headers }),
+    ),
   );
 }
 
@@ -86,7 +98,7 @@ function numberOf(params: URLSearchParams, field: string, minimum: number, maxim
   return Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : undefined;
 }
 
-const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
+const jobs = ownerQuery(Routes.queryJobs, (db, org, { searchParams: params }) =>
   JobQuery.queryJobs(db, org, {
     ...pageOf(params),
     stage: Applications.stages.find(
@@ -112,11 +124,11 @@ const jobs = ownerRoute(Routes.queryJobs, (db, org, { searchParams: params }) =>
   }),
 );
 
-const jobFacets = ownerRoute(Routes.queryJobFacets, (db, org) => JobFacets.queryJobFacets(db, org));
+const jobFacets = ownerQuery(Routes.queryJobFacets, (db, org) => JobFacets.queryJobFacets(db, org));
 
-const job = ownerRoute(Routes.queryJob, (db, org, url) => Studio.readStudioJob(db, org, idOf(url)));
+const job = ownerQuery(Routes.queryJob, (db, org, url) => Studio.readStudioJob(db, org, idOf(url)));
 
-const applications = ownerRoute(Routes.queryApplications, (db, org, { searchParams: params }) =>
+const applications = ownerQuery(Routes.queryApplications, (db, org, { searchParams: params }) =>
   JobApplications.queryApplications(db, org, {
     ...pageOf(params),
     status: Query.applicationFilters.find((value) => value === params.get('status')?.toLowerCase()),
@@ -124,7 +136,7 @@ const applications = ownerRoute(Routes.queryApplications, (db, org, { searchPara
   }),
 );
 
-const companies = ownerRoute(Routes.queryCompanies, (db, org, { searchParams: params }) => {
+const companies = ownerQuery(Routes.queryCompanies, (db, org, { searchParams: params }) => {
   const dir = params.get('dir');
   return Companies.queryCompanies(db, org, {
     ...pageOf(params),
@@ -138,11 +150,11 @@ const companies = ownerRoute(Routes.queryCompanies, (db, org, { searchParams: pa
   });
 });
 
-const company = ownerRoute(Routes.queryCompany, (db, org, url) =>
+const company = ownerQuery(Routes.queryCompany, (db, org, url) =>
   Companies.queryCompany(db, org, idOf(url), pageOf(url.searchParams)),
 );
 
-const generalResume = ownerRoute(Routes.queryGeneralResume, (db, org) =>
+const generalResume = ownerQuery(Routes.queryGeneralResume, (db, org) =>
   Effect.all({
     resume: Studio.readStudioResume(db, org, Resume.generalResumeId),
     bank: bankCountsOf(db, org),
@@ -157,4 +169,5 @@ export const studioQueryRoutes = [
   companies,
   company,
   generalResume,
+  ownerRoute(Routes.rewriteResumeLine, rewriteResumeLine),
 ];

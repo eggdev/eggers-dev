@@ -83,7 +83,10 @@ export function saveResumeSnapshotChange(
         yield* Resumes.saveResume(db, {
           ...current,
           snapshots,
-          updatedAt: current.state === 'writing' ? current.updatedAt : now,
+          updatedAt:
+            current.state === 'writing' || Resumes.hasPendingLineEdit(current)
+              ? current.updatedAt
+              : Resumes.nextEditVersion(current, now.getTime()),
         }),
       ),
     ];

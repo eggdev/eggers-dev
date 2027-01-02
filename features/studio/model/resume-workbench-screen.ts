@@ -1,21 +1,19 @@
 import * as Export from '@features/studio/model/resume-workbench-export';
-import type { Update } from '@repo/application/ui/update';
 import * as Bank from '@repo/bank/contract/bank';
 import * as Credentials from '@repo/bank/contract/credentials';
 import * as Tree from '@repo/bank/contract/tree';
 import * as BankUi from '@repo/bank/ui/bank';
 import * as Resume from '@repo/jobs/contract/resume';
-import * as Claims from '@repo/jobs/contract/resume-claims';
-import * as ResumeDocument from '@repo/jobs/contract/resume-document';
+import type * as ResumeDocument from '@repo/jobs/contract/resume-document';
 import * as Publication from '@repo/jobs/contract/resume-publication';
 import * as StudioQuery from '@repo/jobs/types/studio-query';
-import * as JobsClient from '@repo/jobs/ui/client';
 import * as JobsHttp from '@repo/jobs/ui/http';
+import * as ResumeReturn from '@repo/jobs/ui/resume-return';
 import { ProfileQuery } from '@repo/profile/ui/profile-query';
 import * as Sync from '@repo/sync/ui/client';
-import { Effect, Option, Schema, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
-import { Command, Component, Subscription, UiSchema } from 'effect/ui';
+import * as Http from '@repo/sync/ui/studio-http';
+import { Clock, Effect, Option, Schema, Stream } from 'effect';
+import { Command, UiSchema } from 'effect/ui';
 
 export const exportFormat = Schema.Literals(['text', 'pdf', 'docx', 'md', 'clipboard']);
 const bulletList = Schema.Array(Schema.String);
@@ -125,21 +123,25 @@ export function generalResumeStatus(
 
 const { jobDetail } = StudioQuery;
 const resumeSchema = Schema.declare(Resume.resumeRecord.is);
+const roleMark = Schema.Literals(['', 'primary', 'concurrent', 'early', 'omit']);
+export const isMark = Schema.is(roleMark);
 export const Operation = UiSchema.TaggedEnum({
   Write: { flagged: Schema.Boolean },
   EditLine: {
     index: Schema.Int,
     text: Schema.String,
     factIds: Schema.optionalKey(Schema.Array(Schema.String)),
+    expectedUpdatedAt: Schema.String,
+    action: Schema.optionalKey(Schema.Literals(['up', 'down', 'remove'])),
+    targetIndex: Schema.optionalKey(Schema.Int),
+  },
+  Mark: {
+    roleId: Schema.String,
+    value: roleMark,
   },
   SaveVersion: {},
 });
-const lineDraft = Schema.Struct({
-  text: Schema.String,
-  original: Schema.String,
-  revision: Schema.Int,
-  submitted: Schema.Boolean,
-});
+const confirmation = Schema.Literals(['', 'remove', 'regenerate', 'rewrite', 'discard']);
 export const Message = UiSchema.TaggedEnum({
   Loaded: { id: Schema.String, resume: Schema.NullOr(resumeSchema), job: Schema.NullOr(jobDetail) },
   FailedRead: { id: Schema.String, error: Schema.String },
@@ -147,8 +149,16 @@ export const Message = UiSchema.TaggedEnum({
   BankChanged: { bank: bankRecordsSchema },
   ModelChanged: { connected: Schema.Boolean },
   Perform: { operation: Operation },
-  Edited: { index: Schema.Int, text: Schema.String, original: Schema.String },
-  Commit: { index: Schema.Int, original: Schema.String, revision: Schema.Int },
+  Opened: { index: Schema.Int, text: Schema.optionalKey(Schema.String) },
+  Restored: { draft: ResumeReturn.lineDraft },
+  Closed: {},
+  Edited: { text: Schema.String, factIds: Schema.optionalKey(Schema.Array(Schema.String)) },
+  Confirm: { kind: confirmation },
+  ToggleTools: {},
+  ToggleBank: { roleId: Schema.String },
+  Rewrite: {},
+  Rewritten: { revision: Schema.Int, text: Schema.String, error: Schema.String },
+  Online: { value: Schema.Boolean },
   Completed: {
     id: Schema.String,
     index: Schema.NullOr(Schema.Int),
@@ -179,13 +189,15 @@ export class ChangeResume extends Command.Service<ChangeResume>()('studio/Change
           const command = Operation.match(request, {
             Write: ({ flagged }) =>
               Sync.runCommand(Resume.writeResume, { id, allowFlagged: flagged }),
-            EditLine: ({ index, text, factIds }) =>
-              Sync.runCommand(Resume.editResume, {
-                id,
-                index,
-                text,
-                ...(factIds ? { factIds } : {}),
-              }),
+            EditLine: ({ _tag, ...edit }) => Sync.runCommand(Resume.editResume, { id, ...edit }),
+            Mark: ({ roleId, value }) =>
+              Effect.flatMap(Clock.currentTimeMillis, (now) =>
+                BankUi.runBankCommand(Bank.editRole, {
+                  id: roleId,
+                  at: new Date(now).toISOString(),
+                  resumeRole: value,
+                }),
+              ),
             SaveVersion: () => Sync.runCommand(Resume.saveResumeSnapshot, { id }),
           });
           const transactionId = yield* command;
@@ -201,7 +213,27 @@ export class ChangeResume extends Command.Service<ChangeResume>()('studio/Change
   );
 }
 
-const ExportResume = Command.make(
+type RewriteLine = { readonly service: 'studio/RewriteLine' };
+export const RewriteLine = Command.Service<RewriteLine>()('studio/RewriteLine', {
+  args: { id: Schema.String, index: Schema.Int, updatedAt: Schema.String, revision: Schema.Int },
+  success: Message,
+});
+export const rewriteLineLayer = RewriteLine.toLayer(
+  Effect.map(
+    Http.StudioHttp,
+    (http) =>
+      ({ id, index, updatedAt, revision }) =>
+        JobsHttp.rewriteResumeLine(id, index, updatedAt).pipe(
+          Effect.provideService(Http.StudioHttp, http),
+          Effect.match({
+            onSuccess: (text) => Message.Rewritten({ revision, text, error: '' }),
+            onFailure: (error) => Message.Rewritten({ revision, text: '', error: error.message }),
+          }),
+        ),
+  ),
+);
+
+export const ExportResume = Command.make(
   'studio/ExportResume',
   {
     args: { document: documentSchema, company: Schema.String, format: exportFormat },
@@ -212,7 +244,7 @@ const ExportResume = Command.make(
     ),
 );
 
-const emptyBank: typeof bankRecordsSchema.Type = {
+export const emptyBank: typeof bankRecordsSchema.Type = {
   roles: [],
   projects: [],
   facts: [],
@@ -221,8 +253,7 @@ const emptyBank: typeof bankRecordsSchema.Type = {
   certifications: [],
 };
 
-const typingPause = '500 millis';
-function readResume(id: string) {
+export function readResume(id: string) {
   const read =
     id === Resume.generalResumeId
       ? JobsHttp.queryGeneralResume.pipe(
@@ -275,7 +306,13 @@ const modelSchema = Schema.Struct({
   refresh: Schema.Int,
   bank: bankRecordsSchema,
   connected: Schema.Boolean,
-  drafts: Schema.Record(Schema.String, lineDraft),
+  draft: Schema.NullOr(ResumeReturn.lineDraft),
+  confirm: confirmation,
+  tools: Schema.Boolean,
+  bankRole: Schema.String,
+  online: Schema.Boolean,
+  remembered: Schema.Record(Schema.String, Schema.Literals(['', 'primary', 'concurrent', 'early'])),
+
   revision: Schema.Int,
   facts: Schema.Array(Schema.Int),
   versions: Schema.Boolean,
@@ -292,206 +329,4 @@ export const definition = {
   model: modelSchema,
   message: Message,
   queries: { profile: { query: ProfileQuery, args: () => ({}) } },
-};
-
-const component = Component.define(definition);
-
-function nextWritingPhaseOnLoad(
-  resume: Resume.Resume | null,
-  current: Model['writingPhase'],
-): Model['writingPhase'] {
-  if (resume?.state === 'writing') {
-    return 'waiting';
-  }
-  return current === 'waiting' ? 'idle' : current;
-}
-
-function nextWritingPhaseOnComplete(
-  error: string,
-  index: number | null,
-  current: Model['writingPhase'],
-): Model['writingPhase'] {
-  if (error === '') {
-    return current === 'requesting' && index === null ? 'waiting' : current;
-  }
-  return 'idle';
-}
-
-export const logic = {
-  init: component.init(({ props }) => ({
-    read: props.initialJob
-      ? { id: props.resumeId, resume: props.initialJob.resume, job: props.initialJob }
-      : null,
-    readError: '',
-    actionError: '',
-    exportStatus: '',
-    refresh: 0,
-    bank: emptyBank,
-    connected: props.modelConnected !== false,
-    drafts: {},
-    revision: 0,
-    facts: [],
-    versions: false,
-    version: null,
-    showAllPoints: false,
-    showAllKeywords: false,
-    writingPhase: 'idle',
-  })),
-  subscriptions: component.subscriptions(({ props, model }) => [
-    Subscription.make('resume', [props.resumeId, props.pulseVersion, model.refresh], ([id]) =>
-      Stream.fromEffect(readResume(id)),
-    ),
-    Subscription.make(
-      'resume-bank',
-      studioBankRecords.pipe(Stream.map((bank) => Message.BankChanged({ bank }))),
-    ),
-    Subscription.make(
-      'resume-model',
-      JobsClient.modelConnected.pipe(
-        Stream.map((connected) => Message.ModelChanged({ connected: connected !== false })),
-      ),
-    ),
-    ...Object.entries(model.drafts).map(
-      ([index, draft]) =>
-        !draft.submitted &&
-        Subscription.make('resume-line-save', [props.resumeId, index, draft.revision], () =>
-          Stream.fromEffect(
-            Effect.as(
-              Effect.sleep(typingPause),
-              Message.Commit({
-                index: Number(index),
-                original: draft.original,
-                revision: draft.revision,
-              }),
-            ),
-          ),
-        ),
-    ),
-  ]),
-  update: {
-    Loaded: ($: Update<typeof component>, { id, resume, job }: typeof Message.cases.Loaded.Type) =>
-      id === $.props.resumeId
-        ? $.evolve({
-            read: { id, resume, job },
-            readError: '',
-            writingPhase: nextWritingPhaseOnLoad(resume, $.model.writingPhase),
-          })
-        : $,
-
-    FailedRead: (
-      $: Update<typeof component>,
-      { id, error }: typeof Message.cases.FailedRead.Type,
-    ) => (id === $.props.resumeId ? $.evolve({ readError: error, writingPhase: 'idle' }) : $),
-
-    Retry: ($: Update<typeof component>) => $.evolve({ readError: '', refresh: (n) => n + 1 }),
-
-    BankChanged: ($: Update<typeof component>, { bank }: typeof Message.cases.BankChanged.Type) =>
-      $.evolve({ bank }),
-
-    ModelChanged: (
-      $: Update<typeof component>,
-      { connected }: typeof Message.cases.ModelChanged.Type,
-    ) => $.evolve({ connected }),
-
-    Perform: ($: Update<typeof component>, { operation }: typeof Message.cases.Perform.Type) =>
-      $.evolve({
-        actionError: '',
-        ...(Operation.guards.Write(operation) ? { writingPhase: 'requesting' as const } : {}),
-      }).run(ChangeResume.make({ id: $.props.resumeId, operation, revision: null })),
-
-    Edited: (
-      $: Update<typeof component>,
-      { index, text, original }: typeof Message.cases.Edited.Type,
-    ) => {
-      const revision = $.model.revision + 1;
-      return $.evolve({
-        revision,
-        drafts: (drafts) => ({
-          ...drafts,
-          [index]: { text, original, revision, submitted: false },
-        }),
-      });
-    },
-
-    Commit: (
-      $: Update<typeof component>,
-      { index, original, revision }: typeof Message.cases.Commit.Type,
-    ) => {
-      const draft = $.model.drafts[index];
-      const resume = $.model.read?.resume;
-      const line = resume?.lines[index];
-      const profile = Option.getOrUndefined(AsyncResult.value($.queries.profile));
-      const sources = sourcesOf($.props.resumeId, $.model.bank, profile);
-      if (
-        !draft ||
-        draft.submitted ||
-        draft.revision !== revision ||
-        line?.text !== original ||
-        resume?.state === 'writing'
-      ) {
-        return $;
-      }
-      const text = draft.text.trim();
-      if (
-        text === original ||
-        !text ||
-        Claims.claimProblem(text, ResumeDocument.groundingFrom(sources).sourcesOf(line) ?? [])
-      ) {
-        return $;
-      }
-      return $.evolve({
-        actionError: '',
-        drafts: (drafts) => ({ ...drafts, [index]: { ...draft, submitted: true } }),
-      }).run(
-        ChangeResume.make({
-          id: $.props.resumeId,
-          operation: Operation.EditLine({ index, text }),
-          revision,
-        }),
-      );
-    },
-
-    Completed: (
-      $: Update<typeof component>,
-      { id, index, revision, error }: typeof Message.cases.Completed.Type,
-    ) => {
-      if (id !== $.props.resumeId) {
-        return $;
-      }
-      const drafts = Object.fromEntries(
-        Object.entries($.model.drafts).filter(
-          ([key, draft]) => Number(key) !== index || draft.revision !== revision,
-        ),
-      );
-      const writingPhase = nextWritingPhaseOnComplete(error, index, $.model.writingPhase);
-      return $.evolve({ drafts, actionError: error, refresh: (n) => n + 1, writingPhase });
-    },
-
-    ToggledFacts: (
-      $: Update<typeof component>,
-      { index }: typeof Message.cases.ToggledFacts.Type,
-    ) =>
-      $.evolve({
-        facts: (open) =>
-          open.includes(index) ? open.filter((item) => item !== index) : [...open, index],
-      }),
-
-    ToggledVersions: ($: Update<typeof component>) => $.evolve({ versions: (shown) => !shown }),
-
-    ToggledVersion: (
-      $: Update<typeof component>,
-      { version }: typeof Message.cases.ToggledVersion.Type,
-    ) => $.evolve({ version: (open) => (open === version ? null : version) }),
-
-    ToggledAllPoints: ($: Update<typeof component>) => $.evolve({ showAllPoints: (open) => !open }),
-
-    ToggledAllKeywords: ($: Update<typeof component>) =>
-      $.evolve({ showAllKeywords: (open) => !open }),
-
-    Export: ($: Update<typeof component>, args: typeof Message.cases.Export.Type) =>
-      $.run(ExportResume.make(args)),
-
-    Exported: ($: Update<typeof component>, { status }: typeof Message.cases.Exported.Type) =>
-      $.evolve({ exportStatus: status }),
-  },
 };

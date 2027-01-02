@@ -135,6 +135,13 @@ export const resumeSnapshotField = Fields.shape({
   document: Fields.optional(resumeDocumentField),
 });
 
+const resumeLineEditField = Fields.shape({
+  index: 'integer',
+  text: Fields.text({ max: resumeLimits.line }),
+  factIds: Fields.list('string'),
+  reason: Fields.optional(Fields.text({ max: resumeLimits.reason })),
+});
+
 /**
  * A resume, with the job ID or the reserved general resume ID. Only the server writes it:
  * the outbox from the posting, the fit rating, the profile and the bank, and
@@ -149,6 +156,8 @@ export const resumeRecord = Record.record('Resume', {
     state: Fields.oneOf('writing', 'ready', 'failed'),
     problem: Fields.oneOf(...Problems.fitProblems),
     lines: Fields.list(resumeLineField),
+    // The requested edit is pending until it is cleared on success or gets a refusal reason.
+    lineEdit: Fields.optional(resumeLineEditField),
     bankVersion: 'string',
     snapshots: Fields.optional(Fields.list(resumeSnapshotField)),
     updatedAt: 'string',
@@ -156,7 +165,15 @@ export const resumeRecord = Record.record('Resume', {
   groups: [jobsServerGroup.ofScope],
 });
 export type Resume = RowOf<typeof resumeRecord>;
+export function canAddBullet(lines: ReadonlyArray<{ readonly part: ResumePart }>): boolean {
+  return (
+    lines.filter((line) => line.part !== 'Summary' && line.part !== 'Learning').length <
+    resumeLimits.lines
+  );
+}
+
 export type ResumeSnapshot = NonNullable<Resume['snapshots']>[number];
+export type ResumeLineEdit = NonNullable<Resume['lineEdit']>;
 
 /** One line as the server stores it. */
 export type ResumeLine = {
@@ -181,13 +198,11 @@ export const writeResume = Command.command('jobs/write-resume', {
 });
 
 /**
- * Saves the owner's line by its index in `lines`; the index just past the
- * last line adds a line, which names its facts in `factIds`. The server
- * refuses a line that states a number, a name or a date its sources do not
- * hold. A line that quotes the start of a sentence of a cited fact is saved
- * at once. A reworded line is saved as `checking`, and the model's check
- * after the commit keeps it or refuses it. The other lines stay as they are,
- * hidden ones too.
+ * Edits a visible line by its index in `lines`, or adds a bullet at its
+ * length using `factIds`. Text changes wait in `lineEdit` for grounding
+ * and the full resume's Pangram check. A structural action names the
+ * visible line's original text and may name the adjacent visible sibling.
+ * `expectedUpdatedAt` echoes the resume's `updatedAt` when the edit began.
  */
 export const editResume = Command.command('jobs/edit-resume', {
   input: {
@@ -195,6 +210,9 @@ export const editResume = Command.command('jobs/edit-resume', {
     index: 'integer',
     text: Fields.text({ max: resumeLimits.line }),
     factIds: Fields.optional(Fields.list('string')),
+    action: Fields.optional(Fields.oneOf('up', 'down', 'remove')),
+    expectedUpdatedAt: 'string?',
+    targetIndex: 'integer?',
     at: 'now',
   },
   waits: 'server',
@@ -212,9 +230,9 @@ export const saveResumeSnapshot = Command.command('jobs/save-resume-snapshot', {
 
 /**
  * Writes the resume of one job with the model, when the resume is
- * `writing`. Otherwise it checks the owner's reworded lines that wait as
- * `checking`.
+ * `writing`, or checks the owner's queued inline edit. Old jobs also check
+ * lines that wait as `checking`.
  */
 export const writeResumeJob = job('jobs/write-resume', {
-  payload: { jobId: 'string', allowFlagged: 'boolean?' },
+  payload: { jobId: 'string', allowFlagged: 'boolean?', editVersion: 'string?' },
 });

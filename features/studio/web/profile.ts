@@ -12,6 +12,7 @@ import { switchControl } from '@repo/design-system/ui/web/switch';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
 import * as Workspace from '@repo/design-system/ui/web/workspace';
+import * as Return from '@repo/jobs/ui/resume-return';
 import * as Checks from '@repo/profile/contract/checks';
 import * as Profile from '@repo/profile/contract/profile';
 import * as Search from '@repo/profile/contract/search';
@@ -335,16 +336,20 @@ export const ProfileScreen = Html.component(Screen.definition).make({
           section(
             h,
             'About',
-            h.div.class('@container').children(
-              h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
-                shortAboutFields.map((config) =>
-                  h.div
-                    .key(config.field)
-                    .class('min-w-0')
-                    .children(profileField(h, model, profile, config)),
+            h.div
+              .attrs({ id: 'profile-identity', tabindex: '-1' })
+              .onMount(Return.reveal({ id: 'profile-identity' }))
+              .class('@container')
+              .children(
+                h.div.class('grid grid-cols-1 gap-4 @md:grid-cols-2').children(
+                  shortAboutFields.map((config) =>
+                    h.div
+                      .key(config.field)
+                      .class('min-w-0')
+                      .children(profileField(h, model, profile, config)),
+                  ),
                 ),
               ),
-            ),
             longAboutFields.map((config) => profileField(h, model, profile, config)),
           ),
           section(

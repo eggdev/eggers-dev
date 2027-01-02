@@ -15,6 +15,7 @@ import { input } from '@repo/design-system/ui/web/input';
 import { text } from '@repo/design-system/ui/web/text';
 import { textarea } from '@repo/design-system/ui/web/textarea';
 import * as Typography from '@repo/design-system/ui/web/typography';
+import * as Return from '@repo/jobs/ui/resume-return';
 import { Array } from 'effect';
 import type { Html } from 'effect/ui/html';
 
@@ -105,6 +106,8 @@ function factRow(h: Html.H<Msg>, model: Model, fact: Bank.Fact, number: number) 
   return h.div
     .attrs({ role: 'listitem' })
     .key(fact.id)
+    .attrs({ tabindex: '-1', id: statsFact ? `fact-${fact.id}` : undefined })
+    .onMount(Return.reveal({ id: `fact-${fact.id}` }))
     .class('flex flex-col gap-2 border-b border-line py-3 last:border-b-0')
     .children(
       statsFact
@@ -164,7 +167,14 @@ export function factsPanel(
     ? `Its role, ${node.role.employer.trim() || 'Untitled role'}, is private, so this project stays off your public page.`
     : node.project.private && 'This project is private, so its facts stay off your public page.';
   const total = node.facts.length;
-  const visible = model.showAllFacts ? node.facts : node.facts.slice(0, factCap);
+  const visible = model.showAllFacts
+    ? node.facts
+    : node.facts.filter(
+        (fact, index) =>
+          index < factCap ||
+          (typeof location !== 'undefined' &&
+            location.hash === `#fact-${encodeURIComponent(fact.id)}`),
+      );
   return h.div.class('flex flex-col gap-3').children(
     hidden && Alert.alert(h, { size: 'sm', description: hidden }),
     h.div

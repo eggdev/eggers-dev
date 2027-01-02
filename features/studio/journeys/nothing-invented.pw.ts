@@ -293,11 +293,27 @@ test('when an OpenAI-compatible model answers, fit ratings, resume lines, and ex
     const bullet = page
       .getByRole('list', { name: /^Lines of (?!the summary)/u })
       .locator(':scope > [role="listitem"]')
-      .first()
-      .getByRole('textbox');
-    const first = normalized(await bullet.inputValue());
+      .first();
+    await expect(bullet.getByRole('textbox')).toHaveCount(0);
+    await bullet.getByRole('button', { name: 'Edit bullet' }).click();
+    const first = normalized(await bullet.getByRole('textbox').inputValue());
+    await expect(bullet.getByRole('textbox')).toBeFocused();
+    await page.screenshot({ path: test.info().outputPath('resume-editor.png') });
+    const tentative = `${first} 999%`;
+    await bullet.getByRole('textbox').fill(tentative);
+    await expect(bullet.getByRole('button', { name: 'Save bullet' })).toBeDisabled();
+    await bullet.getByRole('link', { name: 'Open fact in bank' }).first().click();
+    await expect(page).toHaveURL(/#fact-/u);
+    await expect(page.locator('[id^="fact-"]:focus')).toBeVisible();
+    await page.goBack();
+    await expect(bullet.getByRole('textbox')).toHaveValue(tentative);
+    await expect(bullet.getByRole('textbox')).toBeFocused();
+    await bullet.getByRole('button', { name: 'Close editor' }).click();
+    await bullet.getByRole('button', { name: 'Discard draft' }).click();
     for (const row of await lines.all()) {
+      await row.getByRole('button', { name: /^Edit (bullet|summary)$/u }).click();
       const text = normalized(await row.getByRole('textbox').inputValue());
+      await row.getByRole('button', { name: 'Close editor' }).click();
       await row.getByRole('button', { name: 'Facts behind this line' }).click();
       const shown = row
         .getByRole('group', { name: 'Facts behind this line' })
@@ -333,6 +349,9 @@ test('when an OpenAI-compatible model answers, fit ratings, resume lines, and ex
       ['Download PDF', 'pdf'],
       ['Download DOCX', 'docx'],
     ] as const) {
+      if (extension === 'docx') {
+        await page.getByRole('button', { name: 'Exports & versions' }).click();
+      }
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('button', { name: button }).click(),
